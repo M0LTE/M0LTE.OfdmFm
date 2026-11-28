@@ -24,6 +24,10 @@ public sealed partial class Station
     private readonly Dictionary<long, ChannelAccess.Request> _byHandshake = [];
     private long _candidatesMuted;
 
+    // Whether the estimate is paused for the station's own transmission now (from TransmitStarted until TransmitEnded closes it), and where that pause began.
+    private bool _ownEstimatePaused;
+    private long _ownPauseFrom;
+
     // Candidates whose header would not read, or read as nothing a burst can be.
     private long _candidatesCameToNothing;
 
@@ -262,7 +266,7 @@ public sealed partial class Station
         }
 
         _ownWindows.Add((sampleIndex - MuteBeforeOwnTransmission, long.MaxValue));
-        PauseEstimateOver(sampleIndex, sampleIndex + request.Samples.Length + MuteAfterOwnTransmission);
+        PauseEstimateForOwnTransmission(sampleIndex);
 
         _advancing = true;
         try
@@ -297,6 +301,8 @@ public sealed partial class Station
                 break;
             }
         }
+
+        ResumeEstimateAfterOwnTransmission(sampleIndex + MuteAfterOwnTransmission);
 
         _forget.Clear();
         foreach (KeyValuePair<long, ChannelAccess.Request> kv in _byHandshake)
@@ -372,13 +378,15 @@ public sealed partial class Station
 
     /// <summary>
     /// True while a candidate is waiting for its header to be judged (in the list, or being read). A candidate the station already has an explanation for (inside a burst it knows, or within a symbol of its start:
-    /// the same burst under another opening) is not waited for.
+    /// the same burst under another opening) is not waited for. A candidate found before its opening's estimate was warm is held only if it stood clear of the noise (<see cref="Candidate.Strong"/>): at the start-up floor the noise gives a stream of
+    /// weak candidates, and holding each would read the channel busy for the whole start-up; a real burst stands well over the floor and is still held. A warm candidate is held while its peak still exceeds the threshold (once the threshold rises past a
+    /// start-up noise peak, that peak is no longer a signal). A real burst is in any case held from the header read that knows it.
     /// </summary>
     private bool CandidatePending()
     {
         foreach (Candidate c in _candidates)
         {
-            if (!IsExplained(c.Index))
+            if (!IsExplained(c.Index) && (c.Warm ? c.Peak >= _detector.ThresholdOf(c.Opening) : c.Strong))
             {
                 return true;
             }
@@ -386,7 +394,8 @@ public sealed partial class Station
 
         lock (_gate)
         {
-            return _headerPhase != HeaderPhase.Idle && !IsExplained(_headerCandidate.Index);
+            return _headerPhase != HeaderPhase.Idle && !IsExplained(_headerCandidate.Index)
+                && (_headerCandidate.Warm ? _headerCandidate.Peak >= _detector.ThresholdOf(_headerCandidate.Opening) : _headerCandidate.Strong);
         }
     }
 
@@ -480,9 +489,14 @@ public sealed partial class Station
         _unconfirmed.Clear();
     }
 
-    /// <summary>A header of a version this station does not know: busy a second from now; the next candidate that reads the same adds another.</summary>
-    private void HoldForUnknownVersion()
+    /// <summary>A header of a version this station does not know: busy a second from now; the next candidate that reads the same adds another. A candidate found before the estimate was warm is not held: at the start-up floor the noise itself reads false headers.</summary>
+    private void HoldForUnknownVersion(bool warm)
     {
+        if (!warm)
+        {
+            return;
+        }
+
         long until = SampleCount + ChannelAccess.UnknownVersionHold;
         BurstKnown?.Invoke(SampleCount, until);
         _access.HoldUntil(until);

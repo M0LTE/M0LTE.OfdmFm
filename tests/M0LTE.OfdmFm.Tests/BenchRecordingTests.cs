@@ -10,7 +10,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <item><c>noise-1.wav</c>, <c>noise-2.wav</c>: 7 s each of open-channel hiss, nobody transmitting, from each of the two receivers (about -21 dBFS rms).</item>
 /// <item><c>bursts-and-noise.wav</c>: 18 s from one receiver: hiss, a datagram burst from the other station, its identification burst followed by its callsign in Morse, a second datagram, and hiss again.</item>
 /// <item><c>identification-not-decoded.wav</c>: 19 s from one receiver, from the start of its run (third bench session, library 0.3.3): 8.6 s of hiss, the other station's carrier, its identification burst from 9.00 s (the first key-up of that station's run), its callsign in Morse to 15.8 s, then a datagram from 16.35 s.
-/// The identification burst is found at its first sample and its header reads, and its payload does not decode, though it is as strong as the datagram that follows and decodes (packet-net/pdn-soundmodem#981). No test asserts on it yet.</item>
+/// The identification burst is found at its first sample and its header reads; its payload did not decode, though it is as strong as the datagram that follows and decodes (packet-net/pdn-soundmodem#981). The sending card's clock moves during that first key-up, faster than the tracked receiver's per-symbol ladder can follow; the receiver now makes a second, relaxed attempt when the first does not settle and decodes it (<c>An_identification_that_is_found_and_read_is_decoded_though_the_clock_moves</c>).</item>
 /// </list>
 /// With the receiver's squelch open, the modem hears loud hiss whenever nobody transmits. Noise gives candidates, more of them for a while after another station's carrier has been heard. Each candidate whose header did not read
 /// used to hold the channel for its opening and a second more, and they ran together into spells of tens of seconds in which nothing was on the air. These pin what the channel now does on that noise, and that real bursts in it are
@@ -103,6 +103,26 @@ public class BenchRecordingTests
         }
 
         (bursts[1].End - bursts[1].Start).Should().BeGreaterThan(13 * Rate / 2, "the identification holds the channel through its Morse");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_identification_that_is_found_and_read_is_decoded_though_the_clock_moves(bool inline)
+    {
+        // Third bench session, library 0.3.3. The identification burst at 9.00 s is found at its first sample and its header
+        // reads, and its payload did not decode, though it is as strong as the datagram at 16.38 s that does. The sending
+        // card's clock moves during that first key-up (about 950 ppm over the burst), faster than the per-symbol loop's
+        // +/-10 us ladder can follow, so the ladder was pinned and the tracked loop's curve ran away. The loop now makes a
+        // second, relaxed attempt when the first does not settle, which decodes this burst.
+        BenchRecording r = BenchRecording.Play(Recording("identification-not-decoded.wav"), inline);
+
+        r.Judged.Should().Contain(
+            j => j.Read && Math.Abs((j.Index / (double)Rate) - 9.00) < 0.05,
+            "the identification burst at 9.00 s is found at its first sample and its header reads");
+        r.Identified.Should().Be(1, r.Describe());
+        r.Callsigns.Should().Equal("M0LTE-2");
+        r.Received.Should().Be(1, "the datagram that follows decodes too");
     }
 
     [Theory]

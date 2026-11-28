@@ -163,17 +163,19 @@ public sealed class TrackedReceiver
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
-        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out int passes);
+        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
 
-        // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). When the far clock moves
-        // faster than that the ladder is pinned at its ends and the update over-reacts, and the iteration does not settle
-        // (the residual stays far above Settle). A second attempt takes each pass's step relaxed and capped at what the
-        // tracker already calls a believable correction, which converges; it is used only where the first did not settle
-        // and it decodes, so a steady clock (every pinned vector) is untouched.
-        if (!settled && !result.CheckPassed)
+        // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
+        // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
+        // curve runs away and the payload fails. The first pass says whether the clock is moving: with no curve applied yet,
+        // a clock that moves leaves a residual that climbs steadily in one direction past the ladder's reach, where noise
+        // leaves it scattered. A second attempt takes each pass's step relaxed and capped at what the tracker already calls a
+        // believable correction, which converges. It runs only where the clock was seen to move, and only where it decodes,
+        // so a steady clock and a burst too weak to read are both untouched.
+        if (!settled && drifting && !result.CheckPassed)
         {
             int first = passes;
-            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out int more);
+            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
             if (recovered.CheckPassed)
             {
                 result = recovered;
@@ -182,7 +184,7 @@ public sealed class TrackedReceiver
             else
             {
                 // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out passes);
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
             }
         }
 
@@ -251,11 +253,12 @@ public sealed class TrackedReceiver
     // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
     // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
     // the loop as it always was, and a pinned ladder cannot run the curve away.
-    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out int passes)
+    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
     {
         _curve.AsSpan(0, n).Clear();
         PayloadReceiveResult result = default;
         settled = false;
+        drifting = false;
         passes = 0;
         for (int p = 0; p < maxPasses; p++)
         {
@@ -263,6 +266,10 @@ public sealed class TrackedReceiver
             _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
+            if (p == 0)
+            {
+                drifting = Climbs(tau);
+            }
             double largest = 0;
             for (int i = 0; i < n; i++)
             {
@@ -297,6 +304,45 @@ public sealed class TrackedReceiver
         }
 
         return result;
+    }
+
+    // Whether the first pass's residual says the far clock moved during the burst: it climbs (or falls) steadily and ends
+    // far past the ladder's reach, which the ladder could not take out. Noise leaves the residual scattered; a steady clock
+    // leaves it flat. Nine steps in ten must share the net direction, and the net must exceed forty times the ladder's
+    // half-reach (PayloadReceiver's ladder is +/-10 us). A clock moving faster than the ladder can follow leaves several
+    // times that: on the bench recording (packet-net/pdn-soundmodem#981) the first pass climbs 2.2 ms at every step, where
+    // noise on a burst at the threshold scatters inside 0.2 ms.
+    internal static bool Climbs(ReadOnlySpan<double> residual)
+    {
+        const double LadderReach = 10e-6;
+        const double LeastClimb = 40 * LadderReach;
+        if (residual.Length < 8)
+        {
+            return false;
+        }
+
+        double net = residual[^1] - residual[0];
+        if (Math.Abs(net) < LeastClimb)
+        {
+            return false;
+        }
+
+        int same = 0;
+        int steps = 0;
+        for (int i = 1; i < residual.Length; i++)
+        {
+            double move = residual[i] - residual[i - 1];
+            if (move != 0)
+            {
+                steps++;
+                if ((move > 0) == (net > 0))
+                {
+                    same++;
+                }
+            }
+        }
+
+        return steps >= 8 && same * 10 >= steps * 9;
     }
 
     private static double Capped(double value, double relaxation, double cap)

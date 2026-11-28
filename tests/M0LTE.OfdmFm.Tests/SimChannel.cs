@@ -50,6 +50,9 @@ internal sealed class SimNode
     /// <summary>Impulsive noise on this station's receiver input (see <see cref="ImpulseModel"/>). Null (the default): none. Set before <see cref="SimChannel.Run"/>.</summary>
     public ImpulseModel? Impulses { get; set; }
 
+    /// <summary>An unsquelched FM receiver (see <see cref="OpenReceiverModel"/>): hiss with no carrier, quieting while one is present. Null (the default): the receiver's noise is the paths' own (<see cref="SimLink.NoiseRms"/>). Set before <see cref="SimChannel.Run"/>.</summary>
+    public OpenReceiverModel? OpenReceiver { get; set; }
+
     /// <summary>The carrier indication: null means the host supplies none and <see cref="Station.SetExternalBusy"/> is never called. Otherwise it follows any carrier heard at the receiver, this many samples late.</summary>
     public int? CarrierDelaySamples { get; set; }
 
@@ -106,6 +109,9 @@ internal sealed class SimNode
     /// <summary>Each identification heard from another station, with the clock it was raised at.</summary>
     public List<(long Clock, IdentifiedEvent Event, int Sender)> Identified { get; } = [];
 
+    /// <summary>Each change of the channel busy union, with the clock it was raised at.</summary>
+    public List<(long At, bool Busy)> BusyChanges { get; } = [];
+
     /// <summary>The bursts this station put on air: the samples-start clock, the length, and the request id.</summary>
     public List<SimTransmission> Transmissions { get; } = [];
 
@@ -126,9 +132,11 @@ internal sealed class SimNode
     internal long DeafUntil;
     internal bool Transmitting;
     internal int Carriers;
+    internal int OpenCarriers;
     internal Filter? ReceiveFilter;
     internal Random? CaptureRandom;
     internal ImpulseSource? ImpulseStream;
+    internal OpenReceiverNoise? OpenNoise;
 
     /// <summary>The impulses this receiver has been given so far, in order, when <see cref="Impulses"/> is set (ground truth for a test).</summary>
     public IReadOnlyList<ImpulsePulse> ImpulsePulses => (IReadOnlyList<ImpulsePulse>?)ImpulseStream?.Pulses ?? [];
@@ -333,6 +341,74 @@ internal sealed class FmNoise
     }
 }
 
+/// <summary>The noise of an unsquelched FM receiver (see <see cref="OpenReceiverModel"/>): white Gaussian noise band-limited by a low-pass, drawn a sample at a time in order from a seeded generator, at the level the caller gives for each block (the hiss with no carrier, the residual while one is present). The bench's open receivers give hiss roughly flat across the audio band and rolling off above it; band-limiting white noise reproduces its correlation and so its false-candidate rate. The level is constant within a block because the sim cuts every block at a carrier edge.</summary>
+internal sealed class OpenReceiverNoise
+{
+    private readonly Random _rng;
+    private readonly Filter _filter;
+    private readonly double _gain;
+    private readonly float[] _buf;
+    private bool _haveSpare;
+    private double _spare;
+
+    public OpenReceiverNoise(int seed, double bandHz, int maxBlock)
+    {
+        _rng = new Random(seed);
+        _filter = new Filter(bandHz);
+        _buf = new float[maxBlock];
+
+        // The level the filter leaves unit white noise at, so the output can be scaled to the rms asked for.
+        var calib = new float[48000];
+        var calibFilter = new Filter(bandHz);
+        for (int i = 0; i < calib.Length; i++)
+        {
+            calib[i] = (float)Gauss();
+        }
+
+        calibFilter.Process(calib);
+        double sum = 0;
+        for (int i = 0; i < calib.Length; i++)
+        {
+            sum += (double)calib[i] * calib[i];
+        }
+
+        _gain = Math.Sqrt(sum / calib.Length);
+    }
+
+    private double Gauss()
+    {
+        if (_haveSpare)
+        {
+            _haveSpare = false;
+            return _spare;
+        }
+
+        double u1 = 1 - _rng.NextDouble();
+        double u2 = _rng.NextDouble();
+        double r = Math.Sqrt(-2 * Math.Log(u1));
+        _spare = r * Math.Sin(2 * Math.PI * u2);
+        _haveSpare = true;
+        return r * Math.Cos(2 * Math.PI * u2);
+    }
+
+    /// <summary>Adds the next samples of the receiver's noise at <paramref name="rms"/> to <paramref name="block"/>. Calls must be contiguous.</summary>
+    public void AddTo(Span<float> block, double rms)
+    {
+        double scale = rms / _gain;
+        Span<float> buf = _buf.AsSpan(0, block.Length);
+        for (int i = 0; i < block.Length; i++)
+        {
+            buf[i] = (float)(Gauss() * scale);
+        }
+
+        _filter.Process(buf);
+        for (int i = 0; i < block.Length; i++)
+        {
+            block[i] += buf[i];
+        }
+    }
+}
+
 /// <summary>The simulated channel. See the comments at the top of the file.</summary>
 internal sealed class SimChannel
 {
@@ -483,6 +559,11 @@ internal sealed class SimChannel
             n.ImpulseStream = new ImpulseSource(impulses, unchecked((_seed * 15485863) + (n.Index * 2038) + 29));
         }
 
+        if (n.OpenNoise is null && n.OpenReceiver is { } open)
+        {
+            n.OpenNoise = new OpenReceiverNoise(unchecked((_seed * 7919) + (n.Index * 17) + 5), open.HissBandHz, _block);
+        }
+
         foreach (SimNode from in _nodes)
         {
             if (from != n && _links.TryGetValue((from.Index, n.Index), out SimLink? l) && l.Noise is null && l.NoiseRms > 0)
@@ -535,6 +616,11 @@ internal sealed class SimChannel
         }
 
         n.ImpulseStream?.AddTo(block, from);
+
+        if (n.OpenNoise is { } openNoise && n.OpenReceiver is { } open)
+        {
+            openNoise.AddTo(block, n.OpenCarriers > 0 ? open.ResidualRms : open.HissRms);
+        }
 
         bool muted = n.Transmitting || Clock < n.DeafUntil;
         if (muted)
@@ -804,6 +890,14 @@ internal sealed class SimChannel
                 Schedule(at + swallowed + delay, () => Carrier(r, +1));
                 Schedule(at + length + delay, () => Carrier(r, -1));
             }
+
+            if (rx.OpenReceiver is not null)
+            {
+                // The carrier is up for the whole key-up, the lead-in and the Morse tail included: the receiver quiets from the moment the transmission reaches it until it ends.
+                SimNode r = rx;
+                Schedule(at, () => r.OpenCarriers++);
+                Schedule(at + length, () => r.OpenCarriers--);
+            }
         }
     }
 
@@ -906,7 +1000,11 @@ internal sealed class SimChannel
             n.NotDecoded.Add((s.SampleCount, e.Address, tags));
             Say($"notdecoded {e.Address} tags {string.Join(",", tags)}");
         };
-        s.ChannelBusy += e => Say($"busy {e.Busy}");
+        s.ChannelBusy += e =>
+        {
+            n.BusyChanges.Add((s.SampleCount, e.Busy));
+            Say($"busy {e.Busy}");
+        };
         s.TransmitRequest += e =>
         {
             n.Events.Enqueue(new NodeEvent(false, e.Id, s.SampleCount, e.Samples, e.EarliestSample));

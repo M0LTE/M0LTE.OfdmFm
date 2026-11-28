@@ -192,6 +192,20 @@ internal sealed class ImpulseSource
 }
 
 /// <summary>
+/// An unsquelched FM receiver, off by default and seeded like the other impairments. With no carrier reaching it the receiver gives steady hiss at <see cref="HissRms"/>; while any station's transmitter is keyed it quiets to its own noise at
+/// <see cref="ResidualRms"/> and what is heard is the transmitted audio (the lead-in before it, the burst, the gap and Morse tail of an identification, and the tail after it). The station's own receiver is muted while it is keyed, as the sim already does.
+/// The hiss is white Gaussian noise band-limited to <see cref="HissBandHz"/>: the bench's open receivers give hiss that is roughly flat across the audio band and rolls off above it, and this reproduces its false-candidate rate (a few a minute at rest, several a second while the threshold is at its start-up floor). The levels are set from the bench recordings (about -21 dBFS rms hiss); nothing here is measured on a radio.
+/// </summary>
+/// <param name="HissRms">The receiver's noise with no carrier, root mean square (linear). The bench's open receivers gave about 0.092 (-21 dBFS).</param>
+/// <param name="ResidualRms">The receiver's own noise while a carrier is present, root mean square (linear): the quieting. Well below the hiss.</param>
+/// <param name="HissBandHz">The hiss is band-limited to about this frequency (a low-pass), as the receiver's audio path limits it. The bench's receivers rolled off above about 10 kHz.</param>
+internal sealed record OpenReceiverModel(double HissRms, double ResidualRms, double HissBandHz = 9000)
+{
+    /// <summary>A model from levels in dBFS (root mean square relative to full scale).</summary>
+    public static OpenReceiverModel FromDbFs(double hissDbFs, double residualDbFs, double hissBandHz = 9000) => new(Math.Pow(10, hissDbFs / 20), Math.Pow(10, residualDbFs / 20), hissBandHz);
+}
+
+/// <summary>
 /// A reflection off an aircraft or a moving vehicle: the path is the sum of the direct path (relative amplitude 1) and one reflected path of relative amplitude <see cref="ReflectedStrength"/> whose phase against the direct path
 /// rotates, so the amplitude is |1 + a e^(j phase)|, normalised by sqrt(1 + a^2) so that the mean power through the path is unchanged: the fades are the only difference. A strength of 0.5 fades 9.5 dB peak to trough, 0.9 about 26 dB.
 /// The reflection comes up and goes away over <see cref="RampSeconds"/> (raised cosine, at most a quarter of the episode each way). Outside the episode the path is plain (gain 1).

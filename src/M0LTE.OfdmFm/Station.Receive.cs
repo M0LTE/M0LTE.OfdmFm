@@ -125,8 +125,8 @@ public sealed partial class Station
         Report,
     }
 
-    /// <summary>A burst start the detector gave: its first sample, its opening, and whether its peak stood at least <see cref="ClearOfNoise"/> times the threshold.</summary>
-    private readonly record struct Candidate(long Index, FormatOpening Opening, bool Strong = false);
+    /// <summary>A burst start the detector gave: its first sample, its opening, its correlation peak, whether the peak stood at least <see cref="ClearOfNoise"/> times the threshold, and whether the opening's estimate was warm when it was found (until then the threshold is only the start-up floor, not a measure of the noise).</summary>
+    private readonly record struct Candidate(long Index, FormatOpening Opening, double Peak, bool Strong = false, bool Warm = false);
 
     private readonly record struct Extent(long Start, long End, BurstHeader Header);
 
@@ -264,7 +264,7 @@ public sealed partial class Station
     internal void TakeInHeader(long index, FormatOpening opening, BurstHeader header, ReadOnlySpan<byte> bits)
     {
         bits[..HeaderBitCount].CopyTo(_headerBits);
-        HandleHeader(new Candidate(index, opening), HeaderStatus.Read, header);
+        HandleHeader(new Candidate(index, opening, 1.0, false, true), HeaderStatus.Read, header);
     }
 
     /// <summary>Bursts known and not yet applied.</summary>
@@ -444,7 +444,8 @@ public sealed partial class Station
                 continue;
             }
 
-            _candidates.Add(new Candidate(d.Index, d.Opening, d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening)));
+            bool warm = _detector.EstimateWarm(d.Opening);
+            _candidates.Add(new Candidate(d.Index, d.Opening, d.Peak, d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening), warm));
         }
 
         // (An insertion sort: a frame gives a handful, and List.Sort makes a delegate each time it runs.)
@@ -635,7 +636,7 @@ public sealed partial class Station
         if (!header.IsKnownVersion)
         {
             Note(c, header, NoteReason.UnknownVersion);
-            HoldForUnknownVersion();
+            HoldForUnknownVersion(c.Warm);
             return;
         }
 
@@ -730,6 +731,13 @@ public sealed partial class Station
     /// </summary>
     private void PauseEstimateOver(long start, long end)
     {
+        // While the pause for the station's own transmission is open the estimate is paused already, and its end is not known. A pause asked for inside it (a burst that ran into the key-up and whose result is
+        // applied now) must not resume the estimate at its own end: that would let the rest of the muted key-up in. The own pause covers it, and closes at TransmitEnded.
+        if (_ownEstimatePaused)
+        {
+            return;
+        }
+
         long from = Math.Max(start, _lastMark);
         if (end <= from || _detector.FreeMarks < 2)
         {
@@ -740,6 +748,49 @@ public sealed partial class Station
         _detector.ResumeEstimate(end);
         _lastMark = end;
         _pausedSamples += end - from;
+    }
+
+    /// <summary>
+    /// Pauses the estimate for the station's own transmission, from its start. The end is not known yet: the host may keep the transmitter keyed after the burst (its callsign in Morse), and the receiver is muted the whole time, so the pause is left
+    /// open and closed at <see cref="TransmitEnded"/> (<see cref="ResumeEstimateAfterOwnTransmission"/>). Pausing only over the burst's own samples would let the muted Morse into the estimate and pull the threshold under the noise.
+    /// </summary>
+    private void PauseEstimateForOwnTransmission(long start)
+    {
+        long from = Math.Max(start, _lastMark);
+        if (_detector.FreeMarks < 1)
+        {
+            _ownEstimatePaused = false;
+            return;
+        }
+
+        _detector.PauseEstimate(from);
+        _lastMark = from;
+        _ownEstimatePaused = true;
+        _ownPauseFrom = from;
+    }
+
+    /// <summary>Closes the pause opened for the station's own transmission, at the end the audio layer reported plus the mute.</summary>
+    private void ResumeEstimateAfterOwnTransmission(long end)
+    {
+        if (!_ownEstimatePaused)
+        {
+            return;
+        }
+
+        _ownEstimatePaused = false;
+        long from = Math.Max(end, _lastMark);
+        if (from > _ownPauseFrom)
+        {
+            _pausedSamples += from - _ownPauseFrom;
+        }
+
+        if (_detector.FreeMarks < 1)
+        {
+            return;
+        }
+
+        _detector.ResumeEstimate(from);
+        _lastMark = from;
     }
 
     /// <summary>Makes a receive job of each known burst whose last sample (and its pad) is in the ring.</summary>

@@ -731,6 +731,13 @@ public sealed partial class Station
     /// </summary>
     private void PauseEstimateOver(long start, long end)
     {
+        // While the pause for the station's own transmission is open the estimate is paused already, and its end is not known. A pause asked for inside it (a burst that ran into the key-up and whose result is
+        // applied now) must not resume the estimate at its own end: that would let the rest of the muted key-up in. The own pause covers it, and closes at TransmitEnded.
+        if (_ownEstimatePaused)
+        {
+            return;
+        }
+
         long from = Math.Max(start, _lastMark);
         if (end <= from || _detector.FreeMarks < 2)
         {

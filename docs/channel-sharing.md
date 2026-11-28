@@ -145,9 +145,9 @@ Checked against the source or its abstract on 27 November 2026 unless marked.
 
 ## Baseline: how the station behaves today
 
-28 November 2026: the figures in this section were recorded before identification moved to the front of a station's first transmission (library 0.3.0), and will be rerun with the next loss slice.
+28 November 2026: the tables in this section were recorded again as the code stands on main, after identification moved to the front of a station's first transmission (library 0.3.0) and after noise no longer holds the channel (library 0.3.2). This is the before for the access-rule slice (packet-net/pdn-soundmodem#899) and for the slices after it. The sentences between the tables describe the run before these changes where they quote figures; the tables are the record.
 
-Recorded on 28 November 2026, before any change to the station, so that later changes can be judged against it. Nothing here is tuned: the scenarios were fixed before the results were seen, and every figure is a total or a range over the same eight seeds (1 to 8) the earlier comparisons use. The figures describe a simulated channel (see "What the simulated channel does and does not do"); they are not predictions for a real one. One row for each seed of every scenario is in `docs/channel-sharing-baseline-by-seed.md`.
+Recorded on 28 November 2026, with both of those changes in place. Nothing here is tuned: the scenarios were fixed before the results were seen, and every figure is a total or a range over the same eight seeds (1 to 8) the earlier comparisons use. The figures describe a simulated channel (see "What the simulated channel does and does not do"); they are not predictions for a real one. One row for each seed of every scenario is in `docs/channel-sharing-baseline-by-seed.md`.
 
 ### How it was measured
 
@@ -185,25 +185,25 @@ The reference for the four below: two stations a good path apart, steady traffic
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 630 | 67 to 94 |
-| Datagrams delivered | 510 | 45 to 82 |
+| Datagrams delivered | 507 | 45 to 82 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 120 | 6 to 22 |
-| Useful throughput, bytes a second | 17.7 | 12.5 to 22.8 |
-| Airtime at the slowest format, % | 23.3 | 11.3 to 42.1 |
+| Datagrams lost on the air or still queued at the end | 123 | 9 to 22 |
+| Useful throughput, bytes a second | 17.6 | 12.5 to 22.8 |
+| Airtime at the slowest format, % | 29.9 | 11.3 to 58.6 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 2.8 | 0.5 to 7.0 |
-| Airtime at the fast, 10 kbit/s and over, % | 74.0 | 51.1 to 87.4 |
-| Data bursts sent | 600 | 65 to 90 |
-| Bursts not decoded | 114 | 6 to 21 |
-| not decoded: path too weak for the format | 35 | 2 to 8 |
-| not decoded: another station's burst (or its own transmission) overlapped | 77 | 2 to 17 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 1.9 | 0.5 to 6.8 |
+| Airtime at the fast, 10 kbit/s and over, % | 68.2 | 40.6 to 87.4 |
+| Data bursts sent | 602 | 65 to 90 |
+| Bursts not decoded | 117 | 9 to 21 |
+| not decoded: path too weak for the format | 33 | 2 to 8 |
+| not decoded: another station's burst (or its own transmission) overlapped | 82 | 5 to 17 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 2 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
-| Times the station fell to the slowest format | 1 | 0 to 1 |
-| of those, with no weak-signal cause | 1 | 0 to 1 |
-| Silences counted | 14 | 0 to 8 |
+| Times the station fell to the slowest format | 2 | 0 to 1 |
+| of those, with no weak-signal cause | 2 | 0 to 1 |
+| Silences counted | 16 | 0 to 8 |
 | Addresses lost | 1 | 0 to 1 |
 
 #### Light impulses: 0.5 a second, 6 dB over the wanted signal
@@ -213,25 +213,25 @@ Impulses at half a second, 6 dB over the wanted signal, one in ten a train. Abou
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 630 | 67 to 94 |
-| Datagrams delivered | 497 | 48 to 79 |
+| Datagrams delivered | 492 | 48 to 79 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 133 | 7 to 20 |
-| Useful throughput, bytes a second | 17.3 | 13.3 to 21.9 |
-| Airtime at the slowest format, % | 25.7 | 10.9 to 56.5 |
+| Datagrams lost on the air or still queued at the end | 138 | 12 to 20 |
+| Useful throughput, bytes a second | 17.1 | 13.3 to 21.9 |
+| Airtime at the slowest format, % | 31.8 | 10.9 to 57.6 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 15.2 | 4.5 to 24.4 |
-| Airtime at the fast, 10 kbit/s and over, % | 59.0 | 30.6 to 81.5 |
-| Data bursts sent | 595 | 60 to 90 |
-| Bursts not decoded | 129 | 7 to 20 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 13.7 | 4.5 to 24.4 |
+| Airtime at the fast, 10 kbit/s and over, % | 54.6 | 30.6 to 81.5 |
+| Data bursts sent | 598 | 60 to 90 |
+| Bursts not decoded | 134 | 12 to 20 |
 | not decoded: path too weak for the format | 26 | 1 to 6 |
-| not decoded: another station's burst (or its own transmission) overlapped | 66 | 2 to 14 |
+| not decoded: another station's burst (or its own transmission) overlapped | 71 | 4 to 14 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 36 | 1 to 8 |
 | not decoded: none of these | 1 | 0 to 1 |
-| Bursts an impulse overlapped, decoded or not | 115 | 6 to 20 |
-| Times the station fell to the slowest format | 0 | 0 to 0 |
-| of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 9 | 0 to 5 |
+| Bursts an impulse overlapped, decoded or not | 120 | 6 to 20 |
+| Times the station fell to the slowest format | 1 | 0 to 1 |
+| of those, with no weak-signal cause | 1 | 0 to 1 |
+| Silences counted | 10 | 0 to 5 |
 | Addresses lost | 0 | 0 to 0 |
 
 #### Moderate impulses: 2 a second, 10 dB over the wanted signal
@@ -241,25 +241,25 @@ Impulses at two a second, 10 dB over the wanted signal. More than half of all bu
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 630 | 67 to 94 |
-| Datagrams delivered | 444 | 43 to 68 |
+| Datagrams delivered | 439 | 43 to 68 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 186 | 16 to 30 |
-| Useful throughput, bytes a second | 15.4 | 11.9 to 18.9 |
-| Airtime at the slowest format, % | 19.6 | 9.1 to 35.9 |
-| Airtime at the slow, under 1 kbit/s, % | 2.3 | 0.0 to 12.2 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 50.4 | 25.1 to 62.9 |
-| Airtime at the fast, 10 kbit/s and over, % | 27.7 | 19.3 to 52.9 |
-| Data bursts sent | 595 | 65 to 89 |
-| Bursts not decoded | 178 | 14 to 28 |
-| not decoded: path too weak for the format | 10 | 0 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 77 | 4 to 22 |
+| Datagrams lost on the air or still queued at the end | 191 | 21 to 30 |
+| Useful throughput, bytes a second | 15.2 | 11.9 to 18.9 |
+| Airtime at the slowest format, % | 25.0 | 9.1 to 48.7 |
+| Airtime at the slow, under 1 kbit/s, % | 2.2 | 0.0 to 12.2 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 47.2 | 25.1 to 62.9 |
+| Airtime at the fast, 10 kbit/s and over, % | 25.7 | 14.0 to 52.9 |
+| Data bursts sent | 596 | 65 to 89 |
+| Bursts not decoded | 184 | 20 to 28 |
+| not decoded: path too weak for the format | 9 | 0 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 80 | 5 to 22 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
-| not decoded: an impulse overlapped (nothing else) | 88 | 6 to 15 |
+| not decoded: an impulse overlapped (nothing else) | 92 | 6 to 15 |
 | not decoded: none of these | 3 | 0 to 1 |
-| Bursts an impulse overlapped, decoded or not | 337 | 35 to 47 |
-| Times the station fell to the slowest format | 1 | 0 to 1 |
-| of those, with no weak-signal cause | 1 | 0 to 1 |
-| Silences counted | 16 | 0 to 8 |
+| Bursts an impulse overlapped, decoded or not | 342 | 35 to 47 |
+| Times the station fell to the slowest format | 2 | 0 to 1 |
+| of those, with no weak-signal cause | 2 | 0 to 1 |
+| Silences counted | 17 | 0 to 8 |
 | Addresses lost | 1 | 0 to 1 |
 
 #### Heavy impulses: 8 a second, 16 dB over the wanted signal
@@ -269,26 +269,26 @@ Impulses at eight a second, 16 dB over the wanted signal. Every burst has an imp
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 630 | 67 to 94 |
-| Datagrams delivered | 350 | 33 to 53 |
-| Datagrams dropped by the station | 5 | 0 to 5 |
-| Datagrams lost on the air or still queued at the end | 275 | 26 to 46 |
-| Useful throughput, bytes a second | 12.2 | 9.2 to 14.7 |
-| Airtime at the slowest format, % | 19.1 | 2.3 to 39.8 |
-| Airtime at the slow, under 1 kbit/s, % | 56.1 | 31.9 to 82.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 24.8 | 8.2 to 50.5 |
+| Datagrams delivered | 306 | 30 to 46 |
+| Datagrams dropped by the station | 5 | 0 to 3 |
+| Datagrams lost on the air or still queued at the end | 319 | 26 to 64 |
+| Useful throughput, bytes a second | 10.6 | 8.3 to 12.8 |
+| Airtime at the slowest format, % | 32.4 | 5.1 to 55.8 |
+| Airtime at the slow, under 1 kbit/s, % | 49.9 | 33.3 to 76.6 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 17.6 | 3.4 to 40.7 |
 | Airtime at the fast, 10 kbit/s and over, % | 0.0 | 0.0 to 0.0 |
-| Data bursts sent | 564 | 62 to 82 |
-| Bursts not decoded | 248 | 22 to 38 |
+| Data bursts sent | 578 | 61 to 79 |
+| Bursts not decoded | 288 | 26 to 49 |
 | not decoded: path too weak for the format | 0 | 0 to 0 |
-| not decoded: another station's burst (or its own transmission) overlapped | 138 | 7 to 28 |
+| not decoded: another station's burst (or its own transmission) overlapped | 200 | 12 to 37 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
-| not decoded: an impulse overlapped (nothing else) | 110 | 8 to 23 |
+| not decoded: an impulse overlapped (nothing else) | 88 | 6 to 19 |
 | not decoded: none of these | 0 | 0 to 0 |
-| Bursts an impulse overlapped, decoded or not | 563 | 62 to 82 |
+| Bursts an impulse overlapped, decoded or not | 578 | 61 to 79 |
 | Times the station fell to the slowest format | 7 | 0 to 2 |
 | of those, with no weak-signal cause | 7 | 0 to 2 |
-| Silences counted | 41 | 1 to 13 |
-| Addresses lost | 3 | 0 to 2 |
+| Silences counted | 56 | 2 to 11 |
+| Addresses lost | 10 | 0 to 3 |
 
 ### A flutter episode on a good path between two stations
 
@@ -299,30 +299,26 @@ The reference for the flutter runs: the same two stations and steady good path, 
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 257 | 24 to 43 |
+| Datagrams delivered | 243 | 24 to 35 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 49 | 3 to 10 |
-| Useful throughput, bytes a second | 17.8 | 13.3 to 23.9 |
-| Airtime at the slowest format, % | 34.2 | 21.3 to 43.1 |
+| Datagrams lost on the air or still queued at the end | 63 | 3 to 20 |
+| Useful throughput, bytes a second | 16.9 | 13.3 to 19.4 |
+| Airtime at the slowest format, % | 54.1 | 21.3 to 86.8 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 2.7 | 1.8 to 4.3 |
-| Airtime at the fast, 10 kbit/s and over, % | 63.1 | 53.6 to 76.3 |
-| Data bursts sent | 289 | 30 to 44 |
-| Bursts not decoded | 47 | 3 to 10 |
-| not decoded: path too weak for the format | 21 | 1 to 4 |
-| not decoded: another station's burst (or its own transmission) overlapped | 24 | 0 to 6 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 1.7 | 0.0 to 4.3 |
+| Airtime at the fast, 10 kbit/s and over, % | 44.3 | 13.2 to 76.3 |
+| Data bursts sent | 290 | 30 to 44 |
+| Bursts not decoded | 60 | 3 to 19 |
+| not decoded: path too weak for the format | 19 | 0 to 4 |
+| not decoded: another station's burst (or its own transmission) overlapped | 39 | 0 to 18 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 2 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 2 | 0 to 1 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 48 | 2 to 9 |
-| Data bursts during the impairment | 57 | 2 to 9 |
-| not decoded | 14 | 0 to 4 |
+| Silences counted | 6 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter at 3 Hz, reflected path at 0.5 (9.5 dB fades), 30 s
 
@@ -331,30 +327,26 @@ A reflected path half the strength of the direct one, fading 9.5 dB peak to trou
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 228 | 21 to 36 |
+| Datagrams delivered | 217 | 21 to 31 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 78 | 4 to 15 |
-| Useful throughput, bytes a second | 15.8 | 11.7 to 20.0 |
-| Airtime at the slowest format, % | 32.6 | 20.5 to 41.6 |
-| Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 18.5 | 11.0 to 28.6 |
-| Airtime at the fast, 10 kbit/s and over, % | 48.9 | 36.9 to 65.9 |
-| Data bursts sent | 289 | 30 to 43 |
-| Bursts not decoded | 73 | 4 to 15 |
-| not decoded: path too weak for the format | 10 | 0 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 28 | 0 to 9 |
-| not decoded: fell in a fade | 31 | 1 to 5 |
+| Datagrams lost on the air or still queued at the end | 89 | 4 to 24 |
+| Useful throughput, bytes a second | 15.1 | 11.7 to 17.2 |
+| Airtime at the slowest format, % | 49.6 | 20.9 to 74.3 |
+| Airtime at the slow, under 1 kbit/s, % | 3.2 | 0.0 to 8.4 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 16.5 | 11.0 to 28.6 |
+| Airtime at the fast, 10 kbit/s and over, % | 30.7 | 4.5 to 65.9 |
+| Data bursts sent | 290 | 30 to 44 |
+| Bursts not decoded | 84 | 4 to 21 |
+| not decoded: path too weak for the format | 9 | 0 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 44 | 0 to 19 |
+| not decoded: fell in a fade | 29 | 1 to 5 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
-| not decoded: none of these | 4 | 0 to 2 |
+| not decoded: none of these | 2 | 0 to 2 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 3 | 0 to 1 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 16 | 0 to 5 |
-| Data bursts during the impairment | 59 | 2 to 9 |
-| not decoded | 43 | 1 to 8 |
+| Silences counted | 7 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter at 3 Hz, reflected path at 0.9 (26 dB fades), 30 s
 
@@ -363,30 +355,26 @@ As above with a reflected path at nine tenths, fading about 26 dB. Much the same
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 222 | 21 to 35 |
+| Datagrams delivered | 209 | 21 to 30 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 84 | 6 to 16 |
-| Useful throughput, bytes a second | 15.4 | 11.7 to 19.4 |
-| Airtime at the slowest format, % | 30.0 | 16.9 to 40.8 |
-| Airtime at the slow, under 1 kbit/s, % | 5.6 | 0.0 to 22.4 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 21.0 | 7.1 to 38.5 |
-| Airtime at the fast, 10 kbit/s and over, % | 43.4 | 32.5 to 65.9 |
+| Datagrams lost on the air or still queued at the end | 97 | 6 to 27 |
+| Useful throughput, bytes a second | 14.5 | 11.7 to 16.7 |
+| Airtime at the slowest format, % | 48.4 | 20.9 to 78.3 |
+| Airtime at the slow, under 1 kbit/s, % | 4.2 | 0.0 to 22.4 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 18.0 | 7.1 to 38.5 |
+| Airtime at the fast, 10 kbit/s and over, % | 29.4 | 5.5 to 65.9 |
 | Data bursts sent | 290 | 30 to 44 |
-| Bursts not decoded | 79 | 6 to 16 |
-| not decoded: path too weak for the format | 11 | 0 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 32 | 0 to 9 |
+| Bursts not decoded | 91 | 6 to 23 |
+| not decoded: path too weak for the format | 10 | 0 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 45 | 0 to 18 |
 | not decoded: fell in a fade | 36 | 1 to 7 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 0 | 0 to 0 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 4 | 0 to 1 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 14 | 0 to 5 |
-| Data bursts during the impairment | 58 | 2 to 9 |
-| not decoded | 45 | 1 to 9 |
+| Silences counted | 8 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter at 20 Hz, reflected path at 0.5 (9.5 dB fades), 30 s
 
@@ -395,30 +383,26 @@ Fades at 20 Hz, 9.5 dB deep. Fades at this rate are less damaging than the slow 
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 238 | 24 to 42 |
+| Datagrams delivered | 223 | 24 to 32 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 68 | 6 to 13 |
-| Useful throughput, bytes a second | 16.5 | 13.3 to 23.3 |
-| Airtime at the slowest format, % | 33.3 | 20.4 to 43.1 |
+| Datagrams lost on the air or still queued at the end | 83 | 6 to 22 |
+| Useful throughput, bytes a second | 15.5 | 13.3 to 17.8 |
+| Airtime at the slowest format, % | 52.2 | 20.7 to 81.6 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 21.3 | 11.2 to 30.8 |
-| Airtime at the fast, 10 kbit/s and over, % | 45.4 | 30.8 to 62.6 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 18.0 | 11.2 to 30.8 |
+| Airtime at the fast, 10 kbit/s and over, % | 29.8 | 5.6 to 62.6 |
 | Data bursts sent | 291 | 30 to 44 |
-| Bursts not decoded | 66 | 6 to 13 |
-| not decoded: path too weak for the format | 15 | 1 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 27 | 0 to 7 |
-| not decoded: fell in a fade | 23 | 0 to 5 |
+| Bursts not decoded | 80 | 6 to 21 |
+| not decoded: path too weak for the format | 14 | 1 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 43 | 0 to 19 |
+| not decoded: fell in a fade | 22 | 0 to 5 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 1 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 4 | 0 to 2 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 26 | 1 to 8 |
-| Data bursts during the impairment | 58 | 2 to 9 |
-| not decoded | 36 | 1 to 7 |
+| Silences counted | 7 | 0 to 5 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter at 20 Hz, reflected path at 0.9 (26 dB fades), 30 s
 
@@ -427,30 +411,26 @@ Fades at 20 Hz, 26 dB deep. 32 of 61 datagrams delivered in the episode, 17 burs
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 247 | 24 to 43 |
+| Datagrams delivered | 234 | 24 to 34 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 59 | 5 to 11 |
-| Useful throughput, bytes a second | 17.2 | 13.3 to 23.9 |
-| Airtime at the slowest format, % | 33.1 | 19.6 to 42.0 |
+| Datagrams lost on the air or still queued at the end | 72 | 5 to 19 |
+| Useful throughput, bytes a second | 16.2 | 13.3 to 18.9 |
+| Airtime at the slowest format, % | 52.1 | 21.1 to 81.9 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 23.6 | 12.1 to 31.2 |
-| Airtime at the fast, 10 kbit/s and over, % | 43.3 | 31.2 to 56.7 |
-| Data bursts sent | 291 | 30 to 44 |
-| Bursts not decoded | 58 | 5 to 11 |
-| not decoded: path too weak for the format | 12 | 0 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 29 | 0 to 7 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 19.7 | 12.1 to 31.2 |
+| Airtime at the fast, 10 kbit/s and over, % | 28.2 | 5.4 to 55.5 |
+| Data bursts sent | 290 | 30 to 44 |
+| Bursts not decoded | 70 | 5 to 18 |
+| not decoded: path too weak for the format | 11 | 0 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 42 | 0 to 17 |
 | not decoded: fell in a fade | 17 | 0 to 4 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 0 | 0 to 0 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 3 | 0 to 1 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 32 | 1 to 8 |
-| Data bursts during the impairment | 58 | 2 to 9 |
-| not decoded | 30 | 1 to 6 |
+| Silences counted | 7 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter sweeping from 20 Hz through zero and back, reflected path at 0.5 (9.5 dB fades), 30 s
 
@@ -459,30 +439,26 @@ An aircraft crossing: the fade rate starts at 20 Hz, falls through zero half way
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 247 | 24 to 40 |
+| Datagrams delivered | 236 | 24 to 33 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 59 | 4 to 12 |
-| Useful throughput, bytes a second | 17.2 | 13.3 to 22.2 |
-| Airtime at the slowest format, % | 33.5 | 20.7 to 42.9 |
+| Datagrams lost on the air or still queued at the end | 70 | 4 to 20 |
+| Useful throughput, bytes a second | 16.4 | 13.3 to 18.3 |
+| Airtime at the slowest format, % | 52.2 | 20.9 to 81.2 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 18.2 | 11.2 to 24.2 |
-| Airtime at the fast, 10 kbit/s and over, % | 48.3 | 38.1 to 58.7 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 16.2 | 11.2 to 24.2 |
+| Airtime at the fast, 10 kbit/s and over, % | 31.6 | 5.6 to 55.9 |
 | Data bursts sent | 290 | 30 to 44 |
-| Bursts not decoded | 56 | 4 to 12 |
+| Bursts not decoded | 67 | 4 to 19 |
 | not decoded: path too weak for the format | 13 | 0 to 3 |
-| not decoded: another station's burst (or its own transmission) overlapped | 23 | 0 to 7 |
-| not decoded: fell in a fade | 16 | 1 to 3 |
+| not decoded: another station's burst (or its own transmission) overlapped | 37 | 0 to 17 |
+| not decoded: fell in a fade | 15 | 1 to 3 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
-| not decoded: none of these | 4 | 0 to 2 |
+| not decoded: none of these | 2 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 1 | 0 to 1 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 32 | 1 to 6 |
-| Data bursts during the impairment | 58 | 2 to 9 |
-| not decoded | 29 | 1 to 6 |
+| Silences counted | 5 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 #### Flutter sweeping from 20 Hz through zero and back, reflected path at 0.9 (26 dB fades), 30 s
 
@@ -491,30 +467,26 @@ The same crossing with 26 dB fades. 33 of 61 datagrams delivered in the episode,
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 306 | 30 to 49 |
-| Datagrams delivered | 243 | 23 to 43 |
+| Datagrams delivered | 228 | 23 to 34 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 63 | 5 to 11 |
-| Useful throughput, bytes a second | 16.9 | 12.8 to 23.9 |
-| Airtime at the slowest format, % | 29.2 | 19.2 to 43.1 |
-| Airtime at the slow, under 1 kbit/s, % | 8.6 | 0.0 to 33.3 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 24.9 | 11.2 to 34.5 |
-| Airtime at the fast, 10 kbit/s and over, % | 37.3 | 16.8 to 58.0 |
-| Data bursts sent | 292 | 30 to 44 |
-| Bursts not decoded | 62 | 5 to 11 |
-| not decoded: path too weak for the format | 15 | 1 to 4 |
-| not decoded: another station's burst (or its own transmission) overlapped | 28 | 0 to 8 |
+| Datagrams lost on the air or still queued at the end | 78 | 5 to 21 |
+| Useful throughput, bytes a second | 15.8 | 12.8 to 18.9 |
+| Airtime at the slowest format, % | 47.0 | 19.2 to 79.5 |
+| Airtime at the slow, under 1 kbit/s, % | 6.4 | 0.0 to 33.3 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 21.9 | 11.2 to 34.5 |
+| Airtime at the fast, 10 kbit/s and over, % | 24.7 | 5.2 to 46.3 |
+| Data bursts sent | 291 | 30 to 44 |
+| Bursts not decoded | 75 | 5 to 19 |
+| not decoded: path too weak for the format | 14 | 0 to 4 |
+| not decoded: another station's burst (or its own transmission) overlapped | 42 | 0 to 17 |
 | not decoded: fell in a fade | 19 | 0 to 4 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 0 | 0 to 0 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 3 | 0 to 2 |
-| Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 61 | 2 to 11 |
-| delivered | 33 | 1 to 8 |
-| Data bursts during the impairment | 57 | 2 to 9 |
-| not decoded | 29 | 1 to 6 |
+| Silences counted | 5 | 0 to 4 |
+| Addresses lost | 1 | 0 to 1 |
 
 ### A step in the path between two stations
 
@@ -531,24 +503,20 @@ The reference for the step: two stations, a good path, 4 minutes, the window (90
 | Useful throughput, bytes a second | 20.4 | 16.3 to 24.4 |
 | Airtime at the slowest format, % | 23.0 | 13.5 to 30.4 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 3.1 | 0.6 to 10.1 |
-| Airtime at the fast, 10 kbit/s and over, % | 73.9 | 62.3 to 84.9 |
-| Data bursts sent | 489 | 52 to 74 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 3.6 | 0.7 to 10.1 |
+| Airtime at the fast, 10 kbit/s and over, % | 73.4 | 62.3 to 84.9 |
+| Data bursts sent | 488 | 52 to 74 |
 | Bursts not decoded | 75 | 5 to 12 |
-| not decoded: path too weak for the format | 36 | 3 to 6 |
-| not decoded: another station's burst (or its own transmission) overlapped | 35 | 0 to 7 |
+| not decoded: path too weak for the format | 38 | 3 to 6 |
+| not decoded: another station's burst (or its own transmission) overlapped | 34 | 0 to 7 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
-| not decoded: none of these | 4 | 0 to 1 |
+| not decoded: none of these | 3 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
 | Silences counted | 5 | 0 to 1 |
 | Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 135 | 11 to 22 |
-| delivered | 114 | 9 to 21 |
-| Data bursts during the impairment | 130 | 10 to 21 |
-| not decoded | 20 | 0 to 4 |
 
 #### The path loses 12 dB at 90 s and gets it back at 150 s
 
@@ -557,30 +525,26 @@ The path loses 12 dB at 90 s and gets it back at 150 s. This is the loss the sta
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 517 | 56 to 78 |
-| Datagrams delivered | 431 | 45 to 66 |
+| Datagrams delivered | 427 | 45 to 66 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 86 | 4 to 16 |
-| Useful throughput, bytes a second | 20.0 | 16.7 to 24.4 |
-| Airtime at the slowest format, % | 18.6 | 10.6 to 24.4 |
-| Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 45.1 | 34.6 to 54.3 |
-| Airtime at the fast, 10 kbit/s and over, % | 36.3 | 31.0 to 53.7 |
-| Data bursts sent | 486 | 51 to 74 |
-| Bursts not decoded | 85 | 4 to 16 |
-| not decoded: path too weak for the format | 41 | 3 to 7 |
-| not decoded: another station's burst (or its own transmission) overlapped | 42 | 0 to 11 |
+| Datagrams lost on the air or still queued at the end | 90 | 4 to 17 |
+| Useful throughput, bytes a second | 19.8 | 16.7 to 24.4 |
+| Airtime at the slowest format, % | 18.4 | 10.6 to 24.4 |
+| Airtime at the slow, under 1 kbit/s, % | 0.9 | 0.0 to 6.3 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 46.1 | 34.6 to 54.3 |
+| Airtime at the fast, 10 kbit/s and over, % | 34.6 | 24.7 to 53.7 |
+| Data bursts sent | 485 | 51 to 74 |
+| Bursts not decoded | 88 | 4 to 16 |
+| not decoded: path too weak for the format | 43 | 3 to 7 |
+| not decoded: another station's burst (or its own transmission) overlapped | 43 | 0 to 11 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
 | not decoded: none of these | 2 | 0 to 1 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 8 | 0 to 2 |
+| Silences counted | 7 | 0 to 2 |
 | Addresses lost | 0 | 0 to 0 |
-| Datagrams offered during the impairment | 135 | 11 to 22 |
-| delivered | 97 | 9 to 16 |
-| Data bursts during the impairment | 127 | 10 to 21 |
-| not decoded | 37 | 2 to 10 |
 
 ### Three stations and a hidden station, with and without impulses
 
@@ -591,25 +555,25 @@ Three stations that all hear each other (paths of 0, -10 and -20 dB), steady tra
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 624 | 67 to 91 |
-| Datagrams delivered | 546 | 59 to 75 |
+| Datagrams delivered | 550 | 63 to 74 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 78 | 3 to 19 |
-| Useful throughput, bytes a second | 19.0 | 16.4 to 20.8 |
-| Airtime at the slowest format, % | 28.4 | 14.1 to 41.4 |
+| Datagrams lost on the air or still queued at the end | 74 | 3 to 20 |
+| Useful throughput, bytes a second | 19.1 | 17.5 to 20.6 |
+| Airtime at the slowest format, % | 28.4 | 14.1 to 40.9 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
 | Airtime at the middle, 1 to 10 kbit/s, % | 0.3 | 0.0 to 2.2 |
-| Airtime at the fast, 10 kbit/s and over, % | 71.3 | 58.6 to 85.9 |
-| Data bursts sent | 610 | 67 to 88 |
-| Bursts not decoded | 73 | 3 to 17 |
+| Airtime at the fast, 10 kbit/s and over, % | 71.3 | 59.1 to 85.9 |
+| Data bursts sent | 611 | 67 to 89 |
+| Bursts not decoded | 71 | 3 to 19 |
 | not decoded: path too weak for the format | 0 | 0 to 0 |
-| not decoded: another station's burst (or its own transmission) overlapped | 69 | 3 to 17 |
+| not decoded: another station's burst (or its own transmission) overlapped | 64 | 3 to 18 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
-| not decoded: none of these | 4 | 0 to 2 |
+| not decoded: none of these | 7 | 0 to 3 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 8 | 0 to 4 |
+| Silences counted | 9 | 0 to 4 |
 | Addresses lost | 0 | 0 to 0 |
 
 #### Three stations that all hear each other, moderate impulses
@@ -619,26 +583,26 @@ The same three stations with moderate impulses on every receiver, two a second, 
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 624 | 67 to 91 |
-| Datagrams delivered | 344 | 34 to 52 |
+| Datagrams delivered | 349 | 35 to 53 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 280 | 31 to 46 |
-| Useful throughput, bytes a second | 11.9 | 9.4 to 14.4 |
-| Airtime at the slowest format, % | 25.3 | 8.6 to 35.1 |
-| Airtime at the slow, under 1 kbit/s, % | 25.5 | 0.0 to 69.5 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 26.3 | 9.6 to 44.5 |
-| Airtime at the fast, 10 kbit/s and over, % | 23.0 | 10.1 to 45.3 |
-| Data bursts sent | 601 | 64 to 88 |
-| Bursts not decoded | 270 | 30 to 44 |
+| Datagrams lost on the air or still queued at the end | 275 | 27 to 39 |
+| Useful throughput, bytes a second | 12.1 | 9.7 to 14.7 |
+| Airtime at the slowest format, % | 25.6 | 11.8 to 36.5 |
+| Airtime at the slow, under 1 kbit/s, % | 13.4 | 0.0 to 53.2 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 29.4 | 13.0 to 52.1 |
+| Airtime at the fast, 10 kbit/s and over, % | 31.7 | 15.3 to 49.7 |
+| Data bursts sent | 613 | 66 to 89 |
+| Bursts not decoded | 273 | 27 to 38 |
 | not decoded: path too weak for the format | 0 | 0 to 0 |
-| not decoded: another station's burst (or its own transmission) overlapped | 92 | 2 to 18 |
+| not decoded: another station's burst (or its own transmission) overlapped | 80 | 2 to 17 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
-| not decoded: an impulse overlapped (nothing else) | 176 | 17 to 30 |
-| not decoded: none of these | 2 | 0 to 1 |
-| Bursts an impulse overlapped, decoded or not | 364 | 36 to 55 |
-| Times the station fell to the slowest format | 3 | 0 to 2 |
-| of those, with no weak-signal cause | 3 | 0 to 2 |
-| Silences counted | 55 | 3 to 13 |
-| Addresses lost | 2 | 0 to 2 |
+| not decoded: an impulse overlapped (nothing else) | 190 | 18 to 29 |
+| not decoded: none of these | 3 | 0 to 2 |
+| Bursts an impulse overlapped, decoded or not | 363 | 40 to 50 |
+| Times the station fell to the slowest format | 2 | 0 to 1 |
+| of those, with no weak-signal cause | 2 | 0 to 1 |
+| Silences counted | 37 | 1 to 8 |
+| Addresses lost | 0 | 0 to 0 |
 
 #### Control: a hidden station, no impulses
 
@@ -647,26 +611,26 @@ Two stations that cannot hear each other, both talking to a third that hears bot
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 807 | 89 to 113 |
-| Datagrams delivered | 711 | 78 to 95 |
+| Datagrams delivered | 709 | 79 to 98 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 96 | 6 to 18 |
-| Useful throughput, bytes a second | 24.7 | 21.7 to 26.4 |
-| Airtime at the slowest format, % | 30.1 | 10.8 to 62.1 |
+| Datagrams lost on the air or still queued at the end | 98 | 6 to 17 |
+| Useful throughput, bytes a second | 24.6 | 21.9 to 27.2 |
+| Airtime at the slowest format, % | 28.4 | 10.8 to 52.7 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
 | Airtime at the middle, 1 to 10 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the fast, 10 kbit/s and over, % | 69.9 | 37.9 to 89.2 |
-| Data bursts sent | 773 | 86 to 107 |
-| Bursts not decoded | 92 | 6 to 17 |
+| Airtime at the fast, 10 kbit/s and over, % | 71.6 | 47.3 to 89.2 |
+| Data bursts sent | 776 | 86 to 108 |
+| Bursts not decoded | 92 | 6 to 16 |
 | not decoded: path too weak for the format | 0 | 0 to 0 |
-| not decoded: another station's burst (or its own transmission) overlapped | 85 | 5 to 17 |
+| not decoded: another station's burst (or its own transmission) overlapped | 84 | 5 to 15 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
 | not decoded: an impulse overlapped (nothing else) | 0 | 0 to 0 |
-| not decoded: none of these | 7 | 0 to 3 |
+| not decoded: none of these | 8 | 0 to 3 |
 | Bursts an impulse overlapped, decoded or not | 0 | 0 to 0 |
-| Times the station fell to the slowest format | 1 | 0 to 1 |
-| of those, with no weak-signal cause | 1 | 0 to 1 |
-| Silences counted | 15 | 0 to 7 |
-| Addresses lost | 1 | 0 to 1 |
+| Times the station fell to the slowest format | 0 | 0 to 0 |
+| of those, with no weak-signal cause | 0 | 0 to 0 |
+| Silences counted | 13 | 0 to 5 |
+| Addresses lost | 0 | 0 to 0 |
 
 #### A hidden station, moderate impulses
 
@@ -675,26 +639,26 @@ The hidden-station arrangement with moderate impulses. Delivery falls from 88 to
 | Measure | Total, 8 seeds | Range across seeds |
 |---|---|---|
 | Datagrams offered | 807 | 89 to 113 |
-| Datagrams delivered | 527 | 56 to 79 |
+| Datagrams delivered | 518 | 59 to 71 |
 | Datagrams dropped by the station | 0 | 0 to 0 |
-| Datagrams lost on the air or still queued at the end | 280 | 30 to 45 |
-| Useful throughput, bytes a second | 18.3 | 15.6 to 21.9 |
-| Airtime at the slowest format, % | 23.4 | 16.2 to 32.0 |
+| Datagrams lost on the air or still queued at the end | 289 | 27 to 49 |
+| Useful throughput, bytes a second | 18.0 | 16.4 to 19.7 |
+| Airtime at the slowest format, % | 23.9 | 16.0 to 32.5 |
 | Airtime at the slow, under 1 kbit/s, % | 0.0 | 0.0 to 0.0 |
-| Airtime at the middle, 1 to 10 kbit/s, % | 24.1 | 11.2 to 31.8 |
-| Airtime at the fast, 10 kbit/s and over, % | 52.5 | 41.6 to 70.5 |
-| Data bursts sent | 762 | 84 to 107 |
-| Bursts not decoded | 268 | 28 to 40 |
+| Airtime at the middle, 1 to 10 kbit/s, % | 26.6 | 17.2 to 36.1 |
+| Airtime at the fast, 10 kbit/s and over, % | 49.5 | 31.4 to 61.0 |
+| Data bursts sent | 776 | 85 to 108 |
+| Bursts not decoded | 277 | 25 to 47 |
 | not decoded: path too weak for the format | 0 | 0 to 0 |
-| not decoded: another station's burst (or its own transmission) overlapped | 92 | 5 to 16 |
+| not decoded: another station's burst (or its own transmission) overlapped | 99 | 7 to 19 |
 | not decoded: fell in a fade | 0 | 0 to 0 |
-| not decoded: an impulse overlapped (nothing else) | 175 | 16 to 26 |
-| not decoded: none of these | 1 | 0 to 1 |
-| Bursts an impulse overlapped, decoded or not | 375 | 33 to 61 |
+| not decoded: an impulse overlapped (nothing else) | 175 | 16 to 28 |
+| not decoded: none of these | 3 | 0 to 2 |
+| Bursts an impulse overlapped, decoded or not | 410 | 37 to 60 |
 | Times the station fell to the slowest format | 0 | 0 to 0 |
 | of those, with no weak-signal cause | 0 | 0 to 0 |
-| Silences counted | 23 | 0 to 5 |
-| Addresses lost | 1 | 0 to 1 |
+| Silences counted | 21 | 0 to 6 |
+| Addresses lost | 0 | 0 to 0 |
 
 ### What stands out
 

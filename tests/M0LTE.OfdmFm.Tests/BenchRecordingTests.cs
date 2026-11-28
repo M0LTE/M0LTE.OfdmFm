@@ -9,6 +9,8 @@ namespace M0LTE.OfdmFm.Tests;
 /// <list type="bullet">
 /// <item><c>noise-1.wav</c>, <c>noise-2.wav</c>: 7 s each of open-channel hiss, nobody transmitting, from each of the two receivers (about -21 dBFS rms).</item>
 /// <item><c>bursts-and-noise.wav</c>: 18 s from one receiver: hiss, a datagram burst from the other station, its identification burst followed by its callsign in Morse, a second datagram, and hiss again.</item>
+/// <item><c>identification-not-decoded.wav</c>: 19 s from one receiver, from the start of its run (third bench session, library 0.3.3): 8.6 s of hiss, the other station's carrier, its identification burst from 9.00 s (the first key-up of that station's run), its callsign in Morse to 15.8 s, then a datagram from 16.35 s.
+/// The identification burst is found at its first sample and its header reads, and its payload does not decode, though it is as strong as the datagram that follows and decodes (packet-net/pdn-soundmodem#981). No test asserts on it yet.</item>
 /// </list>
 /// With the receiver's squelch open, the modem hears loud hiss whenever nobody transmits. Noise gives candidates, more of them for a while after another station's carrier has been heard. Each candidate whose header did not read
 /// used to hold the channel for its opening and a second more, and they ran together into spells of tens of seconds in which nothing was on the air. These pin what the channel now does on that noise, and that real bursts in it are

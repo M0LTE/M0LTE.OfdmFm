@@ -324,6 +324,33 @@ public class StationReportTests
     }
 
     [Fact]
+    public void The_Sender_Does_Not_Start_A_New_Burst_That_The_Requested_Report_Would_Key_Over()
+    {
+        // packet-net/pdn-soundmodem#902: a one-way flood of 300-byte datagrams over a clean path, reports asked for. B's requested report is due 1.5 s after the burst it answers; A has its next datagram ready at once.
+        // Before the reserved reply turn of #986 A could start that burst just before the report and the report keyed over it. The turn now holds A until B is heard or the turn ends.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.RunTo(6);
+        rig.Send(1, 2, 201, length: 300, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => b.Received.Count == 1);
+        long end = EndOfLast(a);
+        long due = end + Station.AskedReportWaitSamples;
+        rig.Send(1, 2, 202, length: 300, reportWanted: true).Should().Be(SendResult.Accepted);
+        rig.Run(20);
+
+        b.Transmissions.Should().NotBeEmpty("B sent the requested report");
+        SimTransmission report = b.Transmissions[0];
+        report.Start.Should().Be(due, "the requested report goes alone when its wait runs out");
+        a.Transmissions.Should().HaveCountGreaterThanOrEqualTo(2, "A sent its next burst as well");
+        SimTransmission next = a.Transmissions[1];
+        next.Start.Should().BeGreaterThanOrEqualTo(report.Start + report.Length, "A did not key over the report it asked for");
+        bool overlap = next.Start < report.Start + report.Length && report.Start < next.Start + next.Length;
+        overlap.Should().BeFalse("the two bursts do not overlap");
+        Hostile.Say($"requested report due {Seconds(due)} s, report {Seconds(report.Start)} to {Seconds(report.Start + report.Length)} s, next burst from A at {Seconds(next.Start)} s");
+    }
+
+    [Fact]
     public void A_Requested_Report_Goes_Alone_Once_The_Wait_Has_Passed_With_Nothing_Going_Back_And_Then_The_Reporter_Goes_Straight_On_With_Its_Own_Data()
     {
         var rig = new SimRig(2);

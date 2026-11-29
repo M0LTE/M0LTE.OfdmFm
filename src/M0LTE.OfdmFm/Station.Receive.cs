@@ -705,8 +705,8 @@ public sealed partial class Station
         NoteSenderOfHeader(header.Sender);
         if (header.Sender != _number)
         {
-            // Anything heard from a station, whatever it was for: the answer wait of step 5 reads this (sample clock at the read).
-            _heardAt[header.Sender] = SampleCount;
+            // A report for this station or a burst addressed to it answers the wait for a report; other bursts from it extend the wait.
+            NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
         }
 
         foreach (Extent e in _extents)

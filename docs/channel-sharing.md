@@ -91,8 +91,8 @@ Kept from the first form:
 
 - **Always draw a random wait before ordinary traffic** (#899). Before this slice, two stations given traffic at the same moment on a quiet channel collided every time. **Built 28 November 2026:** the draw is made for each request when it becomes ready to go and counted from then, so a station on an idle channel waits 0.8 s plus its drawn slots. Over seeds 1 to 8, two stations given a datagram at the same sample collided on 8 of 8 seeds before and 1 of 8 after, with detection alone and with a carrier indication; the two-station exchange of 5 datagrams each way took 18.94 s before and 9.99 s after from first datagram to last reply (detection alone), and 18.26 s before and 15.43 s after (carrier indication). The mechanism and the full figures are in docs/station-design.md, "Sharing the channel: a random wait before all ordinary traffic, as fixed".
 - **The station just spoken to answers first**, with no random wait, so a two-way exchange is not slowed. **Built 28 November 2026 with #899:** a station that has just received a data burst addressed to it and has its answer ready within a second sends it in the first slot, by the same "going straight on" the lone report and the identification use. Before, the answer went first on 5 of 8 seeds with detection alone and 4 of 8 with a carrier indication; after, the station just spoken to went first on all 8, either way.
-- **Do not start over an answer that was asked for** (#902).
-- **Only a report or a burst for this station answers the question** (#901).
+- **Do not start over an answer that was asked for** (#902). **Built 29 November 2026 by the reserved reply turn of #986:** after a data burst addressed to one station the turn belongs to that station, so the sender holds its next burst until the report has gone or the turn ends. The requested report also makes the ordinary first-slot clear check. A test pins a one-way 300-byte flood: the report goes at its 1.5 s due (18.82 s in the run) and the next burst from the sender follows at 19.99 s, with no overlap.
+- **Only a report or a burst for this station answers the question** (#901). **Built 29 November 2026:** a report for this station or a burst addressed to it ends the answer wait; any other burst from the neighbour extends it by that burst's airtime, up to twice the original wait, and then the silence stands. The hidden-station figures move as intended and are under "After the answer rule" below.
 
 Changed:
 
@@ -763,3 +763,31 @@ The idle-channel start, the answer and the two-station exchange, each over seeds
 - **Interference at 10 dB weaker.** The warm-up settles on format 27 now, where a burst 10 dB weaker leaves noise 17 dB under it and is not ridden over; at format 26 before, it was. The burst is lost and read as the path failing. This is a dependency of the capture model on the format, not a change to the capture model; recorded in `HostileInterferenceTests`.
 - **A known hint edge.** A failed report about an older burst that arrives before a newer burst's verdict has been applied names the newer one; the report's wire form cannot say which burst it is about (the edge recorded in `docs/station-design.md`, "Bugs"). On #38's code the random-number soak at seed 5 (2 s, detection alone) gave 8 hints that named a burst which arrived. The #966 carrier-sense change and the #986 reply turn moved the timing, and on 0.3.6 the same soak gives 0 wrong hints on all eight seeds. The reply turn makes it rare: a failed report owed after a burst addressed to the station waits for the addressee's turn, and the turn covers the verdict's application. The path remains if a report is delayed past the addressee's turn. If it is ever seen, the fix is option C: keep the previous burst's tags and attribute the report to the latest burst whose verdict is applied. The fixed-number soak still gives none.
 - **One soak check needed widening.** Seed 1 (9 s, detection alone) raised a path report from an announcement, which is a data burst with no datagrams and so has no `Transmitted` event; the soak's "a path report needs a burst or a report" count did not allow for it. The station did nothing wrong: the check now counts announcements (and still passes on all nine runs). No figure changed.
+
+## After the answer rule (#901, #902)
+
+29 November 2026. The same 17 scenarios over seeds 1 to 8, before (0.3.7) and after (0.3.8). #902 was already built by the reply turn of #986, so this run measures #901. Every seed is in `docs/channel-sharing-baseline-by-seed-after-901.md`.
+
+| Scenario | Offered | Delivered before / after | Bursts lost to another station before / after | Silences before / after | Addresses lost before / after | Falls before / after |
+|---|---:|---:|---:|---:|---:|---:|
+| flutter-20hz-0.5 | 306 | 233 / 233 | 15 / 15 | 4 / 4 | 0 / 0 | 0 / 0 |
+| flutter-20hz-0.9 | 306 | 244 / 244 | 16 / 16 | 5 / 5 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.5 | 306 | 240 / 240 | 9 / 9 | 1 / 1 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.9 | 306 | 247 / 247 | 11 / 11 | 1 / 1 | 0 / 0 | 0 / 0 |
+| flutter-off | 306 | 267 / 267 | 7 / 7 | 4 / 4 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.5 | 306 | 246 / 246 | 12 / 12 | 2 / 2 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.9 | 306 | 255 / 255 | 9 / 9 | 3 / 3 | 0 / 0 | 1 / 1 |
+| hidden-impulses | 807 | 529 / 531 | 93 / 95 | 6 / 12 | 0 / 0 | 0 / 0 |
+| hidden-off | 807 | 732 / 732 | 56 / 56 | 4 / 7 | 0 / 0 | 0 / 0 |
+| impulses-heavy | 630 | 405 / 405 | 51 / 51 | 10 / 10 | 0 / 0 | 8 / 8 |
+| impulses-light | 630 | 523 / 523 | 36 / 36 | 5 / 5 | 0 / 0 | 0 / 0 |
+| impulses-moderate | 630 | 472 / 472 | 45 / 45 | 4 / 4 | 0 / 0 | 0 / 0 |
+| impulses-off | 630 | 565 / 565 | 27 / 27 | 5 / 5 | 0 / 0 | 0 / 0 |
+| step-12db | 517 | 443 / 443 | 19 / 19 | 1 / 1 | 0 / 0 | 0 / 0 |
+| step-off | 517 | 460 / 460 | 18 / 18 | 1 / 1 | 0 / 0 | 0 / 0 |
+| three-impulses | 624 | 371 / 368 | 94 / 90 | 45 / 62 | 2 / 5 | 7 / 7 |
+| three-off | 624 | 557 / 557 | 61 / 61 | 3 / 8 | 0 / 0 | 0 / 0 |
+
+The hidden-station rows are the ones that move: the control's silences rise from 4 to 7 with its delivered total unchanged at 732, and with moderate impulses silences rise from 6 to 12 and delivered from 529 to 531. Three stations with impulses lose 3 datagrams in all (371 to 368, -0.81%) while their overlaps fall from 94 to 90; their addresses lost rise from 2 to 5 and their falls stay at 7. No scenario's delivered total falls by more than 3 percent and no scenario's overlaps rise by more than 10 percent.
+
+The hidden station's per-seed silences, before and after, are in the by-seed file; the control moves only on seeds 6, 7 and 8 (0 to 1, 1 to 2, 2 to 3), and the impulses case on seeds 2, 5, 6, 7 and 8 (0 to 1, 0 to 1, 0 to 1, 0 to 2, 4 to 5). That is the intended change: a report the neighbour sent to someone else no longer counts as this station's answer.

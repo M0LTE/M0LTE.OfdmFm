@@ -18,6 +18,8 @@ internal static class HostileScenarios
     /// <summary>Lone reports a station sent to station <paramref name="to"/>.</summary>
     private static int Reports(SimNode n, int to) => n.ModemSent.Where((m, i) => m.Kind == ModemSentKind.Report && n.ModemSentTo[i] == to).Count();
 
+    private static int Announcements(SimNode n, int to) => n.ModemSent.Where((m, i) => m.Kind == ModemSentKind.Announcement && n.ModemSentTo[i] == to).Count();
+
     public static SimRig Make(int stations, int seed, CaptureModel? capture, bool indication, Func<int, int, bool>? locates = null, bool randomNumbers = false)
     {
         var rig = new SimRig(stations, 4800, seed, connect: false, locates: randomNumbers ? (_, _) => false : locates, randomNumbers: randomNumbers);
@@ -175,6 +177,10 @@ internal static class HostileScenarios
     public static HiddenRound HiddenOne(CaptureModel? capture, int seed, double aDb, double cDb, double offsetSeconds, string name)
     {
         SimRig rig = Make(3, seed, capture, false);
+        // The scenario is about the capture model, so both first bursts start at a time the test chose: the ordinary random wait is fixed at no extra slots. Without that the offsets in the
+        // names would be moved by a draw (packet-net/pdn-soundmodem#899).
+        rig.Stations[0].AccessDrawOverride = 0;
+        rig.Stations[2].AccessDrawOverride = 0;
         Pair(rig, 1, 2, SimChannel.Db(aDb));
         Pair(rig, 3, 2, SimChannel.Db(cDb));
         var ledger = new Ledger(rig, seed);
@@ -211,6 +217,13 @@ internal static class HostileScenarios
     public static Interference Interfered(CaptureModel? capture, double fraction, double relativeDb, int seed, bool indication = false, Action<SimRig>? onRig = null)
     {
         SimRig rig = Make(3, seed, capture, indication);
+        // The scenario is about the capture model and the position of the interfering burst, not the access rule: the ordinary random wait is fixed at no extra slots so the warm-up settles on the same
+        // formats it did before the wait was counted from the datagram being ready (packet-net/pdn-soundmodem#899).
+        for (int i = 0; i < 3; i++)
+        {
+            rig.Stations[i].AccessDrawOverride = 0;
+        }
+
         onRig?.Invoke(rig);
         Pair(rig, 1, 2, 0.05);
         rig.Channel.Link(rig.Nodes[2], rig.Nodes[1]).Gain = 0.05 * SimChannel.Db(relativeDb);
@@ -759,7 +772,11 @@ internal static class HostileScenarios
                 }
 
                 int heard = rig.Nodes[x - 1].PathReports.Count(p => p.Address == SimRig.Address(y));
-                int sentLone = randomNumbers ? rig.Nodes[y - 1].ModemSent.Count(m => m.Kind is ModemSentKind.Report or ModemSentKind.Announcement) : Reports(rig.Nodes[y - 1], x); // numbers change in a random run: every lone report y sent is a bound
+                // A path report rides on a burst from y to x or on a lone report (a report or an announcement: an announcement is a burst with no datagrams, so it raises no Transmitted
+                // event and is counted here instead). Packet-net/pdn-soundmodem#899 moved the traffic enough to produce an announcement on its own on seed 1, which the old count did not allow for.
+                int sentLone = randomNumbers
+                    ? rig.Nodes[y - 1].ModemSent.Count(m => m.Kind is ModemSentKind.Report or ModemSentKind.Announcement)
+                    : Reports(rig.Nodes[y - 1], x) + Announcements(rig.Nodes[y - 1], x);
                 int sentData = rig.Nodes[y - 1].Transmitted.Where(t => t.Event.Address == SimRig.Address(x)).Select(t => t.Clock).Distinct().Count();
                 if (heard > sentLone + sentData)
                 {
@@ -781,9 +798,12 @@ internal static class HostileScenarios
 
     // ---- two stations asked to send at nearly the same moment on an idle channel ----
 
-    public sealed record IdleStart(bool Indication, double OffsetSeconds, bool Collided, bool BothDelivered, double StartGapSeconds, List<string> Log);
+    public sealed record IdleStart(bool Indication, double OffsetSeconds, bool Collided, bool BothDelivered, double StartGapSeconds, double SendA, double StartA, double SendB, double StartB, List<string> Log);
 
-    /// <summary>A (1) and B (2) hear each other and a silent C (3) hears both; the channel has been idle since the start; each is given a datagram for the other, B's <paramref name="offsetSeconds"/> after A's.</summary>
+    /// <summary>
+    /// A (1) and B (2) hear each other and a silent C (3) hears both; the channel has been idle since the start; each is given a datagram for C, B's <paramref name="offsetSeconds"/> after A's.
+    /// The destination is C and not each other so that the rule that a station just spoken to answers first does not hide the ordinary random wait this scenario is about.
+    /// </summary>
     public static IdleStart IdleStartOffset(CaptureModel? capture, bool indication, double offsetSeconds, int seed = 1)
     {
         SimRig rig = Make(3, seed, capture, indication);
@@ -792,13 +812,99 @@ internal static class HostileScenarios
         Pair(rig, 2, 3, 1.0);
         var ledger = new Ledger(rig, seed);
         rig.RunTo(20);
-        SentItem a = ledger.Send(1, 2);
+        SentItem a = ledger.Send(1, 3);
         rig.Run(offsetSeconds);
-        SentItem b = ledger.Send(2, 1);
+        SentItem b = ledger.Send(2, 3);
         rig.Run(30);
         (_, int pairs) = Hostile.Collisions(rig.Channel);
-        double gap = rig.Nodes[0].Transmissions.Count > 0 && rig.Nodes[1].Transmissions.Count > 0 ? (rig.Nodes[1].Transmissions[0].Start - rig.Nodes[0].Transmissions[0].Start) / 48000.0 : -1;
-        return new IdleStart(indication, offsetSeconds, pairs > 0, ledger.Delivered(a) && ledger.Delivered(b), gap, rig.Channel.Log);
+        double startA = rig.Nodes[0].Transmissions.Count > 0 ? rig.Nodes[0].Transmissions[0].Start / 48000.0 : -1;
+        double startB = rig.Nodes[1].Transmissions.Count > 0 ? rig.Nodes[1].Transmissions[0].Start / 48000.0 : -1;
+        double gap = startA >= 0 && startB >= 0 ? startB - startA : -1;
+        return new IdleStart(indication, offsetSeconds, pairs > 0, ledger.Delivered(a) && ledger.Delivered(b), gap, 20, startA, 20 + offsetSeconds, startB, rig.Channel.Log);
+    }
+
+    // ---- a station just spoken to answers before a third station that is ready at the same moment ----
+
+    public sealed record Answer(bool Indication, double Ready, double ReplyStart, double ThirdStart, bool ReplyDelivered, bool ThirdDelivered, List<string> Log);
+
+    /// <summary>
+    /// A (1), B (2) and C (3) all hear each other. A sends B one datagram at 20 s. When B has it, B sends its answer to A and C sends a datagram of its own to A at the same sample:
+    /// B was just spoken to and answers in the first slot, while C waits its ordinary draw. Both answers are ordinary traffic, so only the "just spoken to" rule can put B first.
+    /// </summary>
+    public static Answer Answering(CaptureModel? capture, int seed, bool indication)
+    {
+        SimRig rig = Make(3, seed, capture, indication);
+        Pair(rig, 1, 2, 1.0);
+        Pair(rig, 1, 3, 1.0);
+        Pair(rig, 2, 3, 1.0);
+        var ledger = new Ledger(rig, seed);
+        rig.RunTo(20);
+        _ = ledger.Send(1, 2, length: 100);
+        int before = rig.Nodes[1].Received.Count;
+        while (rig.Nodes[1].Received.Count == before && rig.Channel.Clock < 40 * 48000)
+        {
+            rig.Channel.Run(rig.Channel.Clock + 4800);
+        }
+
+        long ready = rig.Channel.Clock;
+        SentItem reply = ledger.Send(2, 1, length: 100);
+        SentItem third = ledger.Send(3, 1, length: 100);
+        rig.Channel.Run(ready + 30 * 48000);
+        double replyStart = rig.Nodes[1].Transmissions.Count > 0 ? rig.Nodes[1].Transmissions[0].Start / 48000.0 : -1;
+        double thirdStart = rig.Nodes[2].Transmissions.Count > 0 ? rig.Nodes[2].Transmissions[0].Start / 48000.0 : -1;
+        return new Answer(indication, ready / 48000.0, replyStart, thirdStart, ledger.Delivered(reply), ledger.Delivered(third), rig.Channel.Log);
+    }
+
+    // ---- a two-station exchange, first datagram to last reply: the cost of the ordinary wait ----
+
+    public sealed record Exchange(bool Indication, double FirstSend, double LastReply, double Seconds, int SentA, int SentB, int GotA, int GotB, List<string> Log);
+
+    /// <summary>
+    /// A (1) and B (2) on a good path, each answering the other as soon as its host has the datagram (at its next 0.05 s turn). A sends first; <paramref name="each"/> datagrams go each way.
+    /// The time measured is from A's first datagram being handed to its station to A receiving B's last reply.
+    /// </summary>
+    public static Exchange Exchanging(int seed, bool indication, int each = 5, int length = 100)
+    {
+        SimRig rig = Make(2, seed, null, indication);
+        Pair(rig, 1, 2, 1.0);
+        var ledger = new Ledger(rig, seed) { MaxAttempts = 1 };
+        rig.RunTo(20);
+        long first = rig.Channel.Clock;
+        ledger.Send(1, 2, length);
+        int sentA = 1;
+        int sentB = 0;
+        int gotA = 0;
+        int gotB = 0;
+        int seenA = 0;
+        int seenB = 0;
+        while ((sentA < each || sentB < each || gotA < each || gotB < each) && rig.Channel.Clock < first + (200L * 48000))
+        {
+            rig.Channel.Run(rig.Channel.Clock + 2400);
+            while (seenB < rig.Nodes[1].Received.Count)
+            {
+                seenB++;
+                gotB++;
+                if (sentB < each)
+                {
+                    ledger.Send(2, 1, length);
+                    sentB++;
+                }
+            }
+
+            while (seenA < rig.Nodes[0].Received.Count)
+            {
+                seenA++;
+                gotA++;
+                if (sentA < each)
+                {
+                    ledger.Send(1, 2, length);
+                    sentA++;
+                }
+            }
+        }
+
+        double last = rig.Nodes[0].Received.Count > 0 ? rig.Nodes[0].Received[^1].Clock / 48000.0 : -1;
+        return new Exchange(indication, first / 48000.0, last, last - (first / 48000.0), sentA, sentB, gotA, gotB, rig.Channel.Log);
     }
 
     // ---- a flood ----

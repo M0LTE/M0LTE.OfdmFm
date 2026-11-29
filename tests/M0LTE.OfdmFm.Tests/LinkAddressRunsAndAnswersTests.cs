@@ -211,8 +211,13 @@ public class LinkAddressRunsAndAnswersTests
 
         // The same queue is found by the full address, and by the key: Cancel takes either.
         rig.Stations[1].Send(SimRig.Datagram(201, 30), S(1), S(2), LinkProtocol.NoLayer3, new HostTag(201)).Should().Be(SendResult.Accepted);
+        while (b.Transmitted.Count < 2)
+        {
+            rig.Run(0.5);
+        }
+
         rig.Stations[1].Send(SimRig.Datagram(202, 30), S(1), S(2), LinkProtocol.NoLayer3, new HostTag(202)).Should().Be(SendResult.Accepted);
-        rig.Stations[1].QueuedFor(sender).Should().Be(1, "the first went into a burst at once, the second waits");
+        rig.Stations[1].QueuedFor(sender).Should().Be(1, "the first went out before the second was offered, so the second waits its ordinary draw");
         rig.Stations[1].Cancel(sender).Should().Be(1);
         rig.Stations[1].QueuedFor(S(1)).Should().Be(0);
     }

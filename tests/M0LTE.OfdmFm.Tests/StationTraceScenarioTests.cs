@@ -25,10 +25,10 @@ public class StationTraceScenarioTests
             "   8.77  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
             "  11.57  Told by S2: we can send at 70.4 kbit/s",
             "  12.82  Told by S2: we can send at 70.4 kbit/s",
-            "  20.78  Heard S2: 1 datagram, signal 52 dB",
-            "  20.78  Path from S2 is good for 70.4 kbit/s",
-            "  21.85  Told S2 it can send at 70.4 kbit/s",
-            "  40.00  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air");
+            "  21.20  Heard S2: 1 datagram, signal 52 dB",
+            "  21.20  Path from S2 is good for 70.4 kbit/s",
+            "  22.65  Told S2 it can send at 70.4 kbit/s",
+            "  40.80  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air");
 
         // S2 has not sent to S1's address until 20 s, so it knows S1 by its key until then.
         s2.Lines.Should().Equal(
@@ -37,9 +37,9 @@ public class StationTraceScenarioTests
             "  10.89  Told address f3b8bcd6 it can send at 70.4 kbit/s",
             "  11.15  Heard address f3b8bcd6: 1 datagram, signal 74 dB",
             "  12.34  Told address f3b8bcd6 it can send at 70.4 kbit/s",
-            "  20.00  Sent 1 datagram to S1 at 54.9 kbit/s, 0.35 s on air, report asked for",
-            "  22.45  Told by S1: we can send at 70.4 kbit/s",
-            "  40.46  Heard S1: 1 datagram, signal 51 dB");
+            "  20.80  Sent 1 datagram to S1 at 54.9 kbit/s, 0.35 s on air, report asked for",
+            "  23.29  Told by S1: we can send at 70.4 kbit/s",
+            "  41.30  Heard S1: 1 datagram, signal 52 dB");
     }
 
     [Fact]
@@ -49,39 +49,39 @@ public class StationTraceScenarioTests
 
         // S1 is out of hearing of S2 until 12 s. It hears S3 talk to S2 (a station it knows nothing of), then asks for S2 by sending to everyone for it, is answered, and sends to everyone.
         s1.Lines.Should().Equal(
-            "  12.41  Heard address fa3a87b8: 1 datagram for station 2, signal 49 dB",
-            "  12.41  Path from address fa3a87b8 is good for 70.4 kbit/s",
-            "  22.00  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air",
-            "  26.22  Found S2",
-            "  26.22  Heard S2: no datagrams, signal 49 dB",
-            "  26.22  Path from S2 is good for 70.4 kbit/s",
-            "  26.22  Told by S2: we can send at 70.4 kbit/s",
-            "  40.00  Sent 1 datagram to everyone at 0.25 kbit/s, 2.07 s on air");
+            "  14.08  Heard address fa3a87b8: 1 datagram for station 2, signal 49 dB",
+            "  14.08  Path from address fa3a87b8 is good for 70.4 kbit/s",
+            "  22.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air",
+            "  27.06  Found S2",
+            "  27.06  Heard S2: no datagrams, signal 49 dB",
+            "  27.06  Path from S2 is good for 70.4 kbit/s",
+            "  27.06  Told by S2: we can send at 70.4 kbit/s",
+            "  40.80  Sent 1 datagram to everyone at 0.25 kbit/s, 2.07 s on air");
 
         // S2 asks for S3 by sending to everyone for it; S3 answers by sending it a datagram. Later S1's burst for S2 reaches it, and S2, which has sent from the address S1 asked for, tells S1 that it is here.
         s2.Lines.Should().Equal(
             "   5.80  Sent 1 datagram to everyone for S3 at 0.25 kbit/s, 2.24 s on air",
-            "  12.41  Found S3",
-            "  12.41  Heard S3: 1 datagram, signal 49 dB",
-            "  12.41  Path from S3 is good for 70.4 kbit/s",
-            "  12.41  Told by S3: we can send at 70.4 kbit/s",
-            "  13.85  Told S3 it can send at 70.4 kbit/s",
-            "  24.55  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
-            "  24.55  Path from address f3b8bcd6 is good for 70.4 kbit/s",
-            "  25.74  Told address f3b8bcd6 that S2 is here",
-            "  42.13  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  14.08  Found S3",
+            "  14.08  Heard S3: 1 datagram, signal 49 dB",
+            "  14.08  Path from S3 is good for 70.4 kbit/s",
+            "  14.08  Told by S3: we can send at 70.4 kbit/s",
+            "  15.55  Told S3 it can send at 70.4 kbit/s",
+            "  25.39  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.39  Path from address f3b8bcd6 is good for 70.4 kbit/s",
+            "  26.54  Told address f3b8bcd6 that S2 is here",
+            "  42.97  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
 
         // S3 overhears all of it: it is asked for (not yet a station that has sent from the address, so nothing is owed), it talks to S2, and it hears the answer S2 gives S1.
         s3.Lines.Should().Equal(
             "   8.22  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 72 dB",
             "   8.22  Path from address fefb9a0f is good for 70.4 kbit/s",
-            "  12.00  Told S2 it can send at 70.4 kbit/s",
-            "  12.00  Sent 1 datagram to S2 at 54.9 kbit/s, 0.35 s on air, report asked for",
-            "  14.50  Told by S2: we can send at 70.4 kbit/s",
-            "  24.55  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
-            "  24.55  Path from address f3b8bcd6 is good for 70.4 kbit/s",
-            "  26.22  Heard S2: no datagrams for address f3b8bcd6, signal 49 dB",
-            "  42.13  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  13.70  Told S2 it can send at 70.4 kbit/s",
+            "  13.70  Sent 1 datagram to S2 at 54.9 kbit/s, 0.35 s on air, report asked for",
+            "  16.17  Told by S2: we can send at 70.4 kbit/s",
+            "  25.39  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.39  Path from address f3b8bcd6 is good for 70.4 kbit/s",
+            "  27.06  Heard S2: no datagrams for address f3b8bcd6, signal 49 dB",
+            "  42.97  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
     }
 
     // ---- identity ----
@@ -195,12 +195,12 @@ public class StationTraceScenarioTests
         s1.LinesAt(TraceLevel.Flow).Should().Equal(
             "   5.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
             "  14.83  No answer from S2 (1 of 3)",
-            "  27.00  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  36.03  No answer from S2 (2 of 3)",
-            "  52.00  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  61.03  No answer from S2 (3 of 3)",
-            "  61.03  Lost track of S2: sending to everyone until it is heard again",
-            "  77.00  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air");
+            "  27.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
+            "  36.83  No answer from S2 (2 of 3)",
+            "  52.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
+            "  61.83  No answer from S2 (3 of 3)",
+            "  61.83  Lost track of S2: sending to everyone until it is heard again",
+            "  77.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air");
         s2.Events.Should().BeEmpty("it heard nothing and sent nothing");
 
         // The wait, in detail: how long is waited, what is chosen and why, and the answer that did not come.
@@ -217,8 +217,8 @@ public class StationTraceScenarioTests
             "  27.00  Queued a 30 byte datagram for S2: 1 waiting",
             "  27.00  Asked to send datagrams: needs the channel clear for 0.8 s plus a random wait",
             "  27.00  Drew a random wait of 0 s: slot 1 of 2, 0.9 s each",
-            "  27.00  Chose 0.25 kbit/s for S2 [format 192]: nothing known of them yet, asking for a report",
-            "  27.00  Clear to send datagrams after waiting 0 s");
+            "  27.00  Can send at 27.80 if the channel stays clear",
+            "  27.80  Chose 0.25 kbit/s for S2 [format 192]: nothing known of them yet, asking for a report");
         s1.Texts.Should().Contain("Chose 0.25 kbit/s for S2 [format 192]: two silences running, two steps slower, asking for a report");
         s1.Texts.Should().Contain("Chose 0.25 kbit/s for S2 [format 192]: address not located, first contact format");
 
@@ -236,16 +236,16 @@ public class StationTraceScenarioTests
     {
         (TraceTap s1, TraceTap s2, TraceTap s3) = TraceScenarios.Interference();
 
-        // The burst from S1 (a long one at 37.9 kbit/s) was keyed over by S3 half way through: S2 heard it, could not decode it, knew something else had landed on it, and told S1.
-        s2.LinesAt(TraceLevel.Flow).SkipWhile(l => !l.StartsWith("  63.49  Heard S1 but could not decode", StringComparison.Ordinal)).Take(3).Should().Equal(
-            "  63.49  Heard S1 but could not decode it",
-            "  63.49  Something else landed on the burst from S1: not used to judge the path",
-            "  63.49  Told S1 its burst was not decoded: it can send at 37.9 kbit/s");
+        // The burst from S1 (a long one at 42.9 kbit/s) was keyed over by S3 half way through: S2 heard it, could not decode it, knew something else had landed on it, and told S1.
+        s2.LinesAt(TraceLevel.Flow).SkipWhile(l => !l.StartsWith("  63.90  Heard S1 but could not decode", StringComparison.Ordinal)).Take(3).Should().Equal(
+            "  63.90  Heard S1 but could not decode it",
+            "  63.90  Something else landed on the burst from S1: not used to judge the path",
+            "  63.91  Told S1 its burst was not decoded: it can send at 42.9 kbit/s");
         s2.Texts.Should().Contain("Owing S1 a report: its burst was not decoded");
-        s2.LinesAt(TraceLevel.Flow).Should().Contain("  34.60  Path from S1 is good for 37.9 kbit/s (was 42.9)", "an earlier burst the station could not decode brought the rate down");
-        s1.LinesAt(TraceLevel.Flow).Should().Contain("  63.90  Told by S2: our burst was not decoded, we can send at 37.9 kbit/s");
+        s2.LinesAt(TraceLevel.Flow).Should().Contain("  21.20  Path from S1 is good for 42.9 kbit/s (was 33.5)", "an earlier burst raised the rate");
+        s1.LinesAt(TraceLevel.Flow).Should().Contain("  64.32  Told by S2: our burst was not decoded, we can send at 42.9 kbit/s");
         s1.Texts.Should().Contain("Told the host that its burst to S2 was not decoded: 1 datagram");
-        s1.Texts.Should().Contain("Holding ordinary traffic until 64.66: report from S2");
+        s1.Texts.Should().Contain("Holding ordinary traffic until 65.08: report from S2");
 
         // S2's lines are not the only ones in the run that mention the datagram: S3 did the keying, and it said nothing of what it was keying over.
         s3.Texts.Should().NotContain(t => t.StartsWith("Heard", StringComparison.Ordinal) && t.Contains("could not decode", StringComparison.Ordinal));
@@ -288,16 +288,16 @@ public class StationTraceScenarioTests
     {
         ScenarioRun run = TraceScenarios.ClashRun(TraceSetting.Flow);
         TraceTap[] taps = [run.Taps[0]!, run.Taps[1]!, run.Taps[2]!];
-        taps[2].Lines.Should().Contain("  15.34  Station number 7 is in use by two stations: will tell the later one to move");
-        taps[2].Lines.Should().Contain("  23.68  Sent identification as M0S3, 1.19 s on air", "the station has never identified, so the identification goes before the notice");
-        taps[2].Lines.Should().Contain("  25.02  Told the station using number 7 to move");
-        taps[0].Lines.Should().Contain("  26.64  Heard a notice that the station using number 7 must move");
-        taps[1].Lines.Should().Contain("  26.64  Heard a notice that the station using number 7 must move");
-        taps[1].Lines.Should().Contain("  26.64  Changed station number from 7 to 48: told to move by another station");
+        taps[2].Lines.Should().Contain("  16.17  Station number 7 is in use by two stations: will tell the later one to move");
+        taps[2].Lines.Should().Contain("  26.22  Sent identification as M0S3, 1.19 s on air", "the station has never identified, so the identification goes before the notice");
+        taps[2].Lines.Should().Contain("  27.56  Told the station using number 7 to move");
+        taps[0].Lines.Should().Contain("  29.15  Heard a notice that the station using number 7 must move");
+        taps[1].Lines.Should().Contain("  29.15  Heard a notice that the station using number 7 must move");
+        taps[1].Lines.Should().Contain("  29.15  Changed station number from 7 to 48: told to move by another station");
         taps[0].Texts.Should().NotContain(t => t.StartsWith("Changed", StringComparison.Ordinal), "the notice named the later station, and the first stays");
 
         TraceTap detail = TraceScenarios.ClashRun(TraceSetting.Detail).Taps[2]!;
-        detail.Lines.Should().Contain("  15.34  Forgot station 7: its number is in use by two stations", "nothing the host sent to lived there, so the detail says what Flow had no address to say");
+        detail.Lines.Should().Contain("  16.17  Forgot station 7: its number is in use by two stations", "nothing the host sent to lived there, so the detail says what Flow had no address to say");
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public class StationTraceScenarioTests
         // Station 3's host sends from the address S2: S1 has S2 at station 2, and finds it at station 3.
         rig.Stations[2].Send(SimRig.Datagram(9, 20), SimRig.Address(1), SimRig.Address(2), LinkProtocol.NoLayer3, new HostTag(9)).Should().Be(SendResult.Accepted);
         rig.RunTo(40);
-        s1.Lines.Should().Contain("  14.50  Found S2 at station 3, was at station 2");
+        s1.Lines.Should().Contain("  16.17  Found S2 at station 3, was at station 2");
     }
 
     // ---- the audio layer's side ----

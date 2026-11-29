@@ -1202,6 +1202,22 @@ public sealed partial class Station
 
             if (valid && (mine || everyone))
             {
+                if (mine)
+                {
+                    // This station was just spoken to: an answer it has ready within a second goes in the first slot (packet-net/pdn-soundmodem#899).
+                    _spokenToAt[sender] = r.End;
+                    _spokenToClear[sender] = _access.ClearSince;
+                    if (SampleCount - r.End <= ChannelAccess.AnswerWindow && HasQueuedAt(sender, expeditedOnly: false))
+                    {
+                        if (WantsDetail())
+                        {
+                            Detail(TraceText.GoingStraightOnAfterData(StationName(sender)));
+                        }
+
+                        _access.GoStraightOn();
+                    }
+                }
+
                 HearingSender = sender;
                 double db = MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers);
                 Addressing addressing = mine ? Addressing.ToThisStation : forKey is null ? Addressing.ToEveryone : Addressing.ForAddressNotYetLocated;

@@ -263,6 +263,9 @@ public class StationNumberClashTests
         rig.RunTo(40);
         acc.Send(3, 2, 2);
         rig.Run(1);
+        // B's ordinary datagram is queued while C's identification is on the air, so the address is still known when the host sends to it and the host is told when it goes. The wait is fixed at one
+        // full slot (packet-net/pdn-soundmodem#899) so B cannot key before it has heard the identification; before the wait was counted from the datagram being ready it went at once.
+        rig.Stations[1].AccessDrawOverride = 1;
         acc.Send(2, 1, 3); // B's host sends to A's address, located at 5: it is queued while C's burst is on the air
         // C's identification now comes before its datagram, so B forgets A's address when it hears it and learns A's again from the announcement that follows: it is looked for at each second and not only at the end.
         bool forgotten = false;

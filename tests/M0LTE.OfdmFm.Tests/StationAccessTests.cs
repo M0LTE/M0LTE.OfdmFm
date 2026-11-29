@@ -540,16 +540,10 @@ public class StationAccessTests
 
         long end = driver.Known.Should().ContainSingle().Subject.Until;
         end.Should().BeCloseTo(placed.End, 4);
-        long expected = Math.Max(end + 48000, end + 38400 + (slots * Station.DetectionLatencySamples));
-        driver.GrantedAt(ordinary).Should().Be(expected);
-        if (slots == 0)
-        {
-            expected.Should().Be(end + 48000, "the hold-off of a second is later than 0.8 s");
-        }
-        else
-        {
-            expected.Should().Be(end + 38400 + Station.DetectionLatencySamples);
-        }
+        long ready = end + 30000;
+        long expected = ready + 38400 + (slots * Station.DetectionLatencySamples);
+        driver.GrantedAt(ordinary).Should().Be(expected, "the ordinary wait is counted from when the datagram became ready, which is after the report hold-off has been applied");
+        expected.Should().BeGreaterThan(end + 48000, "the own wait is later than the second the report holds");
     }
 
     [Fact]
@@ -570,7 +564,7 @@ public class StationAccessTests
         };
         driver.PushTo(stream.Length, Fixed(480));
 
-        driver.GrantedAt(ordinary).Should().Be(driver.Known[0].Until + 38400);
+        driver.GrantedAt(ordinary).Should().Be(driver.Known[0].Until + 30000 + 38400, "no report hold-off: the ordinary wait is counted from when the datagram became ready, and the seed draws no slot");
     }
 
     // ---- start-up and allocation ----

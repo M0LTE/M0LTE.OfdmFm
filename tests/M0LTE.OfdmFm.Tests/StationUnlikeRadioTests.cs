@@ -71,22 +71,22 @@ public class StationUnlikeRadioTests
     // every row moved, and the old figures are kept beside each new one below ("was"). The same invariants hold on every row: each loss is reported at once and named in a hint (lost bursts equal hints), nothing arrives twice, the control loses nothing.
     public static TheoryData<double, double, Outcome> Cases => new()
     {
-        // A good path: the narrow station is sent formats up to 6.5 and 8 kHz wide for 37 of 40 bursts and loses four of them (seven before link addresses), spread right through the run, and each is reported at once and named in a hint (four failed reports from the narrow
-        // station, one other, and the wide station's one); reports change nothing about which formats it is sent. It hears the wide station's fast formats well enough to settle on 28
-        // (48.5 kbit/s, band 0) and 61 and 62 (band 1) for it, and 70 kbit/s the other way, where nothing is lost. Its estimate of the path from the wide station falls from 40 dB at 2 kHz to 19 dB at 6 kHz (39 and 17 before link addresses): it does know.
-        // Now 6 lost of 40 one way (was 4: "7,17,31,39"), 39 of 40 above 3 kHz (was 37), the narrow station sending 9 reports (was 5) and 6 hints (was 4); the wide station is sent above 3 kHz 40 of 40 times (was 38).
-        { 1.0, 3000, new Outcome(40, "2,4,10,17,33,39", 39, 28, 40, "", 40, 31, 40, 19, 1, 9, 6) },
+        // A good path: the narrow station is sent formats up to 6.5 and 8 kHz wide for 39 of 40 bursts and loses eight of them (four before link addresses, six before packet-net/pdn-soundmodem#899), spread right through the run, and each is reported at once and named in a hint (12 reports from the narrow
+        // station, one other, and the wide station's one; 8 hints). It hears the wide station's fast formats well enough to settle on 28 (48.5 kbit/s, band 0) and 61 and 62 (band 1) for it, and 70 kbit/s the other way, where nothing is lost. Its estimate of the path from the wide station falls from 41 dB at 2 kHz to 19 dB at 6 kHz: it does know.
+        // 28 November 2026, packet-net/pdn-soundmodem#899: the wait moved the timing, two more bursts were lost and each was named in a hint; the formats it is sent and the other way are unchanged.
+        { 1.0, 3000, new Outcome(40, "2,4,10,17,22,24,35,39", 39, 28, 40, "", 40, 31, 41, 19, 1, 12, 8) },
 
-        // A weaker path (20 dB down): the same pattern, four lost of 40 one way (five before link addresses) and one the other.
-        // Now 5 lost of 40 one way (was 4: "12,17,22,39"), above 3 kHz 39 (was 37) and 40 the other way (was 38), 5 hints (was 4).
-        { 0.1, 3000, new Outcome(40, "3,13,17,22,39", 39, 28, 40, "25", 40, 30, 35, 18, 2, 7, 5) },
+        // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
+        // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).
+        { 0.1, 3000, new Outcome(40, "3,12,19,33,39", 39, 28, 40, "", 40, 30, 33, 20, 1, 7, 5) },
 
-        // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB. The old figure came from the placeholder above each narrow burst's band, not from the path.
-        { 0.03, 3000, new Outcome(40, "8,13", 39, 25, 40, "", 40, 26, 24, 13, 1, 3, 2) },
+        // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
+        // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).
+        { 0.03, 3000, new Outcome(40, "8,13", 39, 25, 40, "", 40, 26, 26, 13, 1, 3, 2) },
 
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.
-        // Was 38 and 39 above 3 kHz.
-        { 1.0, 0, new Outcome(40, "", 39, 31, 40, "", 40, 31, 54, 46, 1, 1, 0) },
+        // 28 November 2026, #899: the narrow station's estimate is 56 dB at 2 kHz and 49 at 6 kHz (was 54 and 46); nothing is lost.
+        { 1.0, 0, new Outcome(40, "", 39, 31, 40, "", 40, 31, 56, 49, 1, 1, 0) },
     };
 
     [Theory]

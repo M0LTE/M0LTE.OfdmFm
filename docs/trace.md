@@ -89,6 +89,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams` | The host was given the hint that a burst was not decoded. |
 | Detail | `Holding ordinary traffic until 12.26: report from GB7RDG-1` | A report for this station came in. Ordinary traffic waits a second from its end; the sender of the report is usually about to reply. |
 | Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | This station sent a lone report and has data for the same station. |
+| Detail | `Going straight on to GB7RDG-1 after its datagram: no random wait` | This station was just sent a datagram and has an answer for the same station ready within a second: it goes in the first slot. |
 | Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows a lone report and its identification, goes straight after it. |
 | Detail | `Holding all traffic until 14.62: GB7RDG-1 is sending its callsign after its identification` | An identification burst said its sender goes on sending for a while after it (its callsign in Morse). Nothing goes until then, a lone report included. |
 
@@ -153,7 +154,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 |---|---|---|
 | Detail | `Asked to send datagrams: needs the channel clear for 0.8 s plus a random wait` | A request to transmit was made: ordinary traffic. What it is for is one of the kinds listed under Reasons and kinds. |
 | Detail | `Asked to send a report: needs the channel clear for 0.05 s` | The same for a report, an announcement, an identification or an expedited datagram: the first slot. |
-| Detail | `Drew a random wait of 0.9 s: slot 2 of 2, 0.9 s each` | A random wait for ordinary traffic was drawn: a whole number of slots, each the station's own time to notice a carrier, drawn afresh each time the channel has been busy. |
+| Detail | `Drew a random wait of 0.9 s: slot 2 of 2, 0.9 s each` | A random wait for ordinary traffic was drawn for a request that just became ready: a whole number of slots, each the station's own time to notice a carrier. The wait is counted from the later of that moment and the channel being clear, so a station always waits its draw after deciding to send. |
 | Detail | `Can send at 18.40 if the channel stays clear` | When the request at the head of the queue can go. |
 | Detail | `Clear to send datagrams after waiting 1.2 s` | The request was handed to the audio layer to key. |
 | Detail | `Held back datagrams: another station is sending` | A request handed over and not keyed was taken back. The causes are listed under Reasons and kinds. |

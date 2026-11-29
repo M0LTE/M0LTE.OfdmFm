@@ -331,8 +331,9 @@ public class StationIdentificationClockTests
         d.Air.Should().HaveCount(3);
         d.Clocks("due").Should().HaveCount(1);
 
-        // A transmission that begins inside the interval and ends past it is covered: what counts is when it is about to go.
-        d.RunTo(identStart + Interval - 2000);
+        // A transmission that begins inside the interval and ends past it is covered: what counts is when it is about to go. The datagram is offered a second before the interval runs out so that its
+        // ordinary wait (0.8 s plus a drawn slot, packet-net/pdn-soundmodem#899) still leaves the grant inside the interval.
+        d.RunTo(identStart + Interval - 48000);
         d.SendToEveryone(3, length: 200);
         d.RunTo(identStart + Interval + (4L * 48000));
         d.Air.Should().HaveCount(4);

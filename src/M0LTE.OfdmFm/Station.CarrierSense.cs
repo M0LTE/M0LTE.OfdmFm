@@ -31,6 +31,27 @@ public sealed partial class Station
     /// <summary>Samples of unmuted, unquiet audio before the floor is trusted: 5 s, the same start-up the detector's own estimate uses.</summary>
     private const int FloorWarmSamples = 5 * 48000;
 
+    /// <summary>The length of a block the floor's steadiness is judged over: 100 ms.</summary>
+    private const int FloorBlockSamples = 4800;
+
+    /// <summary>Blocks in the steady stretch the floor is read from: 20, two seconds. Long enough that a burst or an impulse cannot pass for hiss, short enough that a station started under a carrier recovers soon after it goes.</summary>
+    private const int FloorWindowBlocks = 20;
+
+    /// <summary>Blocks kept: the window plus enough for the two detector frames (1.4 s) that settle a candidate's start, rounded up.</summary>
+    private const int FloorBlocksKept = 48;
+
+    /// <summary>The largest ratio between the loudest and quietest block in the window: 2 (3 dB). Plain hiss is far steadier; a burst or an impulse is not.</summary>
+    private const double FloorSteadyShare = 2.0;
+
+    /// <summary>The largest ratio between a block's peak smoothed power and its mean: 8 (9 dB). A short impulse is a spike; plain hiss is not.</summary>
+    private const double FloorPeakShare = 8.0;
+
+    /// <summary>The band must be at least this share of the whole audio's power for a floor to be hiss rather than a carrier: 0.005 (-23 dB). The bench's hiss is about -18 dB; a bare carrier's residual is far below it.</summary>
+    private const double FloorBandShare = 0.005;
+
+    /// <summary>If a floor has not become trusted within this many samples (30 s), it is read again from a later steady stretch. A station that started under a long carrier, or read a level that was not hiss, gets another chance.</summary>
+    private const int FloorRetrySamples = 30 * 48000;
+
     /// <summary>Samples after the station's own transmission (and the mute that follows) before the sense is trusted again: 0.5 s. The radio may still be deaf then, and its silence would otherwise look like a carrier.</summary>
     private const int RearmSamples = 24000;
 
@@ -63,8 +84,6 @@ public sealed partial class Station
     private int _belowRun;
     private int _aboveRun;
     private int _goodSamples;
-    private int _observedSamples;
-    private bool _floorAttempted;
     private int _rearmRun;
     private bool _rearming;
     private bool _transition;
@@ -72,6 +91,24 @@ public sealed partial class Station
     private bool _boundAnnounce;
     private long _ownMuteFrom = long.MaxValue;
     private long _ownMuteUntil = long.MinValue;
+
+    // The steady stretches the floor is read from (docs/station-design.md, "Carrier sense from the receiver's audio"). A window is accepted only if every block in it was unmuted and unoccupied, steady, and
+    // no burst or strong candidate began in it; the two detector frames after the window are left for candidates to settle before it is used.
+    private readonly double[] _floorBlockBand = new double[FloorBlocksKept];
+    private readonly double[] _floorBlockOverall = new double[FloorBlocksKept];
+    private readonly long[] _floorBlockEnd = new long[FloorBlocksKept];
+    private readonly bool[] _floorBlockClean = new bool[FloorBlocksKept];
+    private int _floorBlockNext;
+    private int _floorBlocksStored;
+    private long _floorBlockLastIndex = long.MinValue;
+    private int _floorBlockCount;
+    private double _floorBlockBandSum;
+    private double _floorBlockOverallSum;
+    private double _floorBlockBandMax;
+    private double _floorBlockOverallMax;
+    private bool _floorBlockCleanNow;
+    private long _lastBurstOrCandidate = long.MinValue;
+    private long _floorReadAt;
 
     /// <summary>The measure of the band now, dBFS (10 times the logarithm of its mean square). For tests.</summary>
     internal double CarrierSenseBandDb => 10 * Math.Log10(Math.Max(_bandPower, 1e-30));
@@ -168,22 +205,24 @@ public sealed partial class Station
             _bandPower += alpha * ((v * v) - _bandPower);
             _overallPower += overallAlpha * ((x * x) - _overallPower);
 
-            // The floors: taken from the levels themselves once 0.25 s is in, then followed upward slowly and never down. A carrier is below the band's floor by construction, so it can never pull it down.
-            if (_observedSamples++ < SampleRate / 4)
+            // Until there is a floor, gather the steady, unoccupied blocks it will be read from. A carrier is below the band's floor by construction, so once read it is never moved down.
+            if (_floorPower <= 0)
             {
-                continue;
+                AccumulateFloorBlock(index);
             }
 
-            if (!_floorAttempted)
+            if (_floorPower > 0 && !_floorWarm && index - _floorReadAt >= FloorRetrySamples)
             {
-                // The floor is read once, from the receiver's level at start-up. If it is too quiet then, the receiver has no usable hiss and the station keeps to burst detection: it must not
-                // pick up a later burst or impulse as its floor, which would make the ordinary noise look like a carrier.
-                _floorAttempted = true;
-                if (_bandPower >= MinimumFloorRms * MinimumFloorRms)
-                {
-                    _floorPower = _bandPower;
-                    _overallFloorPower = _overallPower;
-                }
+                // The level read has not become hiss in 30 s: something else was on the air or the receiver changed. Drop it and look for a later steady stretch; the sense stays off until one is found.
+                _floorPower = 0;
+                _overallFloorPower = 0;
+                _floorUsable = false;
+                _goodSamples = 0;
+                _floorBlocksStored = 0;
+                _floorBlockNext = 0;
+                _floorBlockLastIndex = long.MinValue;
+                _floorBlockCount = 0;
+                _floorBlockCleanNow = false;
             }
 
             // A carrier that carries a signal is loud overall even when the top of the band is full of the modem's own splatter; a carrier that has gone gives the hiss back, at the floor.
@@ -289,6 +328,165 @@ public sealed partial class Station
         }
 
         return audio.Length;
+    }
+
+    /// <summary>
+    /// A burst or a candidate that stood clear of the noise began at <paramref name="index"/>: a window of the band that overlaps it is not hiss, so it cannot be the floor.
+    /// </summary>
+    private void CarrierSenseBurstOrCandidate(long index)
+    {
+        if (index > _lastBurstOrCandidate)
+        {
+            _lastBurstOrCandidate = index;
+        }
+    }
+
+    /// <summary>
+    /// Builds the steady stretches the floor may be read from. Blocks of 100 ms are kept with their mean and peak power and whether anything else held the channel during them. When a whole two-second window is
+    /// steady, unoccupied and free of any burst or strong candidate, and the two detector frames after it have passed so that a late candidate could not have begun inside it, the floor is taken from the window's
+    /// mean. A window that a burst or an impulse overlaps never qualifies, so neither can become the floor.
+    /// </summary>
+    private void AccumulateFloorBlock(long index)
+    {
+        if (index != _floorBlockLastIndex + 1)
+        {
+            // A gap (audio the audio layer dropped) says nothing about the band: start again.
+            _floorBlockCount = 0;
+            _floorBlockBandSum = 0;
+            _floorBlockOverallSum = 0;
+            _floorBlockBandMax = 0;
+            _floorBlockOverallMax = 0;
+            _floorBlockCleanNow = false;
+        }
+
+        _floorBlockLastIndex = index;
+        if (_floorBlockCount == 0)
+        {
+            _floorBlockCleanNow = true;
+        }
+
+        if (index >= _ownMuteFrom && index < _ownMuteUntil)
+        {
+            _floorBlockCleanNow = false;
+        }
+
+        if (_access.Busy || _rearming)
+        {
+            _floorBlockCleanNow = false;
+        }
+
+        _floorBlockBandSum += _bandPower;
+        _floorBlockOverallSum += _overallPower;
+        _floorBlockBandMax = Math.Max(_floorBlockBandMax, _bandPower);
+        _floorBlockOverallMax = Math.Max(_floorBlockOverallMax, _overallPower);
+        if (++_floorBlockCount < FloorBlockSamples)
+        {
+            return;
+        }
+
+        double band = _floorBlockBandSum / FloorBlockSamples;
+        double overall = _floorBlockOverallSum / FloorBlockSamples;
+        bool clean = _floorBlockCleanNow
+            && band >= MinimumFloorRms * MinimumFloorRms
+            && band >= overall * FloorBandShare
+            && _floorBlockBandMax <= band * FloorPeakShare
+            && _floorBlockOverallMax <= overall * FloorPeakShare;
+
+        _floorBlockBand[_floorBlockNext] = band;
+        _floorBlockOverall[_floorBlockNext] = overall;
+        _floorBlockEnd[_floorBlockNext] = index + 1;
+        _floorBlockClean[_floorBlockNext] = clean;
+
+        _floorBlockNext = (_floorBlockNext + 1) % FloorBlocksKept;
+        if (_floorBlocksStored < FloorBlocksKept)
+        {
+            _floorBlocksStored++;
+        }
+
+        _floorBlockCount = 0;
+        _floorBlockBandSum = 0;
+        _floorBlockOverallSum = 0;
+        _floorBlockBandMax = 0;
+        _floorBlockOverallMax = 0;
+        _floorBlockCleanNow = false;
+
+        TryReadFloor(index + 1);
+    }
+
+    private void TryReadFloor(long now)
+    {
+        if (_floorPower > 0 || _floorBlocksStored < FloorWindowBlocks)
+        {
+            return;
+        }
+
+        long guard = 2L * Frame;
+        for (int endOffset = 0; endOffset <= _floorBlocksStored - FloorWindowBlocks; endOffset++)
+        {
+            int end = ((_floorBlockNext - 1 - endOffset) % FloorBlocksKept + FloorBlocksKept) % FloorBlocksKept;
+            long windowEnd = _floorBlockEnd[end];
+            if (now - windowEnd < guard)
+            {
+                continue;
+            }
+
+            int start = ((end - (FloorWindowBlocks - 1)) % FloorBlocksKept + FloorBlocksKept) % FloorBlocksKept;
+            long windowStart = _floorBlockEnd[start] - FloorBlockSamples;
+            if (_lastBurstOrCandidate >= windowStart)
+            {
+                continue;
+            }
+
+            double bandMin = double.MaxValue;
+            double bandMax = 0;
+            double overallMin = double.MaxValue;
+            double overallMax = 0;
+            double bandSum = 0;
+            double overallSum = 0;
+            bool clean = true;
+            for (int k = 0; k < FloorWindowBlocks; k++)
+            {
+                int at = (start + k) % FloorBlocksKept;
+                if (!_floorBlockClean[at])
+                {
+                    clean = false;
+                    break;
+                }
+
+                double band = _floorBlockBand[at];
+                double overall = _floorBlockOverall[at];
+                bandMin = Math.Min(bandMin, band);
+                bandMax = Math.Max(bandMax, band);
+                overallMin = Math.Min(overallMin, overall);
+                overallMax = Math.Max(overallMax, overall);
+                bandSum += band;
+                overallSum += overall;
+            }
+
+
+            if (!clean || bandMax > bandMin * FloorSteadyShare || overallMax > overallMin * FloorSteadyShare)
+            {
+                continue;
+            }
+
+            double meanBand = bandSum / FloorWindowBlocks;
+            double meanOverall = overallSum / FloorWindowBlocks;
+            if (meanBand < MinimumFloorRms * MinimumFloorRms || meanBand < meanOverall * FloorBandShare)
+            {
+                continue;
+            }
+
+            _floorPower = meanBand;
+            _overallFloorPower = meanOverall;
+            _floorReadAt = now;
+
+            // The stretch from the window's start to now has been silent and unmuted: it counts towards the five seconds the floor must be trusted over, so the start-up is not delayed by the wait for candidates to settle.
+            _goodSamples = (int)Math.Max(0, now - windowStart);
+            _floorBlockCount = 0;
+
+            return;
+        }
+
     }
 
     /// <summary>

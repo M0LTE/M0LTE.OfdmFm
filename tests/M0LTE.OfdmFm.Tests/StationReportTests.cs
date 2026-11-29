@@ -374,18 +374,29 @@ public class StationReportTests
         rig.Send(1, 2, 900).Should().Be(SendResult.Accepted);
         RunUntil(rig, () => a.Transmitted.Count == 9);
         rig.Run(0.6);
+        // The peer owns a reply turn. Hold its payload verdict too, so it cannot
+        // answer B's request before B gets to send its delayed failure report.
+        rig.Stations[0].ReceivesHeld = true;
         rig.Send(2, 1, 901, priority: SendPriority.Expedited, reportWanted: true).Should().Be(SendResult.Accepted);
         rig.Send(2, 1, 902).Should().Be(SendResult.Accepted);
         RunUntil(rig, () => b.Transmitted.Count == 1);
         rig.Stations[1].AwaitingAnswerFrom(1).Should().BeTrue("B asked and has heard nothing from A since");
         long reports = Count(b);
+        SimTransmission? report = null;
+        rig.Channel.TransmissionStarted += (node, tx) =>
+        {
+            if (node == b && Count(b) == reports + 1)
+            {
+                report ??= tx;
+            }
+        };
         rig.Stations[1].ReceivesHeld = false;
-        RunUntil(rig, () => Count(b) == reports + 1);
-        rig.Run(0.5);
-        SimTransmission report = b.Transmissions.Last(t => t.Length < 100000 && b.ModemSent.Count > 0);
+        RunUntil(rig, () => report != null);
+        long reportEnd = report!.Start + report.Length;
+        rig.Channel.Run(reportEnd);
+        rig.Stations[1].AwaitingAnswerFrom(1).Should().BeTrue("B still has no answer when its report ends");
         RunUntil(rig, () => b.Transmitted.Count == 2, 40);
         SimTransmission data = b.Transmissions[^1];
-        long reportEnd = report.Start + report.Length;
         Console.WriteLine($"waiting for an answer: report ended {Seconds(reportEnd)} s, the queued datagram {(data.Start - reportEnd) / 48000.0:F2} s later");
         data.Start.Should().BeGreaterThanOrEqualTo(reportEnd + ChannelAccess.OwnTail + ChannelAccess.OrdinaryClear);
     }

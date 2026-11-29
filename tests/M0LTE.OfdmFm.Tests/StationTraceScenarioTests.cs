@@ -22,9 +22,10 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Equal(
             "   5.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
             "   7.97  Channel clear: waiting to send 1 datagram to S2",
-            "   8.77  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  11.57  Told by S2: we can send at 70.4 kbit/s",
-            "  12.82  Told by S2: we can send at 70.4 kbit/s",
+            "   9.89  Channel busy: waiting to send 1 datagram to S2",
+            "   9.89  Channel clear: waiting to send 1 datagram to S2",
+            "   9.89  Told by S2: we can send at 70.4 kbit/s",
+            "  10.54  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air",
             "  21.20  Heard S2: 1 datagram, signal 52 dB",
             "  21.20  Path from S2 is good for 70.4 kbit/s",
             "  22.65  Told S2 it can send at 70.4 kbit/s",
@@ -34,9 +35,8 @@ public class StationTraceScenarioTests
         s2.Lines.Should().Equal(
             "   8.22  Heard address f3b8bcd6: 1 datagram, signal 75 dB",
             "   8.22  Path from address f3b8bcd6 is good for 70.4 kbit/s",
-            "  10.89  Told address f3b8bcd6 it can send at 70.4 kbit/s",
-            "  11.15  Heard address f3b8bcd6: 1 datagram, signal 74 dB",
-            "  12.34  Told address f3b8bcd6 it can send at 70.4 kbit/s",
+            "   9.37  Told address f3b8bcd6 it can send at 70.4 kbit/s",
+            "  11.15  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
             "  20.80  Sent 1 datagram to S1 at 54.9 kbit/s, 0.35 s on air, report asked for",
             "  23.29  Told by S1: we can send at 70.4 kbit/s",
             "  41.30  Heard S1: 1 datagram, signal 52 dB");

@@ -10,6 +10,90 @@ public class ChannelAccessTests
 
     private static float[] Burst() => new float[1000];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ordinary_stations_draw_again_at_release_and_keep_each_drawn_slot(bool reportHold)
+    {
+        // Both requests were ready before the hold. Exercise every draw on the short-slot
+        // path, including zero, without relying on particular stations drawing differently.
+        for (int slots = 0; slots < ChannelAccess.SlotsWithCarrierIndication; slots++)
+        {
+            var rig = new AccessRig(1, externalSupplied: true);
+            rig.Clock.AdvanceTo(T);
+            rig.Access.DrawOverride = 0;
+            var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+            long end = T + 10000;
+            long release = end + ChannelAccess.ReportHoldOff;
+            if (reportHold)
+            {
+                rig.Access.HoldUntil(end);
+                rig.Access.HoldOffOrdinaryUntil(release);
+            }
+            else
+            {
+                rig.Access.HeardHeader(1, T, end, reserveFor: 2);
+                release = end + ChannelAccess.AnswerWindow + ChannelAccess.ExternalNotice;
+            }
+
+            rig.Clock.AdvanceTo(release - 1);
+            rig.GrantLog.Should().BeEmpty();
+            rig.Access.Draw.Should().Be(-1, "no slots are spent during the hold");
+            rig.Access.DrawOverride = slots;
+            long expected = release + slots * ChannelAccess.ExternalNotice;
+            rig.Clock.AdvanceTo(expected);
+            rig.GrantedAt(request.Id).Should().Be(expected);
+        }
+    }
+
+    [Fact]
+    public void An_owed_report_stays_first_in_the_queue_but_waits_for_the_reserved_peer()
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.HeardHeader(1, T - 1000, T, reserveFor: 2);
+        rig.Access.Enqueue(Burst(), TransmitClass.Expedited);
+        var report = rig.Access.Enqueue(Burst(), TransmitClass.Report);
+        rig.Clock.AdvanceTo(T + ChannelAccess.AnswerWindow);
+        rig.GrantLog.Should().BeEmpty();
+        rig.Access.HeardHeader(2, T + 1000, rig.Clock.Now, reserveFor: 0);
+        rig.Clock.AdvanceTo(rig.Clock.Now + ChannelAccess.FirstSlotClear);
+        rig.GrantLog.Should().Equal([(report.Id, rig.Clock.Now)]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void An_unanswered_turn_expires_after_readiness_and_notice(bool indication, bool hiss)
+    {
+        var rig = new AccessRig(1, indication);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.SetAudioNoticeReady(hiss);
+        rig.Access.HeardHeader(1, T - 1000, T, reserveFor: 2);
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Expedited);
+        long deadline = T + ChannelAccess.AnswerWindow + (indication || hiss ? ChannelAccess.ExternalNotice : ChannelAccess.DetectionLatency + ChannelAccess.MaxHostLead);
+        rig.Clock.AdvanceTo(deadline - 1);
+        rig.GrantLog.Should().BeEmpty();
+        rig.Clock.AdvanceTo(deadline);
+        rig.GrantedAt(request.Id).Should().Be(deadline);
+    }
+
+    [Fact]
+    public void A_third_station_leaves_the_turn_to_the_named_peer_and_resumes_after_its_reply()
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.HeardHeader(1, T - 1000, T, reserveFor: 2);
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Expedited);
+        rig.Access.HeardHeader(3, T + 1, T + 1000, reserveFor: 0);
+        rig.Clock.AdvanceTo(T + 10000);
+        rig.GrantLog.Should().BeEmpty("station 3 cannot give away station 2's turn");
+        rig.Access.HeardHeader(2, T + 9000, T + 20000, reserveFor: 0);
+        rig.Clock.AdvanceTo(T + 20000 + ChannelAccess.FirstSlotClear);
+        rig.GrantedAt(request.Id).Should().Be(T + 20000 + ChannelAccess.FirstSlotClear);
+    }
+
     [Fact]
     public void A_burst_makes_the_channel_busy_from_the_moment_it_is_known_to_its_last_sample()
     {
@@ -362,9 +446,9 @@ public class ChannelAccessTests
     public void After_a_lone_report_ordinary_traffic_leaves_the_channel_clear_for_a_second_and_expedited_traffic_does_not()
     {
         // A report ends at R; with a carrier indication and slot 0 the ordinary wait is 0.8 s, so the second is what holds it.
-        int seed = Enumerable.Range(1, 100).First(s => new Random(s).Next(4) == 0);
         long reportEnd = T + 10000;
-        var rig = new AccessRig(seed, true);
+        var rig = new AccessRig(1, true);
+        rig.Access.DrawOverride = 0;
         rig.Clock.AdvanceTo(T);
         rig.Access.HoldUntil(reportEnd);
         rig.Access.HoldOffOrdinaryUntil(reportEnd + ChannelAccess.ReportHoldOff);
@@ -372,7 +456,7 @@ public class ChannelAccessTests
         rig.Clock.AdvanceTo(reportEnd + 100000);
         rig.GrantedAt(ordinary).Should().Be(reportEnd + 48000);
 
-        var rig2 = new AccessRig(seed, true);
+        var rig2 = new AccessRig(1, true);
         rig2.Clock.AdvanceTo(T);
         rig2.Access.HoldUntil(reportEnd);
         rig2.Access.HoldOffOrdinaryUntil(reportEnd + ChannelAccess.ReportHoldOff);
@@ -387,14 +471,15 @@ public class ChannelAccessTests
         var rig = new AccessRig(1, true);
         rig.Clock.AdvanceTo(T);
         long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
-        long granted = T + ChannelAccess.OrdinaryClear + (new Random(1).Next(4) * 4800);
+        var draws = new Random(1);
+        long granted = T + ChannelAccess.OrdinaryClear + draws.Next(4) * ChannelAccess.ExternalNotice;
         rig.Clock.AdvanceTo(granted);
         rig.GrantedAt(id).Should().Be(granted);
         rig.Access.HoldOffOrdinaryUntil(granted + 5000);
 
         rig.WithdrawLog.Should().Equal([(id, granted)]);
         rig.Clock.AdvanceTo(granted + 20000);
-        rig.GrantLog[1].At.Should().Be(granted + 5000, "the second grant is at the hold-off's end: the channel has been clear for longer than any wait, and the draw has no effect");
+        rig.GrantLog[1].At.Should().Be(granted + 5000 + draws.Next(4) * ChannelAccess.ExternalNotice, "the fresh draw starts at the hold-off's end");
     }
 
     [Fact]

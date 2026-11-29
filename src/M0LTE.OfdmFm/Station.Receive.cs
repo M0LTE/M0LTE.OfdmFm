@@ -726,7 +726,9 @@ public sealed partial class Station
         _bursts.Insert(at, record);
         _extents.Add(new Extent(record.Start, record.End, header));
         PauseEstimateOver(record.Start, record.End);
-        HoldForBurst(record.End);
+        BurstKnown?.Invoke(SampleCount, record.End);
+        int reserveFor = header.Kind == BurstKind.Data && header.Destination != _number ? header.Destination : 0;
+        _access.HeardHeader(header.Sender, record.Start, record.End, reserveFor);
     }
 
     private void Note(Candidate c, BurstHeader header, NoteReason reason)

@@ -131,6 +131,9 @@ public class StationNumberClashTests
 
         plan.Sort((a, b) => a.Clock.CompareTo(b.Clock));
         ledger.RunWithHost(100, 0.5, plan);
+        // The host can submit a retry on its final turn. Stop offering work, then
+        // account at completion, including a burst already built or on air.
+        rig.Channel.Run(rig.Channel.Clock + 90L * 48000, () => acc.Transmitted + acc.Dropped == acc.Accepted);
         int delivered = ledger.Items.Count(ledger.Delivered);
         return new Direct(seed, indication, [.. rig.Stations.Select(s => s.StationNumber)], [.. rig.Stations.Select(s => (int)s.NumberChanges)], ledger.Items.Count, delivered, ledger.Duplicates().Count, acc.Accepted, acc.Transmitted, acc.Dropped, acc.Queued, first, rig.Stations.Sum(s => (int)s.ClashesSent));
     }

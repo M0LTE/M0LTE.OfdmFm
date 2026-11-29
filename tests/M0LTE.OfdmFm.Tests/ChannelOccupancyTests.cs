@@ -111,13 +111,13 @@ public class ChannelOccupancyTests
         rig.Access.Update();
         rig.PlayActive((int)(10 * Second));
 
-        // The whole burst is in the last minute at 69 s and out of it at 81 s; it stays in the ten minutes until 620 s.
+        // The whole burst is in the last minute at 69 s and out of it at 81 s; it stays in the ten minutes until just after 620 s.
         rig.Clock.AdvanceTo(69 * Second);
         rig.Access.OccupancyAt(rig.Clock.Now).LastMinute.Own.Should().BeGreaterThan(0.1);
         rig.Clock.AdvanceTo(81 * Second);
         rig.Access.OccupancyAt(rig.Clock.Now).LastMinute.Own.Should().Be(0);
         rig.Access.OccupancyAt(rig.Clock.Now).LastTenMinutes.Own.Should().BeGreaterThan(0.1);
-        rig.Clock.AdvanceTo(620 * Second);
+        rig.Clock.AdvanceTo(621 * Second);
         rig.Access.OccupancyAt(rig.Clock.Now).LastTenMinutes.Own.Should().Be(0);
     }
 

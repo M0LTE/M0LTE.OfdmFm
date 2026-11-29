@@ -1,0 +1,214 @@
+# Unlike radios: what the simulator says
+
+The modem has only run between two identical wide-band radios. The trial's radios are not identical: their audio is narrower and less flat, and each end is different. This page records what the simulator does when one end is unlike the other, before anything is tried on the air. It answers packet-net/pdn-soundmodem#885 and is the evidence #886 (a receiver learns which carriers it cannot hear) and #887 (a station declares the widest band it may transmit) will be designed from.
+
+Nothing in the library was changed for this. The figures are what the rules do today.
+
+## What the channel can now do
+
+`SimChannel` in the test project already gave each station a receive gain, a key-up that removes the start of a transmission, a spell of deafness after transmitting, and a fourth-order Butterworth low-pass on each of its receiver and transmitter. Two things were missing and are added, each off by default and on the sample clock:
+
+- a fourth-order Butterworth high-pass on each of the receiver and the transmitter (`ReceiveHighPassHz`, `TransmitHighPassHz`);
+- a measured response, `AudioCurve`, for a radio whose passband was swept on the bench rather than guessed as a corner. Points are in Hz and dB, joined straight in log frequency; the filter is a 129-tap linear-phase FIR designed from them, applied to the whole of a transmission (each direction of the path) and, at a receiver, to the audio it is given, block by block with its state carried, so the output does not depend on how the audio was cut up.
+
+The receive chain is high-pass, then low-pass, then the measured curve, then the gain. `SimChannelTests` checks each filter's response at its points and checks that the receiver's and the transmitter's settings really shape the audio that reaches the other station. The narrow channel swept on the bench is 3 dB down at 3.9 kHz and 20 dB down at 6.3 kHz, still flat below 3 kHz; that is the curve used below.
+
+## How the cases were run
+
+Each case is two stations in one process on one sample clock, with the host's addresses already located on both sides (this measures the radios, not address discovery). Station 1 offers one 30 byte datagram to station 2 every 6 s from 6 s (6, 12, 18 ...); station 2 offers one to station 1 every 6 s from 9 s (9, 15, 21 ...). That is 39 datagrams each way over four minutes of simulated time, then forty seconds to drain what is left. Reports go back when the rules ask for one, as on the bench, and ordinary traffic waits for the channel with the usual 0.8 s and a drawn slot.
+
+Every case ran over the same eight seeds (1 to 8). A direction's rate **settled** when the final run of bursts, eight or more, all went at one format; it **stayed settled** when none of those bursts was lost. Where the final run is shorter than eight, or the formats are still moving, the table says `never` and gives the range of rates over the last twenty bursts. `before settling` counts the bursts lost before that final run began, and for a direction that never settles it is every loss.
+
+`heard` is the clock at which the far station first delivered a datagram, in seconds; `-1.00` means it never heard anything from that station. The estimates are the receiving station's own measurement of the path from the sender, at 2 kHz and 6.3 kHz, in dB; `0/0` means it never measured that station at all.
+
+The path itself is the control: two wide radios on the same eight seeds carry all 39 datagrams each way, lose none, and settle at 70.4 kbit/s (format 31) from the second data burst onwards. That is what the path could carry, so every lower figure below is the cost of the radio at the end named.
+
+## A receiver that passes nothing above 3 kHz, at one end
+
+The wide end keeps sending at 33.5 to 54.9 kbit/s, in formats whose carriers run to 6.5 or 8 kHz, and the narrow receiver loses 5 to 7 bursts of 39 (13 to 18 percent), spread through the whole four minutes rather than only at first contact. The rate never settles: the last twenty bursts move between 37.9 and 50.2 kbit/s, cycling down after a failure and back up after the next report. The other direction is untouched: 39 of 39, settled at 70.4 kbit/s on every seed.
+
+The narrow station does measure the roll-off: its estimate is 41 or 42 dB at 2 kHz and 17 dB at 6.3 kHz. It knows. What it cannot do is say so: its recommendation is a rate, 48.5 kbit/s, and there is a format of that rate in the 8 kHz band, so the sender uses it and fails again. The trace at seed 1:
+
+```
+   30.41  Heard S1 but could not decode it
+   30.41  Told S1 its burst was not decoded: it can send at 48.5 kbit/s
+   36.00  Chose 48.5 kbit/s for S2 [format 28]: report said 48.5 kbit/s, 2.65 s ago
+   ...
+   75.00  Told S1 it can send at 44.4 kbit/s
+   78.00  Chose 44.4 kbit/s for S2 [format 61]: report said 44.4 kbit/s, 2.65 s ago
+```
+
+Format 61 is in the 6.5 kHz band. The failed burst teaches the receiver about the carriers it could hear and, by the rule in #886, most of the rest is thrown away: the known carriers did not read more than 2 dB worse, so the news about the top of the band does not reach the estimate. The link works, and it pays for the same discovery over and over.
+
+
+## A receiver that passes nothing above 3 kHz, at both ends
+
+Both directions now lose bursts, 5 to 7 of 39 each, and neither rate settles. The last twenty bursts run between 29.9 and 50.2 kbit/s. Each receiver measures the other at 15 to 17 dB down at 6.3 kHz against 38 to 42 dB at 2 kHz, and each keeps recommending formats above its own cut.
+
+Two narrow receivers are not much worse than one in this traffic: the losses do not add, because each direction is limited by the receiver at its far end rather than by the channel. The one difference from the single-ended case is that the wide reference is gone from both ends, so both rates wander over a slightly lower range. The trace is the single-ended one at both ends: `S1 27.48 Heard S2 but could not decode it`, `S1 27.48 Told S2 its burst was not decoded: it can send at 48.5 kbit/s`, and the same two lines from S2 towards S1 at 30.41.
+
+
+## The narrow channel as it was swept on the bench
+
+The gentler, measured curve costs less than the hard 3 kHz corner: 2 bursts of 39 are lost (37 delivered) against 5 to 7, and the rate moves between 48.5 and 54.9 kbit/s in the last twenty bursts. It still never settles, for the same reason. The receiver's estimate falls to 22 dB at 6.3 kHz against 39 dB at 2 kHz, and the recommendation is still 54.9 kbit/s, carried by a format in the 8 kHz band.
+
+This is the case closest to the trial's radio, and it is the one to quote for the cost: about one burst in twenty, permanently, with the rate hunting between the top two formats. At seed 1 the second failure is at 174.86 s, well over half way through the four minutes: `Heard S1 but could not decode it` then `Told S1 its burst was not decoded: it can send at 48.5 kbit/s`, which is the rate it had already climbed back to. The curve is reproduced by 129 taps, so treat the exact decibels at 6.3 kHz as within about a decibel.
+
+
+## A station whose first 150 ms of every transmission is lost
+
+This does not cost a few bursts. The affected station is never heard at all: 0 of 39 arrive from it on every seed, while the other direction is perfect, 39 of 39. A 150 ms key-up removes the 88 ms lead-in and the training and header that follow it, so no burst from that station can be found, let alone decoded. Its own receiver is fine and its host receives every datagram the other station sends; this is a one way link, not a dead one.
+
+The station that can hear keeps its rate at first contact, 0.3 kbit/s (format 192), because no report ever comes back from the cut end to tell it anything better. The trace at seed 1, from the station that is being ignored:
+
+```
+   15.03  No answer from S2 (1 of 3)
+   21.03  No answer from S2 (2 of 3)
+   27.03  No answer from S2 (3 of 3)
+   33.03  No answer from station 2 (still silent)
+```
+
+The cut end's rate did settle, at 54.9 kbit/s, from its own measurement of the reverse path, and every one of those bursts was lost. So `settled` in the table for that direction means the rate stopped moving, not that the link worked. The 150 ms is longer than any lead-in the protocol has; no retry, report or rate change can recover a burst whose opening is gone.
+
+
+## A station deaf for 300 ms after it transmits
+
+Nothing. On every seed this is the control: 39 of 39 each way, 70.4 kbit/s settled, no burst lost. Ordinary traffic does not arrive inside the 300 ms, because it waits 0.8 s plus a slot after the channel clears, and a slot is 0.9 s without a carrier indication. The deaf spell would matter where a reply comes in the first slot, a failed report or an expedited answer; this traffic has neither on a good path. It remains an untested fault at this traffic until #891 measures how long a radio really takes to hear again, and nothing should be tuned for it yet.
+
+
+## The narrow receiver and the lost 150 ms at the same end
+
+The same one way link as the key-up alone: nothing arrives from the end with both faults, 0 of 39, and the other direction delivers all 39 at first contact, 0.3 kbit/s. The narrow receiver does not make it worse, because the only traffic the other station can send is first contact, in the 1.5 kHz band, and a 3 kHz receiver passes that.
+
+This is worth stating for the two slices that follow: a band limit (#887) at the cut end would not help while the key-up fault is present, because the key-up has already silenced that end. The two faults are independent, and the larger one hides the smaller.
+
+
+## A transmitter cut above 3 kHz, with a wide receiver
+
+The cut transmitter is not heard until 27.5 s on every seed: its first formats reach 8, 6.5 and 5 kHz, all above the cut, and it has to fall a long way before anything decodes. It then loses 9 or 10 bursts of 39 and never settles, moving between 27 and 39.2 kbit/s in the last twenty. The wide receiver measures it at 6 to 10 dB at 6.3 kHz against 32 to 36 dB at 2 kHz and recommends 29.9 to 30.6 kbit/s; the transmitter keeps choosing formats in the 5, 6.5 and 8 kHz bands because a recommendation is a rate and that rate exists in all of them. The trace at seed 1:
+
+```
+    9.48  Heard S2 but could not decode it
+    9.48  Told S2 its burst was not decoded: it can send at 48.5 kbit/s
+   16.59  Heard S2 but could not decode it
+   16.59  Told S2 its burst was not decoded: it can send at 42.9 kbit/s
+```
+
+The failed bursts are reported, and each report recommends a rate the cut cannot carry: 48.5 kbit/s after a burst that did not decode is the same rule as above, the failed burst's figures being discarded because the carriers that were heard did not read worse. The direction that is not cut is perfect, 70.4 kbit/s from the first data burst.
+
+This is the case #887 is for. The receiver cannot express "do not put carriers above 3 kHz"; it can only say "this rate", and the sender has no reason to stay in the 3 kHz band until a station declares the band it may transmit.
+
+
+## What this says for the next two slices
+
+- **#886 is confirmed, and not only at first contact.** A narrow receiver loses bursts through the whole run, not just the first full band one. It measures the roll-off correctly and still recommends a rate that only exists above its cut, because the recommendation is a number and the band is chosen by the sender. The failed burst's figures are mostly discarded when the carriers it could hear are no worse, which is exactly the rule #886 proposes to change.
+- **#887 is needed separately.** A transmitter whose own audio is cut above 3 kHz keeps choosing 5, 6.5 and 8 kHz formats and loses a quarter of its bursts. Nothing in the protocol makes it prefer the band its own radio passes; a declared widest band would.
+- **Key-up loss is all or nothing at this size.** 150 ms is past the lead-in and opening, so the end is never heard, and no amount of adaptation helps. The design's lead-in is 88 ms, so the figure to watch is the one #826 and #842 are already about.
+- **300 ms of deafness is invisible in steady traffic.** Do not read this as "it is safe": it is untested where a first slot reply arrives. #891 has the measurement that would give it a real test.
+
+## Where the figures come from
+
+The cases are gated tests: `UnlikeRadioReceiverCutTests`, `UnlikeRadioNarrowChannelTests`, `UnlikeRadioKeyUpTests` and `UnlikeRadioDeafnessTests`, each running its cases over seeds 1 to 8 and printing the table above. `SM_MASK_GATE=1` turns them on; each case is about four minutes of simulated traffic and the four classes can run side by side in about three minutes each on a sixteen core machine, under 700 MB each. In one process at four threads the whole gated tier peaked at about 7.2 GB rather than the 5 GB it needed before these cases; a smaller machine wants `-maxThreads 2`, or the four classes one at a time. The channel's own knobs are pinned by `SimChannelTests`, which is not gated.
+
+The channel is an adder with FM-shaped noise: there is no capture effect here, no impulses and no clock offset unless a case sets one, and the measured curve is a 129-tap approximation. These figures are for comparing radios and rules, not for predicting an absolute throughput on air.
+
+## Results, every seed
+
+The tables below are the tests' own output. `1->2` is station 1 sending to station 2, and `2->1` the other way. Station 2 is the one with the impairment, so `1->2` crosses its receiver and `2->1` its transmitter; the table says which way each loss lies. In a loss column, `32/39 (7, 7)` means 32 of the 39 datagrams delivered, 7 lost, and 7 of those before the final run at one rate began. A rate cell reads `settled 70.4 fmt 31 burst 1 stayed True` when the final run began at burst 1 and none of it was lost, or `never, 37.9 to 50.2` when the rate was still moving through the last twenty bursts.
+
+### control
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.48 | 56/46 | 56/47 |
+| 2 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 57/47 | 56/46 |
+| 3 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 53/46 | 57/46 |
+| 4 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 57/45 | 56/44 |
+| 5 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 54/47 | 57/46 |
+| 6 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/46 | 55/45 |
+| 7 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/47 | 55/45 |
+| 8 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/47 | 56/48 |
+
+### deaf 300 ms after transmitting
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.48 | 56/46 | 56/47 |
+| 2 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 57/47 | 56/46 |
+| 3 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 53/46 | 57/46 |
+| 4 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 57/45 | 56/44 |
+| 5 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 54/47 | 57/46 |
+| 6 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/46 | 55/45 |
+| 7 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/47 | 55/45 |
+| 8 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 56/47 | 56/48 |
+
+### receive cut at 3 kHz, one end
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 32/39 (7, 7) | never, 37.9-50.2 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.48 | 42/17 | 56/47 |
+| 2 | 33/39 (6, 6) | never, 37.9-50.2 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 42/17 | 56/46 |
+| 3 | 33/39 (6, 6) | never, 37.9-50.2 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 41/17 | 57/46 |
+| 4 | 32/39 (7, 7) | never, 37.9-50.2 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 41/17 | 56/43 |
+| 5 | 32/39 (7, 7) | never, 37.9-50.2 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 42/17 | 57/46 |
+| 6 | 32/39 (7, 7) | never, 37.9-50.2 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 41/17 | 55/45 |
+| 7 | 32/39 (7, 7) | never, 37.9-50.2 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 42/17 | 55/45 |
+| 8 | 32/39 (7, 7) | never, 37.9-50.2 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 42/17 | 56/47 |
+
+### receive cut at 3 kHz, both ends
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 32/39 (7, 7) | never, 37.9-48.5 | 8.22 | 34/39 (5, 5) | never, 29.9-50.2 | 9.48 | 42/17 | 39/15 |
+| 2 | 32/39 (7, 7) | never, 37.9-48.5 | 9.06 | 34/39 (5, 5) | never, 29.9-50.2 | 10.31 | 41/17 | 41/15 |
+| 3 | 33/39 (6, 6) | never, 37.9-48.5 | 8.22 | 32/39 (7, 7) | never, 30.6-48.5 | 9.48 | 39/16 | 39/17 |
+| 4 | 33/39 (6, 6) | never, 37.9-48.5 | 8.22 | 32/39 (7, 7) | never, 30.6-48.5 | 10.31 | 40/16 | 38/16 |
+| 5 | 32/39 (7, 7) | never, 37.9-48.5 | 8.22 | 34/39 (5, 5) | never, 29.9-50.2 | 10.31 | 42/17 | 40/15 |
+| 6 | 33/39 (6, 6) | never, 37.9-48.5 | 8.64 | 32/39 (7, 7) | never, 30.6-48.5 | 9.89 | 40/16 | 39/16 |
+| 7 | 33/39 (6, 6) | never, 37.9-48.5 | 9.06 | 32/39 (7, 7) | never, 30.6-48.5 | 10.31 | 39/16 | 39/17 |
+| 8 | 32/39 (7, 7) | never, 37.9-48.5 | 8.22 | 34/39 (5, 5) | never, 29.9-50.2 | 10.31 | 42/17 | 40/15 |
+
+### narrow measured curve, one end
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 37/39 (2, 2) | never, 48.5-54.9 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 9.48 | 39/22 | 55/47 |
+| 2 | 37/39 (2, 2) | never, 48.5-54.9 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 56/46 |
+| 3 | 37/39 (2, 2) | never, 48.5-54.9 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 57/46 |
+| 4 | 37/39 (2, 2) | never, 48.5-54.9 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 56/43 |
+| 5 | 37/39 (2, 2) | never, 48.5-54.9 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 57/46 |
+| 6 | 37/39 (2, 2) | never, 48.5-54.9 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 55/45 |
+| 7 | 37/39 (2, 2) | never, 48.5-54.9 | 9.06 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 55/45 |
+| 8 | 37/39 (2, 2) | never, 48.5-54.9 | 8.22 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 10.31 | 39/22 | 56/47 |
+
+### first 150 ms lost, one end
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 2 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 3 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 4 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 5 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 6 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 7 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+| 8 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 0) | settled 54.9 fmt 29 burst 0 stayed False | -1.00 | 0/0 | 0/0 |
+
+### receive cut and first 150 ms lost
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 2 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 3 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 4 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 5 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 6 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 7 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 9.06 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+| 8 | 39/39 (0, 0) | settled 0.3 fmt 192 burst 0 stayed True | 8.22 | 0/39 (39, 39) | never, 26.1-29.6 | -1.00 | 0/0 | 0/0 |
+
+### transmit cut at 3 kHz, far end wide
+| seed | 1->2 delivered/lost (before settling) | 1->2 settled rate | heard | 2->1 delivered/lost (before settling) | 2->1 settled rate | heard | 1->2 estimate 2k/6.3k | 2->1 estimate 2k/6.3k |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 2 stayed True | 8.22 | 29/39 (10, 10) | never, 27.0-39.2 | 27.48 | 55/46 | 32/6 |
+| 2 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 2 stayed True | 9.06 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 57/47 | 36/9 |
+| 3 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 2 stayed True | 9.06 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 53/46 | 36/10 |
+| 4 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 30/39 (9, 9) | never, 29.9-34.6 | 27.48 | 57/44 | 35/7 |
+| 5 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 54/47 | 36/8 |
+| 6 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 2 stayed True | 9.06 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 56/46 | 36/9 |
+| 7 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 2 stayed True | 9.06 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 56/47 | 36/8 |
+| 8 | 39/39 (0, 0) | settled 70.4 fmt 31 burst 1 stayed True | 8.22 | 29/39 (10, 10) | never, 29.9-39.2 | 27.48 | 55/47 | 36/9 |
+

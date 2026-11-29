@@ -990,7 +990,7 @@ internal sealed class ChannelAccess
 
     private int ClassifyOccupancy(long now)
     {
-        if (_active is not null || now < _ownUntil)
+        if (_active is { State: RequestState.Started } || now < _ownUntil)
         {
             return 1;
         }

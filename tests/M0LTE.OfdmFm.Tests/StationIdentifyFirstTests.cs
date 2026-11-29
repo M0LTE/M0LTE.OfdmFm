@@ -315,7 +315,7 @@ public class StationIdentifyFirstTests
         d.Station.SetLastIdentification(1);
         d.RunTo(300 * Second);
         d.Log.Should().BeEmpty();
-        d.Station.PendingTimers.Should().Be(0);
+        d.Station.PendingTimers.Should().Be(1, "the occupancy report timer");
     }
 
     [Fact]

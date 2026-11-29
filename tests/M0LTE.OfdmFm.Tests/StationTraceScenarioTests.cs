@@ -201,7 +201,7 @@ public class StationTraceScenarioTests
             "  61.83  No answer from S2 (3 of 3)",
             "  61.83  Lost track of S2: sending to everyone until it is heard again",
             "  77.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air");
-        s2.Events.Should().BeEmpty("it heard nothing and sent nothing");
+        s2.LinesAt(TraceLevel.Flow).Should().BeEmpty("it heard nothing and sent nothing; the occupancy line is Detail");
 
         // The wait, in detail: how long is waited, what is chosen and why, and the answer that did not come.
         s1.LinesAt(TraceLevel.Detail).Take(14).Should().Equal(
@@ -377,7 +377,7 @@ public class StationTraceScenarioTests
 
         // The request is made, the random wait drawn and the time worked out; it is granted; the audio layer will not key it, so it is held back and goes through the same again; the radio says there is a carrier, which holds it back
         // once more, and later none (and that it can no longer say).
-        tap.Lines.Should().Equal(
+        tap.Lines.Where(l => !l.Contains("Channel in the last minute", StringComparison.Ordinal)).Should().Equal(
             "   5.00  Asked to send audio: needs the channel clear for 0.8 s plus a random wait",
             "   5.00  Drew a random wait of 0 s: slot 1 of 2, 0.9 s each",
             "   5.00  Can send at 5.80 if the channel stays clear",

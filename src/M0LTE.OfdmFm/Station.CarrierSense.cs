@@ -80,6 +80,7 @@ public sealed partial class Station
     private bool _floorUsable;
     private bool _quiet;
     private bool _quietExpired;
+    /// <summary>The sample the current run of quiet began: the smoothed band's first sample below a twentieth of the floor, not the sample the confirmation completed at.</summary>
     private long _quietAt;
     private int _belowRun;
     private int _aboveRun;
@@ -321,7 +322,9 @@ public sealed partial class Station
             else if (_floorWarm && _floorUsable && !_rearming && below && _belowRun >= ConfirmSamples && _bandPower > 1e-12)
             {
                 _quiet = true;
-                _quietAt = index;
+
+                // The sample the run of quiet began, which is when the smoothed band crossed the threshold, not when the confirmation completed: the bound, and the key-up measurement, are dated from it.
+                _quietAt = index - _belowRun + 1;
                 _transition = true;
                 return i + 1;
             }
@@ -517,6 +520,14 @@ public sealed partial class Station
         {
             _transition = false;
             _access.SetCarrierSense(_quiet);
+            if (_quiet)
+            {
+                CarrierArrived(_quietAt);
+            }
+            else
+            {
+                CarrierGone(SampleCount);
+            }
         }
     }
 
@@ -532,6 +543,8 @@ public sealed partial class Station
             _quiet = false;
             _access.SetCarrierSense(false);
         }
+
+        CarrierGone(sampleIndex);
     }
 
     /// <summary>The station's own transmission ended at <paramref name="sampleIndex"/>: its receiver stays muted (and the radio deaf) for a while, so the sense waits for the band to come back before it is trusted.</summary>
@@ -552,5 +565,7 @@ public sealed partial class Station
             _quiet = false;
             _access.SetCarrierSense(false);
         }
+
+        CarrierGone(SampleCount);
     }
 }

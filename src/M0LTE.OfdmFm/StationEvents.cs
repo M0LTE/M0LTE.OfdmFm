@@ -83,6 +83,15 @@ public readonly record struct ChannelOccupancySnapshot(double TimeSeconds, Chann
 /// <param name="LastTenMinutes">The share of the last ten minutes, split three ways.</param>
 public readonly record struct ChannelOccupancyEvent(double TimeSeconds, ChannelOccupancyShare LastMinute, ChannelOccupancyShare LastTenMinutes);
 
+/// <summary>How long one sender's carrier was up before the first training symbol of its bursts, as this station's receiver saw it: the lead the sender gave its key-up.</summary>
+/// <param name="FromKey">The key of an address the sender is known by (the lowest when it has several), or 0 when none is known.</param>
+/// <param name="Measured">Bursts from it whose lead was measured.</param>
+/// <param name="Unmeasured">Bursts from it that were decoded and not measured: the station did not see the start of the carrier they began in, or the edge was too far from the burst to be its own.</param>
+/// <param name="MinimumMilliseconds">The smallest lead measured, milliseconds, or 0 when nothing was measured.</param>
+/// <param name="MedianMilliseconds">The middle lead measured, milliseconds, or 0 when nothing was measured.</param>
+/// <param name="MaximumMilliseconds">The largest lead measured, milliseconds, or 0 when nothing was measured.</param>
+public readonly record struct SenderKeyUp(uint FromKey, int Measured, int Unmeasured, double MinimumMilliseconds, double MedianMilliseconds, double MaximumMilliseconds);
+
 /// <summary>The channel became busy or clear.</summary>
 /// <param name="Busy">True when busy.</param>
 public readonly record struct ChannelBusyEvent(bool Busy);

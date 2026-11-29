@@ -31,6 +31,8 @@ public class TraceCatalogueTests
             (nameof(TraceText.HeaderNotUsed), TraceLevel.Detail, TraceText.HeaderNotUsed(TraceWords.HeaderVersion)),
             (nameof(TraceText.PathGood), TraceLevel.Flow, TraceText.PathGood("GB7RDG-1", 70.4, 54.9)),
             (nameof(TraceText.Measured), TraceLevel.Detail, TraceText.Measured("GB7RDG-1", 31.2, 29.84, 3.0, 70.4, 31, 5, false, null, null)),
+            (nameof(TraceText.KeyUpLead), TraceLevel.Detail, TraceText.KeyUpLead("GB7RDG-1", 88)),
+            (nameof(TraceText.KeyUpLead), TraceLevel.Detail, TraceText.KeyUpLead("GB7RDG-1", null)),
             (nameof(TraceText.Told), TraceLevel.Flow, TraceText.Told("GB7RDG-1", 70.4, false)),
             (nameof(TraceText.Told), TraceLevel.Flow, TraceText.Told("GB7RDG-1", 12.5, true)),
             (nameof(TraceText.ToldHere), TraceLevel.Flow, TraceText.ToldHere("GB7RDG-1", "G4ABC-1")),

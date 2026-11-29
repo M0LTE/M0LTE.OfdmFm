@@ -443,6 +443,10 @@ internal static class TraceText
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
 
+    /// <summary>The lead a sender's carrier had before its burst began, as this receiver saw it, or that it could not be measured.</summary>
+    internal static string KeyUpLead(string who, double? milliseconds) =>
+        milliseconds is { } ms ? $"Key-up lead from {who}: {ms.ToString("F0", Inv)} ms" : $"Key-up lead from {who}: not measured";
+
     /// <summary>The channel occupancy over the last minute and the last ten minutes.</summary>
     internal static string Occupancy(ChannelOccupancyShare minute, ChannelOccupancyShare ten) =>
         $"Channel in the last minute: {Share(minute.Busy)}% busy, {Share(minute.Own)}% us, {Share(minute.OthersRead)}% others, {Share(minute.Unreadable)}% unreadable; ten minutes: {Share(ten.Busy)}% busy, {Share(ten.Own)}% us, {Share(ten.OthersRead)}% others, {Share(ten.Unreadable)}% unreadable";

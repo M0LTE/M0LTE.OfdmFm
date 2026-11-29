@@ -547,7 +547,7 @@ public class StationAccessTests
     }
 
     [Fact]
-    public void A_report_for_another_station_does_not_hold_ordinary_traffic_off()
+    public void A_report_for_another_station_reserves_that_stations_reply_turn()
     {
         var builder = new StreamBuilder().Silence(6.0);
         builder.Add(TestBurst.Report(7, 9, 80, false, FormatOpening.Full));
@@ -564,7 +564,8 @@ public class StationAccessTests
         };
         driver.PushTo(stream.Length, Fixed(480));
 
-        driver.GrantedAt(ordinary).Should().Be(driver.Known[0].Until + 30000 + 38400, "no report hold-off: the ordinary wait is counted from when the datagram became ready, and the seed draws no slot");
+        long turnEnd = driver.Known[0].Until + ChannelAccess.AnswerWindow + ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency;
+        driver.GrantedAt(ordinary).Should().Be(turnEnd, "the report reserves the turn for the station it was for, and the seed draws no slot");
     }
 
     // ---- start-up and allocation ----

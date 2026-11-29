@@ -385,6 +385,11 @@ public sealed partial class Station
             {
                 _access.ReserveReply(_burst.Dest, sampleIndex);
             }
+            else if (ReferenceEquals(request, _reportRequest) && !_report.Announcement)
+            {
+                // A lone report is addressed to one station: the turn after it is that station's, as after a data burst to it.
+                _access.ReserveReply(_report.Dest, sampleIndex);
+            }
 
             _access.Ended(request, sampleIndex);
             if (ReferenceEquals(request, _data))

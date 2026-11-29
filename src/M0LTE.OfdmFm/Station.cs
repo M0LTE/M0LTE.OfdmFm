@@ -76,7 +76,7 @@ internal enum TransmitState
 /// <b>Reports.</b> A burst addressed to this station that failed to decode owes its sender a lone report marked failed, sent as soon as the channel has been clear for the first slot's time (50 ms), however late the verdict is.
 /// One that decoded owes a lone report, in the first slot, if the recommendation for its sender fell below what that sender was last told; and one that decoded with "report wanted" in its prelude owes the recommendation, which rides on whatever
 /// the host sends back to that station and goes alone if 1.5 s from the burst's end pass with nothing going back. Nothing is owed for a burst addressed to everyone or to another station. A lone report opens the way this station's own data to
-/// that station would and at the same drive, and raises <see cref="ModemSent"/>. After one, the station that sent it goes straight on with its own data if it is not still waiting for an answer, and the station that heard it leaves the channel clear for about a second.
+/// that station would and at the same drive, and raises <see cref="ModemSent"/>. After one, the turn belongs to the station it was for, as after a data burst to that station: the reporter and every station that read the report hold their traffic for the answer window and the notice time, and the station it was for answers in the first slot.
 /// A report heard satisfies the answer wait and, if it says failed, raises <see cref="BurstNotDecoded"/> with the datagrams of the latest burst sent to that station that ended before the report began.
 /// </para>
 /// <para>

@@ -90,7 +90,7 @@ Three ways, all bounded by what the receiver says the signal supports.
 Kept from the first form:
 
 - **Always draw a random wait before ordinary traffic** (#899). Before this slice, two stations given traffic at the same moment on a quiet channel collided every time. **Built 28 November 2026:** the draw is made for each request when it becomes ready to go and counted from then, so a station on an idle channel waits 0.8 s plus its drawn slots. Over seeds 1 to 8, two stations given a datagram at the same sample collided on 8 of 8 seeds before and 1 of 8 after, with detection alone and with a carrier indication; the two-station exchange of 5 datagrams each way took 18.94 s before and 9.99 s after from first datagram to last reply (detection alone), and 18.26 s before and 15.43 s after (carrier indication). The mechanism and the full figures are in docs/station-design.md, "Sharing the channel: a random wait before all ordinary traffic, as fixed".
-- **The station just spoken to answers first**, with no random wait, so a two-way exchange is not slowed. **Built 28 November 2026 with #899:** a station that has just received a data burst addressed to it and has its answer ready within a second sends it in the first slot, by the same "going straight on" the lone report and the identification use. Before, the answer went first on 5 of 8 seeds with detection alone and 4 of 8 with a carrier indication; after, the station just spoken to went first on all 8, either way.
+- **The station just spoken to answers first**, with no random wait, so a two-way exchange is not slowed. **Built 28 November 2026 with #899:** a station that has just received a data burst addressed to it, or a report for it (29 November 2026, packet-net/pdn-soundmodem#826), and has its answer ready within a second sends it in the first slot, by the same "going straight on" the identification uses. Before, the answer went first on 5 of 8 seeds with detection alone and 4 of 8 with a carrier indication; after, the station just spoken to went first on all 8, either way.
 - **Do not start over an answer that was asked for** (#902). **Built 29 November 2026 by the reserved reply turn of #986:** after a data burst addressed to one station the turn belongs to that station, so the sender holds its next burst until the report has gone or the turn ends. The requested report also makes the ordinary first-slot clear check. A test pins a one-way 300-byte flood: the report goes at its 1.5 s due (18.82 s in the run) and the next burst from the sender follows at 19.99 s, with no overlap.
 - **Only a report or a burst for this station answers the question** (#901). **Built 29 November 2026:** a report for this station or a burst addressed to it ends the answer wait; any other burst from the neighbour extends it by that burst's airtime, up to twice the original wait, and then the silence stands. The hidden-station figures move as intended and are under "After the answer rule" below.
 
@@ -791,3 +791,31 @@ The idle-channel start, the answer and the two-station exchange, each over seeds
 The hidden-station rows are the ones that move: the control's silences rise from 4 to 7 with its delivered total unchanged at 732, and with moderate impulses silences rise from 6 to 12 and delivered from 529 to 531. Three stations with impulses lose 3 datagrams in all (371 to 368, -0.81%) while their overlaps fall from 94 to 90; their addresses lost rise from 2 to 5 and their falls stay at 7. No scenario's delivered total falls by more than 3 percent and no scenario's overlaps rise by more than 10 percent.
 
 The hidden station's per-seed silences, before and after, are in the by-seed file; the control moves only on seeds 6, 7 and 8 (0 to 1, 1 to 2, 2 to 3), and the impulses case on seeds 2, 5, 6, 7 and 8 (0 to 1, 0 to 1, 0 to 1, 0 to 2, 4 to 5). That is the intended change: a report the neighbour sent to someone else no longer counts as this station's answer.
+
+## After the report turn (#826)
+
+29 November 2026. The same 17 scenarios over seeds 1 to 8, before (library 0.3.10) and after (0.3.11). A lone report now reserves the reply turn for the station it is for, exactly as a data burst to that station does (#986): the reporter and every station that reads the report hold their traffic, reports and identifications included, for the answer window and the notice time, and the station it is for answers in the first slot. The report's sender no longer goes straight on after it, and the one-second ordinary hold-off after a report is gone. The collision this removes: at the 0 ms host lead the report's sender and the station it was for could key at the same sample when the one-second hold expired, which the AX.25 worsening-path runs did on three seeds (packet-net/pdn-soundmodem#826). Every seed of both runs is in `docs/channel-sharing-baseline-by-seed-before-report-turn.md` and `docs/channel-sharing-baseline-by-seed-after-report-turn.md`.
+
+| Scenario | Offered | Delivered before / after | Bursts lost to another station before / after | Silences before / after | Addresses lost before / after | Falls before / after |
+|---|---:|---:|---:|---:|---:|---:|
+| flutter-20hz-0.5 | 306 | 233 / 244 | 15 / 17 | 4 / 1 | 0 / 0 | 0 / 0 |
+| flutter-20hz-0.9 | 306 | 244 / 249 | 16 / 17 | 5 / 1 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.5 | 306 | 240 / 240 | 9 / 14 | 1 / 1 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.9 | 306 | 247 / 246 | 11 / 15 | 1 / 2 | 0 / 0 | 0 / 0 |
+| flutter-off | 306 | 267 / 264 | 7 / 15 | 4 / 2 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.5 | 306 | 246 / 248 | 12 / 14 | 2 / 2 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.9 | 306 | 255 / 249 | 9 / 16 | 3 / 1 | 0 / 0 | 1 / 0 |
+| hidden-impulses | 807 | 531 / 539 | 95 / 72 | 12 / 11 | 0 / 0 | 0 / 0 |
+| hidden-off | 807 | 732 / 724 | 56 / 66 | 7 / 10 | 0 / 0 | 0 / 0 |
+| impulses-heavy | 630 | 405 / 382 | 51 / 43 | 10 / 13 | 0 / 2 | 8 / 9 |
+| impulses-light | 630 | 523 / 519 | 36 / 28 | 5 / 5 | 0 / 0 | 0 / 0 |
+| impulses-moderate | 630 | 472 / 472 | 45 / 31 | 4 / 2 | 0 / 0 | 0 / 0 |
+| impulses-off | 630 | 565 / 560 | 27 / 28 | 5 / 4 | 0 / 0 | 0 / 0 |
+| step-12db | 517 | 443 / 446 | 19 / 27 | 1 / 4 | 0 / 0 | 0 / 0 |
+| step-off | 517 | 460 / 466 | 18 / 15 | 1 / 3 | 0 / 0 | 0 / 0 |
+| three-impulses | 624 | 368 / 354 | 90 / 62 | 62 / 52 | 5 / 2 | 7 / 2 |
+| three-off | 624 | 557 / 559 | 61 / 56 | 8 / 10 | 0 / 0 | 0 / 0 |
+
+Over all 17 scenarios the totals are delivered 6788 to 6761 (-0.40 percent) and bursts lost to another station 577 to 536 (-7.11 percent). Two scenarios' delivered totals fall by more than 3 percent: `impulses-heavy` 405 to 382 (-5.68) and `three-impulses` 368 to 354 (-3.80). Eight scenarios' overlaps rise by more than 10 percent: `flutter-20hz-0.5` 15 to 17 (+13.3), `flutter-3hz-0.5` 9 to 14 (+55.6), `flutter-3hz-0.9` 11 to 15 (+36.4), `flutter-off` 7 to 15 (+114.3), `flutter-sweep-0.5` 12 to 14 (+16.7), `flutter-sweep-0.9` 9 to 16 (+77.8), `hidden-off` 56 to 66 (+17.9) and `step-12db` 19 to 27 (+42.1). The bases are small for most of those: the rule lengthens the hold after every report, so in traffic with many reports the stations key at different moments and some that did not overlap now do. The 17-scenario totals are the other way.
+
+The brief's stop thresholds are per scenario, and this run crosses them in ten scenario rows. The supervisor accepted that movement on 29 November 2026 (packet-net/pdn-soundmodem#826), and the rule ships as 0.3.11: the crossings above are known movement, not an oversight.

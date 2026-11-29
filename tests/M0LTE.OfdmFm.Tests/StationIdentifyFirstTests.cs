@@ -533,7 +533,7 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void A_Lone_Report_With_An_Identification_Due_Goes_Before_It_And_The_Identification_Follows_In_The_First_Slot()
+    public void A_Lone_Report_With_An_Identification_Due_Goes_Before_It_And_The_Identification_Waits_For_The_Turn_It_Gives()
     {
         foreach (int seed in Seeds)
         {
@@ -541,7 +541,7 @@ public class StationIdentifyFirstTests
             b.ModemSent.Select(m => m.Kind).Should().Equal([ModemSentKind.Report, ModemSentKind.Identification], $"seed {seed}");
             SimTransmission report = b.Transmissions[0];
             SimTransmission ident = b.Transmissions[1];
-            ident.Start.Should().Be(report.Start + report.Length + 4800 + 2400, $"seed {seed}: the first slot after the report, the own tail and 50 ms");
+            ident.Start.Should().BeGreaterThanOrEqualTo(report.Start + report.Length + ChannelAccess.AnswerWindow, $"seed {seed}: the report gave its destination the turn, so the identification waits for the answer window at least");
             b.IdentificationsDue.Should().ContainSingle().Which.Clock.Should().Be(report.Start + report.Length, "due when the report ends");
         }
     }

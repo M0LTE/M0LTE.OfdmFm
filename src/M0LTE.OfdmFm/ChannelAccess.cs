@@ -75,9 +75,6 @@ internal enum AccessCause
     /// <summary>A candidate waiting for its header to be judged.</summary>
     Judging,
 
-    /// <summary>Ordinary traffic held off after a lone report for this station.</summary>
-    ReportHoldOff,
-
     ReplyTurn,
 
     /// <summary>The station's number changed, so what was built is built again.</summary>
@@ -152,9 +149,6 @@ internal sealed class ChannelAccess
 
     /// <summary>A header of a version the station does not know holds the channel for this long, again and again while candidates keep arriving, in samples (1 s). The protocol says busy for as long as signal is heard; the design's step.</summary>
     internal const int UnknownVersionHold = 48000;
-
-    /// <summary>After a lone report for the station, ordinary traffic leaves the channel clear for this long from the report's last sample, in samples (1 s). The protocol's "about a second".</summary>
-    internal const int ReportHoldOff = 48000;
 
     /// <summary>The channel occupancy is reported at this interval, in samples: 10 s, a fixed interval and not a setting.</summary>
     internal const int OccupancyReportSamples = 10 * 48000;
@@ -288,7 +282,6 @@ internal sealed class ChannelAccess
     private long _ownUntil;
     private long _tailUntil;
     private long _unreadableUntil;
-    private long _ordinaryNotBefore;
     private long _straightOnFrom = -1;
     private TimerHandle _horizonTimer;
     private long _horizonAt = -1;
@@ -626,16 +619,9 @@ internal sealed class ChannelAccess
         HoldUntil(sample);
     }
 
-    /// <summary>Ordinary traffic may not be granted before <paramref name="sample"/>; an ordinary request already handed over and not keyed is taken back.</summary>
-    public void HoldOffOrdinaryUntil(long sample)
-    {
-        _ordinaryNotBefore = Math.Max(_ordinaryNotBefore, sample);
-        Update();
-    }
-
     /// <summary>
-    /// After a lone report this station sent: ordinary traffic goes without the 0.8 s wait and the random draw, a first-slot time after the channel was clear (the protocol: "the station that sent it goes straight on with its own data").
-    /// It holds for this clear period only: anything that turns the channel busy again moves <see cref="ClearSince"/> past the point recorded here and the ordinary wait applies once more.
+    /// After a burst addressed to this station, or a report for it: its answer's ordinary traffic goes without the 0.8 s wait and the random draw, a first-slot time after the channel was clear. It holds for this clear
+    /// period only: anything that turns the channel busy again moves <see cref="ClearSince"/> past the point recorded here and the ordinary wait applies once more.
     /// </summary>
     public void GoStraightOn()
     {
@@ -745,7 +731,7 @@ internal sealed class ChannelAccess
         bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
-        if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline() || (granted.Class == TransmitClass.Ordinary && now < _ordinaryNotBefore)))
+        if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline()))
         {
             _active = null;
             granted.State = RequestState.Waiting;
@@ -753,7 +739,7 @@ internal sealed class ChannelAccess
             Insert(granted);
             _withdraw(granted);
             _raise?.Invoke(new AccessEvent(granted.Id, AccessStage.Withdrawn, now));
-            AccessCause cause = foreign ? CauseNow() : now < ReplyDeadline() ? AccessCause.ReplyTurn : AccessCause.ReportHoldOff;
+            AccessCause cause = foreign ? CauseNow() : AccessCause.ReplyTurn;
             Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, granted, now, Cause: cause));
         }
 
@@ -1060,7 +1046,7 @@ internal sealed class ChannelAccess
             return Math.Max(clear + FirstSlotClear, turnEnd);
         }
 
-        long release = Math.Max(turnEnd, _ordinaryNotBefore);
+        long release = turnEnd;
         if (_clock.Now < release)
         {
             // A draw made before another station got the turn cannot be spent during it.

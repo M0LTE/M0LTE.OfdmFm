@@ -42,7 +42,6 @@ public class TraceCatalogueTests
             (nameof(TraceText.ReportCovered), TraceLevel.Detail, TraceText.ReportCovered("GB7RDG-1")),
             (nameof(TraceText.AnnouncementCovered), TraceLevel.Detail, TraceText.AnnouncementCovered("G4ABC-1", "GB7RDG-1")),
             (nameof(TraceText.HostToldNotDecoded), TraceLevel.Detail, TraceText.HostToldNotDecoded("G4ABC-1", 2)),
-            (nameof(TraceText.HoldingOrdinary), TraceLevel.Detail, TraceText.HoldingOrdinary("GB7RDG-1", 12.26)),
             (nameof(TraceText.GoingStraightOn), TraceLevel.Detail, TraceText.GoingStraightOn("GB7RDG-1")),
             (nameof(TraceText.GoingStraightOnAfterData), TraceLevel.Detail, TraceText.GoingStraightOnAfterData("GB7RDG-1")),
             (nameof(TraceText.GoingStraightOnAfterIdentification), TraceLevel.Detail, TraceText.GoingStraightOnAfterIdentification()),

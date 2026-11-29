@@ -89,10 +89,9 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Dropped the report owed to GB7RDG-1: the datagrams going to it carry the news` | A report was owed and data for the same station took the recommendation instead. |
 | Detail | `No separate announcement of G4ABC-1 to GB7RDG-1: the datagrams going to it carry it` | The same for an announcement of an address. |
 | Detail | `Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams` | The host was given the hint that a burst was not decoded. |
-| Detail | `Holding ordinary traffic until 12.26: report from GB7RDG-1` | A report for this station came in. Ordinary traffic waits a second from its end; the sender of the report is usually about to reply. |
-| Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | This station sent a lone report and has data for the same station. |
+| Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | A report for this station was applied and it has traffic for the station that sent it. Its answer goes in the first slot, with no random wait. |
 | Detail | `Going straight on to GB7RDG-1 after its datagram: no random wait` | This station was just sent a datagram and has an answer for the same station ready within a second: it goes in the first slot. |
-| Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows a lone report and its identification, goes straight after it. |
+| Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows an announcement, goes straight after it. |
 | Detail | `Holding all traffic until 14.62: GB7RDG-1 is sending its callsign after its identification` | An identification burst said its sender goes on sending for a while after it (its callsign in Morse). Nothing goes until then, a lone report included. |
 
 ### Sending
@@ -225,7 +224,6 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Cause | `a carrier is present, nothing decoded yet` |
 | Cause | `another station is sending` |
 | Cause | `a signal is being checked` |
-| Cause | `a report just came in, ordinary traffic waits a second` |
 | Cause | `another station has the reply turn` |
 | Cause | `the station number changed, so it is built again` |
 | Cause | `the audio layer would not key it` |

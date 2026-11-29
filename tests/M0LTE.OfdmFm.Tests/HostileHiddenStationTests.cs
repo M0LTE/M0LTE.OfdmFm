@@ -62,7 +62,7 @@ public class HostileHiddenStationTests
         r.HintsAtA.Should().Be(1, "A is told which datagram was in the burst that was heard and not decoded");
         r.ReportsToC.Should().Be(0);
         r.FailedReportAtC.Should().BeFalse();
-        r.SilencesC.Should().Be(0, "C heard B's report to A, and any header from B counts as an answer, whoever it was for");
+        r.SilencesC.Should().Be(1, "B's report to A is not for C, so it does not answer C (packet-net/pdn-soundmodem#901)");
     }
 
     [Fact]

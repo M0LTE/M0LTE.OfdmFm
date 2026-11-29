@@ -75,6 +75,28 @@ namespace M0LTE.OfdmFm
         public ChannelBusyEvent(bool Busy) { }
         public bool Busy { get; init; }
     }
+    public readonly struct ChannelOccupancyEvent : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancyEvent>
+    {
+        public ChannelOccupancyEvent(double TimeSeconds, M0LTE.OfdmFm.ChannelOccupancyShare LastMinute, M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes) { }
+        public M0LTE.OfdmFm.ChannelOccupancyShare LastMinute { get; init; }
+        public M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes { get; init; }
+        public double TimeSeconds { get; init; }
+    }
+    public readonly struct ChannelOccupancyShare : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancyShare>
+    {
+        public ChannelOccupancyShare(double Busy, double Own, double OthersRead, double Unreadable) { }
+        public double Busy { get; init; }
+        public double OthersRead { get; init; }
+        public double Own { get; init; }
+        public double Unreadable { get; init; }
+    }
+    public readonly struct ChannelOccupancySnapshot : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancySnapshot>
+    {
+        public ChannelOccupancySnapshot(double TimeSeconds, M0LTE.OfdmFm.ChannelOccupancyShare LastMinute, M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes) { }
+        public M0LTE.OfdmFm.ChannelOccupancyShare LastMinute { get; init; }
+        public M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes { get; init; }
+        public double TimeSeconds { get; init; }
+    }
     public readonly struct CongestionEvent : System.IEquatable<M0LTE.OfdmFm.CongestionEvent>
     {
         public CongestionEvent(M0LTE.OfdmFm.LinkAddress Address, bool Writable) { }
@@ -411,12 +433,14 @@ namespace M0LTE.OfdmFm
         public Station(System.Random random, bool runJobsInline = false) { }
         public long BurstsDropped { get; }
         public string? Callsign { get; }
+        public M0LTE.OfdmFm.ChannelOccupancySnapshot ChannelOccupancy { get; }
         public bool HasWork { get; }
         public long SampleCount { get; }
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }
         public event System.Action<M0LTE.OfdmFm.BurstNotDecodedEvent>? BurstNotDecoded;
         public event System.Action<M0LTE.OfdmFm.ChannelBusyEvent>? ChannelBusy;
+        public event System.Action<M0LTE.OfdmFm.ChannelOccupancyEvent>? ChannelOccupancyReported;
         public event System.Action<M0LTE.OfdmFm.CongestionEvent>? Congestion;
         public event System.Action<M0LTE.OfdmFm.DroppedEvent>? Dropped;
         public event System.Action<M0LTE.OfdmFm.IdentificationDueEvent>? IdentificationDue;

@@ -151,7 +151,7 @@ public class StationClockTests
         seen.Should().Be(-1);
         station.Push(ReadOnlySpan<float>.Empty);
         seen.Should().Be(500);
-        station.PendingTimers.Should().Be(0);
+        station.PendingTimers.Should().Be(1, "the occupancy report timer is always pending");
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class StationClockTests
 
         seen.Should().Equal(100L, 900L);
         station.SampleCount.Should().Be(1000);
-        station.PendingTimers.Should().Be(1);
+        station.PendingTimers.Should().Be(2, "the timer just scheduled and the occupancy report timer");
     }
 
     [Fact]

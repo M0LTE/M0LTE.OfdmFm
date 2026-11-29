@@ -23,6 +23,9 @@ public sealed partial class Station
     private readonly List<(long Start, long End)> _ownWindows = [];
     private readonly Dictionary<long, ChannelAccess.Request> _byHandshake = [];
     private long _candidatesMuted;
+    private Action _onOccupancyTimer = null!;
+    private TimerHandle _occupancyTimer;
+    private long _occupancyTimerAt = -1;
 
     // Whether the estimate is paused for the station's own transmission now (from TransmitStarted until TransmitEnded closes it), and where that pause began.
     private bool _ownEstimatePaused;
@@ -211,7 +214,45 @@ public sealed partial class Station
         _access.Note = OnAccessNote;
         _access.Gate = GateForIdentification;
         _access.Urgent = IsLoneReport;
+        _onOccupancyTimer = OnOccupancyTimer;
         InitialiseSend();
+        ScheduleOccupancy();
+    }
+
+    /// <summary>
+    /// The channel occupancy over the last minute and the last ten minutes, at the station's clock now. The same figures as <see cref="ChannelOccupancyReported"/>, for a host sampling the station rather than
+    /// waiting for the interval.
+    /// </summary>
+    public ChannelOccupancySnapshot ChannelOccupancy => _access.OccupancyAt(SampleCount);
+
+    private void ScheduleOccupancy()
+    {
+        long due = SampleCount + ChannelAccess.OccupancyReportSamples;
+        if (_occupancyTimerAt == due)
+        {
+            return;
+        }
+
+        if (_occupancyTimerAt >= 0)
+        {
+            CancelTimer(_occupancyTimer);
+        }
+
+        _occupancyTimer = ScheduleAt(due, _onOccupancyTimer);
+        _occupancyTimerAt = due;
+    }
+
+    private void OnOccupancyTimer()
+    {
+        _occupancyTimerAt = -1;
+        ChannelOccupancySnapshot snapshot = _access.OccupancyAt(SampleCount);
+        if (WantsDetail())
+        {
+            Detail(TraceText.Occupancy(snapshot.LastMinute, snapshot.LastTenMinutes));
+        }
+
+        ChannelOccupancyReported?.Invoke(new ChannelOccupancyEvent(snapshot.TimeSeconds, snapshot.LastMinute, snapshot.LastTenMinutes));
+        ScheduleOccupancy();
     }
 
     private void OnChannelBusy(bool busy)
@@ -496,7 +537,7 @@ public sealed partial class Station
             if (!IsShadow(index))
             {
                 BurstKnown?.Invoke(SampleCount, until);
-                _access.HoldUntil(until);
+                _access.HoldUnreadableUntil(until);
             }
         }
 
@@ -513,7 +554,7 @@ public sealed partial class Station
 
         long until = SampleCount + ChannelAccess.UnknownVersionHold;
         BurstKnown?.Invoke(SampleCount, until);
-        _access.HoldUntil(until);
+        _access.HoldUnreadableUntil(until);
     }
 
     /// <summary>A station's identification burst, ending at <paramref name="from"/>, said it goes on sending until <paramref name="until"/>: busy until then, whatever else is waiting.</summary>

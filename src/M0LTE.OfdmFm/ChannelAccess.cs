@@ -156,6 +156,13 @@ internal sealed class ChannelAccess
     /// <summary>After a lone report for the station, ordinary traffic leaves the channel clear for this long from the report's last sample, in samples (1 s). The protocol's "about a second".</summary>
     internal const int ReportHoldOff = 48000;
 
+    /// <summary>The channel occupancy is reported at this interval, in samples: 10 s, a fixed interval and not a setting.</summary>
+    internal const int OccupancyReportSamples = 10 * 48000;
+
+    /// <summary>The occupancy is kept in one-second buckets, and the longest window is 600 of them.</summary>
+    private const int OccupancyBucketSamples = 48000;
+    private const int OccupancyBuckets = 600;
+
     /// <summary>
     /// The station just spoken to answers without the random wait if its next datagram to the sender is ready within this long of the burst's last sample, in samples (1 s): the same second a report's sender is
     /// given, long enough to cover applying the burst's result (up to a frame, 0.42 s) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
@@ -280,12 +287,22 @@ internal sealed class ChannelAccess
     private long _carrierSenseUntil;
     private long _ownUntil;
     private long _tailUntil;
+    private long _unreadableUntil;
     private long _ordinaryNotBefore;
     private long _straightOnFrom = -1;
     private TimerHandle _horizonTimer;
     private long _horizonAt = -1;
     private TimerHandle _accessTimer;
     private long _accessAt = -1;
+
+    // Occupancy: one-second buckets over the last ten minutes, split three ways. The category is the cause that holds the channel now (0 none or only a candidate being judged, 1 own, 2 another station's read burst, 3 unreadable).
+    private readonly int[] _occupancyOwn = new int[OccupancyBuckets];
+    private readonly int[] _occupancyOthers = new int[OccupancyBuckets];
+    private readonly int[] _occupancyUnreadable = new int[OccupancyBuckets];
+    private readonly int[] _occupancyEpoch = new int[OccupancyBuckets];
+    private long _occupancyAt;
+    private int _occupancyCategory;
+    private long _judgingFrom = -1;
 
     /// <summary>One transmission waiting, granted or on air.</summary>
     internal sealed class Request
@@ -368,6 +385,7 @@ internal sealed class ChannelAccess
             _accessAt = -1;
             Update();
         };
+        Array.Fill(_occupancyEpoch, -1);
     }
 
     /// <summary>
@@ -599,6 +617,15 @@ internal sealed class ChannelAccess
         Update();
     }
 
+    /// <summary>
+    /// A signal that was heard and could not be read holds the channel until <paramref name="sample"/>: the same hold as a burst, but its time belongs to the unreadable share.
+    /// </summary>
+    public void HoldUnreadableUntil(long sample)
+    {
+        _unreadableUntil = Math.Max(_unreadableUntil, sample);
+        HoldUntil(sample);
+    }
+
     /// <summary>Ordinary traffic may not be granted before <paramref name="sample"/>; an ordinary request already handed over and not keyed is taken back.</summary>
     public void HoldOffOrdinaryUntil(long sample)
     {
@@ -714,6 +741,7 @@ internal sealed class ChannelAccess
     private void Step()
     {
         long now = _clock.Now;
+        AccumulateOccupancy(now);
         bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
@@ -786,11 +814,13 @@ internal sealed class ChannelAccess
                 if (Gate is not null && Gate(head))
                 {
                     _again = true;
+                    UpdateOccupancy(now);
                     return;
                 }
 
                 Grant(head, now);
                 _again = true;
+                UpdateOccupancy(now);
                 return;
             }
 
@@ -811,6 +841,181 @@ internal sealed class ChannelAccess
             _clock.CancelTimer(_accessTimer);
             _accessAt = -1;
         }
+
+        UpdateOccupancy(now);
+    }
+
+    /// <summary>
+    /// The channel occupancy over the last minute and ten minutes, at <paramref name="now"/>: the share busy and its split into this station's own transmissions, other stations' bursts that were found and
+    /// read, and the rest. A candidate that is still being judged and comes to nothing counts as none of them; if it becomes a burst, the time from its first sample is credited to the read share.
+    /// </summary>
+    internal ChannelOccupancySnapshot OccupancyAt(long now)
+    {
+        AccumulateOccupancy(now);
+        return new ChannelOccupancySnapshot(now / 48000.0, Window(now, 60 * 48000), Window(now, 600 * 48000));
+    }
+
+    private ChannelOccupancyShare Window(long now, int length)
+    {
+        long start = Math.Max(0, now - length);
+        long span = now - start;
+        if (span <= 0)
+        {
+            return new ChannelOccupancyShare(0, 0, 0, 0);
+        }
+
+        long own = 0;
+        long others = 0;
+        long unreadable = 0;
+        long firstBucket = start / OccupancyBucketSamples;
+        long lastBucket = (now - 1) / OccupancyBucketSamples;
+        for (long bucket = firstBucket; bucket <= lastBucket; bucket++)
+        {
+            int slot = (int)(bucket % OccupancyBuckets);
+            if (_occupancyEpoch[slot] != (int)(bucket / OccupancyBuckets))
+            {
+                continue;
+            }
+
+            long bucketStart = bucket * OccupancyBucketSamples;
+            long from = Math.Max(start, bucketStart);
+            long to = Math.Min(now, bucketStart + OccupancyBucketSamples);
+            if (to <= from)
+            {
+                continue;
+            }
+
+            if (from == bucketStart && to == bucketStart + OccupancyBucketSamples)
+            {
+                own += _occupancyOwn[slot];
+                others += _occupancyOthers[slot];
+                unreadable += _occupancyUnreadable[slot];
+            }
+            else
+            {
+                double part = (to - from) / (double)OccupancyBucketSamples;
+                own += (long)Math.Round(_occupancyOwn[slot] * part);
+                others += (long)Math.Round(_occupancyOthers[slot] * part);
+                unreadable += (long)Math.Round(_occupancyUnreadable[slot] * part);
+            }
+        }
+
+        double shares = span;
+        return new ChannelOccupancyShare((own + others + unreadable) / shares, own / shares, others / shares, unreadable / shares);
+    }
+
+    private void AccumulateOccupancy(long now)
+    {
+        if (now <= _occupancyAt)
+        {
+            return;
+        }
+
+        long at = _occupancyAt;
+        while (at < now)
+        {
+            long bucket = at / OccupancyBucketSamples;
+            long to = Math.Min(now, (bucket + 1) * OccupancyBucketSamples);
+            AddSamples(_occupancyCategory, at, to);
+            at = to;
+        }
+
+        _occupancyAt = now;
+    }
+
+    private void AddSamples(int category, long from, long to)
+    {
+        while (from < to)
+        {
+            long bucket = from / OccupancyBucketSamples;
+            long bucketEnd = (bucket + 1) * OccupancyBucketSamples;
+            long partEnd = Math.Min(to, bucketEnd);
+            int slot = (int)(bucket % OccupancyBuckets);
+            int epoch = (int)(bucket / OccupancyBuckets);
+            if (_occupancyEpoch[slot] != epoch)
+            {
+                _occupancyOwn[slot] = 0;
+                _occupancyOthers[slot] = 0;
+                _occupancyUnreadable[slot] = 0;
+                _occupancyEpoch[slot] = epoch;
+            }
+
+            int count = (int)(partEnd - from);
+            switch (category)
+            {
+                case 1:
+                    _occupancyOwn[slot] += count;
+                    break;
+                case 2:
+                    _occupancyOthers[slot] += count;
+                    break;
+                case 3:
+                    _occupancyUnreadable[slot] += count;
+                    break;
+            }
+
+            from = partEnd;
+        }
+    }
+
+    private void UpdateOccupancy(long now)
+    {
+        bool judging = Judging && _busy;
+        int next = ClassifyOccupancy(now);
+        if (_judgingFrom >= 0 && next is 2 or 3)
+        {
+            // The candidate became a burst, or an unreadable one: the time it was being judged is part of that cause, not nothing.
+            AddSamples(next, _judgingFrom, now);
+            _judgingFrom = -1;
+        }
+
+        if (judging)
+        {
+            if (next != 0)
+            {
+                _judgingFrom = -1;
+            }
+            else if (_judgingFrom < 0)
+            {
+                _judgingFrom = now;
+            }
+        }
+        else
+        {
+            _judgingFrom = -1;
+        }
+
+        _occupancyCategory = next;
+    }
+
+    private int ClassifyOccupancy(long now)
+    {
+        if (_active is { State: RequestState.Started } || now < _ownUntil)
+        {
+            return 1;
+        }
+
+        if (_externalSet || now < _externalUntil || _carrierSense)
+        {
+            return 3;
+        }
+
+        if (now < _tailUntil)
+        {
+            return 2;
+        }
+
+        if (now < _holdUntil)
+        {
+            return now < _unreadableUntil ? 3 : 2;
+        }
+
+        if (_undecided)
+        {
+            return 2;
+        }
+
+        return 0;
     }
 
     /// <summary>The most telling reason the channel is busy now, or <see cref="AccessCause.None"/>: for the station's trace.</summary>

@@ -193,7 +193,7 @@ public class StationIdentificationClockTests
         var d = new IdentDriver(Interval);
         d.RunTo(4 * Interval);
         d.Log.Should().BeEmpty();
-        d.Station.PendingTimers.Should().Be(0);
+        d.Station.PendingTimers.Should().Be(1, "the occupancy report timer");
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public class StationIdentificationClockTests
         d.Clocks("modem Identification").Should().ContainSingle();
         d.Station.IdentificationsSent.Should().Be(1);
         d.Station.IdentificationOwed.Should().BeFalse("the identification burst is not a transmission that owes another");
-        d.Station.PendingTimers.Should().Be(0);
+        d.Station.PendingTimers.Should().Be(1, "the occupancy report timer");
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class StationIdentificationClockTests
         d.Clocks("due").Count().Should().Be(due, "and no identification fell due");
         d.Air.Should().HaveCount(3, "the identification, the datagram, the datagram");
         d.Station.IdentificationsSent.Should().Be(1);
-        d.Station.PendingTimers.Should().Be(0, "there is no identification timer");
+        d.Station.PendingTimers.Should().Be(1, "there is no identification timer; this is the occupancy report timer");
     }
 
     [Fact]

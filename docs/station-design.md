@@ -18,7 +18,7 @@ A proposed `Station`, one per radio channel. Settings: the random source and whe
 - `Skip(int)`, `TransmitStarted(id, sampleIndex)`, `TransmitEnded(id, sampleIndex)`, `SetExternalBusy(bool?)` (null: no indication available), `TransmitRefused(id)`: from the audio layer (E).
 - `SetIdentity(callsign)`: the transmitter identifier callsign, from the host (H). `Send(datagram, to, from, tag, reportWanted, priority)`, `Cancel(tag)`, `Cancel(address)`, `Snapshot()`: from the host, as the host interface defines them (`to` and `from` are link addresses: see "Link addresses as built"). Send is refused for a datagram larger than one burst to that address now carries, or a full queue.
 - Out to the audio layer: events `TransmitRequest` (id, samples, earliest receive-sample) and `WithdrawRequest` (id), for a request not yet keyed when the channel turns busy.
-- Out to the host, all raised by the library: `Transmitted` (on `TransmitEnded`), `Dropped`, `Received`, `PathReport`, `BurstNotDecoded`, `LinkState`, `ChannelBusy`, `Congestion`, `ModemSent`. Added, proposed: `IdentificationDue` (H).
+- Out to the host, all raised by the library: `Transmitted` (on `TransmitEnded`), `Dropped`, `Received`, `PathReport`, `BurstNotDecoded`, `LinkState`, `ChannelBusy`, `ChannelOccupancyReported`, `Congestion`, `ModemSent`; `ChannelOccupancy` for a host that samples rather than waits. Added, proposed: `IdentificationDue` (H).
 
 ## C. Streaming burst detection
 
@@ -54,6 +54,8 @@ The prototype's method (the receiver's noise going quiet) fails at about -120 dB
 - **An external indication** from the audio layer if it has one (squelch, signal strength): busy while set, and 100 ms after.
 
 Each ends at the burst's last sample, at `TransmitEnded`, or when the indication drops. `ChannelBusy` is raised on each change. Candidates starting from a pad before the station's own transmission to 0.25 s after it are ignored: the audio is muted and a normalised correlation finds bursts in nothing. **Correction (step 6):** the 0.25 s was too long, see "Step 6 as built"; it is the own tail, 100 ms.
+
+**Occupancy.** The same code keeps how busy the channel has been over the last minute and the last ten minutes, in one-second buckets on the sample clock, split into this station's own transmissions, other stations' bursts that were found and read, and the rest (an unreadable signal, or the host's carrier indication with nothing decodable under it). A candidate still being judged counts as none of them unless it becomes a burst, in which case its time is credited from the candidate's first sample. The figures are raised every 10 s as `ChannelOccupancyReported` and are also on `ChannelOccupancy` whenever a host asks. Nothing on the air changes and there is no setting. Nothing is built for the event unless a host is listening.
 
 ## F. Channel access
 

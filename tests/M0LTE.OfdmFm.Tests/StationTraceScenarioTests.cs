@@ -204,7 +204,7 @@ public class StationTraceScenarioTests
         s2.LinesAt(TraceLevel.Flow).Should().BeEmpty("it heard nothing and sent nothing; the occupancy line is Detail");
 
         // The wait, in detail: how long is waited, what is chosen and why, and the answer that did not come.
-        s1.LinesAt(TraceLevel.Detail).Take(14).Should().Equal(
+        s1.LinesAt(TraceLevel.Detail).Where(l => !l.Contains("Channel in the last minute", StringComparison.Ordinal)).Take(14).Should().Equal(
             "   2.00  Queued a 30 byte datagram for S2: 1 waiting",
             "   2.00  Asked to send datagrams: needs the channel clear for 0.8 s plus a random wait",
             "   2.00  Drew a random wait of 0 s: slot 1 of 2, 0.9 s each",

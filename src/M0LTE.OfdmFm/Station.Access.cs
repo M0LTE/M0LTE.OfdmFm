@@ -330,6 +330,11 @@ public sealed partial class Station
         _advancing = true;
         try
         {
+            if (ReferenceEquals(request, _data) && _burst.Built)
+            {
+                _access.ReserveReply(_burst.Dest, sampleIndex);
+            }
+
             _access.Ended(request, sampleIndex);
             if (ReferenceEquals(request, _data))
             {

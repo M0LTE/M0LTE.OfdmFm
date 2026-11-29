@@ -296,6 +296,7 @@ public sealed partial class Station
     /// </summary>
     private void ApplyCarrierSense()
     {
+        _access.SetAudioNoticeReady(CarrierSenseEnabled && CarrierSenseReady && !_quietExpired);
         if (_announce)
         {
             _announce = false;

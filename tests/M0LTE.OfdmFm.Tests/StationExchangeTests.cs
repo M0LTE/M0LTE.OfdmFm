@@ -11,6 +11,43 @@ public class StationExchangeTests
 {
     private static readonly double FirstContactRate = SimRig.FirstContactRate;
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void An_expedited_follow_up_waits_while_the_peer_decodes_and_answers(int seed)
+    {
+        var rig = new SimRig(2, seed: seed);
+        SimNode sender = rig.Nodes[0];
+        SimNode peer = rig.Nodes[1];
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, priority: SendPriority.Expedited);
+        rig.Run(0.01);
+        SimTransmission first = Assert.Single(sender.Transmissions);
+        long end = first.Start + first.Length;
+        rig.Channel.Run(end);
+        peer.Received.Should().BeEmpty("the sender can queue another frame before the peer has finished decoding");
+        rig.Send(1, 2, 2, priority: SendPriority.Expedited);
+        rig.Channel.Run(end + ChannelAccess.AnswerWindow);
+        peer.Received.Should().ContainSingle();
+        rig.Send(2, 1, 3);
+        rig.Run(12);
+
+        // A later lone report can follow the reply. Check the first key-up and both
+        // deliveries, rather than counting that legitimate report as another answer.
+        SimTransmission reply = peer.Transmissions.First();
+        reply.Start.Should().Be(end + ChannelAccess.AnswerWindow, "a reply ready on the last eligible sample gets the turn");
+        sender.Transmitted.Select(t => t.Event.Tag.Value).Should().Equal(1, 2);
+        sender.Transmissions[1].Start.Should().BeGreaterThanOrEqualTo(reply.Start + reply.Length);
+        sender.Received.Should().ContainSingle();
+        peer.Received.Should().HaveCount(2);
+    }
+
     private static byte[] Take(byte[] buffer, int tag)
     {
         byte[] copy = SimRig.Datagram(tag, buffer.Length);

@@ -699,8 +699,8 @@ internal sealed class SimChannel
     /// <summary>Gain for a decibel figure.</summary>
     public static double Db(double db) => Math.Pow(10, db / 20);
 
-    /// <summary>Runs every station until the clock reaches <paramref name="until"/>.</summary>
-    public void Run(long until)
+    /// <summary>Runs every station until the clock reaches <paramref name="until"/> or the requested outcome holds after the stations' events have settled.</summary>
+    public void Run(long until, Func<bool>? done = null)
     {
         foreach (SimNode n in _nodes)
         {
@@ -708,7 +708,7 @@ internal sealed class SimChannel
         }
 
         Settle();
-        while (Clock < until)
+        while (Clock < until && !(done?.Invoke() ?? false))
         {
             long u = Math.Min(Clock + _block, until);
             foreach (SimNode n in _nodes)

@@ -78,6 +78,8 @@ internal enum AccessCause
     /// <summary>Ordinary traffic held off after a lone report for this station.</summary>
     ReportHoldOff,
 
+    ReplyTurn,
+
     /// <summary>The station's number changed, so what was built is built again.</summary>
     NumberChanged,
 
@@ -160,6 +162,73 @@ internal sealed class ChannelAccess
     /// random wait applies as to everyone else.
     /// </summary>
     internal const int AnswerWindow = 48000;
+
+    internal const int MaxHostLead = 14400; // 300 ms ahead of the rendered samples.
+
+    // At most one turn per station number, including turns overheard on a shared channel.
+    private readonly Dictionary<int, long> _replyTurns = [];
+    private bool _audioNoticeReady;
+
+    private int ReplyNotice => _externalSupplied || _audioNoticeReady ? ExternalNotice : MaxHostLead + DetectionLatency;
+
+    public void SetAudioNoticeReady(bool ready)
+    {
+        if (_audioNoticeReady != ready)
+        {
+            ExpireReplyTurns();
+            _audioNoticeReady = ready;
+            Update();
+        }
+    }
+
+    // A validated header identifies the speaker. Carrier or a candidate alone holds the
+    // channel busy as usual but cannot give somebody else's reserved turn away.
+    public void HeardHeader(int sender, long start, long end, int reserveFor)
+    {
+        if (_replyTurns.TryGetValue(sender, out long previousEnd) && start >= previousEnd)
+        {
+            _replyTurns.Remove(sender);
+        }
+
+        ReserveReply(reserveFor, end);
+        HoldUntil(end);
+    }
+
+    public void ReserveReply(int peer, long end)
+    {
+        if (peer != 0)
+        {
+            _replyTurns[peer] = Math.Max(end, _replyTurns.GetValueOrDefault(peer));
+        }
+    }
+
+    private void ExpireReplyTurns()
+    {
+        long cutoff = _clock.Now - AnswerWindow - ReplyNotice;
+        foreach ((int peer, long end) in _replyTurns)
+        {
+            if (end <= cutoff)
+            {
+                _replyTurns.Remove(peer);
+            }
+        }
+    }
+
+    private long ReplyDeadline()
+    {
+        if (_replyTurns.Count == 0)
+        {
+            return 0;
+        }
+
+        long last = 0;
+        foreach (long end in _replyTurns.Values)
+        {
+            last = Math.Max(last, end);
+        }
+
+        return last + AnswerWindow + ReplyNotice;
+    }
 
     /// <summary>The station does not transmit before this sample, 5 s: the threshold's start-up floor applies until then (design C).</summary>
     internal const int StartUpListen = 240000;
@@ -474,6 +543,11 @@ internal sealed class ChannelAccess
     /// </summary>
     public void SetExternal(bool? busy)
     {
+        if (_externalSupplied != busy.HasValue)
+        {
+            ExpireReplyTurns();
+        }
+
         if (busy is null)
         {
             _externalUntil = _externalSet ? _clock.Now : Math.Min(_externalUntil, _clock.Now);
@@ -643,7 +717,7 @@ internal sealed class ChannelAccess
         bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
-        if (_active is { State: RequestState.Granted } granted && (foreign || (granted.Class == TransmitClass.Ordinary && now < _ordinaryNotBefore)))
+        if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline() || (granted.Class == TransmitClass.Ordinary && now < _ordinaryNotBefore)))
         {
             _active = null;
             granted.State = RequestState.Waiting;
@@ -651,7 +725,8 @@ internal sealed class ChannelAccess
             Insert(granted);
             _withdraw(granted);
             _raise?.Invoke(new AccessEvent(granted.Id, AccessStage.Withdrawn, now));
-            Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, granted, now, Cause: foreign ? CauseNow() : AccessCause.ReportHoldOff));
+            AccessCause cause = foreign ? CauseNow() : now < ReplyDeadline() ? AccessCause.ReplyTurn : AccessCause.ReportHoldOff;
+            Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, granted, now, Cause: cause));
         }
 
         bool busy = foreign || _active is not null || now < _ownUntil;
@@ -774,14 +849,23 @@ internal sealed class ChannelAccess
     private long TargetFor(Request request)
     {
         long clear = ClearSince;
+        long turnEnd = ReplyDeadline();
         if (request.Class != TransmitClass.Ordinary)
         {
-            return clear + FirstSlotClear;
+            return Math.Max(clear + FirstSlotClear, turnEnd);
         }
 
-        if (_straightOnFrom >= 0 && clear == _straightOnFrom)
+        long release = Math.Max(turnEnd, _ordinaryNotBefore);
+        if (_clock.Now < release)
         {
-            return Math.Max(clear + FirstSlotClear, _ordinaryNotBefore);
+            // A draw made before another station got the turn cannot be spent during it.
+            request.Draw = -1;
+            return release;
+        }
+
+        if (_straightOnFrom >= 0 && clear == _straightOnFrom && release <= clear)
+        {
+            return clear + FirstSlotClear;
         }
 
         // The wait is counted from the later of the channel being clear and the request becoming ready: a station always waits its drawn slots after deciding to send, not from when the channel
@@ -797,7 +881,7 @@ internal sealed class ChannelAccess
                 Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, request.Draw, slots));
             }
 
-            wait = OrdinaryClear + ((long)request.Draw * NoticeSamples);
+            wait = (long)request.Draw * NoticeSamples;
         }
         else
         {
@@ -807,10 +891,11 @@ internal sealed class ChannelAccess
                 Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, request.Draw, -1));
             }
 
-            wait = OrdinaryClear + request.Draw;
+            wait = request.Draw;
         }
 
-        return Math.Max(from + wait, _ordinaryNotBefore);
+        // Credit clear time already spent waiting, but count every drawn slot after release.
+        return Math.Max(from + OrdinaryClear, release) + wait;
     }
 
     private void Grant(Request request, long now)

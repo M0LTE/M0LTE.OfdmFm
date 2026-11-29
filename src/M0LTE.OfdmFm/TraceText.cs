@@ -40,6 +40,7 @@ internal static class TraceWords
     internal const string CauseHeard = "another station is sending";
     internal const string CauseJudging = "a signal is being checked";
     internal const string CauseHoldOff = "a report just came in, ordinary traffic waits a second";
+    internal const string CauseReply = "another station has the reply turn";
     internal const string CauseNumber = "the station number changed, so it is built again";
     internal const string CauseIdentifying = "another station is identifying";
     internal const string CauseRefused = "the audio layer would not key it";
@@ -81,7 +82,7 @@ internal static class TraceWords
     [
         ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseTwoSilences), ("Chose", ChoseThreeSilences), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
-        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseHoldOff), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
+        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseHoldOff), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
         ("Forgot", ForgotSilence), ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
@@ -329,6 +330,7 @@ internal static class TraceText
         AccessCause.HeardBurst => TraceWords.CauseHeard,
         AccessCause.Judging => TraceWords.CauseJudging,
         AccessCause.ReportHoldOff => TraceWords.CauseHoldOff,
+        AccessCause.ReplyTurn => TraceWords.CauseReply,
         AccessCause.NumberChanged => TraceWords.CauseNumber,
         AccessCause.Refused => TraceWords.CauseRefused,
         AccessCause.Identifying => TraceWords.CauseIdentifying,

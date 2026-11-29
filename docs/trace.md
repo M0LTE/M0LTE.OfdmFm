@@ -223,6 +223,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Cause | `another station is sending` |
 | Cause | `a signal is being checked` |
 | Cause | `a report just came in, ordinary traffic waits a second` |
+| Cause | `another station has the reply turn` |
 | Cause | `the station number changed, so it is built again` |
 | Cause | `the audio layer would not key it` |
 | Cause | `another station is identifying` |

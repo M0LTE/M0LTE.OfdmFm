@@ -616,9 +616,9 @@ public sealed partial class Station
     /// <summary>True while a burst of this station's to <paramref name="dest"/> that asked for a report has had no word from that station since it ended and its answer wait has not run out.</summary>
     internal bool AwaitingAnswerFrom(int dest)
     {
-        foreach ((long _, int who, long ended) in _answerChecks)
+        foreach (AnswerCheck check in _answerChecks)
         {
-            if (who == dest && _heardAt[dest] <= ended)
+            if (check.Dest == dest && _answeredAt[dest] <= check.Ended)
             {
                 return true;
             }

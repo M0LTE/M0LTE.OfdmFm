@@ -158,14 +158,23 @@ public sealed partial class Station
     private readonly Stack<Pending> _freePending = new();
     private readonly Stack<float[]> _freeAudio = new();
     private readonly Burst _burst = new();
-    private readonly long[] _heardAt = new long[64];
+    private readonly long[] _answeredAt = new long[64];
 
     /// <summary>The sample another station's data burst addressed to this one ended at, by sender, for the answer that goes without the random wait (packet-net/pdn-soundmodem#899).</summary>
     private readonly long[] _spokenToAt = new long[64];
 
     /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied) for each sender in <see cref="_spokenToAt"/>.</summary>
     private readonly long[] _spokenToClear = new long[64];
-    private readonly List<(long Due, int Dest, long Ended)> _answerChecks = [];
+    private readonly List<AnswerCheck> _answerChecks = [];
+
+    /// <summary>An answer wait: the burst that asked for a report ended at <see cref="Ended"/>, a report or a burst addressed to this station would end the wait, and other bursts from the station extend <see cref="Due"/> up to <see cref="Limit"/>.</summary>
+    private struct AnswerCheck
+    {
+        public long Due;
+        public int Dest;
+        public long Ended;
+        public long Limit;
+    }
     private readonly byte[] _payload = new byte[MaxPayloadBytes];
 
     /// <summary>For the trace: the recommendation built into a burst for a station that its sender has not yet said it told, until the burst is on air.</summary>
@@ -981,10 +990,11 @@ public sealed partial class Station
 
         if (_burst.AskedReport)
         {
-            _answerChecks.Add((sampleIndex + AnswerWaitSamples(_burst.Length), _burst.Dest, sampleIndex));
+            long wait = AnswerWaitSamples(_burst.Length);
+            _answerChecks.Add(new AnswerCheck { Due = sampleIndex + wait, Dest = _burst.Dest, Ended = sampleIndex, Limit = sampleIndex + (2 * wait) });
             if (WantsDetail())
             {
-                Detail(TraceText.AnswerWait(StationName(_burst.Dest), AnswerWaitSamples(_burst.Length) / (double)SampleRate));
+                Detail(TraceText.AnswerWait(StationName(_burst.Dest), wait / (double)SampleRate));
             }
 
             RescheduleAnswerTimer();
@@ -1001,6 +1011,52 @@ public sealed partial class Station
 
     /// <summary>A silence was counted against a station: its number and the count now. For tests.</summary>
     internal event Action<int, int>? SilenceCounted;
+
+    /// <summary>
+    /// A header was read from <paramref name="sender"/>: a report for this station or a data burst addressed to it answers the wait for a report; any other burst from it extends the wait, because the neighbour
+    /// is busy and cannot answer yet. The extension is that burst's airtime, and a wait is never extended beyond twice what it was; a neighbour busy for as long again as the whole wait cannot answer, and the
+    /// silence stands so that the rate can fall.
+    /// </summary>
+    private void NoteHeardFrom(int sender, BurstKind kind, int destination, int airtime)
+    {
+        if (destination == _number && kind is BurstKind.Data or BurstKind.Report)
+        {
+            _answeredAt[sender] = SampleCount;
+            return;
+        }
+
+        for (int i = 0; i < _answerChecks.Count; i++)
+        {
+            AnswerCheck check = _answerChecks[i];
+            if (check.Dest != sender || _answeredAt[sender] > check.Ended)
+            {
+                continue;
+            }
+
+            long due = Math.Min(check.Due + airtime, check.Limit);
+            if (due <= check.Due)
+            {
+                continue;
+            }
+
+            _answerChecks.RemoveAt(i);
+            check.Due = due;
+            int at = i;
+            while (at > 0 && _answerChecks[at - 1].Due > due)
+            {
+                at--;
+            }
+
+            while (at < _answerChecks.Count && _answerChecks[at].Due <= due)
+            {
+                at++;
+            }
+
+            _answerChecks.Insert(at, check);
+            RescheduleAnswerTimer();
+            return;
+        }
+    }
 
     private void RescheduleAnswerTimer()
     {
@@ -1025,7 +1081,7 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// A burst that asked for a report ended one answer wait ago (<see cref="AnswerWaitSamples"/>): if no header of any burst from the station was read since it ended, that is one silence for <c>LinkAdaptation.NoAnswer</c>. "Read" is the clock at the header read,
+    /// A burst that asked for a report ended one answer wait ago (<see cref="AnswerWaitSamples"/>): if no report for this station and no burst addressed to it was read since it ended, that is one silence for <c>LinkAdaptation.NoAnswer</c>. "Read" is the clock at the header read,
     /// which is a frame boundary of the detector, so the same audio gives the same answer however it is cut into blocks; a reply that began inside the 3 s may be read after them and is then too late.
     /// </summary>
     private void OnAnswerTimer()
@@ -1033,9 +1089,12 @@ public sealed partial class Station
         _answerTimerAt = -1;
         while (_answerChecks.Count > 0 && _answerChecks[0].Due <= SampleCount)
         {
-            (long due, int dest, long ended) = _answerChecks[0];
+            AnswerCheck check = _answerChecks[0];
+            long due = check.Due;
+            int dest = check.Dest;
+            long ended = check.Ended;
             _answerChecks.RemoveAt(0);
-            if (_heardAt[dest] > ended)
+            if (_answeredAt[dest] > ended)
             {
                 if (WantsDetail())
                 {

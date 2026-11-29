@@ -112,13 +112,14 @@ public class HostileHiddenStationTests
     }
 
     [Fact]
-    public void Records_Present_Behaviour_A_Silence_Is_Not_Counted_While_The_Common_Neighbour_Talks_To_The_Other_Station()
+    public void A_Silence_Is_Counted_When_The_Only_Thing_Heard_From_The_Neighbour_Is_Its_Report_To_Another_Station()
     {
-        // Poor behaviour, recorded, not tuned. C's burst is lost without a trace (A is 20 dB stronger at B). C asked for a report; B sends A a lone report in the same 40 s, and C hears it. The answer wait counts any header read from B, so C
-        // counts no silence: it believes it is being heard and stays at its format. In the case where B says nothing at all (both lost), C counts one.
+        // Changed deliberately for packet-net/pdn-soundmodem#901. C's burst is lost without a trace (A is 20 dB stronger at B). C asked for a report; B sends A a lone report in the same 40 s, and C hears it.
+        // That report is for A, not for C, so it does not answer C; it extends C's wait by its airtime, and the silence still stands. Before #901 any header from B counted as an answer, so C believed it was being
+        // heard and stayed at its format. In the case where B says nothing at all (both lost), C counts one as before.
         HostileScenarios.HiddenRound heard = Round(0, -20, 0.5, "A 20 dB stronger, C starts 0.5 s later");
         heard.CDelivered.Should().BeFalse();
-        heard.SilencesC.Should().Be(0);
+        heard.SilencesC.Should().Be(1, "B's report to A is not an answer to C");
         HostileScenarios.HiddenRound quiet = Round(0, 0, 0, "equal strength, same start");
         quiet.SilencesC.Should().Be(1);
     }

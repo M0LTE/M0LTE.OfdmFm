@@ -53,4 +53,4 @@ Seed 7 with detection alone loses two datagrams: the host's resend window is 120
 | 8 | 56 | 24 (21) | 100 | 24 | 257 ms | 71 | 9 (6) | 94 | 6 | 9 ms |
 | **all** | **483** | **132 (106)** | **748** | **146** | | **570** | **62 (34)** | **721** | **38** | |
 
-Delivered rises on every seed, by 99 in all. Lost falls on every seed, by 70. Collided bursts fall on every seed, by 108, and there are 27 fewer bursts because a burst that is not lost does not have to be sent again. The notice time falls from 180 to 284 ms to 9 to 10 ms, which is the quieting's five-millisecond confirmation and the edge.
+Delivered rises on every seed, by 87 in all. Lost falls on every seed, by 70. Collided bursts fall on every seed, by 108, and there are 27 fewer bursts because a burst that is not lost does not have to be sent again. The notice time falls from 180 to 284 ms to 9 to 10 ms, which is the quieting's five-millisecond confirmation and the edge.

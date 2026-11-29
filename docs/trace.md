@@ -147,6 +147,9 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Channel clear` | The channel turned clear with nothing waiting. |
 | Detail | `Nothing came of the signal checked` | The channel turned clear after being busy only while candidates were checked, and none was a burst: noise, or a burst whose header would not read. Said in place of "Channel clear", after the Flow line if datagrams are waiting. |
 | Detail | `Carrier from the radio: present` | The host's carrier indication changed. The three states are listed under Reasons and kinds. |
+| Detail | `Hiss floor -33 dBFS at the top of the band` | The station has established a hiss floor from the top of the audio band and now hears carriers from the hiss going quiet. Said once, and again if the floor becomes usable again after it was not. |
+| Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor (a squelched or quiet receiver): the station hears carriers by burst detection alone, as it did before. |
+| Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound. The station stopped holding the channel for it and will not trust the sense again until the band has come back up. |
 
 ### When to transmit
 
@@ -216,6 +219,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Request | `audio` |
 | Cause | `this station is sending` |
 | Cause | `the radio reports a carrier` |
+| Cause | `a carrier is present, nothing decoded yet` |
 | Cause | `another station is sending` |
 | Cause | `a signal is being checked` |
 | Cause | `a report just came in, ordinary traffic waits a second` |

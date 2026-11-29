@@ -274,6 +274,7 @@ public sealed partial class Station
 
         _ownWindows.Add((sampleIndex - MuteBeforeOwnTransmission, long.MaxValue));
         PauseEstimateForOwnTransmission(sampleIndex);
+        CarrierSenseOwnTransmissionStarted(sampleIndex);
 
         _advancing = true;
         try
@@ -310,6 +311,7 @@ public sealed partial class Station
         }
 
         ResumeEstimateAfterOwnTransmission(sampleIndex + MuteAfterOwnTransmission);
+        CarrierSenseOwnTransmissionEnded(sampleIndex);
 
         _forget.Clear();
         foreach (KeyValuePair<long, ChannelAccess.Request> kv in _byHandshake)

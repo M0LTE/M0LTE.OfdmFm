@@ -359,6 +359,12 @@ public sealed partial class Station
     /// <summary>Feeds <paramref name="count"/> samples of audio (silence if <paramref name="audio"/> is empty) to the ring and the detector, in pieces that end at each frame's end.</summary>
     private void FeedAudio(ReadOnlySpan<float> audio, int count)
     {
+        if (audio.IsEmpty)
+        {
+            // Dropped audio passes as silence; it says nothing about the band, so the carrier sense waits for real audio again.
+            CarrierSenseSkipped();
+        }
+
         int done = 0;
         while (done < count)
         {
@@ -376,10 +382,22 @@ public sealed partial class Station
                 piece = audio.Slice(done, n);
             }
 
+            if (!audio.IsEmpty)
+            {
+                // The top of the band is measured before the audio goes in, so that a quieting is applied at the sample it began.
+                int consume = MeasureCarrierSense(piece, SampleCount);
+                if (consume < n)
+                {
+                    n = consume;
+                    piece = piece[..n];
+                }
+            }
+
             RingWrite(piece);
             _detector.Push(piece);
             SampleCount += n;
             done += n;
+            ApplyCarrierSense();
             if (_detector.FramesProcessed != _framesSeen)
             {
                 OnFrame();

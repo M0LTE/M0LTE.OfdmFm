@@ -36,9 +36,11 @@ internal enum TransmitState
 /// <para>
 /// <b>The channel.</b> The channel is busy while any of these holds, each ending on the sample clock, and <see cref="ChannelBusy"/> is raised on each change of the union:
 /// a burst the station knows of, from the frame that read its header to its last sample (the length is in the header); a candidate whose header will not read, for its opening and one second from its first sample;
-/// a header of a version the station does not know, one second at a time while more arrive; a candidate still waiting to be judged; the station's own transmission, from the grant to the end and 100 ms after; and the
-/// host's carrier indication (<see cref="SetExternalBusy"/>), while set and for 100 ms after (none while the host says it has none). Audio from a symbol before the station's own transmission to 0.25 s after it is ignored.
-/// A burst is found only after its opening has been heard and the next correlation frame has run, so a carrier is noticed late by burst detection alone: up to 0.9 s after another station keys, against 0.1 s with a carrier indication.
+/// a header of a version the station does not know, one second at a time while more arrive; a candidate still waiting to be judged; the station's own transmission, from the grant to the end and 100 ms after; the
+/// host's carrier indication (<see cref="SetExternalBusy"/>), while set and for 100 ms after (none while the host says it has none); and, for a radio that gives no indication, the receiver's own audio going quiet (the
+/// hiss falling as a carrier arrives), from the edge while the quieting lasts and at most 60 s from it. Audio from a symbol before the station's own transmission to 0.25 s after it is ignored.
+/// A burst is found only after its opening has been heard and the next correlation frame has run, so a carrier is noticed late by burst detection alone: up to 0.9 s after another station keys, against 0.1 s with a carrier indication
+/// and about 10 ms from the audio going quiet.
 /// </para>
 /// <para>
 /// <b>Sending.</b> <see cref="Send"/> copies a datagram into the queue for its destination (one queue per link address, bounded at 30 s of airtime at the format in use). While anything is queued the station keeps one request with the
@@ -121,6 +123,7 @@ public sealed partial class Station
         Array.Fill(_senderHeardAt, long.MinValue);
         _onClashReady = EnsureClashRequest;
         InitialiseReceive();
+        InitialiseCarrierSense();
         InitialiseAccess();
     }
 

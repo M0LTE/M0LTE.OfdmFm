@@ -151,6 +151,13 @@ internal sealed class ChannelAccess
     /// <summary>After a lone report for the station, ordinary traffic leaves the channel clear for this long from the report's last sample, in samples (1 s). The protocol's "about a second".</summary>
     internal const int ReportHoldOff = 48000;
 
+    /// <summary>
+    /// The station just spoken to answers without the random wait if its next datagram to the sender is ready within this long of the burst's last sample, in samples (1 s): the same second a report's sender is
+    /// given, long enough to cover applying the burst's result (up to a frame, 0.42 s) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
+    /// random wait applies as to everyone else.
+    /// </summary>
+    internal const int AnswerWindow = 48000;
+
     /// <summary>The station does not transmit before this sample, 5 s: the threshold's start-up floor applies until then (design C).</summary>
     internal const int StartUpListen = 240000;
 
@@ -201,7 +208,6 @@ internal sealed class ChannelAccess
     private long _tailUntil;
     private long _ordinaryNotBefore;
     private long _straightOnFrom = -1;
-    private int _draw = -1;
     private TimerHandle _horizonTimer;
     private long _horizonAt = -1;
     private TimerHandle _accessTimer;
@@ -224,6 +230,15 @@ internal sealed class ChannelAccess
 
         /// <summary>The clock when it last joined the queue (queued, or queued again after a withdrawal), for the trace.</summary>
         public long QueuedAt;
+
+        /// <summary>
+        /// The clock when it became ready to go: when it was queued. The ordinary wait is counted from the later of this and the time the channel was last busy, so that a station always waits its
+        /// drawn number of slots after deciding to send, even on a channel that has been idle (packet-net/pdn-soundmodem#899).
+        /// </summary>
+        public long ReadyAt;
+
+        /// <summary>The draw for this request, or -1 before one is made: slots in <see cref="AccessMode.Slotted"/>, samples in <see cref="AccessMode.SingleDelay"/>.</summary>
+        public int Draw = -1;
 
         /// <summary>Where it stands.</summary>
         public RequestState State;
@@ -305,6 +320,11 @@ internal sealed class ChannelAccess
     /// <summary>The rule for the random wait. Tests set it; the station uses <see cref="AccessMode.Slotted"/>.</summary>
     public AccessMode Mode { get; set; } = AccessMode.Slotted;
 
+    /// <summary>
+    /// For a test that needs the draw fixed, so that two bursts start at times the test chose: the value used in place of the seeded draw. Null (the default): the seeded draw.
+    /// </summary>
+    public int? DrawOverride { get; set; }
+
     /// <summary>The union of the causes, as of the last update.</summary>
     public bool Busy => _busy;
 
@@ -314,8 +334,8 @@ internal sealed class ChannelAccess
     /// <summary>Requests waiting for their turn.</summary>
     public int WaitingCount => _waiting.Count;
 
-    /// <summary>The draw for the current clear period, or -1 if none has been made: slots in <see cref="AccessMode.Slotted"/>, samples in <see cref="AccessMode.SingleDelay"/>.</summary>
-    public int Draw => _draw;
+    /// <summary>The draw for the request at the head of the queue, or -1 before one is made: slots in <see cref="AccessMode.Slotted"/>, samples in <see cref="AccessMode.SingleDelay"/>.</summary>
+    public int Draw => _waiting.Count > 0 && _waiting[0].Class == TransmitClass.Ordinary ? _waiting[0].Draw : -1;
 
     /// <summary>The request on air or handed to the audio layer, if any.</summary>
     public Request? Active => _active;
@@ -336,7 +356,7 @@ internal sealed class ChannelAccess
     /// <summary>Queues a transmission and returns it. It may be granted before this returns.</summary>
     public Request Enqueue(ReadOnlyMemory<float> samples, TransmitClass cls, ModemSentEvent? modem = null)
     {
-        var request = new Request { Id = _nextId++, Class = cls, Samples = samples, Sequence = _nextSequence++, State = RequestState.Waiting, Modem = modem };
+        var request = new Request { Id = _nextId++, Class = cls, Samples = samples, Sequence = _nextSequence++, State = RequestState.Waiting, Modem = modem, ReadyAt = _clock.Now };
         Insert(request);
         Note?.Invoke(new AccessNote(AccessNoteKind.Requested, request, _clock.Now));
         Update();
@@ -355,6 +375,8 @@ internal sealed class ChannelAccess
         request.Sequence = _nextSequence++;
         request.State = RequestState.Waiting;
         request.Modem = null;
+        request.ReadyAt = _clock.Now;
+        request.Draw = -1;
         Insert(request);
         Note?.Invoke(new AccessNote(AccessNoteKind.Requested, request, _clock.Now));
         Update();
@@ -521,6 +543,7 @@ internal sealed class ChannelAccess
         _holdUntil = Math.Max(_holdUntil, _clock.Now);
         _active = null;
         request.State = RequestState.Waiting;
+        request.Draw = -1;
         Insert(request);
         _raise?.Invoke(new AccessEvent(request.Id, AccessStage.Withdrawn, _clock.Now));
         Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, request, _clock.Now, Cause: AccessCause.Refused));
@@ -591,6 +614,7 @@ internal sealed class ChannelAccess
         {
             _active = null;
             granted.State = RequestState.Waiting;
+            granted.Draw = -1;
             Insert(granted);
             _withdraw(granted);
             _raise?.Invoke(new AccessEvent(granted.Id, AccessStage.Withdrawn, now));
@@ -613,8 +637,11 @@ internal sealed class ChannelAccess
             _busy = busy;
             if (busy)
             {
-                // The draw is made afresh each time the channel was last busy.
-                _draw = -1;
+                // The draw is made afresh after the channel was last busy: each waiting request drops its draw, and makes a new one when the channel is clear.
+                foreach (Request waiting in _waiting)
+                {
+                    waiting.Draw = -1;
+                }
             }
 
             _busyChanged(busy);
@@ -719,30 +746,33 @@ internal sealed class ChannelAccess
             return Math.Max(clear + FirstSlotClear, _ordinaryNotBefore);
         }
 
+        // The wait is counted from the later of the channel being clear and the request becoming ready: a station always waits its drawn slots after deciding to send, not from when the channel
+        // was last busy, so an idle channel no longer means an ordinary datagram keys at once (packet-net/pdn-soundmodem#899).
+        long from = Math.Max(clear, request.ReadyAt);
         long wait;
         if (Mode == AccessMode.Slotted)
         {
-            if (_draw < 0)
+            if (request.Draw < 0)
             {
                 int slots = SlotWindow();
-                _draw = _random.Next(slots);
-                Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, _draw, slots));
+                request.Draw = DrawOverride ?? _random.Next(slots);
+                Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, request.Draw, slots));
             }
 
-            wait = OrdinaryClear + ((long)_draw * NoticeSamples);
+            wait = OrdinaryClear + ((long)request.Draw * NoticeSamples);
         }
         else
         {
-            if (_draw < 0)
+            if (request.Draw < 0)
             {
-                _draw = _random.Next(SingleDelaySpread + 1);
-                Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, _draw, -1));
+                request.Draw = _random.Next(SingleDelaySpread + 1);
+                Note?.Invoke(new AccessNote(AccessNoteKind.Drawn, request, _clock.Now, request.Draw, -1));
             }
 
-            wait = OrdinaryClear + _draw;
+            wait = OrdinaryClear + request.Draw;
         }
 
-        return Math.Max(clear + wait, _ordinaryNotBefore);
+        return Math.Max(from + wait, _ordinaryNotBefore);
     }
 
     private void Grant(Request request, long now)

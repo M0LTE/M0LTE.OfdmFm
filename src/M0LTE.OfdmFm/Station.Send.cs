@@ -159,6 +159,12 @@ public sealed partial class Station
     private readonly Stack<float[]> _freeAudio = new();
     private readonly Burst _burst = new();
     private readonly long[] _heardAt = new long[64];
+
+    /// <summary>The sample another station's data burst addressed to this one ended at, by sender, for the answer that goes without the random wait (packet-net/pdn-soundmodem#899).</summary>
+    private readonly long[] _spokenToAt = new long[64];
+
+    /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied) for each sender in <see cref="_spokenToAt"/>.</summary>
+    private readonly long[] _spokenToClear = new long[64];
     private readonly List<(long Due, int Dest, long Ended)> _answerChecks = [];
     private readonly byte[] _payload = new byte[MaxPayloadBytes];
 
@@ -341,6 +347,7 @@ public sealed partial class Station
                 }
             }
 
+            GoStraightOnIfAnswering(number);
             EnsureDataRequest();
             return SendResult.Accepted;
         }
@@ -546,6 +553,34 @@ public sealed partial class Station
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// A datagram is about to be queued for station <paramref name="number"/> within <see cref="ChannelAccess.AnswerWindow"/> of a data burst from it addressed to this station, and the channel has not
+    /// been busy since that burst ended: the station was just spoken to, so its answer goes in the first slot without the ordinary wait (packet-net/pdn-soundmodem#899). The mechanism is the same
+    /// <see cref="ChannelAccess.GoStraightOn"/> the lone report and the identification use.
+    /// </summary>
+    private void GoStraightOnIfAnswering(int number)
+    {
+        if (number == 0)
+        {
+            return;
+        }
+
+        long end = _spokenToAt[number];
+        long clearAt = _spokenToClear[number];
+        long now = SampleCount;
+        if (end == 0 || clearAt == 0 || now < end || now - end > ChannelAccess.AnswerWindow || _access.ClearSince != clearAt)
+        {
+            return;
+        }
+
+        if (WantsDetail())
+        {
+            Detail(TraceText.GoingStraightOnAfterData(StationName(number)));
+        }
+
+        _access.GoStraightOn();
     }
 
     /// <summary>True when anything is queued for an address that lives at station <paramref name="number"/> now (expedited only, when <paramref name="expeditedOnly"/>).</summary>

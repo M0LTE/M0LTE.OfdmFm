@@ -74,8 +74,15 @@ public sealed partial class Station
         set => _access.Mode = value;
     }
 
-    /// <summary>The draw for the current clear period (slots, or samples for the single delay), or -1 before one is made.</summary>
+    /// <summary>The draw for the request at the head of the queue (slots, or samples for the single delay), or -1 before one is made.</summary>
     internal int AccessDraw => _access.Draw;
+
+    /// <summary>For a test that needs the slot draw fixed, so that a burst starts at a time the test chose: the value used in place of the seeded draw. Null: the seeded draw.</summary>
+    internal int? AccessDrawOverride
+    {
+        get => _access.DrawOverride;
+        set => _access.DrawOverride = value;
+    }
 
     /// <summary>Requests waiting for their turn.</summary>
     internal int AccessWaiting => _access.WaitingCount;

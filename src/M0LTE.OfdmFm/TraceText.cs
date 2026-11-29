@@ -424,6 +424,9 @@ internal static class TraceText
     /// <summary>The station sends its own data straight on after a lone report.</summary>
     internal static string GoingStraightOn(string who) => $"Going straight on to {who} after the report: no random wait";
 
+    /// <summary>The station answers the station that just sent it a datagram, without the random wait.</summary>
+    internal static string GoingStraightOnAfterData(string who) => $"Going straight on to {who} after its datagram: no random wait";
+
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
 }

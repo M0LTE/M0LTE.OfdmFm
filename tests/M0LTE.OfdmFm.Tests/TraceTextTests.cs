@@ -351,6 +351,9 @@ public class TraceTextTests
     public void The_station_goes_straight_on_after_a_report() => TraceText.GoingStraightOn("GB7RDG-1").Should().Be("Going straight on to GB7RDG-1 after the report: no random wait");
 
     [Fact]
+    public void The_station_answers_the_station_that_just_sent_it_a_datagram() => TraceText.GoingStraightOnAfterData("GB7RDG-1").Should().Be("Going straight on to GB7RDG-1 after its datagram: no random wait");
+
+    [Fact]
     public void A_notice_was_not_needed() => TraceText.NoticeCancelled(23).Should().Be("Not sending a notice for number 23: another station sent it first");
 
     // ---- what every line is ----

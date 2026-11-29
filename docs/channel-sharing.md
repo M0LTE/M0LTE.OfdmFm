@@ -89,8 +89,8 @@ Three ways, all bounded by what the receiver says the signal supports.
 
 Kept from the first form:
 
-- **Always draw a random wait before ordinary traffic** (#899). Today two stations given traffic at the same moment on a quiet channel collide every time.
-- **The station just spoken to answers first**, with no random wait, so a two-way exchange is not slowed.
+- **Always draw a random wait before ordinary traffic** (#899). Before this slice, two stations given traffic at the same moment on a quiet channel collided every time. **Built 28 November 2026:** the draw is made for each request when it becomes ready to go and counted from then, so a station on an idle channel waits 0.8 s plus its drawn slots. Over seeds 1 to 8, two stations given a datagram at the same sample collided on 8 of 8 seeds before and 1 of 8 after, with detection alone and with a carrier indication; the two-station exchange of 5 datagrams each way took 18.94 s before and 9.99 s after from first datagram to last reply (detection alone), and 18.26 s before and 15.43 s after (carrier indication). The mechanism and the full figures are in docs/station-design.md, "Sharing the channel: a random wait before all ordinary traffic, as fixed".
+- **The station just spoken to answers first**, with no random wait, so a two-way exchange is not slowed. **Built 28 November 2026 with #899:** a station that has just received a data burst addressed to it and has its answer ready within a second sends it in the first slot, by the same "going straight on" the lone report and the identification use. Before, the answer went first on 5 of 8 seeds with detection alone and 4 of 8 with a carrier indication; after, the station just spoken to went first on all 8, either way.
 - **Do not start over an answer that was asked for** (#902).
 - **Only a report or a burst for this station answers the question** (#901).
 
@@ -145,7 +145,7 @@ Checked against the source or its abstract on 27 November 2026 unless marked.
 
 ## Baseline: how the station behaves today
 
-28 November 2026: the tables in this section were recorded again as the code stands on main, after identification moved to the front of a station's first transmission (library 0.3.0) and after noise no longer holds the channel (library 0.3.2). This is the before for the access-rule slice (packet-net/pdn-soundmodem#899) and for the slices after it. The sentences between the tables describe the run before these changes where they quote figures; the tables are the record.
+28 November 2026: the tables in this section were recorded again as the code stands on main, after identification moved to the front of a station's first transmission (library 0.3.0) and after noise no longer holds the channel (library 0.3.2). This is the before for the access-rule slice (packet-net/pdn-soundmodem#899); the same scenarios after that slice are in "After the first access rule (#899)" below. The sentences between the tables describe the run before these changes where they quote figures; the tables are the record.
 
 Recorded on 28 November 2026, with both of those changes in place. Nothing here is tuned: the scenarios were fixed before the results were seen, and every figure is a total or a range over the same eight seeds (1 to 8) the earlier comparisons use. The figures describe a simulated channel (see "What the simulated channel does and does not do"); they are not predictions for a real one. One row for each seed of every scenario is in `docs/channel-sharing-baseline-by-seed.md`.
 
@@ -669,3 +669,97 @@ The hidden-station arrangement with moderate impulses. Delivery falls from 88 to
 - **Slow flutter is the most damaging thing tried.** At 3 Hz, 43 of 59 bursts in the episode were lost and 16 of 61 datagrams offered then arrived (14 of 61 at the deeper fade). At 20 Hz and in the crossing about half arrived. The station did not fall to the slowest format in any flutter run; it moved some airtime to the middle band.
 - **Results vary a good deal between seeds.** The share of airtime in the slow band at three stations with moderate impulses runs from 0 to 70 percent across seeds; at heavy impulses the share at the slowest format runs from 2 to 40. A comparison on one seed would have said almost anything.
 - **A few bursts have no cause the simulator can name.** 0 to 7 a scenario, 37 across all 17; small, and not investigated here.
+
+## After the first access rule (#899)
+
+28 November 2026. The baseline above is the before. The same 17 scenarios were run again with the random wait counted from when each request became ready and with the station just spoken to answering first. Every figure below is the total over seeds 1 to 8, as in the tables above; every seed of every scenario is in `docs/channel-sharing-baseline-by-seed-after-899.md`. The two-station and hidden-station scenarios are the same runs as the controls above; the three-station and hidden-station arrangements are also in the eight-seed comparisons, and the soak and the two-way exchange are separate runs.
+
+| Scenario | Offered before/after | Delivered before/after | Lost before/after | B/s before/after | Not decoded before/after | Overlapped before/after |
+|---|---|---|---|---|---|---|
+| Control: a steady good path, no flutter | 306 / 306 | 243 / 260 | 63 / 46 | 16.9 / 18.1 | 60 / 42 | 39 / 17 |
+| Control: a steady good path, no step | 517 / 517 | 440 / 464 | 77 / 53 | 20.4 / 21.5 | 75 / 48 | 34 / 17 |
+| Control: a steady good path, no impulses | 630 / 630 | 507 / 559 | 123 / 71 | 17.6 / 19.4 | 117 / 59 | 82 / 26 |
+| Flutter at 3 Hz, reflected path at 0.5 (9.5 dB fades), 30 s | 306 / 306 | 217 / 232 | 89 / 74 | 15.1 / 16.1 | 84 / 61 | 44 / 21 |
+| The path loses 12 dB at 90 s and gets it back at 150 s | 517 / 517 | 427 / 441 | 90 / 76 | 19.8 / 20.4 | 88 / 67 | 43 / 19 |
+| Light impulses: 0.5 a second, 6 dB over the wanted signal | 630 / 630 | 492 / 543 | 138 / 87 | 17.1 / 18.9 | 134 / 75 | 71 / 26 |
+| Flutter at 3 Hz, reflected path at 0.9 (26 dB fades), 30 s | 306 / 306 | 209 / 239 | 97 / 67 | 14.5 / 16.6 | 91 / 59 | 45 / 21 |
+| Control: three stations that all hear each other, no impulses | 624 / 624 | 550 / 560 | 74 / 64 | 19.1 / 19.4 | 71 / 60 | 64 / 56 |
+| Moderate impulses: 2 a second, 10 dB over the wanted signal | 630 / 630 | 439 / 479 | 191 / 151 | 15.2 / 16.6 | 184 / 129 | 80 / 29 |
+| Flutter at 20 Hz, reflected path at 0.5 (9.5 dB fades), 30 s | 306 / 306 | 223 / 229 | 83 / 77 | 15.5 / 15.9 | 80 / 68 | 43 / 22 |
+| Flutter at 20 Hz, reflected path at 0.9 (26 dB fades), 30 s | 306 / 306 | 234 / 248 | 72 / 58 | 16.2 / 17.2 | 70 / 52 | 42 / 22 |
+| Flutter sweeping from 20 Hz through zero and back, reflected path at 0.5 (9.5 dB fades), 30 s | 306 / 306 | 236 / 236 | 70 / 70 | 16.4 / 16.4 | 67 / 60 | 37 / 20 |
+| Three stations that all hear each other, moderate impulses | 624 / 624 | 349 / 348 | 275 / 276 | 12.1 / 12.1 | 273 / 255 | 80 / 82 |
+| Flutter sweeping from 20 Hz through zero and back, reflected path at 0.9 (26 dB fades), 30 s | 306 / 306 | 228 / 235 | 78 / 71 | 15.8 / 16.3 | 75 / 61 | 42 / 22 |
+| Heavy impulses: 8 a second, 16 dB over the wanted signal | 630 / 630 | 306 / 394 | 319 / 236 | 10.6 / 13.7 | 288 / 198 | 200 / 50 |
+| Control: a hidden station, no impulses | 807 / 807 | 709 / 713 | 98 / 94 | 24.6 / 24.8 | 92 / 84 | 84 / 77 |
+| A hidden station, moderate impulses | 807 / 807 | 518 / 554 | 289 / 253 | 18.0 / 19.2 | 277 / 225 | 99 / 77 |
+
+### Every seed, where the two runs differ most
+
+The controls and the two shared-channel controls, one row each seed. The same rows for every other scenario are in the two by-seed files.
+
+| Seed | Two-station control, delivered before/after | Two-station control, overlapped before/after | Three stations, delivered before/after | Three stations, overlapped before/after | Hidden station, delivered before/after | Hidden station, overlapped before/after |
+|---|---|---|---|---|---|---|
+| 1 | 64 / 74 | 11 / 2 | 72 / 70 | 4 / 5 | 89 / 84 | 9 / 13 |
+| 2 | 77 / 81 | 5 / 0 | 74 / 68 | 11 / 18 | 94 / 101 | 13 / 7 |
+| 3 | 62 / 68 | 8 / 4 | 73 / 72 | 4 / 4 | 84 / 89 | 15 / 8 |
+| 4 | 56 / 66 | 11 / 3 | 63 / 67 | 11 / 8 | 98 / 98 | 8 / 6 |
+| 5 | 45 / 54 | 16 / 5 | 64 / 64 | 3 / 3 | 83 / 81 | 5 / 7 |
+| 6 | 67 / 72 | 7 / 0 | 68 / 72 | 4 / 0 | 86 / 92 | 7 / 2 |
+| 7 | 82 / 81 | 7 / 6 | 71 / 82 | 18 / 8 | 96 / 89 | 15 / 20 |
+| 8 | 54 / 63 | 17 / 6 | 65 / 65 | 9 / 10 | 79 / 79 | 12 / 14 |
+| Total | 507 / 559 | 82 / 26 | 550 / 560 | 64 / 56 | 709 / 713 | 84 / 77 |
+
+Three stations that all hear each other, the eight-seed comparison of collisions (scenario 1 of step 8, 18 datagrams in 150 s): collided bursts, before and after, with a carrier indication and with detection alone. Totals 84 and 86 before, 44 and 70 after.
+
+| Seed | With a carrier indication, before/after | Detection alone, before/after |
+|---|---|---|
+| 1 | 9 / 14 | 18 / 6 |
+| 2 | 6 / 0 | 7 / 5 |
+| 3 | 11 / 4 | 17 / 6 |
+| 4 | 13 / 4 | 6 / 9 |
+| 5 | 14 / 12 | 4 / 14 |
+| 6 | 4 / 4 | 4 / 12 |
+| 7 | 15 / 2 | 17 / 15 |
+| 8 | 12 / 4 | 13 / 3 |
+
+The soak, one run for each seed, mean gap and mode, 240 s of traffic and 90 s to drain. The runs are different seeds in the two modes, so a difference between the two columns is not evidence about either; the nine runs are paired before and after by seed and mode.
+
+| Seed | Mean gap s | Mode | Delivered before/after | Lost before/after | Collided before/after | Bytes delivered before/after |
+|---|---|---|---|---|---|---|
+| 1 | 9 | detection alone | 69 / 58 | 16 / 24 | 19 / 25 | 4734 / 4205 |
+| 2 | 9 | carrier indication | 65 / 68 | 8 / 5 | 6 / 4 | 3474 / 3578 |
+| 3 | 4 | detection alone | 83 / 97 | 94 / 82 | 107 / 84 | 5908 / 5969 |
+| 4 | 4 | carrier indication | 109 / 123 | 60 / 46 | 58 / 48 | 7773 / 9249 |
+| 5 | 2 | detection alone | 134 / 173 | 195 / 141 | 175 / 137 | 8040 / 9686 |
+| 6 | 3 | detection alone | 113 / 130 | 112 / 96 | 124 / 102 | 6107 / 8168 |
+| 7 | 3 | carrier indication | 122 / 137 | 99 / 90 | 90 / 78 | 8447 / 9655 |
+| 8 | 6 | detection alone | 84 / 79 | 30 / 35 | 43 / 47 | 5696 / 4732 |
+| 9 | 6 | carrier indication | 84 / 73 | 26 / 32 | 26 / 39 | 6369 / 4716 |
+| Total, detection alone | | | 483 / 537 | 447 / 378 | 468 / 395 | 30485 / 32760 |
+| Total, carrier indication | | | 380 / 401 | 193 / 173 | 180 / 169 | 26063 / 27198 |
+
+The idle-channel start, the answer and the two-station exchange, each over seeds 1 to 8:
+
+- **Two stations handed a datagram at the same sample on an idle channel.** Before, both keyed at the sample the datagrams were offered on every seed, with or without an indication (8 of 8 collided, and neither datagram arrived). After, neither keys at that sample: each waits 0.8 s plus its draw, and they collide only when they draw the same slot, 1 of 8 seeds with detection alone and 1 of 8 with a carrier indication.
+- **A station just sent a datagram answers ahead of a third station ready at the same moment.** Before, the answer went first on 5 of 8 seeds with detection alone and 4 of 8 with a carrier indication; after, the station just spoken to went first on 8 of 8, either way, in the first slot; the third station waited its draw.
+- **A two-station exchange, 5 datagrams each way, first datagram to last reply.** Before and after, mean over the eight seeds: 18.94 and 9.99 s with detection alone; 18.26 and 15.43 s with a carrier indication. Every seed is in the table below.
+
+| Seed | Detection alone before/after, s | Carrier indication before/after, s |
+|---|---|---|
+| 1 | 16.69 / 9.57 | 17.95 / 15.43 |
+| 2 | 18.78 / 10.41 | 18.36 / 15.85 |
+| 3 | 17.95 / 10.41 | 17.95 / 15.85 |
+| 4 | 18.78 / 9.57 | 18.36 / 14.60 |
+| 5 | 20.88 / 9.57 | 18.78 / 15.85 |
+| 6 | 18.78 / 10.41 | 17.95 / 15.02 |
+| 7 | 18.78 / 10.41 | 18.36 / 15.85 |
+| 8 | 20.88 / 9.57 | 18.36 / 15.02 |
+
+### What got worse
+
+- **Three stations with moderate impulses** delivered 349 before and 348 after (one datagram), and overlapped 80 against 82; throughput was 12.1 either way. **Three stations, no impulses** gained 10 datagrams overall but lost 6 on seed 2 (74 to 68) and 1 on seed 1. **The hidden station, no impulses** gained 4 overall but lost 5 on seed 1 and 7 on seed 7, and overlapped more on seeds 1 and 7. **The soak** gained on six of nine runs and lost on three: seed 1 (69 to 58 delivered, 19 to 25 collided), seed 8 (84 to 79, 43 to 47) and seed 9 (84 to 73, 26 to 39). The gains are larger than the losses, and no seed was chosen for any of this.
+- **The path cut.** With A and B hidden from each other in the cut, the new timing moved their bursts at C: on seeds 1 and 2 six and two of the sixteen datagrams to C sent in the cut were lost to a collision there, which counted the silences that sent A's last burst to C back to first contact (it was not at first contact before). After the restoration the climb took 4 and 5 bursts on seeds 3 and 4, against 1 to 3 before. Recorded, not tuned.
+- **Interference at 10 dB weaker.** The warm-up settles on format 27 now, where a burst 10 dB weaker leaves noise 17 dB under it and is not ridden over; at format 26 before, it was. The burst is lost and read as the path failing. This is a dependency of the capture model on the format, not a change to the capture model; recorded in `HostileInterferenceTests`.
+- **A known hint edge.** The random-number soak at seed 5 (2 s, detection alone) now gives 8 hints that name a burst which arrived, where it gave none before. A failed report about an older burst that arrives before a newer burst's verdict has been applied names the newer one; the report's wire form cannot say which burst it is about (the edge recorded in `docs/station-design.md`, "Bugs"). The fixed-number soak still gives none. The gated test records it rather than asserting it away.
+- **One soak check needed widening.** Seed 1 (9 s, detection alone) raised a path report from an announcement, which is a data burst with no datagrams and so has no `Transmitted` event; the soak's "a path report needs a burst or a report" count did not allow for it. The station did nothing wrong: the check now counts announcements (and still passes on all nine runs). No figure changed.

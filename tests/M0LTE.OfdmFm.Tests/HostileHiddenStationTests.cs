@@ -4,7 +4,8 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Step 8, scenario 2: a hidden station. A and C cannot hear each other; both hear and are heard by B; both send B a first-contact datagram. Their bursts overlap at B, which behaves as an FM receiver does under the capture model
-/// (default parameters, assumed). Each case is one round with the exact start of each burst known (the channel has been idle, so a datagram goes at once): A's at 20 s, C's at the offset in the name.
+/// (default parameters, assumed). Each case is one round with the exact start of each burst known: the ordinary random wait is fixed at no extra slots (packet-net/pdn-soundmodem#899), so A starts 0.8 s after its datagram
+/// and C 0.8 s after its own, and the offset in the name is the offset on the air.
 /// </summary>
 public class HostileHiddenStationTests
 {

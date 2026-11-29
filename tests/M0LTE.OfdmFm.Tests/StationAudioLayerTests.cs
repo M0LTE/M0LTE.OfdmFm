@@ -407,8 +407,8 @@ public class StationAudioLayerTests
     [Fact]
     public void The_Draw_Of_Ordinary_Traffic_Follows_The_Slot_Short_With_An_Indication_Long_Without_And_Long_Again_After_Null()
     {
-        // The wait is the clear time plus a drawn number of slots. With an indication the slots are 100 ms (0 to 3 of them); with detection alone they are the detection latency (0 or 1). Over several seeds both
-        // draws are seen, and the two sets never overlap beyond zero slots.
+        // The wait is the clear time plus a drawn number of slots, counted from the datagram being ready (10 samples after the start-up listen here, packet-net/pdn-soundmodem#899). With an indication the slots
+        // are 100 ms (0 to 3 of them); with detection alone they are the detection latency (0 or 1). Over several seeds both draws are seen, and the two sets never overlap beyond zero slots.
         var shortSeen = new HashSet<long>();
         var longSeen = new HashSet<long>();
         var longAfterNull = new HashSet<long>();
@@ -419,8 +419,8 @@ public class StationAudioLayerTests
             longAfterNull.Add(GrantOffset(seed, supplied: true, thenNull: true));
         }
 
-        shortSeen.Should().BeEquivalentTo(new long[] { 0, 4800, 9600, 14400 });
-        longSeen.Should().BeEquivalentTo(new long[] { 0, DetectionSlot });
+        shortSeen.Should().BeEquivalentTo(new long[] { 10, 4810, 9610, 14410 });
+        longSeen.Should().BeEquivalentTo(new long[] { 10, DetectionSlot + 10 });
         longAfterNull.Should().BeEquivalentTo(longSeen, "after null the station draws as one that never had an indication");
     }
 

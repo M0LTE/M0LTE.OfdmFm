@@ -241,13 +241,22 @@ public class ChannelAccessTests
     }
 
     [Fact]
-    public void A_request_made_after_a_long_quiet_goes_at_once_whatever_its_class()
+    public void A_report_made_after_a_long_quiet_goes_at_once_and_ordinary_traffic_waits_its_draw_from_then()
     {
         var rig = new AccessRig(3);
         rig.Clock.AdvanceTo(T);
-        long ordinary = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+        long report = rig.Access.Enqueue(Burst(), TransmitClass.Report).Id;
 
-        rig.GrantedAt(ordinary).Should().Be(T, "the channel has been clear far longer than the first slot time and the draw");
+        rig.GrantedAt(report).Should().Be(T, "the channel has been clear far longer than the first slot time");
+
+        // Changed deliberately with packet-net/pdn-soundmodem#899: an ordinary request no longer goes at once on a channel that has not been busy. Its draw is made for this request and
+        // counted from when it became ready, so the station waits a random number of slots after deciding to send.
+        var rig2 = new AccessRig(3);
+        rig2.Clock.AdvanceTo(T);
+        long ordinary = rig2.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+        rig2.Clock.AdvanceTo(T + 200000);
+        int slots = new Random(3).Next(2);
+        rig2.GrantedAt(ordinary).Should().Be(T + ChannelAccess.OrdinaryClear + (slots * ChannelAccess.DetectionLatency), "the wait is counted from the request being ready, not from the channel's last busy sample");
     }
 
     [Fact]
@@ -256,23 +265,24 @@ public class ChannelAccessTests
         var rig = new AccessRig(5, true);
         rig.Clock.AdvanceTo(T);
         long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
-        rig.GrantedAt(id).Should().Be(T);
+        long granted = T + ChannelAccess.OrdinaryClear + (new Random(5).Next(4) * 4800);
+        rig.Clock.AdvanceTo(granted);
+        rig.GrantedAt(id).Should().Be(granted);
         rig.Access.Active!.State.Should().Be(ChannelAccess.RequestState.Granted);
 
-        rig.Clock.AdvanceTo(T + 1000);
-        rig.Access.HoldUntil(T + 60000);
+        rig.Access.HoldUntil(granted + 60000);
 
-        rig.WithdrawLog.Should().Equal([(id, T + 1000)]);
+        rig.WithdrawLog.Should().Equal([(id, granted)]);
         rig.Access.Active.Should().BeNull();
         rig.Access.WaitingCount.Should().Be(1);
         rig.Events.Select(e => e.Stage).Should().Equal(AccessStage.Granted, AccessStage.Withdrawn);
 
-        rig.Clock.AdvanceTo(T + 400000);
+        rig.Clock.AdvanceTo(granted + 400000);
         var draws = new Random(5);
         draws.Next(4);
         int slots = draws.Next(4);
         rig.GrantLog.Should().HaveCount(2);
-        rig.GrantLog[1].At.Should().Be(T + 60000 + 38400 + (slots * 4800), "a fresh draw: the first draw was made at the start, the second after the burst");
+        rig.GrantLog[1].At.Should().Be(granted + 60000 + 38400 + (slots * 4800), "a fresh draw: the first draw was made at the start, the second after the burst");
         rig.BusyLog.Select(b => b.Busy).Should().Equal(true, false, true);
     }
 
@@ -377,12 +387,14 @@ public class ChannelAccessTests
         var rig = new AccessRig(1, true);
         rig.Clock.AdvanceTo(T);
         long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
-        rig.GrantedAt(id).Should().Be(T);
-        rig.Access.HoldOffOrdinaryUntil(T + 5000);
+        long granted = T + ChannelAccess.OrdinaryClear + (new Random(1).Next(4) * 4800);
+        rig.Clock.AdvanceTo(granted);
+        rig.GrantedAt(id).Should().Be(granted);
+        rig.Access.HoldOffOrdinaryUntil(granted + 5000);
 
-        rig.WithdrawLog.Should().Equal([(id, T)]);
-        rig.Clock.AdvanceTo(T + 20000);
-        rig.GrantLog[1].At.Should().Be(T + 5000, "the second grant is at the hold-off's end: the channel has been clear for longer than any wait, and the draw has no effect");
+        rig.WithdrawLog.Should().Equal([(id, granted)]);
+        rig.Clock.AdvanceTo(granted + 20000);
+        rig.GrantLog[1].At.Should().Be(granted + 5000, "the second grant is at the hold-off's end: the channel has been clear for longer than any wait, and the draw has no effect");
     }
 
     [Fact]

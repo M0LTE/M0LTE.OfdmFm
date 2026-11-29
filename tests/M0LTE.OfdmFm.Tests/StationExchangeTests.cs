@@ -112,14 +112,15 @@ public class StationExchangeTests
     [Fact]
     public void A_Burst_Granted_And_Then_Withdrawn_Because_The_Other_Station_Started_First_Still_Arrives_Once_And_Unchanged()
     {
-        // Station 1 sends an expedited datagram at 6 s and goes at once (first slot). Station 2 has an ordinary one queued 0.3 s later and is granted before it can have noticed station 1's burst,
-        // but its audio layer takes 1.2 s to key (longer than the 0.9 s it can take to notice a burst): it hears station 1 first and withdraws the request.
+        // Station 1 sends an expedited datagram at 6 s and goes at once (first slot). Station 2 has an expedited datagram of its own queued 0.3 s later, so it too goes at once, before it can have noticed station 1's burst;
+        // its audio layer takes 1.2 s to key (longer than the 0.9 s it can take to notice a burst), so it hears station 1 first and withdraws the request. An ordinary datagram would now wait its random draw and would
+        // not be granted before station 1's burst was heard (packet-net/pdn-soundmodem#899), so this uses the expedited class to build the race.
         var rig = new SimRig(2, seed: 2);
         rig.Nodes[1].StartLatencySamples = 57600;
         rig.RunTo(6);
         rig.Send(1, 2, 1, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
         rig.Run(0.3);
-        rig.Send(2, 1, 2).Should().Be(SendResult.Accepted);
+        rig.Send(2, 1, 2, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
         rig.Run(30);
 
         SimNode one = rig.Nodes[0];

@@ -20,7 +20,8 @@ internal static class UnlikeRadioTable
         Row(run.TwoToOne, "2->1");
         if (seed == 1)
         {
-            foreach (string line in run.Trace.Take(6))
+            int lines = Environment.GetEnvironmentVariable("SM_UNLIKE_DETAIL") == "1" ? 200 : 6;
+            foreach (string line in run.Trace.Take(lines))
             {
                 Hostile.Say($"#     {line}");
             }
@@ -140,9 +141,12 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the other direction is perfect");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(StandardFormats.FirstContact), "and stays at first contact, because no report ever comes back from the cut end");
-            run.TwoToOne.Delivered.Should().Be(0, "nothing at all arrives from the station whose key-up eats the opening");
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
+            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the key-up no longer silences that end completely: at 5.1 kbit/s the longer opening survives its first 150 ms");
+            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the bursts before the rate has fallen");
+            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate falls and then settles");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146), "the slowest format's longer opening is the one that survives the key-up");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
         }
@@ -156,9 +160,12 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the direction with no key-up loss arrives, at first contact, because the narrow receiver passes that band");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(StandardFormats.FirstContact));
-            run.TwoToOne.Delivered.Should().Be(0, "the end with both faults is never heard");
+            run.OneToTwo.Delivered.Should().BeGreaterThan(0, "the direction with no key-up loss still arrives");
+            run.OneToTwo.Delivered.Should().BeLessThan(run.OneToTwo.Offered, "but reports from the key-up end now raise the rate and the narrow receiver loses the wide bursts");
+            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate never settles: reports keep pushing it above the narrow receiver's cut");
+            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the end with both faults is heard once its rate has fallen to the format its opening survives");
+            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146));
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

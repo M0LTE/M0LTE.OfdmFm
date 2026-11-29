@@ -311,6 +311,8 @@ public class CarrierSenseTests
         SendFirst(a);
         channel.Run(40 * Second);
         b.Received.Should().NotBeEmpty("burst detection alone still finds and decodes the burst");
+        b.Station.CarrierSenseReady.Should().BeFalse("silence is still no hiss floor, however long the station listens");
+        b.Station.CarrierSenseFloorDb.Should().Be(double.NegativeInfinity, "no floor was invented from a burst or from silence");
         Hostile.Say($"squelched receiver: ready {b.Station.CarrierSenseReady}, floor {b.Station.CarrierSenseFloorDb:0.0} dBFS, received {b.Received.Count}");
     }
 
@@ -326,6 +328,85 @@ public class CarrierSenseTests
         channel.Run(40 * Second);
         b.Received.Should().NotBeEmpty("burst detection alone still finds and decodes the burst");
         Hostile.Say($"quiet receiver: ready {b.Station.CarrierSenseReady}, floor {b.Station.CarrierSenseFloorDb:0.0} dBFS, received {b.Received.Count}");
+    }
+
+    [Fact]
+    public void A_station_started_under_a_carrier_gets_a_floor_once_the_carrier_drops()
+    {
+        var channel = new SimChannel(4800, 12);
+        var s = new Station(new Random(12), runJobsInline: true);
+        SimNode n = channel.Add(s, "L");
+        n.OpenReceiver = Open;
+        n.OpenCarriers = 1;
+        channel.ScheduleAt(10 * Second, () => n.OpenCarriers--);
+        channel.Run(9 * Second);
+        s.CarrierSenseReady.Should().BeFalse("a carrier is on the air from the start: there is no hiss to read a floor from");
+        s.CarrierSenseFloorDb.Should().Be(double.NegativeInfinity, "nothing was read");
+
+        channel.Run(22 * Second);
+        s.CarrierSenseReady.Should().BeTrue("the hiss came back and a steady stretch of it was found");
+        s.CarrierSenseFloorDb.Should().BeInRange(-40, -25, "the floor is the receiver's hiss, not the carrier's quiet level");
+        Hostile.Say($"started under a carrier: floor {s.CarrierSenseFloorDb:0.0} dBFS, ready {s.CarrierSenseReady}");
+    }
+
+    [Fact]
+    public void A_station_started_during_a_burst_gets_a_floor_once_the_burst_ends()
+    {
+        (SimChannel channel, SimNode a, SimNode b) = Pair(13);
+        TestBurst burst = TestBurst.Data(9, 0, 31, [TestBurst.Datagram(9, 200)]);
+        var audio = new float[burst.Lead + burst.Length];
+        burst.Audio.CopyTo(audio, 0);
+        channel.Interfere(a, audio, 0);
+
+        channel.Run(3 * Second);
+        b.Station.CarrierSenseReady.Should().BeFalse("the burst is on the air from the start, so its band is not hiss");
+        channel.Run(18 * Second);
+        b.Station.CarrierSenseReady.Should().BeTrue("the hiss after the burst is a steady stretch to read a floor from");
+        b.Station.CarrierSenseFloorDb.Should().BeInRange(-40, -25, "the burst did not become the floor");
+        Hostile.Say($"started during a burst: floor {b.Station.CarrierSenseFloorDb:0.0} dBFS, ready {b.Station.CarrierSenseReady}");
+    }
+
+    [Fact]
+    public void An_impulse_after_start_up_never_becomes_the_floor()
+    {
+        var channel = new SimChannel(4800, 14);
+        var s = new Station(new Random(14), runJobsInline: true);
+        SimNode n = channel.Add(s, "L");
+        n.OpenReceiver = Open;
+        n.OpenCarriers = 1;
+        n.Impulses = new ImpulseModel(20, 20);
+        channel.ScheduleAt(10 * Second, () => n.OpenCarriers--);
+        channel.Run(10 * Second);
+        s.CarrierSenseReady.Should().BeFalse("the carrier at the start gave no floor");
+
+        // A train of loud impulses while the receiver is otherwise hiss: no steady stretch of hiss exists yet, and an impulse must not be taken for it.
+        channel.Run(13 * Second);
+        n.Impulses = null;
+        n.ImpulseStream = null;
+        channel.Run(22 * Second);
+        s.CarrierSenseReady.Should().BeTrue("the hiss after the impulses is steady and unmuted");
+        s.CarrierSenseFloorDb.Should().BeInRange(-40, -25, "the floor is the hiss, not the impulses");
+        Hostile.Say($"impulses after start-up: floor {s.CarrierSenseFloorDb:0.0} dBFS, ready {s.CarrierSenseReady}");
+    }
+
+    [Fact]
+    public void A_burst_after_start_up_never_becomes_the_floor()
+    {
+        (SimChannel channel, SimNode a, SimNode b) = Pair(15);
+        b.OpenCarriers = 1;
+        channel.ScheduleAt(10 * Second, () => b.OpenCarriers--);
+
+        TestBurst burst = TestBurst.Data(9, 0, 31, [TestBurst.Datagram(9, 300)]);
+        var audio = new float[burst.Lead + burst.Length];
+        burst.Audio.CopyTo(audio, 0);
+        channel.Interfere(a, audio, 10 * Second);
+
+        channel.Run(10 * Second);
+        b.Station.CarrierSenseReady.Should().BeFalse("the carrier at the start gave no floor");
+        channel.Run(24 * Second);
+        b.Station.CarrierSenseReady.Should().BeTrue("the hiss after the burst is a steady stretch to read a floor from");
+        b.Station.CarrierSenseFloorDb.Should().BeInRange(-40, -25, "the burst did not become the floor");
+        Hostile.Say($"burst after start-up: floor {b.Station.CarrierSenseFloorDb:0.0} dBFS, ready {b.Station.CarrierSenseReady}");
     }
 
     [Fact]

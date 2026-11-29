@@ -2,7 +2,7 @@
 
 The figures behind [docs/station-design.md](station-design.md), "Carrier sense from the receiver's audio (packet-net/pdn-soundmodem#966)". All are the gated tests' own output, `CarrierSenseComparisonTests`, over seeds 1 to 8, on the open receiver at the bench's levels (about -21 dBFS rms hiss, quieting to about -51 dBFS under a bare carrier).
 
-"Detection alone" is the combined code with the carrier sense turned off, which is main (0.3.5, with the per-request random wait and the answer-first rule of packet-net/pdn-soundmodem#899) as it behaves. "Carrier sense" is the same code with it on. The scenarios and their lengths are in `docs/station-design.md` step 8; the soak is 240 s of traffic and 90 s to drain.
+"Detection alone" is the combined code with the carrier sense turned off, which is main (0.3.6, with the per-request random wait and the answer-first rule of packet-net/pdn-soundmodem#899 and the reserved reply turn of #986) as it behaves. The carrier-sense figures are from 0.3.7, where a station that started under a carrier or a burst can read its floor later. "Carrier sense" is the same code with it on. The scenarios and their lengths are in `docs/station-design.md` step 8; the soak is 240 s of traffic and 90 s to drain.
 
 `notice` is the time from a transmission's first sample to the first moment another station read the channel busy for it, median over the transmissions whose receiver was clear when they began. A receiver already busy with another station's burst, or transmitting itself, is not counted, which is why the counts differ between the two modes. It is not the same as a burst being decoded.
 
@@ -27,17 +27,17 @@ A expedited at 6 s, B expedited 0.2 s later, each with one datagram, both on ope
 
 | seed | detection alone: delivered/first try | collided bursts | notice | carrier sense: delivered/first try | collided bursts | notice |
 |---|---|---|---|---|---|---|
-| 1 | 18/18, 6 | 22 of 43 | 185 ms | 18/18, 16 | 0 of 22 | 9 ms |
-| 2 | 18/18, 12 | 6 of 30 | 100 ms | 18/18, 15 | 9 of 29 | 9 ms |
-| 3 | 18/18, 14 | 7 of 26 | 303 ms | 18/18, 16 | 0 of 22 | 10 ms |
-| 4 | 18/18, 12 | 13 of 36 | 160 ms | 18/18, 13 | 4 of 27 | 10 ms |
-| 5 | 18/18, 5 | 20 of 43 | 196 ms | 18/18, 11 | 5 of 28 | 9 ms |
-| 6 | 18/18, 16 | 3 of 20 | 304 ms | 18/18, 14 | 2 of 22 | 10 ms |
-| 7 | 18/18, 6 | 14 of 38 | 226 ms | 18/18, 17 | 0 of 23 | 9 ms |
-| 8 | 18/18, 15 | 9 of 26 | 233 ms | 18/18, 14 | 4 of 23 | 9 ms |
-| **all** | **144/144, 86** | **94 of 262** | | **144/144, 116** | **24 of 196** | |
+| 1 | 18/18, 11 | 8 of 27 | 194 ms | 18/18, 18 | 0 of 20 | 10 ms |
+| 2 | 18/18, 12 | 7 of 32 | 93 ms | 18/18, 16 | 2 of 24 | 10 ms |
+| 3 | 18/18, 14 | 8 of 24 | 53 ms | 18/18, 16 | 0 of 22 | 10 ms |
+| 4 | 18/18, 11 | 10 of 31 | 261 ms | 18/18, 14 | 8 of 26 | 10 ms |
+| 5 | 18/18, 16 | 4 of 20 | 196 ms | 18/18, 15 | 3 of 24 | 10 ms |
+| 6 | 18/18, 16 | 2 of 22 | 311 ms | 18/18, 15 | 4 of 24 | 10 ms |
+| 7 | 18/18, 14 | 6 of 23 | 220 ms | 18/18, 17 | 0 of 21 | 10 ms |
+| 8 | 18/18, 15 | 6 of 22 | 222 ms | 18/18, 13 | 4 of 25 | 10 ms |
+| **all** | **144/144, 109** | **51 of 201** | | **144/144, 124** | **21 of 186** | |
 
-Every datagram is delivered in both modes on every seed. Collided bursts fall on seven seeds and rise on one, seed 2 (6 to 9); the totals fall by 70 of 94. First-try delivery rises on six seeds and falls on two, seeds 6 and 8 (16 to 14, and 15 to 14), and the total rises from 86 to 116.
+Every datagram is delivered in both modes on every seed. Collided bursts fall on seven seeds and rise on one, seed 6 (2 to 4); the totals fall by 30 of 51. First-try delivery rises on five seeds and falls on three, seeds 5 (16 to 15), 6 (16 to 15) and 8 (15 to 13); the total rises from 109 to 124.
 
 ## The soak
 
@@ -45,14 +45,14 @@ Every datagram is delivered in both modes on every seed. Collided bursts fall on
 
 | seed | detection alone: delivered | lost (overlapped) | bursts | collided | notice | carrier sense: delivered | lost (overlapped) | bursts | collided | notice |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 63 | 20 (17) | 98 | 22 | 237 ms | 76 | 8 (5) | 93 | 6 | 9 ms |
-| 2 | 55 | 18 (15) | 89 | 17 | 239 ms | 68 | 5 (2) | 85 | 2 | 9 ms |
-| 3 | 65 | 10 (4) | 89 | 6 | 260 ms | 69 | 6 (0) | 87 | 0 | 9 ms |
-| 4 | 56 | 16 (14) | 89 | 21 | 253 ms | 65 | 8 (4) | 85 | 6 | 9 ms |
-| 5 | 73 | 6 (2) | 93 | 2 | 295 ms | 74 | 6 (2) | 95 | 3 | 9 ms |
-| 6 | 61 | 15 (9) | 94 | 15 | 214 ms | 65 | 11 (7) | 85 | 7 | 9 ms |
-| 7 | 69 | 10 (6) | 95 | 9 | 242 ms | 74 | 6 (2) | 91 | 4 | 9 ms |
-| 8 | 63 | 17 (13) | 91 | 18 | 241 ms | 72 | 8 (5) | 92 | 6 | 9 ms |
-| **all** | **505** | **112 (80)** | **738** | **110** | | **563** | **58 (27)** | **713** | **34** | |
+| 1 | 60 | 24 (21) | 93 | 19 | 252 ms | 81 | 3 (0) | 94 | 2 | 9 ms |
+| 2 | 58 | 15 (11) | 90 | 13 | 243 ms | 69 | 4 (2) | 88 | 4 | 9 ms |
+| 3 | 64 | 12 (6) | 92 | 13 | 253 ms | 69 | 6 (0) | 87 | 0 | 9 ms |
+| 4 | 65 | 6 (2) | 85 | 6 | 282 ms | 67 | 7 (3) | 85 | 6 | 9 ms |
+| 5 | 64 | 16 (12) | 93 | 15 | 272 ms | 73 | 6 (2) | 91 | 5 | 9 ms |
+| 6 | 58 | 19 (17) | 84 | 16 | 214 ms | 68 | 9 (5) | 83 | 5 | 9 ms |
+| 7 | 67 | 13 (9) | 95 | 10 | 256 ms | 76 | 4 (0) | 93 | 0 | 9 ms |
+| 8 | 68 | 12 (8) | 92 | 13 | 242 ms | 73 | 7 (4) | 92 | 4 | 9 ms |
+| **all** | **504** | **117 (86)** | **724** | **105** | | **576** | **46 (16)** | **713** | **26** | |
 
-Delivered rises on every seed, by 58 in all. Lost falls on seven seeds and holds on one (seed 5, 6 each). Collided bursts fall on seven seeds and rise on one (seed 5, 2 to 3, with two more bursts). There are 25 fewer bursts because a burst that is not lost does not have to be sent again. The notice time falls from 214 to 295 ms to 9 ms, which is the quieting's five-millisecond confirmation and the edge.
+Delivered rises on every seed, by 72 in all. Lost falls on seven seeds and rises on one (seed 4, 6 to 7; its overlapped losses rise from 2 to 3). Collided bursts fall on seven seeds and hold on one (seed 4, 6 each). There are 11 fewer bursts because a burst that is not lost does not have to be sent again. The notice time falls from 214 to 282 ms to 9 ms, which is the quieting's five-millisecond confirmation and the edge.

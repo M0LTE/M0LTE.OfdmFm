@@ -463,7 +463,13 @@ public sealed partial class Station
             }
 
             bool warm = _detector.EstimateWarm(d.Opening);
-            _candidates.Add(new Candidate(d.Index, d.Opening, d.Peak, d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening), warm));
+            bool strong = d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening);
+            if (strong)
+            {
+                CarrierSenseBurstOrCandidate(d.Index);
+            }
+
+            _candidates.Add(new Candidate(d.Index, d.Opening, d.Peak, strong, warm));
         }
 
         // (An insertion sort: a frame gives a handful, and List.Sort makes a delegate each time it runs.)
@@ -638,6 +644,11 @@ public sealed partial class Station
     private void HandleHeader(Candidate c, HeaderStatus status, BurstHeader header)
     {
         CandidateJudged?.Invoke(c.Index, c.Opening, status == HeaderStatus.Read, SampleCount);
+        if (status == HeaderStatus.Read)
+        {
+            CarrierSenseBurstOrCandidate(c.Index);
+        }
+
         if (status == HeaderStatus.Lost)
         {
             _headersLost++;

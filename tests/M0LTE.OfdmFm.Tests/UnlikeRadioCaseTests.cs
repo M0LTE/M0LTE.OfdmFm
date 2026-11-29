@@ -1,0 +1,206 @@
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The unlike-radio cases of packet-net/pdn-soundmodem#978, as gated tests. Each prints its table for every seed and asserts only what holds on every
+/// seed; the figures are in <c>docs/unlike-radios.md</c>. Four classes so that the eight cases run in a few processes rather than one long one, which is
+/// what the gated tier's memory note asks for; run one at a time on a small machine, or with <c>-maxThreads 2</c>.
+/// </summary>
+internal static class UnlikeRadioTable
+{
+    public static void Gate() =>
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of four minutes of steady traffic between two unlike radios, for each case");
+
+    public static UnlikeRun Run(UnlikeCase kind, int seed)
+    {
+        var run = UnlikeRadioCase.Run(kind, seed);
+        Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}");
+        Row(run.OneToTwo, "1->2");
+        Row(run.TwoToOne, "2->1");
+        if (seed == 1)
+        {
+            foreach (string line in run.Trace.Take(6))
+            {
+                Hostile.Say($"#     {line}");
+            }
+        }
+
+        return run;
+    }
+
+    private static void Row(UnlikeDirection d, string way) =>
+        Hostile.Say(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"#   {way} offered {d.Offered} refused {d.Refused} sent {d.Sent} delivered {d.Delivered} lost {d.Lost} queued {d.NeverSent} | bursts {d.Bursts} lost {d.LostBursts} [{d.LostIndices}] before settling {d.LostBeforeSettling} | {(d.SettledFormat < 0 ? "never settled" : $"settled {d.SettledRate:F1} kbit/s fmt {d.SettledFormat} from burst {d.SettledFrom}")} stayed {d.StayedSettled}; last 20 {d.TailLowRate:F1} to {d.TailHighRate:F1} kbit/s | first heard {d.FirstHeard:F2} s | recommended {d.RecommendRate:F1} kbit/s, estimate at 2k {d.EstimateLowDb:F0} dB 6.3k {d.EstimateHighDb:F0} dB"));
+
+    /// <summary>The runs of one case over the eight seeds.</summary>
+    public static List<UnlikeRun> Over_Seeds(UnlikeCase kind)
+    {
+        var runs = new List<UnlikeRun>();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            runs.Add(Run(kind, seed));
+        }
+
+        return runs;
+    }
+}
+
+/// <summary>A receiver that passes nothing above 3 kHz, at one end and then at both.</summary>
+public class UnlikeRadioReceiverCutTests
+{
+    [Fact]
+    public void One_End_Cut_At_3_kHz_Loses_Bursts_To_The_Narrow_Station_And_Never_Settles()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kOneEnd);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
+            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the wide direction settles");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
+            run.TwoToOne.StayedSettled.Should().BeTrue();
+
+            run.OneToTwo.Lost.Should().BeGreaterThan(0, "the narrow receiver cannot hear the whole of a wide burst");
+            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate never settles: it keeps trying formats above the cut");
+            run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 20, "the narrow station does measure the roll-off");
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+
+    [Fact]
+    public void Both_Ends_Cut_At_3_kHz_Cost_Both_Directions_And_Neither_Settles()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kBothEnds);
+
+        foreach (UnlikeRun run in runs)
+        {
+            foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
+            {
+                d.Lost.Should().BeGreaterThan(0, "each direction meets a narrow receiver");
+                d.SettledFrom.Should().Be(-1, "neither direction settles: both keep trying formats above the cut");
+                d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
+                d.Duplicates.Should().Be(0, "nothing arrives twice");
+            }
+        }
+    }
+}
+
+/// <summary>The measured narrow curve, and a transmitter cut above 3 kHz with a wide receiver.</summary>
+public class UnlikeRadioNarrowChannelTests
+{
+    [Fact]
+    public void The_Measured_Narrow_Curve_Costs_Fewer_Bursts_Than_A_Hard_3_kHz_Cut_And_Still_Does_Not_Settle()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveNarrowCurveOneEnd);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
+
+            run.OneToTwo.Lost.Should().BeGreaterThan(0, "the curve takes the carriers the wide formats use");
+            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate still does not settle");
+            run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+
+    [Fact]
+    public void A_Transmitter_Cut_Above_3_kHz_With_A_Wide_Receiver_Loses_Bursts_And_Takes_Half_A_Minute_To_Be_Heard()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3k);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
+
+            run.TwoToOne.Lost.Should().BeGreaterThan(0, "the cut transmitter's wide formats do not all decode");
+            run.TwoToOne.FirstHeard.Should().BeGreaterThan(20, "nothing is heard from it until it has fallen to a rate the cut passes");
+            run.TwoToOne.SettledFrom.Should().Be(-1, "it never settles: it keeps choosing formats above the cut");
+            run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+}
+
+/// <summary>The first 150 ms lost, and the same with a narrow receiver at the same end.</summary>
+public class UnlikeRadioKeyUpTests
+{
+    [Fact]
+    public void Losing_The_First_150_ms_Of_Every_Transmission_At_One_End_Silences_That_End_Completely()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.LostFirst150ms);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the other direction is perfect");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(StandardFormats.FirstContact), "and stays at first contact, because no report ever comes back from the cut end");
+            run.TwoToOne.Delivered.Should().Be(0, "nothing at all arrives from the station whose key-up eats the opening");
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void The_Narrow_Receiver_And_The_Lost_150_ms_At_One_End_Leave_The_Same_One_Way_Link()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kAndLostFirst150ms);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the direction with no key-up loss arrives, at first contact, because the narrow receiver passes that band");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(StandardFormats.FirstContact));
+            run.TwoToOne.Delivered.Should().Be(0, "the end with both faults is never heard");
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+}
+
+/// <summary>The control, and the 300 ms of deafness after transmitting.</summary>
+public class UnlikeRadioDeafnessTests
+{
+    [Fact]
+    public void Two_Wide_Radios_Carry_Everything_At_The_Top_Rate_On_Every_Seed()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.Control);
+
+        foreach (UnlikeRun run in runs)
+        {
+            foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
+            {
+                d.Delivered.Should().Be(d.Offered, "a good path with two wide radios loses nothing");
+                d.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format");
+                d.SettledFrom.Should().BeGreaterThanOrEqualTo(0);
+                d.StayedSettled.Should().BeTrue();
+                d.Duplicates.Should().Be(0);
+            }
+        }
+    }
+
+    [Fact]
+    public void Three_Hundred_Milliseconds_Of_Deafness_After_Transmitting_Costs_Nothing_At_This_Traffic()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.Deaf300msAfterTransmitting);
+
+        foreach (UnlikeRun run in runs)
+        {
+            foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
+            {
+                d.Lost.Should().Be(0, "ordinary traffic waits far longer than 300 ms after the other station stops, so the deaf spell never meets a burst");
+                d.SettledRate.Should().Be(StandardFormats.Rate(31));
+                d.StayedSettled.Should().BeTrue();
+                d.Duplicates.Should().Be(0);
+            }
+        }
+    }
+}

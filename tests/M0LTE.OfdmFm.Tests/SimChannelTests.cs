@@ -6,7 +6,9 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>The simulated channel's own knobs (the unlike-radio settings of packet-net/pdn-soundmodem#885), each shown to do what it says. Everything off is the default; the long runs are in <see cref="StationUnlikeRadioTests"/>.</summary>
 public class SimChannelTests
 {
-    private static double GainDb(Filter filter, double hz)
+    private delegate void Process(Span<float> samples);
+
+    private static double GainDb(Process process, double hz)
     {
         var x = new float[48000];
         for (int i = 0; i < x.Length; i++)
@@ -14,7 +16,7 @@ public class SimChannelTests
             x[i] = (float)Math.Sin(2 * Math.PI * hz * i / 48000);
         }
 
-        filter.Process(x);
+        process(x);
         double sum = 0;
         for (int i = 24000; i < x.Length; i++)
         {
@@ -27,10 +29,31 @@ public class SimChannelTests
     [Fact]
     public void The_Low_Pass_Passes_Below_3_kHz_And_Cuts_Hard_Above()
     {
-        GainDb(new Filter(3000), 1000).Should().BeApproximately(0, 0.5);
-        GainDb(new Filter(3000), 3000).Should().BeApproximately(-3, 0.7);
-        GainDb(new Filter(3000), 6300).Should().BeLessThan(-24);
-        GainDb(new Filter(3000), 8000).Should().BeLessThan(-32);
+        GainDb(new Filter(3000).Process, 1000).Should().BeApproximately(0, 0.5);
+        GainDb(new Filter(3000).Process, 3000).Should().BeApproximately(-3, 0.7);
+        GainDb(new Filter(3000).Process, 6300).Should().BeLessThan(-24);
+        GainDb(new Filter(3000).Process, 8000).Should().BeLessThan(-32);
+    }
+
+    [Fact]
+    public void The_High_Pass_Cuts_Hard_Below_Its_Corner_And_Passes_Above()
+    {
+        GainDb(new HighPass(300).Process, 100).Should().BeLessThan(-24);
+        GainDb(new HighPass(300).Process, 300).Should().BeApproximately(-3, 0.7);
+        GainDb(new HighPass(300).Process, 1000).Should().BeApproximately(0, 0.5);
+        GainDb(new HighPass(300).Process, 3000).Should().BeApproximately(0, 0.2);
+    }
+
+    [Fact]
+    public void A_Measured_Curve_Meets_Its_Points()
+    {
+        // A narrow channel as it was swept on the bench: 3 dB down at 3.9 kHz and 20 dB down at 6.3 kHz, still flat below 3 kHz.
+        var curve = new AudioCurve((0, 0), (3000, 0), (3900, -3), (6300, -20), (9000, -40));
+        GainDb(curve.Build().Process, 1000).Should().BeApproximately(0, 0.5);
+        GainDb(curve.Build().Process, 3000).Should().BeApproximately(0, 1.5);
+        GainDb(curve.Build().Process, 3900).Should().BeApproximately(-3, 1.5);
+        GainDb(curve.Build().Process, 6300).Should().BeApproximately(-20, 1.5);
+        GainDb(curve.Build().Process, 9000).Should().BeApproximately(-40, 2.5);
     }
 
     [Fact]
@@ -169,6 +192,68 @@ public class SimChannelTests
         (reply + BurstRenderer.DefaultLeadSamples - end).Should().Be(6624).And.BeGreaterThan(Station.MuteAfterOwnTransmission);
         rig.Nodes[0].Received.Should().ContainSingle("the reply in the first slot is heard").Which.Data.Should().Equal(SimRig.Datagram(2, 30));
         rig.Nodes[0].Received[0].Clock.Should().BeGreaterThan(reply);
+    }
+
+    [Fact]
+    public void A_Receiver_High_Pass_And_Curve_Shape_The_Audio_It_Is_Given()
+    {
+        double Heard(double? highPass, AudioCurve? curve, double toneHz)
+        {
+            var rig = new SimRig(2, connect: false);
+            rig.Nodes[1].ReceiveHighPassHz = highPass;
+            rig.Nodes[1].ReceiveCurve = curve;
+            rig.Nodes[1].RecordInput = true;
+            rig.Channel.Connect(rig.Nodes[0], rig.Nodes[1], 1.0, 0);
+            rig.RunTo(3);
+            var tone = new float[48000];
+            for (int i = 0; i < tone.Length; i++)
+            {
+                tone[i] = (float)(0.1 * Math.Sin(2 * Math.PI * toneHz * i / 48000));
+            }
+
+            rig.Channel.Interfere(rig.Nodes[0], tone, rig.Channel.Clock);
+            rig.Run(0.8);
+            double sum = 0;
+            for (int i = rig.Nodes[1].Input.Count - 4800; i < rig.Nodes[1].Input.Count; i++)
+            {
+                sum += (double)rig.Nodes[1].Input[i] * rig.Nodes[1].Input[i];
+            }
+
+            return 10 * Math.Log10(sum / 4800 * 2);
+        }
+
+        var curve = new AudioCurve((0, 0), (3000, 0), (3900, -3), (6300, -20), (9000, -40));
+        (Heard(5000, null, 1000) - Heard(5000, null, 8000)).Should().BeLessThan(-20, "the high-pass cuts the tone below it and passes the one above");
+        (Heard(null, curve, 6300) - Heard(null, curve, 1000)).Should().BeApproximately(-20, 2, "the curve reaches the audio the receiver is given");
+    }
+
+    [Fact]
+    public void A_Transmitters_Own_Filters_Shape_What_It_Radiates()
+    {
+        double Radiated(double? highPass, AudioCurve? curve)
+        {
+            var rig = new SimRig(2);
+            rig.Nodes[0].TransmitHighPassHz = highPass;
+            rig.Nodes[0].TransmitCurve = curve;
+            rig.Nodes[1].RecordInput = true;
+            rig.RunTo(6);
+            rig.Send(1, 2, 1, priority: SendPriority.Expedited);
+            rig.Run(10);
+            rig.Nodes[1].Received.Should().ContainSingle("the control decodes, so the burst is really there to be shaped");
+            double sum = 0;
+            foreach (float v in rig.Nodes[1].Input)
+            {
+                sum += (double)v * v;
+            }
+
+            return 10 * Math.Log10(sum / rig.Nodes[1].Input.Count);
+        }
+
+        // The first-contact burst's carriers run from 211 Hz to 1.5 kHz, so a high-pass above it takes most of the burst away; the curve is a flat 20 dB
+        // cut, because only that can be told from the burst's own shape at the receiver.
+        double whole = Radiated(null, null);
+        (Radiated(4000, null) - whole).Should().BeLessThan(-10, "the transmitter's high-pass shaped what reached the receiver");
+        (Radiated(null, new AudioCurve((0, -20), (20000, -20))) - whole).Should().BeApproximately(-20, 1, "the transmitter's curve shaped what reached the receiver");
     }
 
     [Fact]

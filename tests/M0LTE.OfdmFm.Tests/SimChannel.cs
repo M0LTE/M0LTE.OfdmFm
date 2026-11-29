@@ -32,8 +32,20 @@ internal sealed class SimNode
     /// <summary>A low-pass on what this station's receiver passes to the modem, 4th order Butterworth at this frequency (a narrow radio passes about 3 kHz). Null: none.</summary>
     public double? ReceiveLowPassHz { get; set; }
 
-    /// <summary>A low-pass on what this station's transmitter radiates. Null: none.</summary>
+    /// <summary>A high-pass on what this station's receiver passes to the modem, 4th order Butterworth at this frequency (a radio that cuts the bottom end). Null: none.</summary>
+    public double? ReceiveHighPassHz { get; set; }
+
+    /// <summary>A measured passband for this station's receiver, applied after its Butterworth filters (see <see cref="AudioCurve"/>). Null: none.</summary>
+    public AudioCurve? ReceiveCurve { get; set; }
+
+    /// <summary>A low-pass on what this station's transmitter radiates, 4th order Butterworth at this frequency. Null: none.</summary>
     public double? TransmitLowPassHz { get; set; }
+
+    /// <summary>A high-pass on what this station's transmitter radiates: the radio's own bottom-end cut. Null: none.</summary>
+    public double? TransmitHighPassHz { get; set; }
+
+    /// <summary>A measured passband for this station's transmitter, applied after its Butterworth filters. Null: none.</summary>
+    public AudioCurve? TransmitCurve { get; set; }
 
     /// <summary>Linear gain of the receiver's audio (after its noise and filter).</summary>
     public double ReceiveGain { get; set; } = 1.0;
@@ -134,6 +146,8 @@ internal sealed class SimNode
     internal int Carriers;
     internal int OpenCarriers;
     internal Filter? ReceiveFilter;
+    internal HighPass? ReceiveHighPass;
+    internal CurveFilter? ReceiveCurveFilter;
     internal Random? CaptureRandom;
     internal ImpulseSource? ImpulseStream;
     internal OpenReceiverNoise? OpenNoise;
@@ -276,21 +290,204 @@ internal sealed class Filter
         return ((1 - cos) / 2 / a0, (1 - cos) / a0, (1 - cos) / 2 / a0, -2 * cos / a0, (1 - alpha) / a0);
     }
 
-    public void Process(Span<float> samples)
+    public void Process(Span<float> samples) => Biquads.Run(_sections, _state, samples);
+}
+
+/// <summary>A 4th-order Butterworth high-pass, as two biquads in cascade, one sample at a time.</summary>
+internal sealed class HighPass
+{
+    private readonly (double B0, double B1, double B2, double A1, double A2)[] _sections;
+    private readonly double[] _state;
+
+    public HighPass(double hz)
+    {
+        _sections = [Section(hz, 0.5411961), Section(hz, 1.3065630)];
+        _state = new double[4];
+    }
+
+    private static (double, double, double, double, double) Section(double hz, double q)
+    {
+        double w = 2 * Math.PI * hz / 48000;
+        double alpha = Math.Sin(w) / (2 * q);
+        double cos = Math.Cos(w);
+        double a0 = 1 + alpha;
+        double b = (1 + cos) / 2 / a0;
+        return (b, -(1 + cos) / a0, b, -2 * cos / a0, (1 - alpha) / a0);
+    }
+
+    public void Process(Span<float> samples) => Biquads.Run(_sections, _state, samples);
+}
+
+/// <summary>The biquad cascade both Butterworth filters run.</summary>
+internal static class Biquads
+{
+    public static void Run((double B0, double B1, double B2, double A1, double A2)[] sections, double[] state, Span<float> samples)
     {
         for (int i = 0; i < samples.Length; i++)
         {
             double y = samples[i];
-            for (int k = 0; k < _sections.Length; k++)
+            for (int k = 0; k < sections.Length; k++)
             {
-                (double b0, double b1, double b2, double a1, double a2) = _sections[k];
-                double o = (b0 * y) + _state[k * 2];
-                _state[k * 2] = (b1 * y) - (a1 * o) + _state[(k * 2) + 1];
-                _state[(k * 2) + 1] = (b2 * y) - (a2 * o);
+                (double b0, double b1, double b2, double a1, double a2) = sections[k];
+                double o = (b0 * y) + state[k * 2];
+                state[k * 2] = (b1 * y) - (a1 * o) + state[(k * 2) + 1];
+                state[(k * 2) + 1] = (b2 * y) - (a2 * o);
                 y = o;
             }
 
             samples[i] = (float)y;
+        }
+    }
+}
+
+/// <summary>
+/// A measured audio response, for a radio whose passband is known from a bench sweep rather than guessed as a Butterworth corner: the gain in dB at
+/// frequencies in Hz, joined line by line in log frequency and continued at the last slope both ways, held at -120 dB as a floor. It is applied as a
+/// linear-phase FIR of <see cref="CurveFilter.Taps"/> taps, designed from the points, so it follows a curve of any shape and not only a corner.
+/// Points in Hz, in ascending order; the first at or below 1 Hz sets the gain at zero.
+/// </summary>
+internal sealed class AudioCurve
+{
+    private readonly (double Hz, double Db)[] _points;
+
+    public AudioCurve(params (double Hz, double Db)[] points)
+    {
+        if (points.Length < 2)
+        {
+            throw new ArgumentException("a curve needs at least two points.", nameof(points));
+        }
+
+        for (int i = 1; i < points.Length; i++)
+        {
+            if (points[i].Hz <= points[i - 1].Hz)
+            {
+                throw new ArgumentException("the points must be in ascending frequency.", nameof(points));
+            }
+        }
+
+        _points = [.. points];
+    }
+
+    /// <summary>The points, as given.</summary>
+    public IReadOnlyList<(double Hz, double Db)> Points => _points;
+
+    /// <summary>A filter that follows the curve, with its own state (one per receiver; a fresh one per transmission).</summary>
+    public CurveFilter Build() => new(_points);
+}
+
+/// <summary>
+/// The FIR that follows an <see cref="AudioCurve"/>: 129 taps, linear phase, so about 1.3 ms of delay, and a response that meets the points of a
+/// measured radio to within a decibel or so (the first two Butterworth sections of a narrow radio are steeper than the window can follow, which the
+/// unit test tolerates). State carries across blocks, so a receiver's filter gives the same output whatever the block size.
+/// </summary>
+internal sealed class CurveFilter
+{
+    /// <summary>The taps: odd, so the delay is whole samples.</summary>
+    public const int Taps = 129;
+
+    private readonly double[] _taps;
+    private readonly float[] _history = new float[Taps];
+    private int _at;
+
+    public CurveFilter(IReadOnlyList<(double Hz, double Db)> points)
+    {
+        _taps = Design(points);
+    }
+
+    private static double[] Design(IReadOnlyList<(double Hz, double Db)> points)
+    {
+        const int n = Taps;
+        const int half = n / 2;
+        const int bins = half + 1;
+        var spectrum = new double[n];
+        for (int k = 0; k < bins; k++)
+        {
+            double hz = Math.Max(1.0, k * 48000.0 / n);
+            spectrum[k] = Math.Pow(10, Math.Max(Target(points, hz), -120.0) / 20);
+        }
+
+        for (int k = 1; k <= half; k++)
+        {
+            spectrum[n - k] = spectrum[k];
+        }
+
+        var taps = new double[n];
+        for (int t = 0; t < n; t++)
+        {
+            double sum = 0;
+            for (int k = 0; k < n; k++)
+            {
+                sum += spectrum[k] * Math.Cos(2 * Math.PI * k * t / n);
+            }
+
+            // zero phase around the first sample, then moved to a causal, centred impulse response and windowed
+            int at = (t + half) % n;
+            double angle = 2 * Math.PI * at / n;
+            double window = 0.42 - (0.5 * Math.Cos(angle)) + (0.08 * Math.Cos(2 * angle));
+            taps[at] = sum / n * window;
+        }
+
+        // the gain at zero, so that a curve whose low end is not 0 dB keeps it
+        double dc = Math.Pow(10, Math.Max(Target(points, 0.0), -120.0) / 20);
+        double total = 0;
+        foreach (double v in taps)
+        {
+            total += v;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            taps[i] *= dc / total;
+        }
+
+        return taps;
+    }
+
+    private static double Target(IReadOnlyList<(double Hz, double Db)> points, double hz)
+    {
+        hz = Math.Max(hz, 1.0);
+        if (hz <= Math.Max(points[0].Hz, 1.0))
+        {
+            return points[0].Db;
+        }
+
+        if (hz >= points[^1].Hz)
+        {
+            (double Hz, double Db) a = points[^2];
+            (double Hz, double Db) b = points[^1];
+            double slope = (b.Db - a.Db) / (Math.Log10(b.Hz) - Math.Log10(Math.Max(a.Hz, 1.0)));
+            return b.Db + (slope * (Math.Log10(hz) - Math.Log10(b.Hz)));
+        }
+
+        for (int i = 1; i < points.Count; i++)
+        {
+            if (hz <= points[i].Hz)
+            {
+                (double Hz, double Db) a = points[i - 1];
+                (double Hz, double Db) b = points[i];
+                double f = (Math.Log10(hz) - Math.Log10(Math.Max(a.Hz, 1.0))) / (Math.Log10(b.Hz) - Math.Log10(Math.Max(a.Hz, 1.0)));
+                return a.Db + (f * (b.Db - a.Db));
+            }
+        }
+
+        return points[^1].Db;
+    }
+
+    public void Process(Span<float> samples)
+    {
+        for (int i = 0; i < samples.Length; i++)
+        {
+            _history[_at] = samples[i];
+            double sum = 0;
+            int idx = _at;
+            for (int k = 0; k < Taps; k++)
+            {
+                sum += _taps[k] * _history[idx];
+                idx = idx == 0 ? Taps - 1 : idx - 1;
+            }
+
+            _at = _at + 1 == Taps ? 0 : _at + 1;
+            samples[i] = (float)sum;
         }
     }
 }
@@ -554,6 +751,16 @@ internal sealed class SimChannel
             n.ReceiveFilter = new Filter(hz);
         }
 
+        if (n.ReceiveHighPass is null && n.ReceiveHighPassHz is { } hp)
+        {
+            n.ReceiveHighPass = new HighPass(hp);
+        }
+
+        if (n.ReceiveCurveFilter is null && n.ReceiveCurve is { } curve)
+        {
+            n.ReceiveCurveFilter = curve.Build();
+        }
+
         if (n.ImpulseStream is null && n.Impulses is { } impulses)
         {
             n.ImpulseStream = new ImpulseSource(impulses, unchecked((_seed * 15485863) + (n.Index * 2038) + 29));
@@ -628,7 +835,9 @@ internal sealed class SimChannel
             block.Clear();
         }
 
+        n.ReceiveHighPass?.Process(block);
         n.ReceiveFilter?.Process(block);
+        n.ReceiveCurveFilter?.Process(block);
         if (n.ReceiveGain != 1.0)
         {
             for (int i = 0; i < block.Length; i++)
@@ -820,9 +1029,19 @@ internal sealed class SimChannel
             tx = AddMorse(tx, n.IdentificationTailSamples);
         }
 
+        if (n.TransmitHighPassHz is { } hp)
+        {
+            new HighPass(hp).Process(tx);
+        }
+
         if (n.TransmitLowPassHz is { } hz)
         {
             new Filter(hz).Process(tx);
+        }
+
+        if (n.TransmitCurve is { } curve)
+        {
+            curve.Build().Process(tx);
         }
 
         int swallowed = Math.Min(n.KeyUpSamples, tx.Length);

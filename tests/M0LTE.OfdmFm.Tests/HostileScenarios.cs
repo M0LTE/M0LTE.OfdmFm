@@ -835,15 +835,15 @@ internal static class HostileScenarios
 
     // ---- a station just spoken to answers before a third station that is ready at the same moment ----
 
-    public sealed record Answer(bool Indication, double Ready, double ReplyStart, double ThirdStart, bool ReplyDelivered, bool ThirdDelivered, List<string> Log);
+    public sealed record Answer(bool Indication, double Ready, double ReplyStart, double ThirdStart, bool ReplyDelivered, bool ThirdDelivered, List<string> Log, SimChannel Channel);
 
     /// <summary>
     /// A (1), B (2) and C (3) all hear each other. A sends B one datagram at 20 s. When B has it, B sends its answer to A and C sends a datagram of its own to A at the same sample:
     /// B was just spoken to and answers in the first slot, while C waits its ordinary draw. Both answers are ordinary traffic, so only the "just spoken to" rule can put B first.
     /// </summary>
-    public static Answer Answering(CaptureModel? capture, int seed, bool indication)
+    public static Answer Answering(CaptureModel? capture, int seed, bool indication, OpenReceiverModel? open = null, bool carrierSense = true)
     {
-        SimRig rig = Make(3, seed, capture, indication);
+        SimRig rig = Make(3, seed, capture, indication, open: open, carrierSense: carrierSense);
         Pair(rig, 1, 2, 1.0);
         Pair(rig, 1, 3, 1.0);
         Pair(rig, 2, 3, 1.0);
@@ -862,7 +862,7 @@ internal static class HostileScenarios
         rig.Channel.Run(ready + 30 * 48000);
         double replyStart = rig.Nodes[1].Transmissions.Count > 0 ? rig.Nodes[1].Transmissions[0].Start / 48000.0 : -1;
         double thirdStart = rig.Nodes[2].Transmissions.Count > 0 ? rig.Nodes[2].Transmissions[0].Start / 48000.0 : -1;
-        return new Answer(indication, ready / 48000.0, replyStart, thirdStart, ledger.Delivered(reply), ledger.Delivered(third), rig.Channel.Log);
+        return new Answer(indication, ready / 48000.0, replyStart, thirdStart, ledger.Delivered(reply), ledger.Delivered(third), rig.Channel.Log, rig.Channel);
     }
 
     // ---- a two-station exchange, first datagram to last reply: the cost of the ordinary wait ----

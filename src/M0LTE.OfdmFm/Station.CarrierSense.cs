@@ -64,6 +64,7 @@ public sealed partial class Station
     private int _aboveRun;
     private int _goodSamples;
     private int _observedSamples;
+    private bool _floorAttempted;
     private int _rearmRun;
     private bool _rearming;
     private bool _transition;
@@ -92,6 +93,7 @@ public sealed partial class Station
 
     /// <summary>Whether the band is quiet now. For tests.</summary>
     internal bool CarrierSenseQuiet => _quiet;
+
 
     /// <summary>
     /// A test's seam: false turns the sense off entirely, so that a comparison can run the station as it was before packet-net/pdn-soundmodem#966. Never a host's setting.
@@ -172,14 +174,16 @@ public sealed partial class Station
                 continue;
             }
 
-            if (_floorPower <= 0 && _bandPower >= MinimumFloorRms * MinimumFloorRms)
+            if (!_floorAttempted)
             {
-                _floorPower = _bandPower;
-            }
-
-            if (_overallFloorPower <= 0 && _overallPower > 0 && _floorPower > 0)
-            {
-                _overallFloorPower = _overallPower;
+                // The floor is read once, from the receiver's level at start-up. If it is too quiet then, the receiver has no usable hiss and the station keeps to burst detection: it must not
+                // pick up a later burst or impulse as its floor, which would make the ordinary noise look like a carrier.
+                _floorAttempted = true;
+                if (_bandPower >= MinimumFloorRms * MinimumFloorRms)
+                {
+                    _floorPower = _bandPower;
+                    _overallFloorPower = _overallPower;
+                }
             }
 
             // A carrier that carries a signal is loud overall even when the top of the band is full of the modem's own splatter; a carrier that has gone gives the hiss back, at the floor.

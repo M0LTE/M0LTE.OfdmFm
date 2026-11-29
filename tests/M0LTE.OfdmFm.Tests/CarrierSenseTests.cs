@@ -114,6 +114,26 @@ public class CarrierSenseTests
     }
 
     [Fact]
+    public void The_answer_in_the_first_slot_still_goes_first_with_the_audio_carrier_sense()
+    {
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            HostileScenarios.Answer r = HostileScenarios.Answering(HostileScenarios.Default, seed, indication: false, open: CarrierSenseComparison.Open);
+            r.ReplyStart.Should().BeGreaterThan(0, $"seed {seed}: B answered");
+            r.ThirdStart.Should().BeGreaterThan(0, $"seed {seed}: C sent");
+            r.Channel.Nodes[1].BusyChanges.Should().Contain(c => c.Busy, $"seed {seed}: B read the channel busy at all");
+
+            long aStart = r.Channel.Nodes[0].Transmissions[0].Start;
+            (long At, bool Busy) heard = r.Channel.Nodes[1].BusyChanges.First(c => c.Busy && c.At >= aStart);
+            (heard.At - aStart).Should().BeLessThanOrEqualTo(2400, $"seed {seed}: B was busy from the carrier's edge, not from the detector");
+            r.ReplyStart.Should().BeLessThanOrEqualTo(r.Ready + 0.2 + 1e-6, $"seed {seed}: the answer goes in the first slot after the carrier clears, not after the ordinary wait");
+            r.ThirdStart.Should().BeGreaterThanOrEqualTo(r.Ready + 0.8 - 1e-6, $"seed {seed}: a station not just spoken to waits its ordinary draw");
+            r.ReplyStart.Should().BeLessThan(r.ThirdStart, $"seed {seed}: the answer still goes ahead");
+            Hostile.Say($"answer with the carrier sense, seed {seed}: busy {S(heard.At)} (burst {S(aStart)}), reply {S((long)(r.ReplyStart * Second))}, third {S((long)(r.ThirdStart * Second))}, ready {S((long)(r.Ready * Second))}");
+        }
+    }
+
+    [Fact]
     public void The_top_of_the_band_is_hiss_and_the_floor_is_established_from_it()
     {
         var channel = new SimChannel(4800, 1);

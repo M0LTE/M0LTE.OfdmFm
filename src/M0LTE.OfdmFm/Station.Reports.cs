@@ -583,8 +583,8 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// The lone report has ended. The station that sent it goes straight on with its own data to that station, if it has any and is not still waiting for an answer to a burst of its own (it heard the other station last,
-    /// so the turn is its own): the ordinary wait is replaced by the first slot's. The station that heard it leaves the channel clear for a second (step 4).
+    /// The report or announcement has ended. A lone report reserved the turn for the station it was for, as a data burst to that station does, so nothing of this station's follows it until that station has answered or
+    /// the turn runs out. An announcement is addressed to everyone, which reserves no turn, so its own data may go straight on with the first slot in place of the ordinary wait.
     /// </summary>
     private void OnReportBurstEnded(long sampleIndex)
     {
@@ -601,13 +601,20 @@ public sealed partial class Station
         _straightOnAfterIdent = false;
         if (HasQueuedAt(dest, expeditedOnly: false) && !AwaitingAnswerFrom(dest))
         {
-            if (WantsDetail())
+            if (_report.Announcement)
             {
-                Detail(TraceText.GoingStraightOn(StationName(dest)));
-            }
+                if (WantsDetail())
+                {
+                    Detail(TraceText.GoingStraightOn(StationName(dest)));
+                }
 
-            _access.GoStraightOn();
-            _straightOnAfterIdent = !_report.Announcement; // only a lone report can be followed by an identification that the data must wait behind
+                _access.GoStraightOn();
+            }
+            else
+            {
+                // Only a lone report can be followed by an identification, and the data waits behind it: once the identification has gone, the data follows it without a fresh wait.
+                _straightOnAfterIdent = true;
+            }
         }
 
         EnsureReportRequest();

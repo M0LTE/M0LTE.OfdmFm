@@ -165,6 +165,9 @@ public sealed partial class Station
 
     /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied) for each sender in <see cref="_spokenToAt"/>.</summary>
     private readonly long[] _spokenToClear = new long[64];
+
+    /// <summary>For each sender in <see cref="_spokenToAt"/>: true when it was a report that spoke to this station, false when it was a data burst addressed to it. For the trace line.</summary>
+    private readonly bool[] _spokenToReport = new bool[64];
     private readonly List<AnswerCheck> _answerChecks = [];
 
     /// <summary>An answer wait: the burst that asked for a report ended at <see cref="Ended"/>, a report or a burst addressed to this station would end the wait, and other bursts from the station extend <see cref="Due"/> up to <see cref="Limit"/>.</summary>
@@ -565,9 +568,9 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// A datagram is about to be queued for station <paramref name="number"/> within <see cref="ChannelAccess.AnswerWindow"/> of a data burst from it addressed to this station, and the channel has not
-    /// been busy since that burst ended: the station was just spoken to, so its answer goes in the first slot without the ordinary wait (packet-net/pdn-soundmodem#899). The mechanism is the same
-    /// <see cref="ChannelAccess.GoStraightOn"/> the lone report and the identification use.
+    /// A datagram is about to be queued for station <paramref name="number"/> within <see cref="ChannelAccess.AnswerWindow"/> of a data burst from it addressed to this station, or of a report for it, and the
+    /// channel has not been busy since that burst or report ended: the station was just spoken to, so its answer goes in the first slot without the ordinary wait (packet-net/pdn-soundmodem#899). The mechanism
+    /// is the same <see cref="ChannelAccess.GoStraightOn"/> the identification uses.
     /// </summary>
     private void GoStraightOnIfAnswering(int number)
     {
@@ -586,7 +589,7 @@ public sealed partial class Station
 
         if (WantsDetail())
         {
-            Detail(TraceText.GoingStraightOnAfterData(StationName(number)));
+            Detail(_spokenToReport[number] ? TraceText.GoingStraightOn(StationName(number)) : TraceText.GoingStraightOnAfterData(StationName(number)));
         }
 
         _access.GoStraightOn();

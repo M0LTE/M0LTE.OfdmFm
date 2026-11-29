@@ -740,7 +740,8 @@ public sealed partial class Station
         _extents.Add(new Extent(record.Start, record.End, header));
         PauseEstimateOver(record.Start, record.End);
         BurstKnown?.Invoke(SampleCount, record.End);
-        int reserveFor = header.Kind == BurstKind.Data && header.Destination != _number ? header.Destination : 0;
+        // A burst to one station, or a report for one, gives that station the turn to answer in; a burst to everyone reserves none.
+        int reserveFor = (header.Kind is BurstKind.Data or BurstKind.Report) && header.Destination != _number ? header.Destination : 0;
         _access.HeardHeader(header.Sender, record.Start, record.End, reserveFor);
     }
 
@@ -1240,6 +1241,7 @@ public sealed partial class Station
                     // This station was just spoken to: an answer it has ready within a second goes in the first slot (packet-net/pdn-soundmodem#899).
                     _spokenToAt[sender] = r.End;
                     _spokenToClear[sender] = _access.ClearSince;
+                    _spokenToReport[sender] = false;
                     if (SampleCount - r.End <= ChannelAccess.AnswerWindow && HasQueuedAt(sender, expeditedOnly: false))
                     {
                         if (WantsDetail())
@@ -1360,22 +1362,33 @@ public sealed partial class Station
             return;
         }
 
-        // After a lone report for this station, ordinary traffic leaves the channel clear for about a second from the report's last sample.
-        _access.HoldOffOrdinaryUntil(r.End + ChannelAccess.ReportHoldOff);
         double now = ClockSeconds(r.End);
+
+        // This station was just spoken to by a report: an answer it queues within the answer window goes in the first slot, as after a data burst addressed to it (#899).
+        _spokenToAt[h.Sender] = r.End;
+        _spokenToClear[h.Sender] = _access.ClearSince;
+        _spokenToReport[h.Sender] = true;
+
         if (WantsFlow())
         {
             Flow(TraceText.ToldBy(StationName(h.Sender), StandardFormats.Rate(h.Format), h.Failed));
         }
 
-        if (WantsDetail())
-        {
-            Detail(TraceText.HoldingOrdinary(StationName(h.Sender), ClockSeconds(r.End + ChannelAccess.ReportHoldOff)));
-        }
-
         _link.HeardReport(h.Sender, h.Format, h.Failed, now);
         AdaptationCalled?.Invoke(new AdaptationCall(true, h.Sender, h.Destination, h.Format, false, [], now, null, false, new LinkReport(h.Format, h.Failed), null, null));
         RaisePathReport(h.Sender, h.Format, h.Failed, now);
+
+        // An answer already queued goes in the first slot now, with the rate this report brought; one the host queues on hearing the result goes through Send's own check while the channel has not been busy since.
+        if (HasQueuedAt(h.Sender, expeditedOnly: false))
+        {
+            if (WantsDetail())
+            {
+                Detail(TraceText.GoingStraightOn(StationName(h.Sender)));
+            }
+
+            _access.GoStraightOn();
+        }
+
         if (h.Failed)
         {
             RaiseNotDecoded(h.Sender, r.Start);

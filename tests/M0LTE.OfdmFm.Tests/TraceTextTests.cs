@@ -280,7 +280,6 @@ public class TraceTextTests
     public void A_request_was_held_back()
     {
         TraceText.HeldBack("datagrams", TraceText.CauseText(AccessCause.HeardBurst)).Should().Be("Held back datagrams: another station is sending");
-        TraceText.HeldBack("datagrams", TraceText.CauseText(AccessCause.ReportHoldOff)).Should().Be("Held back datagrams: a report just came in, ordinary traffic waits a second");
         TraceText.HeldBack("a report", TraceText.CauseText(AccessCause.NumberChanged)).Should().Be("Held back a report: the station number changed, so it is built again");
         TraceText.HeldBack("datagrams", TraceText.CauseText(AccessCause.Refused)).Should().Be("Held back datagrams: the audio layer would not key it");
     }
@@ -345,9 +344,6 @@ public class TraceTextTests
     public void The_host_was_told_a_burst_was_not_decoded() => TraceText.HostToldNotDecoded("G4ABC-1", 2).Should().Be("Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams");
 
     [Fact]
-    public void Ordinary_traffic_is_held_off_after_a_report() => TraceText.HoldingOrdinary("GB7RDG-1", 12.26).Should().Be("Holding ordinary traffic until 12.26: report from GB7RDG-1");
-
-    [Fact]
     public void The_station_goes_straight_on_after_a_report() => TraceText.GoingStraightOn("GB7RDG-1").Should().Be("Going straight on to GB7RDG-1 after the report: no random wait");
 
     [Fact]
@@ -372,7 +368,7 @@ public class TraceTextTests
             TraceText.Measured("a", 1, 2, 3, 4, 5, 6, false, null, null), TraceText.ChannelBusy("a"), TraceText.ChannelClear(), TraceText.CarrierFromRadio(true), TraceText.AskedToSend("a", "b"), TraceText.DrewWaitSlots(1, 1, 2, 1),
             TraceText.CanSendAt(1), TraceText.ClearToSend("a", 1), TraceText.HeldBack("a", "b"), TraceText.Queued(1, "a", 1), TraceText.Chose(1, "a", 1, "b"), TraceText.OwingReport("a", "b"),
             TraceText.ReportCovered("a"), TraceText.AnnouncementCovered("a", "b"), TraceText.AnswerWait("a", 1), TraceText.AnswerInTime("a"), TraceText.IdentificationDue(TraceWords.DueFirst), TraceText.HeaderNotUsed("a"), TraceText.QueueFull("a", 1),
-            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a"), TraceText.HostToldNotDecoded("a", 1), TraceText.HoldingOrdinary("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
+            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a"), TraceText.HostToldNotDecoded("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
         ];
         foreach (string line in all)
         {

@@ -351,7 +351,7 @@ public class StationReportTests
     }
 
     [Fact]
-    public void A_Requested_Report_Goes_Alone_Once_The_Wait_Has_Passed_With_Nothing_Going_Back_And_Then_The_Reporter_Goes_Straight_On_With_Its_Own_Data()
+    public void A_Requested_Report_Goes_Alone_Once_The_Wait_Has_Passed_And_The_Station_It_Was_For_Goes_First_After_It()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -372,8 +372,8 @@ public class StationReportTests
         long reportEnd = report.Start + report.Length;
         rig.Stations[1].AskedReportsOwed.Should().Be(0);
 
-        // While it is on the air B queues an ordinary datagram, and half a second after it is over, A (which has applied it by then) does. B just sent the report and is not waiting for an answer: it goes straight on, a first slot after its own tail. A heard the report and
-        // leaves the channel clear for a second.
+        // While it is on the air B queues an ordinary datagram, and half a second after it is over, A (which has applied it by then) does. The report gave A the turn, as a data burst to it would: A goes first,
+        // and B's own data waits until A's burst has been heard.
         rig.Send(2, 1, 102).Should().Be(SendResult.Accepted);
         rig.Channel.Run(reportEnd + 24000);
         rig.Send(1, 2, 103).Should().Be(SendResult.Accepted);
@@ -381,9 +381,10 @@ public class StationReportTests
         a.PathReports.Should().HaveCountGreaterThanOrEqualTo(1);
         SimTransmission backFromB = b.Transmissions[1];
         SimTransmission fromA = a.Transmissions[1];
-        Console.WriteLine($"after a lone report: report ended {Seconds(reportEnd)} s, B's own data {(backFromB.Start - reportEnd) / 48000.0:F3} s later, A's {(fromA.Start - reportEnd) / 48000.0:F3} s later");
-        backFromB.Start.Should().Be(reportEnd + ChannelAccess.OwnTail + ChannelAccess.FirstSlotClear, "straight on, no 0.8 s wait and no draw");
-        fromA.Start.Should().BeGreaterThanOrEqualTo(reportEnd + ChannelAccess.ReportHoldOff, "the station that heard it leaves the channel clear for about a second");
+        Console.WriteLine($"after a lone report: report ended {Seconds(reportEnd)} s, A's answer {(fromA.Start - reportEnd) / 48000.0:F3} s later, B's own data {(backFromB.Start - reportEnd) / 48000.0:F3} s later");
+        fromA.Start.Should().BeLessThan(backFromB.Start, "the station the report was for has the turn");
+        fromA.Start.Should().BeLessThan(reportEnd + 48000, "and answers in it");
+        backFromB.Start.Should().BeGreaterThanOrEqualTo(fromA.Start + fromA.Length, "nothing of the reporter's follows until the answer has gone");
         a.Received.Should().ContainSingle();
         b.Received.Should().HaveCount(2);
     }

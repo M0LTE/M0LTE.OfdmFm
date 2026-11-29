@@ -25,7 +25,7 @@ public class StationTraceScenarioTests
             "   9.89  Channel busy: waiting to send 1 datagram to S2",
             "   9.89  Channel clear: waiting to send 1 datagram to S2",
             "   9.89  Told by S2: we can send at 70.4 kbit/s",
-            "  10.54  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air",
+            "   9.89  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air",
             "  21.20  Heard S2: 1 datagram, signal 52 dB",
             "  21.20  Path from S2 is good for 70.4 kbit/s",
             "  22.65  Told S2 it can send at 70.4 kbit/s",
@@ -36,7 +36,7 @@ public class StationTraceScenarioTests
             "   8.22  Heard address f3b8bcd6: 1 datagram, signal 75 dB",
             "   8.22  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "   9.37  Told address f3b8bcd6 it can send at 70.4 kbit/s",
-            "  11.15  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
+            "  10.31  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
             "  20.80  Sent 1 datagram to S1 at 54.9 kbit/s, 0.35 s on air, report asked for",
             "  23.29  Told by S1: we can send at 70.4 kbit/s",
             "  41.30  Heard S1: 1 datagram, signal 52 dB");
@@ -245,7 +245,7 @@ public class StationTraceScenarioTests
         s2.LinesAt(TraceLevel.Flow).Should().Contain("  21.20  Path from S1 is good for 42.9 kbit/s (was 33.5)", "an earlier burst raised the rate");
         s1.LinesAt(TraceLevel.Flow).Should().Contain("  64.32  Told by S2: our burst was not decoded, we can send at 42.9 kbit/s");
         s1.Texts.Should().Contain("Told the host that its burst to S2 was not decoded: 1 datagram");
-        s1.Texts.Should().Contain("Holding ordinary traffic until 65.08: report from S2");
+        s1.Texts.Should().NotContain(t => t.StartsWith("Holding ordinary traffic", StringComparison.Ordinal), "the report gave S1 the turn instead of holding it off");
 
         // S2's lines are not the only ones in the run that mention the datagram: S3 did the keying, and it said nothing of what it was keying over.
         s3.Texts.Should().NotContain(t => t.StartsWith("Heard", StringComparison.Ordinal) && t.Contains("could not decode", StringComparison.Ordinal));
@@ -275,10 +275,10 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   5.80  Sent identification as M0S1, 1.19 s on air");
         s1.LinesAt(TraceLevel.Detail).Should().Contain("   6.99  Going straight on after the identification: no random wait");
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
-        s1.Lines.Should().Contain("  12.41  Heard S2: identified as M0S2, signal 74 dB");
+        s1.Lines.Should().Contain("  14.50  Heard S2: identified as M0S2, signal 74 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: not counted as silence");
         s2.Lines.Should().Contain("   7.38  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
-        s2.Lines.Should().Contain("  11.03  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s), in the first slot");
+        s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 
     // ---- numbers ----
@@ -500,7 +500,7 @@ public class StationTraceScenarioTests
     }
 
     [Fact]
-    public void Ordinary_traffic_held_off_after_a_report_is_held_back_with_that_cause()
+    public void A_grant_taken_back_by_a_reply_turn_is_held_back_with_that_cause()
     {
         var rig = new AccessRig(1);
         var notes = new List<AccessNote>();
@@ -509,10 +509,11 @@ public class StationTraceScenarioTests
         rig.Access.Enqueue(new float[100], TransmitClass.Ordinary);
         rig.Clock.AdvanceTo(ChannelAccess.StartUpListen + 100_000);
         notes.Select(n => n.Kind).Should().Contain(AccessNoteKind.Granted);
-        rig.Access.HoldOffOrdinaryUntil(rig.Clock.Now + 48000);
+        rig.Access.ReserveReply(2, rig.Clock.Now + 48000);
+        rig.Access.Update();
         AccessNote held = notes.Last(n => n.Kind == AccessNoteKind.Withdrawn);
-        held.Cause.Should().Be(AccessCause.ReportHoldOff);
-        TraceText.HeldBack("datagrams", TraceText.CauseText(held.Cause)).Should().Be("Held back datagrams: a report just came in, ordinary traffic waits a second");
+        held.Cause.Should().Be(AccessCause.ReplyTurn);
+        TraceText.HeldBack("datagrams", TraceText.CauseText(held.Cause)).Should().Be("Held back datagrams: another station has the reply turn");
     }
 
     [Fact]

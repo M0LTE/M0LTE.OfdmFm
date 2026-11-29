@@ -25,6 +25,12 @@ public sealed class TrackedReceiver
     /// <summary>The most passes of the per-symbol loop.</summary>
     internal const int MaxSymbolPasses = 8;
 
+    /// <summary>The most passes of the relaxed second attempt, run only when the first does not settle (see <see cref="Receive"/>).</summary>
+    internal const int RecoveryPasses = 24;
+
+    /// <summary>The share of the residual each pass of the relaxed second attempt takes.</summary>
+    internal const double RecoveryRelaxation = 0.5;
+
     /// <summary>The fewest passes of the per-symbol loop before it may stop.</summary>
     internal const int LeastSymbolPasses = 3;
 
@@ -157,41 +163,28 @@ public sealed class TrackedReceiver
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
-        _curve.AsSpan(0, n).Clear();
-        PayloadReceiveResult result = default;
-        int passes = 0;
-        for (int p = 0; p < MaxSymbolPasses; p++)
+        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
+
+        // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
+        // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
+        // curve runs away and the payload fails. The first pass says whether the clock is moving: with no curve applied yet,
+        // a clock that moves leaves a residual that climbs steadily in one direction past the ladder's reach, where noise
+        // leaves it scattered. A second attempt takes each pass's step relaxed and capped at what the tracker already calls a
+        // believable correction, which converges. It runs only where the clock was seen to move, and only where it decodes,
+        // so a steady clock and a burst too weak to read are both untouched.
+        if (!settled && drifting && !result.CheckPassed)
         {
-            DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
-
-            // Only the delays decide whether this is the last pass and move the curve; the payload is read once, from the last pass's capture.
-            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
-            passes = p + 1;
-            ReadOnlySpan<double> tau = _receiver.FollowedDelays;
-            double largest = 0;
-            for (int i = 0; i < n; i++)
+            int first = passes;
+            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
+            if (recovered.CheckPassed)
             {
-                largest = Math.Max(largest, Math.Abs(tau[i]));
+                result = recovered;
+                passes = first + more;
             }
-
-            if ((p >= LeastSymbolPasses - 1 && largest < Settle) || p == MaxSymbolPasses - 1)
+            else
             {
-                result = _receiver.Finish(header, payload);
-                for (int i = 0; i < n; i++)
-                {
-                    _curve[i] += tau[i];
-                }
-
-                break;
-            }
-
-            // A symbol whose delay stands apart from both neighbours is pulled back to them: the median of three.
-            for (int i = 0; i < n; i++)
-            {
-                double a = tau[Math.Max(i - 1, 0)];
-                double b = tau[i];
-                double c = tau[Math.Min(i + 1, n - 1)];
-                _curve[i] += Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+                // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
             }
         }
 
@@ -253,6 +246,109 @@ public sealed class TrackedReceiver
         _passes = passes;
         _valid = true;
         return result;
+    }
+
+    // The per-symbol loop: resample the capture along the curve, take each symbol's residual delay, and move the curve by
+    // it (the median of three, a symbol that stands apart from both neighbours pulled back), until no symbol moves more
+    // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
+    // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
+    // the loop as it always was, and a pinned ladder cannot run the curve away.
+    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
+    {
+        _curve.AsSpan(0, n).Clear();
+        PayloadReceiveResult result = default;
+        settled = false;
+        drifting = false;
+        passes = 0;
+        for (int p = 0; p < maxPasses; p++)
+        {
+            DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
+            passes = p + 1;
+            ReadOnlySpan<double> tau = _receiver.FollowedDelays;
+            if (p == 0)
+            {
+                drifting = Climbs(tau);
+            }
+            double largest = 0;
+            for (int i = 0; i < n; i++)
+            {
+                largest = Math.Max(largest, Math.Abs(tau[i]));
+            }
+
+            bool last = p == maxPasses - 1;
+            if (p >= LeastSymbolPasses - 1 && largest < Settle)
+            {
+                settled = true;
+                last = true;
+            }
+
+            if (last)
+            {
+                result = _receiver.Finish(header, payload);
+                for (int i = 0; i < n; i++)
+                {
+                    _curve[i] += Capped(tau[i], relaxation, cap);
+                }
+
+                break;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                double a = tau[Math.Max(i - 1, 0)];
+                double b = tau[i];
+                double c = tau[Math.Min(i + 1, n - 1)];
+                _curve[i] += Capped(Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
+            }
+        }
+
+        return result;
+    }
+
+    // Whether the first pass's residual says the far clock moved during the burst: it climbs (or falls) steadily and ends
+    // far past the ladder's reach, which the ladder could not take out. Noise leaves the residual scattered; a steady clock
+    // leaves it flat. Nine steps in ten must share the net direction, and the net must exceed forty times the ladder's
+    // half-reach (PayloadReceiver's ladder is +/-10 us). A clock moving faster than the ladder can follow leaves several
+    // times that: on the bench recording (packet-net/pdn-soundmodem#981) the first pass climbs 2.2 ms at every step, where
+    // noise on a burst at the threshold scatters inside 0.2 ms.
+    internal static bool Climbs(ReadOnlySpan<double> residual)
+    {
+        const double LadderReach = 10e-6;
+        const double LeastClimb = 40 * LadderReach;
+        if (residual.Length < 8)
+        {
+            return false;
+        }
+
+        double net = residual[^1] - residual[0];
+        if (Math.Abs(net) < LeastClimb)
+        {
+            return false;
+        }
+
+        int same = 0;
+        int steps = 0;
+        for (int i = 1; i < residual.Length; i++)
+        {
+            double move = residual[i] - residual[i - 1];
+            if (move != 0)
+            {
+                steps++;
+                if ((move > 0) == (net > 0))
+                {
+                    same++;
+                }
+            }
+        }
+
+        return steps >= 8 && same * 10 >= steps * 9;
+    }
+
+    private static double Capped(double value, double relaxation, double cap)
+    {
+        double v = value * relaxation;
+        return v > cap ? cap : v < -cap ? -cap : v;
     }
 
     // The burst rebuilt from the known opening and the last receive's decided symbols, behind the lead-in's silence.

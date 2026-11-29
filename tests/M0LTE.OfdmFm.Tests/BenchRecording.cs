@@ -47,6 +47,9 @@ internal sealed class BenchRecording
     /// <summary>Stations heard identifying.</summary>
     public int Identified { get; private set; }
 
+    /// <summary>The callsigns of the identifications heard, in order.</summary>
+    public List<string> Callsigns { get; } = [];
+
     /// <summary>Candidates whose header would not read, or read as nothing a burst can be.</summary>
     public long CameToNothing { get; private set; }
 
@@ -93,7 +96,11 @@ internal sealed class BenchRecording
         station.BurstKnown = (now, until) => r.Holds.Add((now, until));
         station.CandidateFound = (index, opening, peak) => r.Found.Add((index, opening, peak));
         station.Received += _ => r.Received++;
-        station.Identified += _ => r.Identified++;
+        station.Identified += e =>
+        {
+            r.Identified++;
+            r.Callsigns.Add(e.Callsign);
+        };
         for (int at = 0; at < audio.Length; at += Block)
         {
             int n = Math.Min(Block, audio.Length - at);

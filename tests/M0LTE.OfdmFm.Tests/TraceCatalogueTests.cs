@@ -83,6 +83,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.HissFloor), TraceLevel.Detail, TraceText.HissFloor(-33)),
             (nameof(TraceText.NoHissFloor), TraceLevel.Detail, TraceText.NoHissFloor()),
             (nameof(TraceText.QuietingEnded), TraceLevel.Detail, TraceText.QuietingEnded(60)),
+            (nameof(TraceText.Occupancy), TraceLevel.Detail, TraceText.Occupancy(new ChannelOccupancyShare(0.12, 0.04, 0.06, 0.02), new ChannelOccupancyShare(0.08, 0.03, 0.04, 0.01))),
             (nameof(TraceText.AskedToSend), TraceLevel.Detail, TraceText.AskedToSend(TraceWords.SubjectDatagrams, TraceText.WaitOrdinary(0.8))),
             (nameof(TraceText.AskedToSend), TraceLevel.Detail, TraceText.AskedToSend(TraceWords.SubjectReport, TraceText.WaitFirstSlot(0.05))),
             (nameof(TraceText.DrewWaitSlots), TraceLevel.Detail, TraceText.DrewWaitSlots(0.9, 2, 2, 0.9)),

@@ -64,6 +64,25 @@ public readonly record struct BurstNotDecodedEvent(LinkAddress Address, IReadOnl
 /// <param name="Gone">True when the address was located and the station forgot it: the station it lived at went unheard for ten minutes, or three bursts running to it met silence. It is then not located.</param>
 public readonly record struct LinkStateEvent(LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, LinkKnowledge Knowledge, double AgeSeconds, bool Gone);
 
+/// <summary>The share of a window the channel was busy, split by what held it. Each share is 0 to 1; <see cref="Busy"/> is their sum.</summary>
+/// <param name="Busy">The share of the window the channel was busy.</param>
+/// <param name="Own">The share held by this station's own transmissions.</param>
+/// <param name="OthersRead">The share held by other stations' bursts that were found and read.</param>
+/// <param name="Unreadable">The rest: a signal that could not be read, or the host's carrier indication with nothing decodable under it.</param>
+public readonly record struct ChannelOccupancyShare(double Busy, double Own, double OthersRead, double Unreadable);
+
+/// <summary>How busy the channel has been over the last minute and the last ten minutes, on the station's clock.</summary>
+/// <param name="TimeSeconds">The station's clock when the figures were taken, seconds.</param>
+/// <param name="LastMinute">The share of the last minute, split three ways.</param>
+/// <param name="LastTenMinutes">The share of the last ten minutes, split three ways.</param>
+public readonly record struct ChannelOccupancySnapshot(double TimeSeconds, ChannelOccupancyShare LastMinute, ChannelOccupancyShare LastTenMinutes);
+
+/// <summary>The channel occupancy is reported at the fixed interval, with the station's clock on the figures.</summary>
+/// <param name="TimeSeconds">The station's clock when the figures were taken, seconds.</param>
+/// <param name="LastMinute">The share of the last minute, split three ways.</param>
+/// <param name="LastTenMinutes">The share of the last ten minutes, split three ways.</param>
+public readonly record struct ChannelOccupancyEvent(double TimeSeconds, ChannelOccupancyShare LastMinute, ChannelOccupancyShare LastTenMinutes);
+
 /// <summary>The channel became busy or clear.</summary>
 /// <param name="Busy">True when busy.</param>
 public readonly record struct ChannelBusyEvent(bool Busy);

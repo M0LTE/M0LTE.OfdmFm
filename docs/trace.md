@@ -150,6 +150,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Hiss floor -33 dBFS at the top of the band` | The station has established a hiss floor from the top of the audio band and now hears carriers from the hiss going quiet. Said once, and again if the floor becomes usable again after it was not. |
 | Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor (a squelched or quiet receiver): the station hears carriers by burst detection alone, as it did before. |
 | Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound. The station stopped holding the channel for it and will not trust the sense again until the band has come back up. |
+| Detail | `Channel in the last minute: 12% busy, 4% us, 6% others, 2% unreadable; ten minutes: 8% busy, 3% us, 4% others, 1% unreadable` | The fixed interval for reporting how busy the channel has been. The shares are of the last minute and the last ten minutes, split into this station's own transmissions, other stations' bursts that were found and read, and the rest. |
 
 ### When to transmit
 

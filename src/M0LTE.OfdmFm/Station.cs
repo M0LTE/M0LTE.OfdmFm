@@ -217,6 +217,12 @@ public sealed partial class Station
     /// </summary>
     public event Action<ChannelBusyEvent>? ChannelBusy;
 
+    /// <summary>
+    /// Raised on the audio thread at the fixed reporting interval (10 s on the sample clock) with the share of the last minute and of the last ten minutes that the channel was busy, split into this station's own
+    /// transmissions, other stations' bursts that were found and read, and the rest. The value is a struct and is built only when there is a subscriber. Nothing on the air changes.
+    /// </summary>
+    public event Action<ChannelOccupancyEvent>? ChannelOccupancyReported;
+
     /// <summary>Raised on the audio thread when a job becomes available to <see cref="RunOne"/>. The handler must only signal a worker (a semaphore, say); it must not run work or call the station.</summary>
     public event Action? WorkAvailable;
 

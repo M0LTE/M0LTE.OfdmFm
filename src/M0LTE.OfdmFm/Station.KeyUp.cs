@@ -1,0 +1,171 @@
+namespace M0LTE.OfdmFm;
+
+// The key-up lead, measured at the receiver (packet-net/pdn-soundmodem#826, #890).
+//
+// A sender keys its transmitter, and after its host's lead and the burst renderer's own lead-in the first training symbol arrives. The receiver sees the carrier arrive, by its own audio going quiet or
+// from the radio's indication, at a sample of its own clock. The difference between that edge and the burst's first training sample is the lead the sender gave, as this receiver saw it: the air time
+// it spent keyed with nothing on it, less however long the radio took to come up. Every decoded burst is timed this way against the edge of the carrier episode it began in, once per burst. The figures
+// go to the trace and out through KeyUpLeads, per sender, so that a host can show the distribution.
+
+public sealed partial class Station
+{
+    /// <summary>
+    /// The longest lead a burst can show and still be measured, in samples (1 s): across the whole protocol a host may put at most 300 ms in front of a burst and the renderer's own lead-in is 88 ms.
+    /// A burst starting further after a carrier edge is in a carrier that was already up for something else, so the edge is not its own and the lead is not measured.
+    /// </summary>
+    internal const int KeyUpWindow = 48000;
+
+    /// <summary>
+    /// How far before the carrier edge a burst's first training sample may sit and still be measured, in samples (100 ms). Less than nothing is a real and useful measurement: the audio began
+    /// before the receiver saw the carrier, so the sender's lead was shorter than its radio's key-up.
+    /// </summary>
+    internal const int KeyUpStartTolerance = 4800;
+
+    /// <summary>Carrier episodes kept for the measurement: a burst's header is read after more episodes may have begun, and 16 covers any decoding that is not falling behind.</summary>
+    private const int KeyUpEpisodes = 16;
+
+    private readonly (long Start, long End)[] _carrierEpisodes = new (long, long)[KeyUpEpisodes];
+    private int _carrierEpisodeNext;
+    private int _carrierEpisodesStored;
+    private long _carrierSince = -1;
+    private readonly Dictionary<int, KeyUpFor> _keyUps = [];
+    private readonly List<int> _keyUpOrder = [];
+
+    /// <summary>
+    /// How long each sender's carrier was up before the first training symbol of its bursts, as this receiver saw it, one entry per sender in the order each was first heard. The sender is named by the
+    /// address it is known by, or 0 when none is. A burst whose carrier edge the station did not see the start of (it was already busy when the station started listening), or whose edge was too far
+    /// from its start to be its own, counts as unmeasured.
+    /// </summary>
+    /// <remarks>
+    /// The edge is the first sign of the carrier from either source: the radio's own indication, or, for a radio without one, the receiver's audio going quiet (docs/station-design.md, "Carrier sense
+    /// from the receiver's audio"). Its resolution is the sample clock for the audio and the host's block for an indication read once per block. Audio thread, serialised with <see cref="Push"/>. Allocates the list.
+    /// </remarks>
+    public IReadOnlyList<SenderKeyUp> KeyUpLeads
+    {
+        get
+        {
+            var list = new List<SenderKeyUp>(_keyUpOrder.Count);
+            foreach (int sender in _keyUpOrder)
+            {
+                KeyUpFor stats = _keyUps[sender];
+                uint key = 0;
+                foreach (KeyValuePair<uint, AddressTable.Entry> entry in _table.Entries)
+                {
+                    if (entry.Value.Number == sender && (key == 0 || entry.Key < key))
+                    {
+                        key = entry.Key;
+                    }
+                }
+
+                if (stats.Count == 0)
+                {
+                    list.Add(new SenderKeyUp(key, 0, stats.Unmeasured, 0, 0, 0));
+                    continue;
+                }
+
+                int[] sorted = [.. stats.Samples];
+                Array.Sort(sorted);
+                double median = sorted.Length % 2 == 1
+                    ? sorted[sorted.Length / 2]
+                    : (sorted[(sorted.Length / 2) - 1] + (double)sorted[sorted.Length / 2]) / 2;
+                list.Add(new SenderKeyUp(key, sorted.Length, stats.Unmeasured, sorted[0] / 48.0, median / 48.0, sorted[^1] / 48.0));
+            }
+
+            return list;
+        }
+    }
+
+    /// <summary>A carrier has arrived: an episode begins here unless one is already open.</summary>
+    private void CarrierArrived(long sample)
+    {
+        if (_carrierSince >= 0)
+        {
+            return;
+        }
+
+        _carrierSince = sample;
+    }
+
+    /// <summary>The carrier has gone: the open episode ends here.</summary>
+    private void CarrierGone(long sample)
+    {
+        if (_carrierSince < 0)
+        {
+            return;
+        }
+
+        _carrierEpisodes[_carrierEpisodeNext] = (_carrierSince, sample);
+        _carrierEpisodeNext = (_carrierEpisodeNext + 1) % KeyUpEpisodes;
+        if (_carrierEpisodesStored < KeyUpEpisodes)
+        {
+            _carrierEpisodesStored++;
+        }
+
+        _carrierSince = -1;
+    }
+
+    /// <summary>The carrier edge of the episode this burst began in, or -1 when none holds its start.</summary>
+    private long CarrierEdgeFor(long start)
+    {
+        for (int k = 1; k <= _carrierEpisodesStored; k++)
+        {
+            int at = ((_carrierEpisodeNext - k) % KeyUpEpisodes + KeyUpEpisodes) % KeyUpEpisodes;
+            (long began, long ended) = _carrierEpisodes[at];
+            if (start > ended || start < began - KeyUpStartTolerance)
+            {
+                continue;
+            }
+
+            return began;
+        }
+
+        if (_carrierSince >= 0 && start >= _carrierSince - KeyUpStartTolerance)
+        {
+            return _carrierSince;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Times a decoded burst against the carrier edge it began in and records it for its sender. Called once for each burst whose header is read, from the audio thread.
+    /// </summary>
+    private void NoteKeyUpLead(long start, int sender)
+    {
+        if (!_keyUps.TryGetValue(sender, out KeyUpFor? stats))
+        {
+            stats = new KeyUpFor();
+            _keyUps[sender] = stats;
+            _keyUpOrder.Add(sender);
+        }
+
+        long edge = CarrierEdgeFor(start);
+        int lead = edge < 0 ? int.MinValue : (int)(start - edge);
+        if (lead == int.MinValue || Math.Abs(lead) > KeyUpWindow)
+        {
+            stats.Unmeasured++;
+            if (WantsDetail())
+            {
+                Detail(TraceText.KeyUpLead(StationName(sender), null));
+            }
+
+            return;
+        }
+
+        stats.Samples.Add(lead);
+        if (WantsDetail())
+        {
+            Detail(TraceText.KeyUpLead(StationName(sender), lead / 48.0));
+        }
+    }
+
+    /// <summary>One sender's measured leads in samples, and how many of its bursts could not be measured.</summary>
+    private sealed class KeyUpFor
+    {
+        public List<int> Samples { get; } = [];
+
+        public int Unmeasured { get; set; }
+
+        public int Count => Samples.Count;
+    }
+}

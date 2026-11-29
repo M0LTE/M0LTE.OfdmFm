@@ -109,6 +109,16 @@ public sealed partial class Station
             }
 
             _access.SetExternal(busy);
+
+            // The first sign of the carrier wins: an indication that arrives while the audio has already gone quiet leaves the earlier edge alone.
+            if (busy == true)
+            {
+                CarrierArrived(SampleCount);
+            }
+            else
+            {
+                CarrierGone(SampleCount);
+            }
         }
         finally
         {

@@ -719,6 +719,8 @@ public sealed partial class Station
             }
         }
 
+        NoteKeyUpLead(c.Index, header.Sender);
+
         BurstRecord record = _freeRecords.Count > 0 ? _freeRecords.Pop() : new BurstRecord();
         record.Sequence = _burstSequence++;
         record.Start = c.Index;

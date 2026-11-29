@@ -410,6 +410,16 @@ namespace M0LTE.OfdmFm
         QueueFull = 2,
         NoIdentity = 3,
     }
+    public readonly struct SenderKeyUp : System.IEquatable<M0LTE.OfdmFm.SenderKeyUp>
+    {
+        public SenderKeyUp(uint FromKey, int Measured, int Unmeasured, double MinimumMilliseconds, double MedianMilliseconds, double MaximumMilliseconds) { }
+        public uint FromKey { get; init; }
+        public double MaximumMilliseconds { get; init; }
+        public int Measured { get; init; }
+        public double MedianMilliseconds { get; init; }
+        public double MinimumMilliseconds { get; init; }
+        public int Unmeasured { get; init; }
+    }
     public static class StandardFormats
     {
         public const int Count = 256;
@@ -435,6 +445,7 @@ namespace M0LTE.OfdmFm
         public string? Callsign { get; }
         public M0LTE.OfdmFm.ChannelOccupancySnapshot ChannelOccupancy { get; }
         public bool HasWork { get; }
+        public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.SenderKeyUp> KeyUpLeads { get; }
         public long SampleCount { get; }
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }

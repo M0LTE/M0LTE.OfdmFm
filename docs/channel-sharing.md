@@ -791,4 +791,3 @@ The idle-channel start, the answer and the two-station exchange, each over seeds
 The hidden-station rows are the ones that move: the control's silences rise from 4 to 7 with its delivered total unchanged at 732, and with moderate impulses silences rise from 6 to 12 and delivered from 529 to 531. Three stations with impulses lose 3 datagrams in all (371 to 368, -0.81%) while their overlaps fall from 94 to 90; their addresses lost rise from 2 to 5 and their falls stay at 7. No scenario's delivered total falls by more than 3 percent and no scenario's overlaps rise by more than 10 percent.
 
 The hidden station's per-seed silences, before and after, are in the by-seed file; the control moves only on seeds 6, 7 and 8 (0 to 1, 1 to 2, 2 to 3), and the impulses case on seeds 2, 5, 6, 7 and 8 (0 to 1, 0 to 1, 0 to 1, 0 to 2, 4 to 5). That is the intended change: a report the neighbour sent to someone else no longer counts as this station's answer.
-

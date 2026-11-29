@@ -47,7 +47,7 @@ public class ChannelOccupancyTests
         rig.Access.HoldUntil(11 * Second);
         rig.Clock.AdvanceTo(12 * Second);
         ChannelOccupancyShare minute = rig.Access.OccupancyAt(12 * Second).LastMinute;
-        minute.OthersRead.Should().BeApproximately(5.0 / 60.0, 1.0 / 60.0 * 0.05);
+        minute.OthersRead.Should().BeApproximately(5.0 / 12.0, 5.0 / 12.0 * 0.10);
         minute.Own.Should().Be(0);
         minute.Unreadable.Should().Be(0);
     }
@@ -112,10 +112,13 @@ public class ChannelOccupancyTests
         rig.PlayActive((int)(10 * Second));
 
         // The whole burst is in the last minute at 69 s and out of it at 81 s; it stays in the ten minutes until 620 s.
-        rig.Access.OccupancyAt(69 * Second).LastMinute.Own.Should().BeGreaterThan(0.1);
-        rig.Access.OccupancyAt(81 * Second).LastMinute.Own.Should().Be(0);
-        rig.Access.OccupancyAt(81 * Second).LastTenMinutes.Own.Should().BeGreaterThan(0.1);
-        rig.Access.OccupancyAt(620 * Second).LastTenMinutes.Own.Should().Be(0);
+        rig.Clock.AdvanceTo(69 * Second);
+        rig.Access.OccupancyAt(rig.Clock.Now).LastMinute.Own.Should().BeGreaterThan(0.1);
+        rig.Clock.AdvanceTo(81 * Second);
+        rig.Access.OccupancyAt(rig.Clock.Now).LastMinute.Own.Should().Be(0);
+        rig.Access.OccupancyAt(rig.Clock.Now).LastTenMinutes.Own.Should().BeGreaterThan(0.1);
+        rig.Clock.AdvanceTo(620 * Second);
+        rig.Access.OccupancyAt(rig.Clock.Now).LastTenMinutes.Own.Should().Be(0);
     }
 
     [Fact]

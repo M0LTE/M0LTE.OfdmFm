@@ -20,7 +20,7 @@ internal static class HostileScenarios
 
     private static int Announcements(SimNode n, int to) => n.ModemSent.Where((m, i) => m.Kind == ModemSentKind.Announcement && n.ModemSentTo[i] == to).Count();
 
-    public static SimRig Make(int stations, int seed, CaptureModel? capture, bool indication, Func<int, int, bool>? locates = null, bool randomNumbers = false)
+    public static SimRig Make(int stations, int seed, CaptureModel? capture, bool indication, Func<int, int, bool>? locates = null, bool randomNumbers = false, OpenReceiverModel? open = null, bool carrierSense = true)
     {
         var rig = new SimRig(stations, 4800, seed, connect: false, locates: randomNumbers ? (_, _) => false : locates, randomNumbers: randomNumbers);
         rig.Channel.Capture = capture;
@@ -32,11 +32,21 @@ internal static class HostileScenarios
             }
         }
 
+        foreach (SimNode n in rig.Nodes)
+        {
+            n.OpenReceiver = open;
+            n.Station.CarrierSenseEnabled = carrierSense;
+        }
+
         return rig;
     }
 
-    /// <summary>A path between two stations, both ways, with the same gain and the usual noise.</summary>
-    public static void Pair(SimRig rig, int a, int b, double gain, double noise = 0.004) => rig.Channel.Connect(rig.Nodes[a - 1], rig.Nodes[b - 1], gain, noise);
+    /// <summary>A path between two stations, both ways, with the same gain and the usual noise. With an open receiver the path's own noise is off: the receiver's hiss is the noise, and it is the one that quietens.</summary>
+    public static void Pair(SimRig rig, int a, int b, double gain, double noise = 0.004)
+    {
+        double n = rig.Nodes[a - 1].OpenReceiver is not null ? 0.0 : noise;
+        rig.Channel.Connect(rig.Nodes[a - 1], rig.Nodes[b - 1], gain, n);
+    }
 
     public static void SetGain(SimRig rig, int a, int b, double gain)
     {
@@ -54,11 +64,11 @@ internal static class HostileScenarios
 
     public sealed record ThreeAll(
         string Label, int Items, int Delivered, int DeliveredFirstTry, int Recovered, int Undelivered, int Duplicates, int[] BytesBySender, double[] AirSeconds,
-        int Bursts, int CollidedBursts, int CollidingPairs, int ResendsByHint, int ResendsByTimeout, int Hints, int Dropped, long LastDeliveryClock, int DeliveredTwice, List<string> Log);
+        int Bursts, int CollidedBursts, int CollidingPairs, int ResendsByHint, int ResendsByTimeout, int Hints, int Dropped, long LastDeliveryClock, int DeliveredTwice, List<string> Log, SimChannel Channel);
 
-    public static ThreeAll ThreeHearAll(CaptureModel? capture, bool indication, int seed, int perPair = 3, int length = 40, double seconds = 120, int spreadSeconds = 25)
+    public static ThreeAll ThreeHearAll(CaptureModel? capture, bool indication, int seed, int perPair = 3, int length = 40, double seconds = 120, int spreadSeconds = 25, OpenReceiverModel? open = null, bool carrierSense = true)
     {
-        SimRig rig = Make(3, seed, capture, indication);
+        SimRig rig = Make(3, seed, capture, indication, open: open, carrierSense: carrierSense);
 
         // Paths of unequal strength (A to B 0 dB, A to C -10 dB, B to C -20 dB), so that where two bursts overlap at a receiver one is usually stronger and the capture model has something to decide.
         Pair(rig, 1, 2, 1.0);
@@ -114,7 +124,7 @@ internal static class HostileScenarios
         (int cb, int cp) = Hostile.Collisions(rig.Channel);
         return new ThreeAll(
             Label(capture) + (indication ? ", carrier indication" : ", detection alone"), ledger.Items.Count, delivered, first, recovered, ledger.Items.Count - delivered, ledger.Duplicates().Count, bytes,
-            [.. rig.Nodes.Select(Hostile.OnAir)], rig.Nodes.Sum(n => n.Transmissions.Count), cb, cp, ledger.ResendsByHint, ledger.ResendsByTimeout, rig.Nodes.Sum(n => n.NotDecoded.Count), ledger.DroppedCount(), last, ledger.Items.Count(i => i.To != 0 && ledger.ReceivedAt(i, i.To).Copies > 1), rig.Channel.Log);
+            [.. rig.Nodes.Select(Hostile.OnAir)], rig.Nodes.Sum(n => n.Transmissions.Count), cb, cp, ledger.ResendsByHint, ledger.ResendsByTimeout, rig.Nodes.Sum(n => n.NotDecoded.Count), ledger.DroppedCount(), last, ledger.Items.Count(i => i.To != 0 && ledger.ReceivedAt(i, i.To).Copies > 1), rig.Channel.Log, rig.Channel);
     }
 
     public static string Describe(ThreeAll r) =>
@@ -645,15 +655,15 @@ internal static class HostileScenarios
 
     public sealed record Soak(
         int Offered, int Refused, int Accepted, int Transmitted, int Dropped, int StillQueued, int Delivered, int Lost, int LostOverlapped, int LostByPath, int Duplicates, int DeliveredWithoutEvent, int Bursts, int CollidedBursts, int[] BytesBySender,
-        double MaxWaitSeconds, int MaxBurstsInFlight, int MaxCandidatesWaiting, int MaxTimers, int MaxQueued, int ReceivedByB, string FormatsFromA, int Hints, int WrongHints, int MisattributedReports, int Congestions, int Reordered, int ClocksBackwards, int Cancelled, int NoLongerFit, int Moves, int Clashes, List<string> Log);
+        double MaxWaitSeconds, int MaxBurstsInFlight, int MaxCandidatesWaiting, int MaxTimers, int MaxQueued, int ReceivedByB, string FormatsFromA, int Hints, int WrongHints, int MisattributedReports, int Congestions, int Reordered, int ClocksBackwards, int Cancelled, int NoLongerFit, int Moves, int Clashes, List<string> Log, SimChannel Channel);
 
     /// <summary>
     /// Three stations, mixed traffic (to one station or to everyone, short and long, ordinary and expedited) at seeded moments for <paramref name="seconds"/>, with the path between A and B fading in steps (0, -20, -40, -20, 0 dB, then cut
     /// for 20 s). The hosts resend nothing. After the traffic stops the stations are left <paramref name="drain"/> seconds to empty their queues.
     /// </summary>
-    public static Soak Soaking(CaptureModel? capture, int seed, double seconds = 240, double drain = 90, double meanGapSeconds = 9, bool indication = false, bool randomNumbers = false)
+    public static Soak Soaking(CaptureModel? capture, int seed, double seconds = 240, double drain = 90, double meanGapSeconds = 9, bool indication = false, bool randomNumbers = false, OpenReceiverModel? open = null, bool carrierSense = true)
     {
-        SimRig rig = Make(3, seed, capture, indication, randomNumbers: randomNumbers);
+        SimRig rig = Make(3, seed, capture, indication, randomNumbers: randomNumbers, open: open, carrierSense: carrierSense);
         Pair(rig, 1, 2, 1.0);
         Pair(rig, 1, 3, 1.0);
         Pair(rig, 2, 3, 1.0);
@@ -788,7 +798,7 @@ internal static class HostileScenarios
         int stillQueued = Enumerable.Range(0, 3).Sum(i => rig.Stations[i].QueuedTotal);
         return new Soak(
             ledger.Items.Count, ledger.Refused.Count, accepted, transmitted, ledger.DroppedCount(), stillQueued, delivered, lost, lostOverlap, lost - lostOverlap, ledger.Duplicates().Count, ledger.DeliveredWithoutTransmittedEvent(),
-            rig.Nodes.Sum(n => n.Transmissions.Count), cb, bytes, maxWait, maxFlight, maxCand, maxTimers, maxQueued, rig.Nodes[1].Received.Count, Formats(rig.Nodes[0], 40), rig.Nodes.Sum(n => n.NotDecoded.Count), wrongHints, misattributed, rig.Nodes.Sum(n => n.Congestion.Count), ledger.Reordered(), Ledger.ClocksGoingBackwards(rig.Channel.Log), rig.Nodes.Sum(n => n.Dropped.Count(d => d.Reason == DropReason.Cancelled)), rig.Nodes.Sum(n => n.Dropped.Count(d => d.Reason == DropReason.NoLongerFits)), rig.Stations.Sum(st => (int)st.NumberChanges), rig.Stations.Sum(st => (int)st.ClashesSent), rig.Channel.Log);
+            rig.Nodes.Sum(n => n.Transmissions.Count), cb, bytes, maxWait, maxFlight, maxCand, maxTimers, maxQueued, rig.Nodes[1].Received.Count, Formats(rig.Nodes[0], 40), rig.Nodes.Sum(n => n.NotDecoded.Count), wrongHints, misattributed, rig.Nodes.Sum(n => n.Congestion.Count), ledger.Reordered(), Ledger.ClocksGoingBackwards(rig.Channel.Log), rig.Nodes.Sum(n => n.Dropped.Count(d => d.Reason == DropReason.Cancelled)), rig.Nodes.Sum(n => n.Dropped.Count(d => d.Reason == DropReason.NoLongerFits)), rig.Stations.Sum(st => (int)st.NumberChanges), rig.Stations.Sum(st => (int)st.ClashesSent), rig.Channel.Log, rig.Channel);
     }
 
     public static string Describe(Soak r) =>
@@ -825,15 +835,15 @@ internal static class HostileScenarios
 
     // ---- a station just spoken to answers before a third station that is ready at the same moment ----
 
-    public sealed record Answer(bool Indication, double Ready, double ReplyStart, double ThirdStart, bool ReplyDelivered, bool ThirdDelivered, List<string> Log);
+    public sealed record Answer(bool Indication, double Ready, double ReplyStart, double ThirdStart, bool ReplyDelivered, bool ThirdDelivered, List<string> Log, SimChannel Channel);
 
     /// <summary>
     /// A (1), B (2) and C (3) all hear each other. A sends B one datagram at 20 s. When B has it, B sends its answer to A and C sends a datagram of its own to A at the same sample:
     /// B was just spoken to and answers in the first slot, while C waits its ordinary draw. Both answers are ordinary traffic, so only the "just spoken to" rule can put B first.
     /// </summary>
-    public static Answer Answering(CaptureModel? capture, int seed, bool indication)
+    public static Answer Answering(CaptureModel? capture, int seed, bool indication, OpenReceiverModel? open = null, bool carrierSense = true)
     {
-        SimRig rig = Make(3, seed, capture, indication);
+        SimRig rig = Make(3, seed, capture, indication, open: open, carrierSense: carrierSense);
         Pair(rig, 1, 2, 1.0);
         Pair(rig, 1, 3, 1.0);
         Pair(rig, 2, 3, 1.0);
@@ -852,7 +862,7 @@ internal static class HostileScenarios
         rig.Channel.Run(ready + 30 * 48000);
         double replyStart = rig.Nodes[1].Transmissions.Count > 0 ? rig.Nodes[1].Transmissions[0].Start / 48000.0 : -1;
         double thirdStart = rig.Nodes[2].Transmissions.Count > 0 ? rig.Nodes[2].Transmissions[0].Start / 48000.0 : -1;
-        return new Answer(indication, ready / 48000.0, replyStart, thirdStart, ledger.Delivered(reply), ledger.Delivered(third), rig.Channel.Log);
+        return new Answer(indication, ready / 48000.0, replyStart, thirdStart, ledger.Delivered(reply), ledger.Delivered(third), rig.Channel.Log, rig.Channel);
     }
 
     // ---- a two-station exchange, first datagram to last reply: the cost of the ordinary wait ----

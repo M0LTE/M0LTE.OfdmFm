@@ -36,6 +36,7 @@ internal static class TraceWords
     // Why the channel is busy, or a request was held back.
     internal const string CauseOwn = "this station is sending";
     internal const string CauseCarrier = "the radio reports a carrier";
+    internal const string CauseAudioCarrier = "a carrier is present, nothing decoded yet";
     internal const string CauseHeard = "another station is sending";
     internal const string CauseJudging = "a signal is being checked";
     internal const string CauseHoldOff = "a report just came in, ordinary traffic waits a second";
@@ -80,7 +81,7 @@ internal static class TraceWords
     [
         ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseTwoSilences), ("Chose", ChoseThreeSilences), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
-        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseHoldOff), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
+        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseHoldOff), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
         ("Forgot", ForgotSilence), ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
@@ -324,6 +325,7 @@ internal static class TraceText
     {
         AccessCause.OwnTransmission => TraceWords.CauseOwn,
         AccessCause.Carrier => TraceWords.CauseCarrier,
+        AccessCause.CarrierSense => TraceWords.CauseAudioCarrier,
         AccessCause.HeardBurst => TraceWords.CauseHeard,
         AccessCause.Judging => TraceWords.CauseJudging,
         AccessCause.ReportHoldOff => TraceWords.CauseHoldOff,
@@ -340,6 +342,15 @@ internal static class TraceText
         false => TraceWords.CarrierGone,
         _ => TraceWords.CarrierNone,
     };
+
+    /// <summary>The station has established a hiss floor from the top of the audio band, at <paramref name="dbfs"/> dBFS.</summary>
+    internal static string HissFloor(double dbfs) => "Hiss floor " + Db(dbfs) + " dBFS at the top of the band";
+
+    /// <summary>The top of the audio band is too quiet to establish a hiss floor: a squelched or quiet receiver, so the station behaves as it did before.</summary>
+    internal static string NoHissFloor() => "No hiss floor: the top of the band is too quiet";
+
+    /// <summary>A quieting reached its bound and the station stopped holding the channel for it, after <paramref name="seconds"/> s.</summary>
+    internal static string QuietingEnded(double seconds) => "Stopped holding for a carrier: quiet for " + Seconds(seconds) + " s";
 
     /// <summary>A request to transmit was made. <paramref name="wait"/> says what the rules ask of the channel first.</summary>
     internal static string AskedToSend(string subject, string wait) => $"Asked to send {subject}: {wait}";

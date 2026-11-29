@@ -69,6 +69,9 @@ internal enum AccessCause
     /// <summary>A burst (or an unreadable candidate) heard from another station.</summary>
     HeardBurst,
 
+    /// <summary>A carrier the station heard in the receiver's own audio, by the hiss going quiet, with nothing decoded under it yet.</summary>
+    CarrierSense,
+
     /// <summary>A candidate waiting for its header to be judged.</summary>
     Judging,
 
@@ -202,8 +205,10 @@ internal sealed class ChannelAccess
     private bool _onlyJudging;
     private bool _externalSet;
     private bool _externalSupplied;
+    private bool _carrierSense;
     private long _holdUntil;
     private long _externalUntil;
+    private long _carrierSenseUntil;
     private long _ownUntil;
     private long _tailUntil;
     private long _ordinaryNotBefore;
@@ -351,7 +356,7 @@ internal sealed class ChannelAccess
     public int SlotWindow() => _externalSupplied ? SlotsWithCarrierIndication : SlotsWithDetectionOnly;
 
     /// <summary>The sample the channel was last busy until: when the clear time of the waits is counted from (the start-up listen counted in).</summary>
-    public long ClearSince => Math.Max(Math.Max(Math.Max(_holdUntil, _tailUntil), _externalUntil), Math.Max(_ownUntil, StartUpListen));
+    public long ClearSince => Math.Max(Math.Max(Math.Max(_holdUntil, _tailUntil), _externalUntil), Math.Max(Math.Max(_ownUntil, _carrierSenseUntil), StartUpListen));
 
     /// <summary>Queues a transmission and returns it. It may be granted before this returns.</summary>
     public Request Enqueue(ReadOnlyMemory<float> samples, TransmitClass cls, ModemSentEvent? modem = null)
@@ -489,6 +494,34 @@ internal sealed class ChannelAccess
             _externalUntil = Math.Max(_externalUntil, _clock.Now + ExternalHold);
         }
 
+        // The radio is the authority from the first value it gives: a quieting the station heard in the audio no longer holds the channel.
+        if (_carrierSense)
+        {
+            _carrierSense = false;
+            _carrierSenseUntil = Math.Max(_carrierSenseUntil, _clock.Now);
+        }
+
+        Update();
+    }
+
+    /// <summary>
+    /// The station heard a carrier in its receiver's own audio, by the hiss going quiet, or the quieting has ended: busy from the sample of the edge while it lasts. The station's measurement decides when that is
+    /// (it is the one that bounds a quieting that never ends); this only joins the cause to the union. The station calls it with false when the host supplies a carrier indication, which is then the authority.
+    /// The sample the quieting ended is when the waits are counted from, as for the host's indication.
+    /// </summary>
+    public void SetCarrierSense(bool present)
+    {
+        if (_carrierSense == present)
+        {
+            return;
+        }
+
+        _carrierSense = present;
+        if (!present)
+        {
+            _carrierSenseUntil = Math.Max(_carrierSenseUntil, _clock.Now);
+        }
+
         Update();
     }
 
@@ -607,7 +640,7 @@ internal sealed class ChannelAccess
     private void Step()
     {
         long now = _clock.Now;
-        bool foreign = Judging || _undecided || _externalSet || now < _holdUntil || now < _tailUntil || now < _externalUntil;
+        bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
         if (_active is { State: RequestState.Granted } granted && (foreign || (granted.Class == TransmitClass.Ordinary && now < _ordinaryNotBefore)))
@@ -622,7 +655,7 @@ internal sealed class ChannelAccess
         }
 
         bool busy = foreign || _active is not null || now < _ownUntil;
-        bool judgingAlone = Judging && !_undecided && !_externalSet && now >= _holdUntil && now >= _tailUntil && now >= _externalUntil && _active is null && now >= _ownUntil;
+        bool judgingAlone = Judging && !_undecided && !_externalSet && !_carrierSense && now >= _holdUntil && now >= _tailUntil && now >= _externalUntil && _active is null && now >= _ownUntil;
         if (busy && !_busy)
         {
             _onlyJudging = judgingAlone;
@@ -717,6 +750,11 @@ internal sealed class ChannelAccess
         if (_externalSet || now < _externalUntil)
         {
             return AccessCause.Carrier;
+        }
+
+        if (_carrierSense)
+        {
+            return AccessCause.CarrierSense;
         }
 
         if (now < _tailUntil)

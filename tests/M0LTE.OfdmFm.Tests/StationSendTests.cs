@@ -398,4 +398,55 @@ public class StationSendTests
         rig.Nodes[0].ModemSent.Should().Equal(new ModemSentEvent(ModemSentKind.Report, 12));
         rig.Nodes[0].Transmitted.Should().BeEmpty("it carried no datagram");
     }
+
+    [Fact]
+    public void A_Format_Named_By_The_Host_Is_The_Format_Its_Burst_Uses_And_Is_Heard()
+    {
+        // Format 100 is band 3's fifth rung, far faster than the first contact the rules would choose with nothing heard from B.
+        const int Named = 100;
+        var rig = new SimRig(2, connect: true, locates: (_, _) => false);
+        var received = new List<ReceivedEvent>();
+        rig.Stations[1].Received += received.Add;
+        rig.Stations[0].Send(new byte[10], SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: Named).Should().Be(SendResult.Accepted);
+        rig.Run(10);
+        rig.Nodes[0].Transmitted.Should().ContainSingle().Subject.Event.Format.Should().Be(Named);
+        received.Should().ContainSingle("the datagram was for the station that heard it");
+        received[0].Addressing.Should().Be(Addressing.ForAddressNotYetLocated, "the sender had not located the address, so it went to everyone with a For");
+    }
+
+    [Fact]
+    public void Datagrams_Naming_Different_Formats_Go_In_Separate_Bursts_In_Order()
+    {
+        var rig = Solo(2);
+        Station a = rig.Stations[0];
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 100).Should().Be(SendResult.Accepted);
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2)).Should().Be(SendResult.Accepted);
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(3), format: 100).Should().Be(SendResult.Accepted);
+        rig.RunTo(120);
+        rig.Nodes[0].Transmitted.Select(t => t.Event.Format).Should().Equal(100, StandardFormats.FirstContact, 100);
+        rig.Nodes[0].Transmitted.Select(t => t.Event.Tag).Should().Equal(new HostTag(1), new HostTag(2), new HostTag(3));
+    }
+
+    [Fact]
+    public void Two_Datagrams_Naming_The_Same_Format_Ride_One_Burst()
+    {
+        var rig = Solo(2);
+        Station a = rig.Stations[0];
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 100);
+        a.Send(new byte[12], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: 100);
+        rig.RunTo(30);
+        // Both datagrams are in burst 0 at format 100: one burst, two Transmitted events.
+        rig.Nodes[0].Transmitted.Select(t => (t.Event.Burst, t.Event.Format)).Should().Equal(new[] { (0, 100), (0, 100) });
+    }
+
+    [Fact]
+    public void A_Format_Outside_The_List_Is_A_Programming_Error()
+    {
+        var rig = Solo(2);
+        Station a = rig.Stations[0];
+        Action tooHigh = () => a.Send(new byte[1], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: StandardFormats.Count);
+        Action tooLow = () => a.Send(new byte[1], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: -1);
+        tooHigh.Should().Throw<ArgumentOutOfRangeException>();
+        tooLow.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }

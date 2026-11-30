@@ -208,6 +208,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Chose | `report said {rate} kbit/s, {age} s ago` |
 | Chose | `address not located, first contact format` |
 | Chose | `to everyone, first contact format` |
+| Chose | `format named by the host` |
 | Chose | `, asking for a report` |
 | Request | `datagrams` |
 | Request | `a report` |

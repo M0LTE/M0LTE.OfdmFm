@@ -21,6 +21,7 @@ internal static class TraceWords
     internal const string ChoseReportTemplate = "report said {rate} kbit/s, {age} s ago";
     internal const string ChoseNotLocated = "address not located, first contact format";
     internal const string ChoseEveryone = "to everyone, first contact format";
+    internal const string ChoseNamed = "format named by the host";
     internal const string ChoseAsking = ", asking for a report";
 
     // What a request is for.
@@ -77,7 +78,7 @@ internal static class TraceWords
     /// <summary>Every phrase above with the group it belongs to, in the order docs/trace.md lists them.</summary>
     internal static readonly (string Group, string Text)[] All =
     [
-        ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseAsking),
+        ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseNamed), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
         ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked), ("Owing", OweQueryAnswer),

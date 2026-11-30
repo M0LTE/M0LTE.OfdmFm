@@ -99,6 +99,9 @@ public sealed partial class Station
 
         /// <summary>Its protocol byte.</summary>
         public byte Protocol;
+
+        /// <summary>The format the host named for it, or null for the rules' choice.</summary>
+        public int? Format;
     }
 
     /// <summary>What is waiting for one link address (or for everyone), and what the host was last told of the address.</summary>
@@ -282,11 +285,17 @@ public sealed partial class Station
     /// <param name="tag">The host's tag, returned in <see cref="Transmitted"/> and <see cref="Dropped"/> and used by <see cref="Cancel(HostTag)"/>. Several datagrams may share one.</param>
     /// <param name="reportWanted">Ask the station the address lives at to answer with a report on the path: set in the prelude of the burst this datagram goes in. For a host with no acknowledgements of its own. No effect while the address is not located.</param>
     /// <param name="priority">Expedited for an acknowledgement or response.</param>
+    /// <param name="format">The standard format this datagram's burst is sent at, whatever the rules would choose, or null for the rules. A burst carries only datagrams that name the same format, or only ones that name none when the burst is not named; a datagram that names another format waits for a burst of its own. A named burst is measured and reported like any other, so the rules see what the path did with it.</param>
     /// <exception cref="ArgumentException">The datagram is empty or over 65535 bytes, <paramref name="to"/> is empty, or <paramref name="from"/> is empty or everyone.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a standard format number, 0 to 255.</exception>
     /// <exception cref="InvalidOperationException">Called from inside an event handler or a timer action.</exception>
-    public SendResult Send(ReadOnlyMemory<byte> datagram, LinkAddress to, LinkAddress from, byte protocol, HostTag tag, bool reportWanted = false, SendPriority priority = SendPriority.Ordinary)
+    public SendResult Send(ReadOnlyMemory<byte> datagram, LinkAddress to, LinkAddress from, byte protocol, HostTag tag, bool reportWanted = false, SendPriority priority = SendPriority.Ordinary, int? format = null)
     {
         EnsureNotAdvancing();
+        if (format is int named)
+        {
+            StandardFormats.Describe(named);
+        }
         if (datagram.IsEmpty || datagram.Length > 65535)
         {
             throw new ArgumentException("A datagram is 1 to 65535 bytes.", nameof(datagram));
@@ -319,13 +328,13 @@ public sealed partial class Station
             AddressQueue? q = FindQueue(to);
             uint toKey = to.IsEveryone ? 0 : to.Key;
             int number = to.IsEveryone ? 0 : LocatedAt(toKey, now);
-            int format = FormatFor(number, now);
-            int room = RoomFor(format, number != 0, number == 0 && !to.IsEveryone);
+            int chosenFormat = format ?? FormatFor(number, now);
+            int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone);
             if (datagram.Length > room)
             {
                 if (WantsFlow())
                 {
-                    Flow(TraceText.RefusedTooLarge(DestText(to), datagram.Length, room, StandardFormats.Rate(format)));
+                    Flow(TraceText.RefusedTooLarge(DestText(to), datagram.Length, room, StandardFormats.Rate(chosenFormat)));
                 }
 
                 return SendResult.TooLarge;
@@ -335,7 +344,7 @@ public sealed partial class Station
             {
                 if (WantsFlow())
                 {
-                    Flow(TraceText.RefusedFull(DestText(to), AirtimeOf(q, number, format)));
+                    Flow(TraceText.RefusedFull(DestText(to), AirtimeOf(q, number, chosenFormat)));
                 }
 
                 return SendResult.QueueFull;
@@ -371,6 +380,7 @@ public sealed partial class Station
             p.Tag = tag;
             p.ReportWanted = reportWanted;
             p.Expedited = priority == SendPriority.Expedited;
+            p.Format = format;
             p.From = from.Key;
             p.Protocol = protocol;
             _ownKeys.Add(p.From);
@@ -389,13 +399,13 @@ public sealed partial class Station
                 Detail(TraceText.Queued(datagram.Length, DestText(to), q.Count));
             }
 
-            if (AirtimeOf(q, number, format) >= QueueLimitSeconds)
+            if (AirtimeOf(q, number, chosenFormat) >= QueueLimitSeconds)
             {
                 q.Full = true;
                 Congestion?.Invoke(new CongestionEvent(q.Address, false));
                 if (WantsDetail())
                 {
-                    Detail(TraceText.QueueFull(DestText(q.Address), AirtimeOf(q, number, format)));
+                    Detail(TraceText.QueueFull(DestText(q.Address), AirtimeOf(q, number, chosenFormat)));
                 }
             }
 
@@ -814,20 +824,21 @@ public sealed partial class Station
         bool withFor = everyone && !q.Address.IsEveryone;
         _renderer ??= new BurstRenderer();
         LinkChoice choice = everyone ? new LinkChoice(StandardFormats.FirstContact, false) : _link.Choose(dest, now);
-        int format = choice.Format;
         int overhead = everyone ? 0 : PreludeBytes;
-        if (WantsDetail())
-        {
-            Detail(TraceText.Chose(StandardFormats.Rate(format), DestText(q.Address), format, q.Address.IsEveryone ? TraceWords.ChoseEveryone : everyone ? TraceWords.ChoseNotLocated : ChoiceReason(dest, choice, now)));
-        }
 
-        // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState.
-        int largest = PayloadCodec.Capacity(format, StandardFormats.MaxSymbols);
+        // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState. A datagram the host named a format for is judged at that format.
         int aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
         for (;;)
         {
             Pending? head = q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary.Count > 0 ? q.Ordinary[0] : null;
-            if (head is null || head.Length + LengthBytes + overhead + aloneBlock <= largest)
+            if (head is null)
+            {
+                break;
+            }
+
+            int headFormat = head.Format ?? choice.Format;
+            int largest = PayloadCodec.Capacity(headFormat, StandardFormats.MaxSymbols);
+            if (head.Length + LengthBytes + overhead + aloneBlock <= largest)
             {
                 break;
             }
@@ -837,7 +848,7 @@ public sealed partial class Station
             Dropped?.Invoke(new DroppedEvent(head.Tag, DropReason.NoLongerFits));
             if (WantsFlow())
             {
-                Flow(TraceText.DroppedNoLongerFits(DestText(q.Address), StandardFormats.Rate(format)));
+                Flow(TraceText.DroppedNoLongerFits(DestText(q.Address), StandardFormats.Rate(headFormat)));
             }
 
             Release(head);
@@ -847,6 +858,13 @@ public sealed partial class Station
         {
             AfterRemoval(q);
             return false;
+        }
+
+        int? namedFormat = (q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary[0]).Format;
+        int format = namedFormat ?? choice.Format;
+        if (WantsDetail())
+        {
+            Detail(TraceText.Chose(StandardFormats.Rate(format), DestText(q.Address), format, q.Address.IsEveryone ? TraceWords.ChoseEveryone : everyone ? TraceWords.ChoseNotLocated : namedFormat is not null ? TraceWords.ChoseNamed : ChoiceReason(dest, choice, now)));
         }
 
         int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format));
@@ -864,6 +882,13 @@ public sealed partial class Station
             while (taken < list.Count)
             {
                 Pending p = list[taken];
+                if (p.Format != namedFormat)
+                {
+                    // A burst carries only datagrams that name its format, or only unnamed ones when it has none.
+                    full = true;
+                    break;
+                }
+
                 bool newRun = previous is null || previous.From != p.From || previous.Protocol != p.Protocol || runLength == 255;
                 int nextRuns = runs + (newRun ? 1 : 0);
                 int need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;

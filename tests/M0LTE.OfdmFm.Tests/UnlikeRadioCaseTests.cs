@@ -33,7 +33,7 @@ internal static class UnlikeRadioTable
     private static void Row(UnlikeDirection d, string way) =>
         Hostile.Say(string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"#   {way} offered {d.Offered} refused {d.Refused} sent {d.Sent} delivered {d.Delivered} lost {d.Lost} queued {d.NeverSent} | bursts {d.Bursts} lost {d.LostBursts} [{d.LostIndices}] before settling {d.LostBeforeSettling} | {(d.SettledFormat < 0 ? "never settled" : $"settled {d.SettledRate:F1} kbit/s fmt {d.SettledFormat} from burst {d.SettledFrom}")} stayed {d.StayedSettled}; last 20 {d.TailLowRate:F1} to {d.TailHighRate:F1} kbit/s | first heard {d.FirstHeard:F2} s | recommended {d.RecommendRate:F1} kbit/s, estimate at 2k {d.EstimateLowDb:F0} dB 6.3k {d.EstimateHighDb:F0} dB"));
+            $"#   {way} offered {d.Offered} refused {d.Refused} sent {d.Sent} delivered {d.Delivered} lost {d.Lost} queued {d.NeverSent} | bursts {d.Bursts} lost {d.LostBursts} [{d.LostIndices}] before settling {d.LostBeforeSettling} | {(d.SettledFormat < 0 ? "never settled" : $"settled {d.SettledRate:F1} kbit/s fmt {d.SettledFormat} from burst {d.SettledFrom}")} stayed {d.StayedSettled}; last 20 {d.TailLowRate:F1} to {d.TailHighRate:F1} kbit/s | first heard {d.FirstHeard:F2} s | recommended {d.RecommendRate:F1} kbit/s, estimate at 2k {d.EstimateLowDb:F0} dB 6.3k {d.EstimateHighDb:F0} dB | band to {d.BandTopHz:F0} Hz from {d.LowEdgeHz:F0} Hz"));
 
     /// <summary>The runs of one case over the eight seeds.</summary>
     public static List<UnlikeRun> Over_Seeds(UnlikeCase kind)
@@ -52,7 +52,7 @@ internal static class UnlikeRadioTable
 public class UnlikeRadioReceiverCutTests
 {
     [Fact]
-    public void One_End_Cut_At_3_kHz_Loses_Bursts_To_The_Narrow_Station_And_Never_Settles()
+    public void One_End_Cut_At_3_kHz_Settles_On_The_4_kHz_Band_And_Loses_Nothing()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kOneEnd);
@@ -64,15 +64,18 @@ public class UnlikeRadioReceiverCutTests
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
             run.TwoToOne.StayedSettled.Should().BeTrue();
 
-            run.OneToTwo.Lost.Should().BeGreaterThan(0, "the narrow receiver cannot hear the whole of a wide burst");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate never settles: it keeps trying formats above the cut");
+            run.OneToTwo.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the narrow direction settles once the band is learned");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+            run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
+            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
+            run.OneToTwo.SettledTopHz().Should().BeLessThanOrEqualTo(run.OneToTwo.BandTopHz, "the settled format puts nothing outside the band that was learned");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 20, "the narrow station does measure the roll-off");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
 
     [Fact]
-    public void Both_Ends_Cut_At_3_kHz_Cost_Both_Directions_And_Neither_Settles()
+    public void Both_Ends_Cut_At_3_kHz_Settle_On_The_3_kHz_Band_In_Both_Directions()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kBothEnds);
@@ -81,8 +84,11 @@ public class UnlikeRadioReceiverCutTests
         {
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
-                d.Lost.Should().BeGreaterThan(0, "each direction meets a narrow receiver");
-                d.SettledFrom.Should().Be(-1, "neither direction settles: both keep trying formats above the cut");
+                d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
+                d.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+                d.StayedSettled.Should().BeTrue("the settled run is heard");
+                d.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
+                d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
@@ -94,7 +100,7 @@ public class UnlikeRadioReceiverCutTests
 public class UnlikeRadioNarrowChannelTests
 {
     [Fact]
-    public void The_Measured_Narrow_Curve_Costs_Fewer_Bursts_Than_A_Hard_3_kHz_Cut_And_Still_Does_Not_Settle()
+    public void The_Measured_Narrow_Curve_Stops_At_The_5_kHz_Band_But_Still_Does_Not_Settle()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveNarrowCurveOneEnd);
@@ -104,15 +110,16 @@ public class UnlikeRadioNarrowChannelTests
             run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.Lost.Should().BeGreaterThan(0, "the curve takes the carriers the wide formats use");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate still does not settle");
+            run.OneToTwo.BandTopHz.Should().Be(5000, "the band stops at the curve's knee");
+            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin still moves the rate inside that band, so the last twenty do not settle");
+            run.OneToTwo.Lost.Should().Be(2, "the curve costs two bursts on every seed, as it did before the band was learned");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
 
     [Fact]
-    public void A_Transmitter_Cut_Above_3_kHz_With_A_Wide_Receiver_Loses_Bursts_And_Takes_Half_A_Minute_To_Be_Heard()
+    public void A_Transmitter_Cut_Above_3_kHz_Learns_The_4_kHz_Band_But_Still_Loses_Bursts()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3k);
@@ -122,9 +129,10 @@ public class UnlikeRadioNarrowChannelTests
             run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.TwoToOne.Lost.Should().BeGreaterThan(0, "the cut transmitter's wide formats do not all decode");
-            run.TwoToOne.FirstHeard.Should().BeGreaterThan(20, "nothing is heard from it until it has fallen to a rate the cut passes");
-            run.TwoToOne.SettledFrom.Should().Be(-1, "it never settles: it keeps choosing formats above the cut");
+            run.TwoToOne.BandTopHz.Should().Be(4000, "the far receiver learns the band from the shape of what reaches it");
+            run.TwoToOne.SettledFrom.Should().Be(-1, "the cut still costs enough at the band edge that the rate does not settle");
+            run.TwoToOne.Lost.Should().BeInRange(8, 9, "the cut costs bursts at the edge, as it did before the band was learned (9 or 10)");
+            run.TwoToOne.FirstHeard.Should().BeLessThan(20, "the band is learned from the first wide burst, so it is heard sooner than the 27.5 s it took");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
@@ -153,16 +161,16 @@ public class UnlikeRadioKeyUpTests
     }
 
     [Fact]
-    public void The_Narrow_Receiver_And_The_Lost_150_ms_At_One_End_Leave_The_Same_One_Way_Link()
+    public void The_Narrow_Receiver_And_The_Lost_150_ms_At_One_End_Leave_Only_The_Key_Up_One_Way()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kAndLostFirst150ms);
 
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().BeGreaterThan(0, "the direction with no key-up loss still arrives");
-            run.OneToTwo.Delivered.Should().BeLessThan(run.OneToTwo.Offered, "but reports from the key-up end now raise the rate and the narrow receiver loses the wide bursts");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate never settles: reports keep pushing it above the narrow receiver's cut");
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the narrow receiver no longer loses the wide bursts: its band is learned and the sender stays in it, so at most the one burst at the top rate before that is lost");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+            run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
             run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the end with both faults is heard once its rate has fallen to the format its opening survives");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146));

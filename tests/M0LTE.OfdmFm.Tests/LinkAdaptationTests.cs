@@ -220,6 +220,13 @@ public class LinkAdaptationTests
         {
             if (double.IsNaN(expected[i]) || double.IsNaN(got[i]))
             {
+                // #886: the prototype threw a failed burst's figures away for carriers it had never measured; the station now takes them, 3 dB down, so that a
+                // wide burst that failed at the top still teaches the receiver where the band ends. BandLearningTests pins the effect.
+                if (at.StartsWith("failed_burst_on_unseen_carriers", StringComparison.Ordinal) && double.IsNaN(expected[i]) && !double.IsNaN(got[i]))
+                {
+                    continue;
+                }
+
                 double.IsNaN(got[i]).Should().Be(double.IsNaN(expected[i]), "carrier {0} known or not after {1}", i, at);
                 continue;
             }

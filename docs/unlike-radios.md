@@ -2,7 +2,7 @@
 
 The modem has only run between two identical wide-band radios. The trial's radios are not identical: their audio is narrower and less flat, and each end is different. This page records what the simulator does when one end is unlike the other, before anything is tried on the air. It answers packet-net/pdn-soundmodem#885 and is the evidence #886 (a receiver learns which carriers it cannot hear) and #887 (a station declares the widest band it may transmit) will be designed from.
 
-Nothing in the library was changed for this. The figures are what the rules do today.
+Nothing in the library was changed for these figures: they are what the rules did before the band fitting of 0.3.12, and they are the *before* side of [`band-fitting.md`](band-fitting.md).
 
 ## What the channel can now do
 
@@ -102,8 +102,10 @@ This is the case #887 is for. The receiver cannot express "do not put carriers a
 
 ## What this says for the next two slices
 
+These are what the figures said before the band fitting; [`band-fitting.md`](band-fitting.md) records what changed.
+
 - **#886 is confirmed, and not only at first contact.** A narrow receiver loses bursts through the whole run, not just the first full band one. It measures the roll-off correctly and still recommends a rate that only exists above its cut, because the recommendation is a number and the band is chosen by the sender. The failed burst's figures are mostly discarded when the carriers it could hear are no worse, which is exactly the rule #886 proposes to change.
-- **#887 is needed separately.** A transmitter whose own audio is cut above 3 kHz keeps choosing 5, 6.5 and 8 kHz formats and loses a quarter of its bursts. Nothing in the protocol makes it prefer the band its own radio passes; a declared widest band would.
+- **#887 is needed separately.** *(Partly superseded by 0.3.12: the receiver's learned band stops the 5, 6.5 and 8 kHz formats, and what is left is the opening. See [`band-fitting.md`](band-fitting.md).)* A transmitter whose own audio is cut above 3 kHz keeps choosing 5, 6.5 and 8 kHz formats and loses a quarter of its bursts. Nothing in the protocol makes it prefer the band its own radio passes; a declared widest band would.
 - **Key-up loss is all or nothing at this size.** 150 ms is past the lead-in and opening, so the end is never heard, and no amount of adaptation helps. The design's lead-in is 88 ms, so the figure to watch is the one #826 and #842 are already about.
 - **300 ms of deafness is invisible in steady traffic.** Do not read this as "it is safe": it is untested where a first slot reply arrives. #891 has the measurement that would give it a real test.
 

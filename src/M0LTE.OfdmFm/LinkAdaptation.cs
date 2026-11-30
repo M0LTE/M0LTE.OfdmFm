@@ -62,6 +62,12 @@ public sealed class LinkNeighbour
     /// <summary>The capability word from their last decoded burst that carried one.</summary>
     public int? Capability { get; internal set; }
 
+    /// <summary>The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. Only ever narrows.</summary>
+    internal int BandTop { get; set; }
+
+    /// <summary>The lowest carrier frequency, Hz, the path from this neighbour has been measured to carry, or 0 before one is known.</summary>
+    internal double LowEdgeHz { get; set; }
+
     internal Span<double> Estimate => db;
 
     internal void Reset()
@@ -81,6 +87,8 @@ public sealed class LinkNeighbour
         Silences = 0;
         Unanswered = 0;
         Capability = null;
+        BandTop = 0;
+        LowEdgeHz = 0;
     }
 }
 
@@ -136,6 +144,41 @@ public sealed class LinkAdaptation
 
     private static readonly int OpeningCarriers3000 = CarriersUpTo(3000.0);
     private static readonly int OpeningCarriers1500 = CarriersUpTo(1500.0);
+
+    /// <summary>The tops of the standard bands, widest first; a band index is a position in this array.</summary>
+    internal static readonly double[] BandTops = { 8000.0, 6500.0, 5000.0, 4000.0, 3000.0, 2000.0, 1500.0, 1000.0 };
+
+    /// <summary>The last carrier at or below each band top.</summary>
+    private static readonly int[] BandTopCarrier = [.. BandTops.Select(t => Math.Max(0, CarriersUpTo(t) - 1))];
+
+    /// <summary>
+    /// How far below the passband a band's own top may be and still count as the band the path carries, dB. Past this the band's carriers are too far down for any format in it to hold, and the margin would
+    /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
+    /// </summary>
+    private const double MaxBandDropDb = 14.0;
+
+    /// <summary>How far below the passband the band above must be, once measured, before the band below it is taken as the top, dB.</summary>
+    private const double MinWiderDropDb = 3.0;
+
+    /// <summary>
+    /// How much lower the band above must be than the band taken as the top, dB. The standard bands are less than an octave apart, so a 6 dB an octave tilt steps 2 or 3
+    /// dB a band and never reaches this; a filter's corner does.
+    /// </summary>
+    private const double MinStepDb = 6.0;
+
+    /// <summary>The passband level is the median estimate on the carriers from 0.5 to 2.5 kHz: inside every band the trial radios carry.</summary>
+    private const double PassbandLowHz = 500.0;
+    private const double PassbandHighHz = 2500.0;
+
+    /// <summary>How far below the passband a low cut may take the lowest carrier before it is an edge, dB, and how far below it the first usable carrier is.</summary>
+    private const double LowEdgeDropDb = 15.0;
+    private const double LowEdgeWithinDb = 12.0;
+
+    /// <summary>The power ratio used for a carrier outside the learned band: low enough that no format needing it can hold.</summary>
+    private const double OutsideBand = 1e-12;
+
+    private readonly double[] levels = new double[Carriers];
+    private readonly double[] bandLevels = new double[Carriers];
 
     private readonly LinkNeighbour?[] near = new LinkNeighbour?[Neighbours];
 
@@ -465,7 +508,17 @@ public sealed class LinkAdaptation
             meanOld = PairwiseSum.Sum(seenOld.AsSpan(0, seen)) / seen;
             if (onlyIfWorse && meanNew >= meanOld - DropDb)
             {
-                // one or two symbols of opening, read at a level that failed: believed only where it says the path is worse
+                // One or two symbols of opening, read at a level that failed: the known carriers keep their estimate, but a carrier with no estimate yet
+                // takes this burst's figure (already 3 dB down). That is how a receiver learns the top of a band from the wide burst that failed there.
+                for (int i = 0; i < Carriers; i++)
+                {
+                    if (!double.IsNaN(quality[i]) && double.IsNaN(est[i]))
+                    {
+                        est[i] = measured[i];
+                    }
+                }
+
+                LearnBand(nb, quality, footingDb);
                 return;
             }
         }
@@ -529,6 +582,108 @@ public sealed class LinkAdaptation
 
         nb.Measures++;
         nb.MeasuredAt = now;
+        LearnBand(nb, quality, footingDb);
+    }
+
+    /// <summary>
+    /// Learns the band the path from this neighbour carries, from the shape of the burst just measured: the widest standard band whose own top is within
+    /// <see cref="MaxBandDropDb"/> of the passband, with the band above it measured and further down, is the band; a low cut is found the same way at the bottom. The burst's
+    /// own quality is used, not the running estimate, because that mixes decoded payloads with coarse failed openings and a step between the two is not a property of the
+    /// path. The band only ever narrows, because a radio's audio band does not change in a session.
+    /// </summary>
+    private void LearnBand(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb)
+    {
+        int count = 0;
+        for (int i = 0; i < Carriers; i++)
+        {
+            double hz = CarrierHz[i];
+            if (hz >= PassbandLowHz && hz <= PassbandHighHz && !double.IsNaN(quality[i]))
+            {
+                levels[count++] = 10 * Math.Log10(Math.Max(quality[i], 1e-30)) - footingDb;
+            }
+        }
+
+        if (count < 8)
+        {
+            return;
+        }
+
+        levels.AsSpan(0, count).Sort();
+        double level = count % 2 == 1 ? levels[count / 2] : (levels[(count / 2) - 1] + levels[count / 2]) / 2;
+
+        // The top of each band from this burst alone: the median of the upper half of its carriers, so that one noisy carrier cannot be taken for an edge. A band with nothing
+        // measured says nothing.
+        Span<double> top = stackalloc double[BandTops.Length];
+        for (int b = 0; b < BandTops.Length; b++)
+        {
+            top[b] = double.NaN;
+            int from = b == BandTops.Length - 1 ? 0 : BandTopCarrier[b + 1] + 1;
+            int middle = (from + BandTopCarrier[b]) / 2;
+            int n = 0;
+            for (int i = middle; i <= BandTopCarrier[b]; i++)
+            {
+                if (!double.IsNaN(quality[i]))
+                {
+                    bandLevels[n++] = (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb;
+                }
+            }
+
+            if (n > 0)
+            {
+                bandLevels.AsSpan(0, n).Sort();
+                top[b] = n % 2 == 1 ? bandLevels[n / 2] : (bandLevels[(n / 2) - 1] + bandLevels[n / 2]) / 2;
+            }
+        }
+
+        // The widest band whose own top is still within reach of the passband, with the band above it measured and fallen away by a step. The burst has to reach above a
+        // band to say anything about it, so a narrow burst never narrows the band; only one that reaches past the edge can. A weak signal is low across every band alike and a
+        // tilt steps only a decibel or two a band, so neither leaves a step, and the top stays where it was.
+        for (int b = 0; b < BandTops.Length; b++)
+        {
+            if (double.IsNaN(top[b]))
+            {
+                continue;
+            }
+
+            if (top[b] < level - MaxBandDropDb)
+            {
+                continue;
+            }
+
+            if (b > 0 && !double.IsNaN(top[b - 1]) && top[b - 1] < level - MinWiderDropDb && top[b - 1] <= top[b] - MinStepDb)
+            {
+                nb.BandTop = Math.Max(nb.BandTop, b);
+            }
+
+            break;
+        }
+
+        // The low edge: the lowest carrier measured, if a steep rise follows it, and the first carrier within reach of the passband.
+        int lowest = -1;
+        for (int i = 0; i < Carriers; i++)
+        {
+            if (!double.IsNaN(quality[i]))
+            {
+                lowest = i;
+                break;
+            }
+        }
+
+        if (lowest >= 0 && (10 * Math.Log10(Math.Max(quality[lowest], 1e-30))) - footingDb < level - LowEdgeDropDb)
+        {
+            for (int i = lowest; i < Carriers; i++)
+            {
+                if (!double.IsNaN(quality[i]) && (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb >= level - LowEdgeWithinDb)
+                {
+                    if (nb.LowEdgeHz == 0 || CarrierHz[i] > nb.LowEdgeHz)
+                    {
+                        nb.LowEdgeHz = CarrierHz[i];
+                    }
+
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -576,8 +731,15 @@ public sealed class LinkAdaptation
             edge = (count & 1) == 1 ? window[count / 2] : (window[(count / 2) - 1] + window[count / 2]) / 2;
         }
 
+        double bandTopHz = BandTops[nb.BandTop];
         for (int i = 0; i < Carriers; i++)
         {
+            if (CarrierHz[i] > bandTopHz + 1.0 || (nb.LowEdgeHz > 0 && CarrierHz[i] < nb.LowEdgeHz - 1.0))
+            {
+                profile[i] = OutsideBand;
+                continue;
+            }
+
             double v = est[i];
             if (i > top)
             {
@@ -602,7 +764,7 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.Margin, 0.0, nb.Cap);
+        int want = StandardFormats.Recommend(profile, nb.Margin, 0.0, nb.Cap, nb.BandTop);
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

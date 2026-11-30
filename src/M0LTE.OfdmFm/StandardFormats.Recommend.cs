@@ -78,7 +78,14 @@ public static partial class StandardFormats
     /// one with the greater rate (to the thousandth of a kbit/s) wins, of equal rates the one with more margin, and of equal both
     /// the lower number. <paramref name="noFasterThan"/>: a format whose rate is not to be exceeded, in whatever band.
     /// </summary>
-    public static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0.0, int? noFasterThan = null)
+    public static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0.0, int? noFasterThan = null) =>
+        Recommend(quality, marginDb, heardDriveDb, noFasterThan, 0);
+
+    /// <summary>
+    /// The same, with formats narrower than <paramref name="narrowestBand"/> (a <see cref="FormatSpec.Band"/>, 0 the widest) left out: what a receiver recommends when it has learned
+    /// that the path carries nothing above a band, so no wider format can be heard however good the level.
+    /// </summary>
+    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand)
     {
         if (quality.Length != FullBandCarriers)
         {
@@ -105,7 +112,7 @@ public static partial class StandardFormats
                 break;
             }
 
-            if (Table[n].KbitPerSecond > ceiling)
+            if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand)
             {
                 continue;
             }

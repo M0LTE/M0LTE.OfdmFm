@@ -29,6 +29,18 @@ internal enum UnlikeCase
 
     /// <summary>One transmitter's audio is cut above 3 kHz; the far receiver is wide.</summary>
     TransmitCut3k,
+
+    /// <summary>The trial pair: Reading's receive curve at one end and Winchester's at the other, transmitters flat.</summary>
+    TrialReadingWinchester,
+
+    /// <summary>The trial pair with each end's transmit curve the same as its receive curve.</summary>
+    TrialReadingWinchesterShaped,
+
+    /// <summary>Reading's receive curve at one end; the other end wide.</summary>
+    ReadingOneEnd,
+
+    /// <summary>Winchester's receive curve at one end; the other end wide.</summary>
+    WinchesterOneEnd,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -50,6 +62,8 @@ internal enum UnlikeCase
 /// <param name="RecommendRate">What the far station last recommended this one send at, kbit/s, or 0 for nothing.</param>
 /// <param name="EstimateLowDb">The far station's estimate of the path at 2 kHz, dB (0 when it has none).</param>
 /// <param name="EstimateHighDb">The far station's estimate of the path at 6.3 kHz, dB.</param>
+/// <param name="BandTopHz">The widest band, Hz, the far station has learned this path carries, or 0 when it has learned nothing.</param>
+/// <param name="LowEdgeHz">The lowest frequency, Hz, it has learned this path carries, or 0.</param>
 internal sealed record UnlikeDirection(
     int Offered,
     int Refused,
@@ -70,12 +84,17 @@ internal sealed record UnlikeDirection(
     double RecommendRate,
     double EstimateLowDb,
     double EstimateHighDb,
+    double BandTopHz,
+    double LowEdgeHz,
     double TailLowRate,
     double TailHighRate,
     string Formats)
 {
+    /// <summary>The top of the settled format's band, Hz, or 0 when the rate never settled.</summary>
+    public double SettledTopHz() => SettledFormat < 0 ? 0 : StandardFormats.Describe(SettledFormat).TopHz;
+
     public override string ToString() =>
-        string.Create(CultureInfo.InvariantCulture, $"offered {Offered} refused {Refused} sent {Sent} delivered {Delivered} lost {Lost} queued {NeverSent} | bursts {Bursts} lost {LostBursts} [{LostIndices}] before settling {LostBeforeSettling} | settled {SettledRate:F1} kbit/s fmt {SettledFormat} from burst {SettledFrom} stayed {StayedSettled}; last 20 {TailLowRate:F1} to {TailHighRate:F1} kbit/s | first heard {FirstHeard:F2} s | recommended {RecommendRate:F1} kbit/s, estimate at 2k {EstimateLowDb:F0} dB 6.3k {EstimateHighDb:F0} dB");
+        string.Create(CultureInfo.InvariantCulture, $"offered {Offered} refused {Refused} sent {Sent} delivered {Delivered} lost {Lost} queued {NeverSent} | bursts {Bursts} lost {LostBursts} [{LostIndices}] before settling {LostBeforeSettling} | settled {SettledRate:F1} kbit/s fmt {SettledFormat} from burst {SettledFrom} stayed {StayedSettled}; last 20 {TailLowRate:F1} to {TailHighRate:F1} kbit/s | first heard {FirstHeard:F2} s | recommended {RecommendRate:F1} kbit/s, estimate at 2k {EstimateLowDb:F0} dB 6.3k {EstimateHighDb:F0} dB | band to {BandTopHz:F0} Hz from {LowEdgeHz:F0} Hz");
 }
 
 /// <summary>One case over one seed.</summary>
@@ -100,6 +119,14 @@ internal static class UnlikeRadioCase
 
     /// <summary>A receiver that passes nothing above 3 kHz: the fourth-order corner the channel already had.</summary>
     public const double Cut3k = 3000.0;
+
+    /// <summary>The trial's FT-450D at Reading, measured from its receiver's hiss, dB relative to 1 kHz.</summary>
+    public static readonly AudioCurve ReadingCurve = new(
+        (200, -41), (300, -11), (500, -3), (1000, 0), (1500, 1), (2000, 2), (2500, -7), (3000, -32), (3500, -46), (4000, -48), (5000, -50), (6000, -47), (8000, -60), (10000, -54));
+
+    /// <summary>The trial's Alinco at Winchester, measured from its receiver's hiss, dB relative to 1 kHz.</summary>
+    public static readonly AudioCurve WinchesterCurve = new(
+        (200, 6), (300, 5), (500, 4), (1000, 0), (1500, -3), (2000, -7), (2500, -10), (3000, -13), (3500, -16), (4000, -19), (5000, -23), (6000, -28), (8000, -38), (10000, -48));
 
     /// <summary>A key-up that loses the first 150 ms of a transmission, samples.</summary>
     public const int LostFirst150msSamples = 7200;
@@ -136,6 +163,22 @@ internal static class UnlikeRadioCase
                 break;
             case UnlikeCase.TransmitCut3k:
                 rig.Nodes[1].TransmitLowPassHz = Cut3k;
+                break;
+            case UnlikeCase.TrialReadingWinchester:
+                rig.Nodes[0].ReceiveCurve = ReadingCurve;
+                rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                break;
+            case UnlikeCase.TrialReadingWinchesterShaped:
+                rig.Nodes[0].ReceiveCurve = ReadingCurve;
+                rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                rig.Nodes[0].TransmitCurve = ReadingCurve;
+                rig.Nodes[1].TransmitCurve = WinchesterCurve;
+                break;
+            case UnlikeCase.ReadingOneEnd:
+                rig.Nodes[1].ReceiveCurve = ReadingCurve;
+                break;
+            case UnlikeCase.WinchesterOneEnd:
+                rig.Nodes[1].ReceiveCurve = WinchesterCurve;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -269,6 +312,8 @@ internal static class UnlikeRadioCase
         double recommend = 0;
         double low = 0;
         double high = 0;
+        double bandTop = 0;
+        double lowEdge = 0;
         if (receiver.Adaptation.TryGetNeighbour(sender.StationNumber, out LinkNeighbour? view) && view is not null)
         {
             if (view.Recommended is int format)
@@ -288,6 +333,9 @@ internal static class UnlikeRadioCase
             {
                 high = 0;
             }
+
+            bandTop = LinkAdaptation.BandTops[view.BandTop];
+            lowEdge = view.LowEdgeHz;
         }
 
         return new UnlikeDirection(
@@ -310,6 +358,8 @@ internal static class UnlikeRadioCase
             recommend,
             low,
             high,
+            bandTop,
+            lowEdge,
             bursts.Count == 0 ? 0 : bursts.TakeLast(Math.Min(20, bursts.Count)).Min(b => StandardFormats.Rate(b.Format)),
             bursts.Count == 0 ? 0 : bursts.TakeLast(Math.Min(20, bursts.Count)).Max(b => StandardFormats.Rate(b.Format)),
             string.Join(",", bursts.Select(b => b.Format)));
@@ -326,6 +376,10 @@ internal static class UnlikeRadioCase
         UnlikeCase.Deaf300msAfterTransmitting => "deaf 300 ms after transmitting",
         UnlikeCase.ReceiveCut3kAndLostFirst150ms => "receive cut and first 150 ms lost",
         UnlikeCase.TransmitCut3k => "transmit cut at 3 kHz, far end wide",
+        UnlikeCase.TrialReadingWinchester => "trial pair, receive curves, flat transmitters",
+        UnlikeCase.TrialReadingWinchesterShaped => "trial pair, receive and transmit curves",
+        UnlikeCase.ReadingOneEnd => "Reading receive curve, one end",
+        UnlikeCase.WinchesterOneEnd => "Winchester receive curve, one end",
         _ => kind.ToString(),
     };
 }

@@ -44,6 +44,16 @@ One figure of quality for each carrier, in decibels, held as a full-band burst a
    - **Otherwise, from a failed burst:** nothing. A failed burst's own measurement is believed only where it says the path is worse; one that measures well is the margin's business. The one exception is a failed burst none of whose carriers has an estimate, as with a new neighbour's first: its figures (less the 3 dB) are taken as they are.
 5. **Carriers never measured.** A narrow burst says nothing about the carriers above its band. For the recommendation they are filled in from the top of what was measured: the median of the seven carrier positions ending at the highest one measured (fewer near the bottom of the band), which are always measured ones because every format measures an unbroken run of carriers from the bottom of the band, falling 20 dB for each decade of frequency above the highest (as FM noise does), less 3 dB of caution.
 
+### The band the path carries
+
+The receiver also learns, separately for each direction, the widest standard band the path carries. A radio's audio passband does not change during a session, so the band is learned once and only ever narrows: a later burst that decodes cannot widen it again.
+
+The test is a step, not a tilt. The top of each standard band is the median of the upper half of its carriers in the burst just measured, and the passband level is the median over 0.5 to 2.5 kHz. The band is the widest one whose own top is within 14 dB of the passband, provided the band above it was measured, is at least 3 dB below the passband, and falls away from it by at least 6 dB. The standard bands are less than an octave apart, so a receiver's FM noise tilt of about 6 dB an octave steps 2 or 3 dB a band and never qualifies; a filter's corner does. A weak signal is low across every band alike and leaves the band where it was, because the level it is measured against is its own. A burst that does not reach above a band says nothing about it, so a narrow burst never narrows the band; only one that reaches past the edge can. A low cut is found the same way at the bottom: a lowest carrier 15 dB below the passband, followed by one within 12 dB of it, says where the band starts.
+
+The shape is taken from the burst just measured, not from the running estimate: the estimate mixes decoded payloads with the coarse openings of failed ones, and a step between the two is not a property of the path. A burst that fails still measures the carriers of its opening, and those figures now reach the estimate even on carriers never measured before (#886), so a wide burst that fails at the top is how the receiver first learns where the band ends.
+
+Formats wider than the learned band are left out of the recommendation altogether, however good the level, because no format above the band can be heard. Formats narrower than it are still compared by rate and margin: the band is a ceiling, not a choice.
+
 ### The margin
 
 M, per neighbour, steered by results. It starts at 3 dB.
@@ -56,7 +66,7 @@ That settles where about one burst in fifty fails.
 ### The recommendation
 
 1. For each standard format, work out the margin the estimate leaves it: how far the estimate could fall, on every carrier alike, before the format's carriers between them no longer carry what the format asks of them. The format is credited with its own power on each carrier (the footing above, the other way round). How many bits a carrier carries at a given quality belongs with the format list (packet-net/pdn-soundmodem#831).
-2. Take the fastest format whose margin is at least M, and which is no faster than the cap (below) if there is one. Formats are compared by their rate, across bands; of two with the same rate, the one with more margin. If no format has M, take the most robust.
+2. Take the fastest format whose margin is at least M, which is no faster than the cap (below) if there is one, and no wider than the band the path carries (above). Formats are compared by their rate, across bands; of two with the same rate, the one with more margin. If no format has M, take the most robust.
 3. **Step down at once.** If that format is no faster than the current recommendation, or there is none yet, it becomes the recommendation, and anything waiting (next) is dropped.
 4. **Step up only on two bursts running.** A faster format waits. If the next burst also supports something faster than the recommendation, the slower of the two becomes the recommendation: it is the one both bursts supported. (If the two have the same rate, the newer one is taken.)
 5. **A new neighbour's first three measurements may raise the recommendation at once**, and so may the first three after a gap of more than 30 s without one. Without this, and with the estimate moving by halves, a link from cold climbs a staircase.

@@ -470,15 +470,7 @@ public sealed partial class Station
         string reason = TraceWords.ChoseNothingKnown;
         if (_link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null)
         {
-            if (nb.Silences >= 3)
-            {
-                reason = TraceWords.ChoseThreeSilences;
-            }
-            else if (nb.Silences == 2)
-            {
-                reason = TraceWords.ChoseTwoSilences;
-            }
-            else if (nb.ReportFormat is int told)
+            if (nb.ReportFormat is int told)
             {
                 reason = TraceWords.ChoseReportTemplate
                     .Replace("{rate}", TraceText.Rate(StandardFormats.Rate(told)), StringComparison.Ordinal)

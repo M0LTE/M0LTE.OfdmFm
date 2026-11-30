@@ -24,6 +24,12 @@ public sealed partial class Station
         Failed,
         Drop,
         Asked,
+
+        /// <summary>A query: a report header with "report wanted" set, sent after a burst went unanswered.</summary>
+        Query,
+
+        /// <summary>The answer to a query: a report header with "report wanted" clear, carrying the recommendation.</summary>
+        QueryAnswer,
     }
 
     private struct OwedSlot
@@ -34,6 +40,9 @@ public sealed partial class Station
         public long BurstEnd;
         public long Due;
         public long Sequence;
+
+        /// <summary>For a query: how many queries have been sent to this neighbour, so the next wait can double.</summary>
+        public int Attempt;
 
         /// <summary>For the trace: how the station was named when the report fell owed, so that every line about this report names it the same way.</summary>
         public string? Name;
@@ -48,6 +57,9 @@ public sealed partial class Station
         public OwedKind Kind;
         public int Recommended;
         public long Since;
+
+        /// <summary>For a query: how many queries have been sent to this neighbour.</summary>
+        public int Attempt;
 
         /// <summary>For the trace: the name the report was owed under.</summary>
         public string? Name;
@@ -77,6 +89,30 @@ public sealed partial class Station
     private TimerHandle _askedTimer;
     private long _askedTimerAt = -1;
     private long _owedSequence;
+
+    /// <summary>Per neighbour: how many queries have been sent since it was last heard. Zero means no query is in progress.</summary>
+    private readonly int[] _queryAttempt = new int[64];
+
+    /// <summary>Per neighbour: whether a query has actually gone on air since it was last heard.</summary>
+    private readonly bool[] _querySent = new bool[64];
+
+    /// <summary>Per neighbour: a query is owed as soon as the failed or drop report already owed to it has gone, so that neither is lost.</summary>
+    private readonly bool[] _queryPending = new bool[64];
+
+    /// <summary>
+    /// A test's seam: while set, a burst that goes unanswered owes no query and counts no silence, so that a test of sending or access is not disturbed by the adaptation. Not for a host, which cannot switch the query off.
+    /// </summary>
+    internal bool QueriesSuspended { get; set; }
+
+    /// <summary>
+    /// A test's seam: an older receiver that does not know the query bit reads a query as an ordinary report, ignores the bit and does not answer it. Not for a host: a host runs the station's own code, which knows it.
+    /// </summary>
+    internal bool IgnoresQueries { get; set; }
+
+    /// <summary>Queries sent and answered, for the tests.</summary>
+    internal long QueriesSent { get; private set; }
+
+    internal long QueriesAnswered { get; private set; }
 
     /// <summary>The on-air number of the station the burst whose <see cref="ModemSent"/> is being raised is for (0 for everyone). For tests: no host sees it.</summary>
     internal int ModemSentTo { get; private set; }
@@ -211,6 +247,8 @@ public sealed partial class Station
     private long _owedFailed;
     private long _owedDrop;
     private long _owedAsked;
+    private long _owedQuery;
+    private long _owedQueryAnswer;
 
     // ---- what a verdict owes ----
 
@@ -279,6 +317,90 @@ public sealed partial class Station
         RequestReportCheck();
     }
 
+    /// <summary>
+    /// A burst that asked for a report went unanswered: owe a query to that station, a report header with "report wanted" set. <paramref name="attempt"/> counts the queries already sent, so the next wait doubles.
+    /// A query replaces an older query owed to the same station. A failed or drop report already owed to it goes first (it is the hint the sender is owed), and the query follows it.
+    /// </summary>
+    private void OweQuery(int who, long burstEnd, int attempt)
+    {
+        if (QueriesSuspended)
+        {
+            return;
+        }
+
+        _queryAttempt[who] = attempt;
+        if (_owedSlots[who] is { Active: true, Kind: OwedKind.Failed or OwedKind.Drop })
+        {
+            _queryPending[who] = true;
+            return;
+        }
+
+        _queryPending[who] = false;
+        Put(who, OwedKind.Query, null, burstEnd, burstEnd, attempt);
+        if (Trace is not null)
+        {
+            _owedSlots[who].Name = StationName(who);
+            if (WantsDetail())
+            {
+                Detail(TraceText.OwingQuery(_owedSlots[who].Name!, attempt));
+            }
+        }
+
+        RequestReportCheck();
+    }
+
+    /// <summary>A query was received and addressed to this station: owe the sender a report in the first slot, as for any burst that asks for one.</summary>
+    private void OweQueryAnswer(int who, long burstEnd)
+    {
+        if (_owedSlots[who] is { Active: true, Kind: OwedKind.Failed or OwedKind.Drop })
+        {
+            // A failed or drop report already owed says more than the answer would, and carries the recommendation. It answers the query itself.
+            return;
+        }
+
+        Put(who, OwedKind.QueryAnswer, null, burstEnd, burstEnd);
+        if (Trace is not null)
+        {
+            _owedSlots[who].Name = StationName(who);
+            if (WantsDetail())
+            {
+                Detail(TraceText.OwingReport(_owedSlots[who].Name!, TraceWords.OweQueryAnswer));
+            }
+        }
+
+        RequestReportCheck();
+    }
+
+    /// <summary>A burst from the station was heard: it has answered, so no query is owed and the next one starts from the first wait again.</summary>
+    private void ClearQuery(int who)
+    {
+        if (_queryAttempt[who] == 0)
+        {
+            return;
+        }
+
+        _queryAttempt[who] = 0;
+        _queryPending[who] = false;
+        bool sent = _querySent[who];
+        _querySent[who] = false;
+        if (_owedSlots[who] is { Active: true, Kind: OwedKind.Query })
+        {
+            _owedSlots[who].Active = false;
+            EnsureReportRequest();
+        }
+
+        if (sent)
+        {
+            QueriesAnswered++;
+            if (WantsFlow())
+            {
+                Flow(TraceText.QueryAnswered(StationName(who)));
+            }
+        }
+
+        EnsureDataRequest();
+    }
+
     private bool _applyingResults;
     private bool _reportCheckDeferred;
 
@@ -298,7 +420,7 @@ public sealed partial class Station
         }
     }
 
-    private void Put(int who, OwedKind kind, int? format, long burstEnd, long due)
+    private void Put(int who, OwedKind kind, int? format, long burstEnd, long due, int attempt = 0)
     {
         switch (kind)
         {
@@ -308,18 +430,24 @@ public sealed partial class Station
             case OwedKind.Drop:
                 _owedDrop++;
                 break;
+            case OwedKind.Query:
+                _owedQuery++;
+                break;
+            case OwedKind.QueryAnswer:
+                _owedQueryAnswer++;
+                break;
             default:
                 _owedAsked++;
                 break;
         }
 
-        _owedSlots[who] = new OwedSlot { Active = true, Kind = kind, Format = format, BurstEnd = burstEnd, Due = due, Sequence = _owedSequence++ };
+        _owedSlots[who] = new OwedSlot { Active = true, Kind = kind, Format = format, BurstEnd = burstEnd, Due = due, Sequence = _owedSequence++, Attempt = attempt };
     }
 
-    /// <summary>A data burst to <paramref name="dest"/> carries the recommendation in its prelude: a report owed for a drop or a request is covered. A failed one is not (it always goes alone).</summary>
+    /// <summary>A data burst to <paramref name="dest"/> carries the recommendation in its prelude: a report owed for a drop or a request is covered. A failed one is not (it always goes alone), and a query is not (it asks for a report, which a data burst may not do).</summary>
     private void DropCoveredReport(int dest)
     {
-        if (_owedSlots[dest] is { Active: true, Kind: not OwedKind.Failed })
+        if (_owedSlots[dest] is { Active: true, Kind: not (OwedKind.Failed or OwedKind.Query) })
         {
             _owedSlots[dest].Active = false;
             ReportsCovered++;
@@ -335,7 +463,9 @@ public sealed partial class Station
     /// and if that later burst decodes the report must go as a drop (<see cref="NoteVerdict"/>). Sent before, the sender's hint would name the burst that arrived. The result is applied up to a frame after the burst's end.
     /// </summary>
     private bool IsReady(int who, in OwedSlot slot) =>
-        slot.Active && (slot.Kind != OwedKind.Asked || slot.Due <= SampleCount) && (slot.Kind != OwedKind.Failed || !BurstUnappliedFrom(who));
+        slot.Active
+        && (slot.Kind is not (OwedKind.Asked or OwedKind.Query or OwedKind.QueryAnswer) || slot.Due <= SampleCount)
+        && (slot.Kind != OwedKind.Failed || !BurstUnappliedFrom(who));
 
     /// <summary>True while a burst from station <paramref name="who"/> is known and its result not yet applied.</summary>
     private bool BurstUnappliedFrom(int who)
@@ -464,7 +594,7 @@ public sealed partial class Station
                 return BuildAnnouncement(request);
             }
 
-            if (_owedSlots[dest].Kind != OwedKind.Failed && HasQueuedAt(dest, expeditedOnly: true))
+            if (_owedSlots[dest].Kind is not (OwedKind.Failed or OwedKind.Query or OwedKind.QueryAnswer) && HasQueuedAt(dest, expeditedOnly: true))
             {
                 _owedSlots[dest].Active = false;
                 ReportsCovered++;
@@ -494,10 +624,17 @@ public sealed partial class Station
         _owedSlots[dest].Active = false;
         double now = ClockSeconds(SampleCount);
         LinkChoice choice = _link.Choose(dest, now);
-        int? recommended = slot.Kind == OwedKind.Asked ? _link.ReportFor(dest) : slot.Format;
+        bool takesNow = slot.Kind is OwedKind.Asked or OwedKind.Query or OwedKind.QueryAnswer;
+        int? recommended = takesNow ? _link.ReportFor(dest) : slot.Format;
         if (recommended is not int format)
         {
-            return false;
+            if (slot.Kind is not (OwedKind.Query or OwedKind.QueryAnswer))
+            {
+                return false;
+            }
+
+            // A query or its answer must go out even when this station has nothing to recommend yet (it has never decoded a burst from the neighbour, or the measurement is stale): it carries the format it would send at, which is the best guess it has.
+            format = choice.Format;
         }
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
@@ -505,7 +642,10 @@ public sealed partial class Station
         _renderer ??= new BurstRenderer();
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
-        _renderer.RenderReport(BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed), spec.Opening, spec.DriveDb, audio);
+        BurstHeader header = slot.Kind == OwedKind.Query
+            ? BurstHeader.Query(_number, dest, format)
+            : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed);
+        _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = false;
@@ -514,6 +654,7 @@ public sealed partial class Station
         _report.Recommended = format;
         _report.Since = slot.BurstEnd;
         _report.Name = slot.Name;
+        _report.Attempt = slot.Attempt;
         _report.Audio = audio;
         _report.Length = total;
         ReportsBuilt++;
@@ -571,14 +712,27 @@ public sealed partial class Station
     private void OnReportBurstStarted()
     {
         _report.Started = true;
+        if (_report.Kind == OwedKind.Query)
+        {
+            _querySent[_report.Dest] = true;
+        }
 
         // Said when the report goes on air: one built and then taken back or built again has told nobody anything.
         if (WantsFlow())
         {
             string who = _report.Name ?? StationName(_report.Dest);
-            Flow(_report.Announcement
-                ? TraceText.ToldHere(who, AddressText(_report.AnnounceKey))
-                : TraceText.Told(who, StandardFormats.Rate(_report.Recommended), _report.Kind == OwedKind.Failed));
+            if (_report.Announcement)
+            {
+                Flow(TraceText.ToldHere(who, AddressText(_report.AnnounceKey)));
+            }
+            else if (_report.Kind == OwedKind.Query)
+            {
+                Flow(TraceText.QuerySent(who));
+            }
+            else
+            {
+                Flow(TraceText.Told(who, StandardFormats.Rate(_report.Recommended), _report.Kind == OwedKind.Failed));
+            }
         }
     }
 
@@ -588,8 +742,9 @@ public sealed partial class Station
     /// </summary>
     private void OnReportBurstEnded(long sampleIndex)
     {
-        _ = sampleIndex;
         int dest = _report.Dest;
+        bool query = _report.Kind == OwedKind.Query;
+        int attempt = _report.Attempt;
         if (_report.Audio is { } audio)
         {
             _freeAudio.Push(audio);
@@ -599,7 +754,18 @@ public sealed partial class Station
         _report.Built = false;
         _report.Started = false;
         _straightOnAfterIdent = false;
-        if (HasQueuedAt(dest, expeditedOnly: false) && !AwaitingAnswerFrom(dest))
+        if (query)
+        {
+            // A query went out: wait the doubling time for an answer, with a spread so that two stations that fell silent together do not keep asking in step. Nothing long is sent to that station meanwhile.
+            QueriesSent++;
+            long wait = QueryWaitSamples(attempt) + QuerySpread(dest, attempt);
+            AddAnswerCheck(sampleIndex + wait, dest, sampleIndex, attempt, sampleIndex + (2 * wait));
+            if (WantsDetail())
+            {
+                Detail(TraceText.QueryWait(StationName(dest), wait / (double)SampleRate));
+            }
+        }
+        else if (HasQueuedAt(dest, expeditedOnly: false) && !AwaitingAnswerFrom(dest))
         {
             if (_report.Announcement)
             {
@@ -615,6 +781,13 @@ public sealed partial class Station
                 // Only a lone report can be followed by an identification, and the data waits behind it: once the identification has gone, the data follows it without a fresh wait.
                 _straightOnAfterIdent = true;
             }
+        }
+
+        if (!query && !_report.Announcement && _report.Kind is OwedKind.Failed or OwedKind.Drop && _queryPending[dest])
+        {
+            // The failed or drop report went first, as the hint it carries; the query that was waiting behind it follows.
+            _queryPending[dest] = false;
+            OweQuery(dest, sampleIndex, _queryAttempt[dest]);
         }
 
         EnsureReportRequest();

@@ -291,7 +291,7 @@ public class LinkAddressStationTests
     // ---- forgetting ----
 
     [Fact]
-    public void An_Address_Forgotten_After_Three_Silences_Is_Sent_To_Everyone_Again_And_Relearned_When_The_Far_Host_Answers()
+    public void A_Path_That_Goes_Quiet_Keeps_The_Address_And_The_Datagrams_Go_Addressed_When_It_Returns()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -302,35 +302,25 @@ public class LinkAddressStationTests
         rig.Channel.Link(a, b).Gain = 0;
         rig.Channel.Link(b, a).Gain = 0;
         a.LinkStates.Clear();
+        long queriesBefore = rig.Stations[0].QueriesSent;
         for (int k = 0; k < 4; k++)
         {
             rig.Send(1, 2, 10 + k).Should().Be(SendResult.Accepted);
-            while (a.Transmitted.Count < k + 1)
-            {
-                rig.Run(0.5);
-            }
-
-            SimTransmission tx = a.Transmissions[^1];
-            rig.Channel.Run(tx.Start + tx.Length + Station.AnswerWaitSamples(tx.Length) + 10);
+            rig.Run(10);
         }
 
-        rig.Stations[0].LocatedNow(S(2)).Should().Be(0, "three bursts running met silence");
-        a.LinkStates.Last().Should().Match<LinkStateEvent>(l => l.Address == S(2) && !l.Located && l.Gone, "the host is told");
-        a.LinkStates.Count(l => l.Gone).Should().Be(1);
-        rig.Stations[0].Snapshot().Single().Should().Match<LinkStateEvent>(l => !l.Located && l.Gone);
+        rig.Stations[0].LocatedNow(S(2)).Should().Be(2, "the address stays located while the path is queried");
+        rig.Stations[0].QueriesSent.Should().BeGreaterThan(queriesBefore, "the station asks with queries");
+        a.LinkStates.Should().NotContain(l => l.Address == S(2) && l.Gone, "the host is not told the address has gone");
+        rig.Stations[0].Snapshot().Should().Contain(l => l.Address == S(2) && l.Located);
 
-        // The path is back. The next datagram goes to everyone, for S2; S2's host answers, and S1's station learns where S2 is.
+        // The path is back. The datagrams that waited go addressed, not to everyone.
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
+        rig.Run(40);
+        b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
+        b.Received.Last().ForKey.Should().BeNull("an addressed burst carries no For");
         rig.Send(1, 2, 20).Should().Be(SendResult.Accepted);
-        rig.Run(14);
-        b.Received.Last().Addressing.Should().Be(Addressing.ForAddressNotYetLocated);
-        b.Received.Last().ForKey.Should().Be(S(2).Key);
-        rig.Send(2, 1, 21).Should().Be(SendResult.Accepted);
-        rig.Run(14);
-        rig.Stations[0].LocatedNow(S(2)).Should().Be(2);
-        a.LinkStates.Last().Located.Should().BeTrue();
-        rig.Send(1, 2, 22).Should().Be(SendResult.Accepted);
         rig.Run(14);
         b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
     }

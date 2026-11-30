@@ -186,47 +186,42 @@ public class StationTraceScenarioTests
         tap.Events.Where(e => e.Text.StartsWith("Queued", StringComparison.Ordinal)).Should().OnlyContain(e => e.Level == TraceLevel.Detail);
     }
 
-    // ---- waiting for an answer, and losing track of an address ----
+    // ---- waiting for an answer: the query ----
 
     [Fact]
-    public void Three_silences_in_a_row_lose_the_address_and_the_next_datagram_goes_to_everyone_for_it()
+    public void A_path_that_stays_gone_is_queried_and_the_datagrams_wait()
     {
         (SimRig rig, TraceTap s1, TraceTap s2) = TraceScenarios.Silence();
         s1.LinesAt(TraceLevel.Flow).Should().Equal(
             "   5.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  14.83  No answer from S2 (1 of 3)",
-            "  27.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  36.83  No answer from S2 (2 of 3)",
-            "  52.80  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for",
-            "  61.83  No answer from S2 (3 of 3)",
-            "  61.83  Lost track of S2: sending to everyone until it is heard again",
-            "  77.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air");
-        s2.LinesAt(TraceLevel.Flow).Should().BeEmpty("it heard nothing and sent nothing; the occupancy line is Detail");
+            "  14.83  No answer from S2 to the query: asking again, 1",
+            "  14.83  Sent S2 a query: asking for a report",
+            "  17.96  No answer from S2 to the query: asking again, 2",
+            "  17.96  Sent S2 a query: asking for a report",
+            "  23.28  No answer from S2 to the query: asking again, 3",
+            "  23.28  Sent S2 a query: asking for a report",
+            "  32.66  No answer from S2 to the query: asking again, 4",
+            "  32.66  Sent S2 a query: asking for a report",
+            "  33.24  Channel clear: waiting to send 1 datagram to S2",
+            "  49.37  No answer from S2 to the query: asking again, 5",
+            "  49.37  Sent S2 a query: asking for a report",
+            "  49.95  Channel clear: waiting to send 1 datagram to S2",
+            "  82.32  No answer from S2 to the query: asking again, 6",
+            "  82.32  Sent S2 a query: asking for a report",
+            "  82.91  Channel clear: waiting to send 3 datagrams to S2");
+        s2.LinesAt(TraceLevel.Flow).Should().BeEmpty("it heard nothing and sent nothing");
 
-        // The wait, in detail: how long is waited, what is chosen and why, and the answer that did not come.
-        s1.LinesAt(TraceLevel.Detail).Where(l => !l.Contains("Channel in the last minute", StringComparison.Ordinal)).Take(14).Should().Equal(
-            "   2.00  Queued a 30 byte datagram for S2: 1 waiting",
-            "   2.00  Asked to send datagrams: needs the channel clear for 0.8 s plus a random wait",
-            "   2.00  Drew a random wait of 0 s: slot 1 of 2, 0.9 s each",
-            "   2.00  Can send at 5.80 if the channel stays clear",
-            "   5.80  Chose 0.25 kbit/s for S2 [format 192]: nothing known of them yet, asking for a report",
-            "   5.80  Clear to send datagrams after waiting 3.8 s",
-            "   5.80  Channel busy: this station is sending",
-            "   7.87  Waiting up to 6.96 s for an answer from S2",
-            "   7.97  Channel clear",
-            "  27.00  Queued a 30 byte datagram for S2: 1 waiting",
-            "  27.00  Asked to send datagrams: needs the channel clear for 0.8 s plus a random wait",
-            "  27.00  Drew a random wait of 0 s: slot 1 of 2, 0.9 s each",
-            "  27.00  Can send at 27.80 if the channel stays clear",
-            "  27.80  Chose 0.25 kbit/s for S2 [format 192]: nothing known of them yet, asking for a report");
-        s1.Texts.Should().Contain("Chose 0.25 kbit/s for S2 [format 192]: two silences running, two steps slower, asking for a report");
-        s1.Texts.Should().Contain("Chose 0.25 kbit/s for S2 [format 192]: address not located, first contact format");
+        // The wait doubles: 2, 4, 8, 16 and 32 seconds between queries, each retry with a spread of up to a second. The format does not step down and the address stays located: the datagrams wait in the queue.
+        s1.Texts.Should().Contain("Owing S2 a query: ask 1");
+        s1.Texts.Should().NotContain("Lost track of S2: sending to everyone until it is heard again");
+        s1.Texts.Should().NotContain("Chose 0.25 kbit/s for S2 [format 192]: two silences running, two steps slower, asking for a report");
+        rig.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(2, "the address stays located while the path is queried");
 
-        // The path comes back: S2 sends to S1, and S1 finds the address again.
+        // The path comes back: S2 sends S1 a datagram, the query is answered and the waiting datagrams go.
         rig.Channel.Connect(rig.Nodes[0], rig.Nodes[1], 1.0, 0.004);
         rig.Send(2, 1, 99);
         rig.Run(25);
-        s1.Texts.Should().Contain("Found S2 again");
+        s1.Texts.Should().Contain("Heard from S2: the query was answered");
     }
 
     // ---- a burst that did not decode ----
@@ -276,7 +271,7 @@ public class StationTraceScenarioTests
         s1.LinesAt(TraceLevel.Detail).Should().Contain("   6.99  Going straight on after the identification: no random wait");
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
         s1.Lines.Should().Contain("  14.50  Heard S2: identified as M0S2, signal 74 dB");
-        s1.Texts.Should().Contain("Heard from S2 within the wait: not counted as silence");
+        s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
         s2.Lines.Should().Contain("   7.38  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
@@ -585,9 +580,9 @@ public class StationTraceScenarioTests
     }
 
     [Fact]
-    public void The_second_silence_says_sending_slower_when_it_will_and_a_fourth_is_still_silent_never_four_of_three()
+    public void A_path_that_stays_gone_is_queried_with_a_doubling_wait_and_the_format_does_not_step_down()
     {
-        // Two stations settle at a fast rate, then S2 goes out of hearing: the next bursts really do fall back.
+        // Two stations settle at a fast rate, then S2 goes out of hearing: the queries repeat and the format stays where it was.
         var rig = new SimRig(2);
         var s1 = new TraceTap(rig.Stations[0]);
         rig.RunTo(2);
@@ -603,15 +598,13 @@ public class StationTraceScenarioTests
             rig.Run(25);
         }
 
-        // Once the address is lost S1 is told where it is by the test seam, as a station heard again would be, and sends once more: a silence past the third.
-        rig.Stations[0].Locate(SimRig.Address(2), 2);
-        rig.Send(1, 2, 30);
-        rig.Run(25);
         string[] answers = [.. s1.Texts.Where(t => t.StartsWith("No answer", StringComparison.Ordinal))];
-        answers.Should().Contain("No answer from S2 (2 of 3): sending slower");
-        answers.Should().Contain("No answer from S2 (3 of 3): back to the slowest rate");
-        answers.Should().Contain("No answer from S2 (still silent)");
-        answers.Should().NotContain(t => t.Contains("of 3)", StringComparison.Ordinal) && !(t.Contains("(1 of 3)", StringComparison.Ordinal) || t.Contains("(2 of 3)", StringComparison.Ordinal) || t.Contains("(3 of 3)", StringComparison.Ordinal)));
+        answers.Should().Contain("No answer from S2 to the query: asking again, 1");
+        answers.Should().Contain("No answer from S2 to the query: asking again, 2");
+        answers.Should().Contain("No answer from S2 to the query: asking again, 3");
+        answers.Should().NotContain(t => t.Contains("(2 of 3)", StringComparison.Ordinal));
+        answers.Should().NotContain(t => t.Contains("(3 of 3)", StringComparison.Ordinal));
+        answers.Should().NotContain(t => t.Contains("still silent", StringComparison.Ordinal));
     }
 
     [Fact]

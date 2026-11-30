@@ -283,7 +283,7 @@ public class LinkAddressRunsAndAnswersTests
     }
 
     [Fact]
-    public void After_Three_Silences_Have_Forgotten_The_Address_The_Next_Flood_Relearns_It_Without_A_Word_From_The_Far_Host()
+    public void A_Path_That_Goes_Quiet_Keeps_The_Address_And_The_Queued_Datagrams_Go_Addressed_When_It_Returns()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -294,28 +294,21 @@ public class LinkAddressRunsAndAnswersTests
         rig.Run(12);
         rig.Channel.Link(a, b).Gain = 0;
         rig.Channel.Link(b, a).Gain = 0;
+        long queriesBefore = rig.Stations[0].QueriesSent;
         for (int k = 0; k < 7; k++)
         {
             rig.Send(1, 2, 10 + k).Should().Be(SendResult.Accepted);
-            while (a.Transmitted.Count < k + 2)
-            {
-                rig.Run(0.5);
-            }
-
-            SimTransmission tx = a.Transmissions[^1];
-            rig.Channel.Run(tx.Start + tx.Length + Station.AnswerWaitSamples(tx.Length) + 10);
+            rig.Run(10);
         }
 
-        rig.Stations[0].LocatedNow(S(2)).Should().Be(0, "forgotten after three silences");
+        rig.Stations[0].LocatedNow(S(2)).Should().Be(2, "the address stays located while the path is queried");
+        rig.Stations[0].QueriesSent.Should().BeGreaterThan(queriesBefore, "the station asks with queries");
+
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
-        rig.Send(1, 2, 20).Should().Be(SendResult.Accepted);
-        rig.Run(14);
-        b.Received.Last().Addressing.Should().Be(Addressing.ForAddressNotYetLocated);
-        rig.Stations[0].LocatedNow(S(2)).Should().Be(2, "B answered the flood with an announcement, and A learned the address from it");
-        rig.Send(1, 2, 21).Should().Be(SendResult.Accepted);
-        rig.Run(14);
-        b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
+        rig.Run(40);
+        b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation, "the address was never forgotten");
+        b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(16, 30))).Should().BeTrue("the datagrams still queued when the path came back were delivered");
         b.Transmitted.Should().BeEmpty("B's host sent nothing");
     }
 

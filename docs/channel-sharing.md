@@ -77,6 +77,8 @@ Proposed: when a burst goes unanswered, the next thing sent to that station is a
 
 This needs one spare bit in the report burst's header to mean "report wanted". It replaces the three-silences rule.
 
+**Built 30 November 2026:** the query is a report header with the query bit set. It replaces the three-silences rule: a burst that goes unanswered no longer steps the format down or forgets where the neighbour's addresses live. The query, the bit and the older-peer behaviour are in `docs/adaptation-protocol.md`; the station's own account is "The query burst, as fixed" in `docs/station-design.md`; and the figures are under "After the query burst (#975)" below.
+
 ## Speeding up
 
 Three ways, all bounded by what the receiver says the signal supports.
@@ -819,3 +821,34 @@ The hidden station's per-seed silences, before and after, are in the by-seed fil
 Over all 17 scenarios the totals are delivered 6788 to 6761 (-0.40 percent) and bursts lost to another station 577 to 536 (-7.11 percent). Two scenarios' delivered totals fall by more than 3 percent: `impulses-heavy` 405 to 382 (-5.68) and `three-impulses` 368 to 354 (-3.80). Eight scenarios' overlaps rise by more than 10 percent: `flutter-20hz-0.5` 15 to 17 (+13.3), `flutter-3hz-0.5` 9 to 14 (+55.6), `flutter-3hz-0.9` 11 to 15 (+36.4), `flutter-off` 7 to 15 (+114.3), `flutter-sweep-0.5` 12 to 14 (+16.7), `flutter-sweep-0.9` 9 to 16 (+77.8), `hidden-off` 56 to 66 (+17.9) and `step-12db` 19 to 27 (+42.1). The bases are small for most of those: the rule lengthens the hold after every report, so in traffic with many reports the stations key at different moments and some that did not overlap now do. The 17-scenario totals are the other way.
 
 The brief's stop thresholds are per scenario, and this run crosses them in ten scenario rows. The supervisor accepted that movement on 29 November 2026 (packet-net/pdn-soundmodem#826), and the rule ships as 0.3.11: the crossings above are known movement, not an oversight.
+
+## After the query burst (#975)
+
+30 November 2026. The same 17 scenarios over seeds 1 to 8, before (0.3.12, `ec6efab`) and after (0.3.13). A burst that asks for a report and goes unanswered no longer steps the format down or forgets where the neighbour's addresses live: the next thing sent to that station is a query, a header-only report with the query bit set, repeated after 2, 4, 8 seconds and so on up to a minute, with a spread of up to a second on each retry so that two stations that fall silent together do not keep asking in step. Nothing long is sent to that station while the query is owed. Every seed of both runs is in `docs/channel-sharing-baseline-by-seed-before-query.md` and `docs/channel-sharing-baseline-by-seed-after-query.md`.
+
+| Scenario | Offered | Delivered before / after | Bursts lost to another station before / after | Airtime not decoded before / after (s) | Queries after | Addresses lost before / after | Falls before / after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| flutter-20hz-0.5 | 306 | 244 / 244 | 17 / 16 | 20.1 / 20.1 | 3 | 0 / 0 | 0 / 0 |
+| flutter-20hz-0.9 | 306 | 249 / 250 | 17 / 17 | 18.9 / 18.5 | 3 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.5 | 306 | 239 / 240 | 14 / 15 | 21.2 / 21.2 | 3 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.9 | 306 | 245 / 248 | 15 / 14 | 21.0 / 19.9 | 3 | 0 / 0 | 0 / 0 |
+| flutter-off | 306 | 265 / 262 | 15 / 16 | 12.4 / 13.5 | 4 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.5 | 306 | 248 / 246 | 14 / 15 | 19.3 / 20.0 | 4 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.9 | 306 | 249 / 251 | 16 / 15 | 19.2 / 18.5 | 3 | 0 / 0 | 0 / 0 |
+| hidden-impulses | 807 | 540 / 546 | 71 / 76 | 101.2 / 96.1 | 14 | 0 / 0 | 0 / 0 |
+| hidden-off | 807 | 724 / 731 | 66 / 60 | 44.0 / 37.9 | 10 | 0 / 0 | 0 / 0 |
+| impulses-heavy | 630 | 379 / 372 | 40 / 42 | 272.1 / 236.2 | 25 | 0 / 0 | 9 / 9 |
+| impulses-light | 630 | 526 / 520 | 24 / 28 | 29.0 / 30.7 | 7 | 0 / 0 | 0 / 0 |
+| impulses-moderate | 630 | 472 / 469 | 31 / 32 | 51.3 / 52.9 | 4 | 0 / 0 | 0 / 0 |
+| impulses-off | 630 | 557 / 557 | 30 / 30 | 22.5 / 22.5 | 5 | 0 / 0 | 0 / 0 |
+| step-12db | 517 | 446 / 450 | 27 / 26 | 27.7 / 27.7 | 3 | 0 / 0 | 0 / 0 |
+| step-off | 517 | 465 / 468 | 15 / 13 | 16.3 / 15.6 | 2 | 0 / 0 | 0 / 0 |
+| three-impulses | 624 | 328 / 343 | 99 / 90 | 240.2 / 191.1 | 72 | 3 / 0 | 2 / 0 |
+| three-off | 624 | 559 / 556 | 56 / 60 | 36.1 / 29.1 | 13 | 0 / 0 | 0 / 0 |
+| **All 17** | **8558** | **6735 / 6753** | **567 / 565** | **972.5 / 871.5** | **178** | **3 / 0** | **11 / 9** |
+
+Over all 17 scenarios the totals are delivered 6735 to 6753 (+0.27 percent), bursts lost to another station 567 to 565 (-0.35 percent), airtime on bursts that were never heard 972.5 to 871.5 seconds (-10.4 percent), addresses lost 3 to 0, and falls to the slowest format 11 to 9. No scenario's delivered total falls by more than 3 percent; the largest fall is `impulses-heavy` 379 to 372 (-1.85 percent). `three-impulses` gains the most, 328 to 343 (+4.57 percent), and its addresses lost fall from 3 to 0 and its falls from 2 to 0. The airtime on bursts that were never heard falls most where the impulses are heaviest: `impulses-heavy` 272.1 to 236.2 seconds (-13.2 percent), `three-impulses` 240.2 to 191.1 (-20.4 percent), `hidden-impulses` 101.2 to 96.1 (-5.0 percent).
+
+The query holds traffic while it is owed, and in its first version two stations that fell silent together asked at the same sample: every query collided and both queues stalled for the rest of the run. On seed 8 that took `impulses-off` from 63 delivered to 5 and `impulses-light` from 55 to 5, with 67 datagrams still queued at the end of the former. The spread separates the retries: on the same seed `impulses-off` delivers 63 with 3 queries and `impulses-light` 55 with 4, and neither queue is left full. `impulses-heavy` seed 8 still falls from 46 to 32 delivered, the one large per-seed movement left; its scenario total is 379 to 372, and the loss is on the air, not in the queue (nothing dropped or queued at the end). Its after run sends 54 bursts and 39.3 seconds of airtime against 65 bursts and 136.1 seconds before, and spends 14.7 seconds on bursts that were never heard against 46.9: under heavy impulses the query holds datagrams back and spends far less airtime, so fewer of them get a chance to be heard. Recorded, not tuned.
+
+The brief's stop thresholds are per scenario, and no scenario's delivered total crosses them. The addresses lost and the falls to the slowest format both fall overall (3 to 0 and 11 to 9), which is the intended effect of replacing the three-silences rule. The other query tests are by construction on the simulator: a path that is cut and stays cut (queries only, datagrams wait and expire), a burst lost to an impulse (one query, answered, the same rate), a path cut and restored (found again at the first answered query), two stations that query at once (the spread separates them and the queues move), and an older peer that ignores the bit (it reads the query as a report, answers nothing, and the sender asks again).

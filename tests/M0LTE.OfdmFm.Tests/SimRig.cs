@@ -8,7 +8,7 @@ internal sealed class SimRig
     /// <summary>The first-contact format's rate, bit/s.</summary>
     public static readonly double FirstContactRate = StandardFormats.Rate(StandardFormats.FirstContact) * 1000.0;
 
-    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false)
+    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false, bool queries = true)
     {
         Channel = new SimChannel(block, seed);
         for (int i = 1; i <= stations; i++)
@@ -25,6 +25,7 @@ internal sealed class SimRig
             }
 
             s.IdentificationSuspended = true; // identification has its own tests; the others see only what they are about (a test of it sets this back)
+            s.QueriesSuspended = !queries; // a station with nobody listening would otherwise fill the channel with queries; the tests that are about queries leave this on
             Stations.Add(s);
             Nodes.Add(Channel.Add(s, $"S{i}"));
         }

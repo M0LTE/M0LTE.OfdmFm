@@ -115,14 +115,13 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 
 | Level | Line | When |
 |---|---|---|
-| Flow | `No answer from GB7RDG-1 (1 of 3)` | A burst that asked for a report was not answered within the wait. |
-| Flow | `No answer from GB7RDG-1 (2 of 3): sending slower` | The second silence running, and the next burst really will go slower. |
-| Flow | `No answer from GB7RDG-1 (2 of 3)` | The second, with the next burst going at the slowest rate already, so nothing more is said. |
-| Flow | `No answer from GB7RDG-1 (3 of 3): back to the slowest rate` | The third, which sends the station back to first contact and forgets where its addresses live (see Addresses). |
-| Flow | `No answer from GB7RDG-1 (3 of 3)` | The third, with the rate at the slowest already. |
-| Flow | `No answer from GB7RDG-1 (still silent)` | A silence past the third. It can be reached: the count stays at three until the station is heard, and a burst already on its way, or one sent after its address was found again, can still meet silence. |
+| Flow | `Owing GB7RDG-1 a query: ask 1` | A burst that asked for a report went unanswered. The station owes a query: a header-only burst that asks for a report. The number is how many queries have been sent to the station. |
+| Flow | `Sent GB7RDG-1 a query: asking for a report` | The query went on air. |
+| Detail | `Waiting up to 2 s for a query's answer from GB7RDG-1` | The query ended. The wait doubles each time, from 2 s up to a minute. |
+| Flow | `No answer from GB7RDG-1 to the query: asking again, 2` | The query went unanswered within its wait. The next one waits twice as long. |
+| Flow | `Heard from GB7RDG-1: the query was answered` | A header was heard from the station after a query, so the path is there. |
 | Detail | `Waiting up to 6.96 s for an answer from GB7RDG-1` | A burst that asked for a report ended. The wait is 3 s plus twice the burst's time on air without its lead-in, so it is shorter than "Sent" suggests. |
-| Detail | `Heard from GB7RDG-1 within the wait: not counted as silence` | The wait ran out and something had been heard from the station in time. |
+| Detail | `Heard from GB7RDG-1 within the wait: no query needed` | The wait ran out and something had been heard from the station in time. |
 
 ### Addresses
 
@@ -131,7 +130,6 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Found GB7RDG-1` | An address the host has sent to was heard from a station. For an address the host has not sent to, the same line is Detail. |
 | Flow | `Found GB7RDG-1 again` | An address that had been lost was heard again. |
 | Flow | `Found GB7RDG-1 at station 9, was at station 5` | An address was heard from a different station than the one it lived at. |
-| Flow | `Lost track of GB7RDG-1: sending to everyone until it is heard again` | Three silences running. The line before says why. |
 | Flow | `Lost track of GB7RDG-1: not heard for 10 minutes, sending to everyone until it is heard again` | Ten minutes without a word from the station it lived at. |
 | Flow | `Lost track of GB7RDG-1: station number 17 is now someone else, sending to everyone until it is heard again` | The station number it lived at now belongs to another station. |
 | Flow | `Lost track of GB7RDG-1: station number 17 is in use by two stations, sending to everyone until it is heard again` | Two stations hold the number it lived at. That is not the number changing hands, and the line says which. |
@@ -208,8 +206,6 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Chose | `nothing known of them yet` |
 | Chose | `no report from them yet, going by our own estimate` |
 | Chose | `report said {rate} kbit/s, {age} s ago` |
-| Chose | `two silences running, two steps slower` |
-| Chose | `three silences running, first contact format` |
 | Chose | `address not located, first contact format` |
 | Chose | `to everyone, first contact format` |
 | Chose | `, asking for a report` |
@@ -231,10 +227,10 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Owing | `its burst was not decoded` |
 | Owing | `the path from it got worse` |
 | Owing | `it asked for one` |
+| Owing | `it sent a query` |
 | Header | `a version this station does not know` |
 | Header | `a kind of burst this station does not receive` |
 | Header | `it describes no burst` |
-| Forgot | `no answer three times running` |
 | Forgot | `not heard for 10 minutes` |
 | Forgot | `its number is now someone else` |
 | Forgot | `its number is in use by two stations` |
@@ -255,5 +251,5 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 - A "Told" line (a lone report, a report that a burst was not decoded, an announcement of an address, or a recommendation riding on a data burst) is said when the transmission goes on air, the same moment as "Sent", and not when the burst was built. A burst built and then held back, taken back or built again says nothing until it is really sent, and says it once. A recommendation riding on a data burst is said only when it differs from what the station was last told. "Told by" is the same on the other side: a lone report is always said, the prelude of a data burst only when it differs from what that station last told this one.
 - "Channel busy: this station is sending" is said when the audio layer keys the transmission. A request it refuses says nothing, and shows as "Held back".
 - "Sent" is stamped when the burst goes on air and its time on air is the burst's length, lead-in included, as the host's `Transmitted` event counts it. The answer wait is counted from the end of the burst and does not include the lead-in.
-- Nothing is said twice. The reason a line has is in the line, or in the line directly before it (a third silence loses the address, and the line for the silence comes first). A "No answer" count never goes above three: past it the line says "still silent".
+- Nothing is said twice. The reason a line has is in the line, or in the line directly before it. A query's count goes up by one each time it is asked again.
 - A handler that throws is ignored: the station carries on as if it had returned, so a faulty handler cannot leave it half-way through a change. A handler that calls the station gets `InvalidOperationException`, as from any other event.

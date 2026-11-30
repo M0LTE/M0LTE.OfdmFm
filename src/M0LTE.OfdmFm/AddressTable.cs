@@ -3,7 +3,7 @@ namespace M0LTE.OfdmFm;
 /// <summary>
 /// Where each link address lives, as the station has learned it from the data bursts it decoded: an address key to the on-air number of the station that sent it, and the time the burst that said so was heard
 /// (seconds on the sample clock). Every station learns from every data burst it decodes, whoever the burst is for, and the latest burst heard wins. The table forgets nothing by itself: the station removes what points at a station
-/// that has been forgotten, and what points at a station that three bursts running have met silence from (<see cref="ForgetStation"/>). Once an address is in it, learning it again allocates nothing.
+/// that has been forgotten, and what points at a station whose number has changed hands (<see cref="ForgetStation"/>). Once an address is in it, learning it again allocates nothing.
 /// </summary>
 internal sealed class AddressTable
 {

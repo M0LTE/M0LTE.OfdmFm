@@ -19,6 +19,7 @@ public class StationIdentifyFirstOrderTests
         public Cold(int seed = 1)
         {
             Station = new Station(1, 0xC0DE0001u, new Random(seed), runJobsInline: true).WithIdentity("M0LTE");
+            Station.QueriesSuspended = true; // this is about the order of identification and reports, not the adaptation's queries
             Station.TraceLevel = TraceLevel.Detail;
             Station.Trace += e => Trace.Add(e.ToString());
             Layer = new FakeAudioLayer(Station);

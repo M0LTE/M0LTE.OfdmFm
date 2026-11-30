@@ -471,7 +471,7 @@ namespace M0LTE.OfdmFm
         public void Push(System.ReadOnlySpan<float> samples) { }
         public bool RunOne() { }
         public int RunPending() { }
-        public M0LTE.OfdmFm.SendResult Send(System.ReadOnlyMemory<byte> datagram, M0LTE.OfdmFm.LinkAddress to, M0LTE.OfdmFm.LinkAddress from, byte protocol, M0LTE.OfdmFm.HostTag tag, bool reportWanted = false, M0LTE.OfdmFm.SendPriority priority = 0) { }
+        public M0LTE.OfdmFm.SendResult Send(System.ReadOnlyMemory<byte> datagram, M0LTE.OfdmFm.LinkAddress to, M0LTE.OfdmFm.LinkAddress from, byte protocol, M0LTE.OfdmFm.HostTag tag, bool reportWanted = false, M0LTE.OfdmFm.SendPriority priority = 0, int? format = default) { }
         public void SetExternalBusy(bool? busy) { }
         public void SetIdentificationTail(double seconds) { }
         public M0LTE.OfdmFm.IdentityResult SetIdentity(string callsign) { }

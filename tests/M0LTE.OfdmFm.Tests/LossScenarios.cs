@@ -14,7 +14,7 @@ internal sealed record LossSpec(string Id, string Group, string Title, int Stati
 
 /// <summary>What one seeded run of a <see cref="LossSpec"/> came to, by the stations' own events and the simulator's ground truth.</summary>
 internal sealed record LossRun(
-    string Id, int Seed, int Offered, int Delivered, int Dropped, int Queued, long DeliveredBytes, double Seconds, double[] AirSeconds, int DataBursts, int NotDecoded, int[] Causes, int ImpulseHit, int ImpulseHitNotDecoded,
+    string Id, int Seed, int Offered, int Delivered, int Dropped, int Queued, long DeliveredBytes, double Seconds, double[] AirSeconds, double NotDecodedAirSeconds, int DataBursts, int NotDecoded, int[] Causes, int ImpulseHit, int ImpulseHitNotDecoded,
     int Falls, int FallsWithoutWeakCause, int Silences, int AddressesLost, int Duplicates, int DeliveredTwice, int WindowOffered, int WindowDelivered, int WindowNotDecoded, int WindowDataBursts)
 {
     /// <summary>The names of the air-time bands, slowest first.</summary>
@@ -26,7 +26,7 @@ internal sealed record LossRun(
     /// <summary>A line a script can read back: every figure of the run, in order.</summary>
     public string Line() =>
         string.Create(CultureInfo.InvariantCulture,
-            $"LOSS id={Id} seed={Seed} offered={Offered} delivered={Delivered} dropped={Dropped} queued={Queued} bytes={DeliveredBytes} seconds={Seconds:F1} air={string.Join("/", AirSeconds.Select(a => a.ToString("F1", CultureInfo.InvariantCulture)))} "
+            $"LOSS id={Id} seed={Seed} offered={Offered} delivered={Delivered} dropped={Dropped} queued={Queued} bytes={DeliveredBytes} seconds={Seconds:F1} air={string.Join("/", AirSeconds.Select(a => a.ToString("F1", CultureInfo.InvariantCulture)))} airnotdecoded={NotDecodedAirSeconds:F1} "
             + $"bursts={DataBursts} notdecoded={NotDecoded} causes={string.Join("/", Causes)} impulsehit={ImpulseHit} impulsehitnotdecoded={ImpulseHitNotDecoded} falls={Falls} fallsnoweak={FallsWithoutWeakCause} silences={Silences} addresseslost={AddressesLost} "
             + $"duplicates={Duplicates} twice={DeliveredTwice} winoffered={WindowOffered} windelivered={WindowDelivered} winnotdecoded={WindowNotDecoded} winbursts={WindowDataBursts}");
 }
@@ -299,7 +299,7 @@ internal static class LossScenarios
         }
 
         return new LossRun(
-            spec.Id, seed, offered, delivered, dropped, queued, bytes, seconds, air, fates.Count, fates.Count(f => !f.Decoded), causes, fates.Count(f => f.ImpulseHit), fates.Count(f => f.ImpulseHit && !f.Decoded), falls, fallsNoWeak, silences, lost,
+            spec.Id, seed, offered, delivered, dropped, queued, bytes, seconds, air, fates.Where(f => !f.Decoded).Sum(f => f.Length) / 48000.0, fates.Count, fates.Count(f => !f.Decoded), causes, fates.Count(f => f.ImpulseHit), fates.Count(f => f.ImpulseHit && !f.Decoded), falls, fallsNoWeak, silences, lost,
             ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts);
     }
 }

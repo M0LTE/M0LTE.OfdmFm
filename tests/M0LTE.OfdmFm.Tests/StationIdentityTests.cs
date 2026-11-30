@@ -199,8 +199,8 @@ public class StationIdentityTests
     {
         Outcome twin = Scenario(bIdentified: true);
         Outcome listener = Scenario(bIdentified: false);
-        Console.WriteLine($"identified: received {twin.Received}/{twin.ReceivedAfterDrop}/{twin.ReceivedAfterFail}, requests {twin.Requests}, owed {twin.Owed}, silences {twin.ASilences}, rules returned {twin.ReturnedByRules}");
-        Console.WriteLine($"listener:   received {listener.Received}/{listener.ReceivedAfterDrop}/{listener.ReceivedAfterFail}, requests {listener.Requests}, owed {listener.Owed}, silences {listener.ASilences}, rules returned {listener.ReturnedByRules}");
+        Console.WriteLine($"identified: received {twin.Received}/{twin.ReceivedAfterDrop}/{twin.ReceivedAfterFail}, requests {twin.Requests}, owed {twin.Owed}, queries {twin.Rig.Stations[0].QueriesSent}, rules returned {twin.ReturnedByRules}");
+        Console.WriteLine($"listener:   received {listener.Received}/{listener.ReceivedAfterDrop}/{listener.ReceivedAfterFail}, requests {listener.Requests}, owed {listener.Owed}, queries {listener.Rig.Stations[0].QueriesSent}, rules returned {listener.ReturnedByRules}");
 
         // The scenario is a real one: with an identity, B reports (failed, drop and requested reports go on the air).
         twin.Requests.Should().BeGreaterThan(0);
@@ -223,15 +223,15 @@ public class StationIdentityTests
         listener.Rig.Stations[1].LearnedAddresses.TryGet(SimRig.Address(1).Key, out AddressTable.Entry entry).Should().BeTrue("and learns where an address lives");
         entry.Number.Should().Be(1);
 
-        // The sender, hearing nothing back after a burst that asked, counts a silence where it would have had a report.
-        listener.ASilences.Should().BeGreaterThan(0);
+        // The sender, hearing nothing back after a burst that asked, sends a query where it would have had a report.
+        listener.Rig.Stations[0].QueriesSent.Should().BeGreaterThan(0);
         listener.AUnanswered.Should().BeGreaterThan(0);
     }
 
     [Fact]
     public void After_The_Identity_Is_Set_The_Same_Station_Sends_Reports_And_Identifies_After_Its_First_Transmission()
     {
-        var rig = new SimRig(2, gain: 0.1, identified: i => i == 1);
+        var rig = new SimRig(2, gain: 0.1, identified: i => i == 1, queries: false); // no queries: this is about identification, and a query must not take the slot it needs
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
         rig.RunTo(6);

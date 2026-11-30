@@ -133,26 +133,19 @@ public class TraceTextTests
     public void Sent_to_everyone() => TraceText.Sent(2, "everyone", 0.25, 2.07, false).Should().Be("Sent 2 datagrams to everyone at 0.25 kbit/s, 2.07 s on air");
 
     [Fact]
-    public void No_answer_the_first_time() => TraceText.NoAnswer("GB7RDG-1", 1, false).Should().Be("No answer from GB7RDG-1 (1 of 3)");
+    public void A_query_is_owed() => TraceText.OwingQuery("GB7RDG-1", 1).Should().Be("Owing GB7RDG-1 a query: ask 1");
 
     [Fact]
-    public void No_answer_the_second_time_when_the_next_burst_goes_slower() => TraceText.NoAnswer("GB7RDG-1", 2, true).Should().Be("No answer from GB7RDG-1 (2 of 3): sending slower");
+    public void A_query_goes_on_air() => TraceText.QuerySent("GB7RDG-1").Should().Be("Sent GB7RDG-1 a query: asking for a report");
 
     [Fact]
-    public void No_answer_the_second_time_at_the_slowest_rate_already() => TraceText.NoAnswer("GB7RDG-1", 2, false).Should().Be("No answer from GB7RDG-1 (2 of 3)");
+    public void Waiting_for_a_query_to_be_answered() => TraceText.QueryWait("GB7RDG-1", 2).Should().Be("Waiting up to 2 s for a query's answer from GB7RDG-1");
 
     [Fact]
-    public void No_answer_the_third_time_when_the_rate_falls() => TraceText.NoAnswer("GB7RDG-1", 3, true).Should().Be("No answer from GB7RDG-1 (3 of 3): back to the slowest rate");
+    public void A_query_went_unanswered() => TraceText.QueryUnanswered("GB7RDG-1", 2).Should().Be("No answer from GB7RDG-1 to the query: asking again, 2");
 
     [Fact]
-    public void No_answer_the_third_time_at_the_slowest_rate_already() => TraceText.NoAnswer("GB7RDG-1", 3, false).Should().Be("No answer from GB7RDG-1 (3 of 3)");
-
-    [Fact]
-    public void No_answer_past_the_third_is_never_a_count_above_the_total()
-    {
-        TraceText.NoAnswer("GB7RDG-1", 4, true).Should().Be("No answer from GB7RDG-1 (still silent)");
-        TraceText.NoAnswer("GB7RDG-1", 9, false).Should().Be("No answer from GB7RDG-1 (still silent)");
-    }
+    public void A_query_was_answered() => TraceText.QueryAnswered("GB7RDG-1").Should().Be("Heard from GB7RDG-1: the query was answered");
 
     // ---- Flow: addresses ----
 
@@ -164,9 +157,6 @@ public class TraceTextTests
 
     [Fact]
     public void Found_an_address_at_another_station() => TraceText.FoundMoved("GB7RDG-1", 9, 5).Should().Be("Found GB7RDG-1 at station 9, was at station 5");
-
-    [Fact]
-    public void Lost_track_of_an_address_after_three_silences() => TraceText.LostAfterSilence("GB7RDG-1").Should().Be("Lost track of GB7RDG-1: sending to everyone until it is heard again");
 
     [Fact]
     public void Lost_track_of_an_address_not_heard_for_ten_minutes() => TraceText.LostUnheard("GB7RDG-1").Should().Be("Lost track of GB7RDG-1: not heard for 10 minutes, sending to everyone until it is heard again");
@@ -303,7 +293,7 @@ public class TraceTextTests
     public void An_answer_is_waited_for() => TraceText.AnswerWait("GB7RDG-1", 6.96).Should().Be("Waiting up to 6.96 s for an answer from GB7RDG-1");
 
     [Fact]
-    public void An_answer_came_in_time() => TraceText.AnswerInTime("GB7RDG-1").Should().Be("Heard from GB7RDG-1 within the wait: not counted as silence");
+    public void An_answer_came_in_time() => TraceText.AnswerInTime("GB7RDG-1").Should().Be("Heard from GB7RDG-1 within the wait: no query needed");
 
     [Fact]
     public void An_identification_is_due()
@@ -362,7 +352,7 @@ public class TraceTextTests
             TraceText.HeardForUs("a", 1, 3), TraceText.HeardForEveryone("a", 1, 3), TraceText.HeardForEveryoneAsking("a", 1, "b", 3), TraceText.HeardForOther("a", 1, "b", 3), TraceText.HeardNotDecoded("a"), TraceText.HeardUnreadable("a"),
             TraceText.HeardIdentified("a", "M0LTE", 3), TraceText.LandedOn("a"), TraceText.PathGood("a", 1, 2), TraceText.ToldBy("a", 1, true), TraceText.Told("a", 1, true), TraceText.ToldHere("a", "b"),
             TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.Sent(1, "a", 1, 1, true),
-            TraceText.NoAnswer("a", 3, true), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostAfterSilence("a"), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
+            TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
             TraceText.ChannelBusyWaiting("a"), TraceText.ChannelClearWaiting("a"), TraceText.CallsignSet("a"), TraceText.TookNumber(1), TraceText.SentIdentification("a", 1), TraceText.NumberChangedInUse(1, 2), TraceText.NumberChangedTold(1, 2),
             TraceText.NumberClash(1), TraceText.NumberClashListening(1), TraceText.NumberChangedHands(1), TraceText.ToldToMove(1), TraceText.HeardMoveNotice(1), TraceText.DroppedBurst("a"), TraceText.LostBurst("a"),
             TraceText.Measured("a", 1, 2, 3, 4, 5, 6, false, null, null), TraceText.ChannelBusy("a"), TraceText.ChannelClear(), TraceText.CarrierFromRadio(true), TraceText.AskedToSend("a", "b"), TraceText.DrewWaitSlots(1, 1, 2, 1),

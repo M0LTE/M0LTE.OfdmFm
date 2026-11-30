@@ -26,11 +26,51 @@ public sealed partial class Station
     internal const int AnswerWaitBaseSamples = 3 * SampleRate;
 
     /// <summary>
-    /// After a burst that asked for a report, nothing heard from the station within this many samples of the burst's end counts as a silence: 3 s plus twice the burst's airtime (its opening and payload, not its lead-in).
+    /// After a burst that asked for a report, nothing heard from the station within this many samples of the burst's end means no answer: 3 s plus twice the burst's airtime (its opening and payload, not its lead-in).
     /// The far station cannot answer, or report a failure, before it has finished receiving, and a Raspberry Pi 4 takes up to about 1.55 times a dense burst's airtime to do that (3.7 s for a 2.4 s burst), so a fixed 3 s would count
     /// a silence against a station still decoding. A starting value, to be replaced when stations can tell each other how fast they decode (packet-net/pdn-soundmodem#883).
     /// </summary>
     internal static int AnswerWaitSamples(int audioSamples) => AnswerWaitBaseSamples + (2 * Math.Max(0, audioSamples - BurstRenderer.DefaultLeadSamples));
+
+    /// <summary>The first query's wait, in samples (2 s): the design's "a query is repeated after 2, 4, 8 seconds and so on".</summary>
+    internal const int QueryWaitBaseSamples = 2 * SampleRate;
+
+    /// <summary>The longest a query waits before asking again, in samples (60 s): the design's "up to a minute".</summary>
+    internal const int QueryWaitCeilingSamples = 60 * SampleRate;
+
+    /// <summary>The most a query's retry is spread beyond its doubling, in samples (1 s): two stations that fall silent together would otherwise ask again in step, and every query would collide.</summary>
+    internal const int QuerySpreadSamples = SampleRate;
+
+    /// <summary>
+    /// The spread added to a query's retry, in samples, up to <see cref="QuerySpreadSamples"/>: a hash of this station, the destination and the attempt, so that two stations that fall silent together do not keep asking in step.
+    /// It is not drawn from the station's random source, so a run that never has a query collision keeps exactly the timing it had.
+    /// </summary>
+    private int QuerySpread(int dest, int attempt)
+    {
+        uint x = unchecked(((uint)_number * 0x9E3779B1u) ^ ((uint)dest * 0x85EBCA6Bu) ^ ((uint)attempt * 0xC2B2AE35u));
+        x ^= x >> 16;
+        x *= 0x7FEB352D;
+        x ^= x >> 15;
+        x *= 0x846CA68B;
+        x ^= x >> 16;
+        return (int)(x % (uint)(QuerySpreadSamples + 1));
+    }
+
+    /// <summary>
+    /// How long a query waits for an answer before asking again, in samples: 2 s, doubling each time, capped at <see cref="QueryWaitCeilingSamples"/>. <paramref name="attempt"/> is 1 for the first query.
+    /// The wait used adds a spread of up to <see cref="QuerySpreadSamples"/> from <see cref="QuerySpread"/>; the doubling is the nominal figure.
+    /// The first wait is longer than a header's round trip and shorter than the 30 s a datagram may wait in the queue, so a live path is found again before its traffic expires.
+    /// </summary>
+    internal static int QueryWaitSamples(int attempt)
+    {
+        long wait = QueryWaitBaseSamples;
+        for (int i = 1; i < attempt && wait < QueryWaitCeilingSamples; i++)
+        {
+            wait *= 2;
+        }
+
+        return (int)Math.Min(wait, QueryWaitCeilingSamples);
+    }
 
     /// <summary>The capability word this station advertises: revision 0 of the format list in the top four bits, no optional features (none are defined). Sent in the prelude whenever "report wanted" is.</summary>
     internal const int CapabilityWord = 0x0000;
@@ -165,18 +205,18 @@ public sealed partial class Station
 
     /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied) for each sender in <see cref="_spokenToAt"/>.</summary>
     private readonly long[] _spokenToClear = new long[64];
-
     /// <summary>For each sender in <see cref="_spokenToAt"/>: true when it was a report that spoke to this station, false when it was a data burst addressed to it. For the trace line.</summary>
     private readonly bool[] _spokenToReport = new bool[64];
     private readonly List<AnswerCheck> _answerChecks = [];
 
-    /// <summary>An answer wait: the burst that asked for a report ended at <see cref="Ended"/>, a report or a burst addressed to this station would end the wait, and other bursts from the station extend <see cref="Due"/> up to <see cref="Limit"/>.</summary>
+    /// <summary>An answer wait: the burst that asked for a report ended at <see cref="Ended"/>, a report or a burst addressed to this station would end the wait, and other bursts from the station extend <see cref="Due"/> up to <see cref="Limit"/>. <see cref="Attempt"/> is how many queries have been sent (0 for the burst itself).</summary>
     private struct AnswerCheck
     {
         public long Due;
         public int Dest;
         public long Ended;
         public long Limit;
+        public int Attempt;
     }
     private readonly byte[] _payload = new byte[MaxPayloadBytes];
 
@@ -618,10 +658,11 @@ public sealed partial class Station
     private void EnsureDataRequest()
     {
         TransmitClass cls = _expeditedCount > 0 ? TransmitClass.Expedited : TransmitClass.Ordinary;
+        double now = ClockSeconds(SampleCount);
         ChannelAccess.Request? request = _data;
         if (request is null || request.State == ChannelAccess.RequestState.Done)
         {
-            if (_queuedCount > 0)
+            if (_queuedCount > 0 && HasSendableQueue(now))
             {
                 _data ??= new ChannelAccess.Request();
                 _access.Enqueue(_data, cls);
@@ -632,7 +673,7 @@ public sealed partial class Station
 
         if (request.State == ChannelAccess.RequestState.Waiting && !_burst.Built)
         {
-            if (_queuedCount == 0)
+            if (_queuedCount == 0 || !HasSendableQueue(now))
             {
                 _access.Remove(request);
             }
@@ -642,6 +683,21 @@ public sealed partial class Station
                 _access.Update();
             }
         }
+    }
+
+    /// <summary>True when a datagram is queued for an address whose station is not waiting for a query's answer.</summary>
+    private bool HasSendableQueue(double now)
+    {
+        for (int n = 0; n < _queueList.Count; n++)
+        {
+            AddressQueue q = _queueList[n];
+            if (q.Count > 0 && (q.Address.IsEveryone || _queryAttempt[LocatedAt(q.Key, now)] == 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ---- building a burst (called by the channel-access rules when it grants the request) ----
@@ -681,7 +737,7 @@ public sealed partial class Station
         double now = ClockSeconds(SampleCount);
         while (_queuedCount > 0)
         {
-            AddressQueue? q = PickQueue(request.Class);
+            AddressQueue? q = PickQueue(request.Class, now);
             if (q is null)
             {
                 break;
@@ -700,7 +756,7 @@ public sealed partial class Station
     /// The fair rule: among the addresses with something queued of the granted class (expedited, for an expedited grant), the one served longest ago, and the one sent to first on a tie. A grant of ordinary traffic
     /// that finds only expedited datagrams, or the other way round, takes whoever has anything.
     /// </summary>
-    private AddressQueue? PickQueue(TransmitClass cls)
+    private AddressQueue? PickQueue(TransmitClass cls, double now)
     {
         for (int pass = 0; pass < 2; pass++)
         {
@@ -709,6 +765,12 @@ public sealed partial class Station
             {
                 AddressQueue q = _queueList[n];
                 if (q.Count == 0 || (pass == 0 && cls == TransmitClass.Expedited && q.Expedited.Count == 0))
+                {
+                    continue;
+                }
+
+                // Nothing long goes to a station while a query waits for its answer: its datagrams wait in the queue and expire there.
+                if (!q.Address.IsEveryone && _queryAttempt[LocatedAt(q.Key, now)] > 0)
                 {
                     continue;
                 }
@@ -994,13 +1056,21 @@ public sealed partial class Station
         if (_burst.AskedReport)
         {
             long wait = AnswerWaitSamples(_burst.Length);
-            _answerChecks.Add(new AnswerCheck { Due = sampleIndex + wait, Dest = _burst.Dest, Ended = sampleIndex, Limit = sampleIndex + (2 * wait) });
+            AddAnswerCheck(sampleIndex + wait, _burst.Dest, sampleIndex, 0, sampleIndex + (2 * wait));
             if (WantsDetail())
             {
                 Detail(TraceText.AnswerWait(StationName(_burst.Dest), wait / (double)SampleRate));
             }
+        }
 
-            RescheduleAnswerTimer();
+        if (_burst.Dest != 0 && _queryPending[_burst.Dest])
+        {
+            // A failed or drop report was covered by this burst's prelude; the query that was waiting behind it follows, unless this burst asked for a report itself.
+            _queryPending[_burst.Dest] = false;
+            if (!_burst.AskedReport)
+            {
+                OweQuery(_burst.Dest, sampleIndex, _queryAttempt[_burst.Dest]);
+            }
         }
 
         _burst.Audio = null;
@@ -1012,19 +1082,19 @@ public sealed partial class Station
     /// <summary>A data burst has ended on air: the station number it went to (0 for everyone), whether it asked for a report, the sample it ended at and the address its datagrams were for. For tests: no host sees it.</summary>
     internal event Action<int, bool, long, LinkAddress>? DataBurstSent;
 
-    /// <summary>A silence was counted against a station: its number and the count now. For tests.</summary>
+    /// <summary>A query was owed to a station: its number and the query number (1 for the first). For tests; the name is kept for the measurement scenarios that count unanswered events.</summary>
     internal event Action<int, int>? SilenceCounted;
 
     /// <summary>
-    /// A header was read from <paramref name="sender"/>: a report for this station or a data burst addressed to it answers the wait for a report; any other burst from it extends the wait, because the neighbour
-    /// is busy and cannot answer yet. The extension is that burst's airtime, and a wait is never extended beyond twice what it was; a neighbour busy for as long again as the whole wait cannot answer, and the
-    /// silence stands so that the rate can fall.
+    /// A header was read from <paramref name="sender"/>: a report for this station or a data burst addressed to it answers the wait for a report and clears any query owed; any other burst from it extends the wait, because the neighbour
+    /// is busy and cannot answer yet. The extension is that burst's airtime, and a wait is never extended beyond twice what it was; a neighbour busy for as long again as the whole wait cannot answer, and the query is owed again.
     /// </summary>
     private void NoteHeardFrom(int sender, BurstKind kind, int destination, int airtime)
     {
         if (destination == _number && kind is BurstKind.Data or BurstKind.Report)
         {
             _answeredAt[sender] = SampleCount;
+            ClearQuery(sender);
             return;
         }
 
@@ -1061,6 +1131,19 @@ public sealed partial class Station
         }
     }
 
+    /// <summary>Adds an answer check in due order, so the timer can take the head.</summary>
+    private void AddAnswerCheck(long due, int dest, long ended, int attempt, long limit)
+    {
+        int at = _answerChecks.Count;
+        while (at > 0 && _answerChecks[at - 1].Due > due)
+        {
+            at--;
+        }
+
+        _answerChecks.Insert(at, new AnswerCheck { Due = due, Dest = dest, Ended = ended, Attempt = attempt, Limit = limit });
+        RescheduleAnswerTimer();
+    }
+
     private void RescheduleAnswerTimer()
     {
         if (_answerChecks.Count == 0)
@@ -1084,8 +1167,8 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// A burst that asked for a report ended one answer wait ago (<see cref="AnswerWaitSamples"/>): if no report for this station and no burst addressed to it was read since it ended, that is one silence for <c>LinkAdaptation.NoAnswer</c>. "Read" is the clock at the header read,
-    /// which is a frame boundary of the detector, so the same audio gives the same answer however it is cut into blocks; a reply that began inside the 3 s may be read after them and is then too late.
+    /// A burst that asked for a report ended one answer wait ago (<see cref="AnswerWaitSamples"/>), or a query ended one query wait ago: if no report for this station and no burst addressed to it was read since it ended, the station sends a query.
+    /// "Read" is the clock at the header read, which is a frame boundary of the detector, so the same audio gives the same answer however it is cut into blocks. A query's wait doubles each time, up to <see cref="QueryWaitCeilingSamples"/>, with a spread of up to <see cref="QuerySpreadSamples"/>.
     /// </summary>
     private void OnAnswerTimer()
     {
@@ -1096,6 +1179,7 @@ public sealed partial class Station
             long due = check.Due;
             int dest = check.Dest;
             long ended = check.Ended;
+            int attempt = check.Attempt;
             _answerChecks.RemoveAt(0);
             if (_answeredAt[dest] > ended)
             {
@@ -1103,22 +1187,20 @@ public sealed partial class Station
                 {
                     Detail(TraceText.AnswerInTime(StationName(dest)));
                 }
-            }
-            else
-            {
-                _link.NoAnswer(dest);
-                _link.TryGetNeighbour(dest, out LinkNeighbour? counted);
-                SilenceCounted?.Invoke(dest, counted is not null ? counted.Silences : -1);
-                if (counted is not null && WantsFlow())
-                {
-                    bool slower = counted.Silences is 2 or 3 && _link.SilencesSlowNext(dest, ClockSeconds(SampleCount));
-                    Flow(TraceText.NoAnswer(StationName(dest), counted.Silences, slower));
-                }
 
-                if (_link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is { Silences: >= 3 })
+                if (attempt > 0)
                 {
-                    // Three bursts running have met silence: the station falls back to first contact, and what is known of where its addresses live goes with it.
-                    ForgetAddressesAt(dest, ClockSeconds(due), ForgetWhy.Silence);
+                    ClearQuery(dest);
+                }
+            }
+            else if (!QueriesSuspended)
+            {
+                // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
+                OweQuery(dest, due, attempt + 1);
+                SilenceCounted?.Invoke(dest, attempt + 1);
+                if (WantsFlow())
+                {
+                    Flow(TraceText.QueryUnanswered(StationName(dest), attempt + 1));
                 }
 
                 RaiseLinkState(dest, ClockSeconds(due));

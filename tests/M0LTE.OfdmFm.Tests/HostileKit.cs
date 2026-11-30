@@ -375,7 +375,7 @@ internal sealed class Ledger
     }
 
     /// <summary>A datagram a host will send at a clock.</summary>
-    public readonly record struct Plan(long Clock, int From, int To, int Length, SendPriority Priority = SendPriority.Ordinary, long CancelAfter = 0);
+    public readonly record struct Plan(long Clock, int From, int To, int Length, SendPriority Priority = SendPriority.Ordinary, long CancelAfter = 0, bool ReportWanted = false);
 
     /// <summary>
     /// Runs the rig for <paramref name="seconds"/>, in steps of <paramref name="step"/> seconds, with the host acting between steps and sending each datagram of <paramref name="plan"/> at exactly its clock
@@ -402,7 +402,7 @@ internal sealed class Ledger
                 }
 
                 Plan p = plan[next++];
-                Send(p.From, p.To, p.Length, p.Priority, false, p.CancelAfter);
+                Send(p.From, p.To, p.Length, p.Priority, p.ReportWanted, p.CancelAfter);
             }
 
             _rig.Channel.Run(to);

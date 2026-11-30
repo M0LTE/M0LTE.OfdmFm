@@ -179,7 +179,7 @@ internal static class HostileScenarios
 
     /// <summary>One round of the hidden-station case: what B heard, said and did, and what A and C made of it.</summary>
     public sealed record HiddenRound(
-        string Case, bool ADelivered, bool CDelivered, string BHeard, int ReportsToA, int ReportsToC, bool FailedReportAtA, bool FailedReportAtC, int HintsAtA, int HintsAtC, int SilencesA, int SilencesC, int? FormatAtB, double? MarginForA, double? MarginForC, int? CapForA, int? RecommendationForA, double StartA, double StartC, List<string> Log);
+        string Case, bool ADelivered, bool CDelivered, string BHeard, int ReportsToA, int ReportsToC, bool FailedReportAtA, bool FailedReportAtC, int HintsAtA, int HintsAtC, int SilencesA, int SilencesC, long QueriesA, long QueriesC, int? FormatAtB, double? MarginForA, double? MarginForC, int? CapForA, int? RecommendationForA, double StartA, double StartC, List<string> Log);
 
     /// <summary>
     /// A (1) and C (3) cannot hear each other; both are heard by B (2) at the given gains (dB against 0 dB). A's datagram goes at 20 s (the channel has been idle since the start, so it goes at once), C's <paramref name="offsetSeconds"/> later (both first contact, 2 s bursts). 40 s are given for everything to play out.
@@ -210,12 +210,13 @@ internal static class HostileScenarios
         return new HiddenRound(
             name, ledger.Delivered(a), ledger.Delivered(c), heard, Reports(b, 1), Reports(b, 3),
             rig.Nodes[0].PathReports.Any(p => p.Failed), rig.Nodes[2].PathReports.Any(p => p.Failed), rig.Nodes[0].NotDecoded.Count, rig.Nodes[2].NotDecoded.Count, a2?.Silences ?? -1, c2?.Silences ?? -1,
+            rig.Stations[0].QueriesSent, rig.Stations[2].QueriesSent,
             bOfA?.Recommended, bOfA?.Margin, bOfC?.Margin, bOfA?.Cap, bOfA?.Recommended, rig.Nodes[0].Transmissions.FirstOrDefault()?.Start / 48000.0 ?? -1, rig.Nodes[2].Transmissions.FirstOrDefault()?.Start / 48000.0 ?? -1, rig.Channel.Log);
     }
 
     public static string Describe(HiddenRound r) =>
         $"hidden station, one round, {r.Case}: A's datagram delivered {r.ADelivered}, C's {r.CDelivered}; B's receiver: {r.BHeard}; lone reports from B to A {r.ReportsToA} and to C {r.ReportsToC}; failed report heard at A {r.FailedReportAtA} and at C {r.FailedReportAtC}; "
-        + $"hints at A {r.HintsAtA} and at C {r.HintsAtC}; silences counted at A {r.SilencesA} and at C {r.SilencesC}; B's margin for A {(r.MarginForA is { } ma ? Hostile.F(ma, "F2") : "-")} and for C {(r.MarginForC is { } mc ? Hostile.F(mc, "F2") : "-")} (3.00 at the start), B's cap for A {r.CapForA?.ToString(CultureInfo.InvariantCulture) ?? "none"}; started at {Hostile.F(r.StartA, "F2")} s and {Hostile.F(r.StartC, "F2")} s";
+        + $"hints at A {r.HintsAtA} and at C {r.HintsAtC}; silences counted at A {r.SilencesA} and at C {r.SilencesC}, queries sent by A {r.QueriesA} and by C {r.QueriesC}; B's margin for A {(r.MarginForA is { } ma ? Hostile.F(ma, "F2") : "-")} and for C {(r.MarginForC is { } mc ? Hostile.F(mc, "F2") : "-")} (3.00 at the start), B's cap for A {r.CapForA?.ToString(CultureInfo.InvariantCulture) ?? "none"}; started at {Hostile.F(r.StartA, "F2")} s and {Hostile.F(r.StartC, "F2")} s";
 
     // ---- 3. interference part-way through a burst ----
 
@@ -432,7 +433,7 @@ internal static class HostileScenarios
         {
             foreach ((int from, int to) in new[] { (1, 2), (2, 1), (1, 3), (2, 3) })
             {
-                plan.Add(new Ledger.Plan(t0 + (r * round) + rng.Next(0, (int)(round * 0.8)), from, to, 40));
+                plan.Add(new Ledger.Plan(t0 + (r * round) + rng.Next(0, (int)(round * 0.8)), from, to, 40, ReportWanted: from == 1 && to == 2));
             }
         }
 

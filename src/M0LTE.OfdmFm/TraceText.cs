@@ -19,8 +19,6 @@ internal static class TraceWords
     internal const string ChoseNothingKnown = "nothing known of them yet";
     internal const string ChoseOwnEstimate = "no report from them yet, going by our own estimate";
     internal const string ChoseReportTemplate = "report said {rate} kbit/s, {age} s ago";
-    internal const string ChoseTwoSilences = "two silences running, two steps slower";
-    internal const string ChoseThreeSilences = "three silences running, first contact format";
     internal const string ChoseNotLocated = "address not located, first contact format";
     internal const string ChoseEveryone = "to everyone, first contact format";
     internal const string ChoseAsking = ", asking for a report";
@@ -48,6 +46,7 @@ internal static class TraceWords
     internal const string OweFailed = "its burst was not decoded";
     internal const string OweWorse = "the path from it got worse";
     internal const string OweAsked = "it asked for one";
+    internal const string OweQueryAnswer = "it sent a query";
 
     // A header read and not used.
     internal const string HeaderVersion = "a version this station does not know";
@@ -55,7 +54,6 @@ internal static class TraceWords
     internal const string HeaderInvalid = "it describes no burst";
 
     // Why a station was forgotten with none of the host's addresses at it.
-    internal const string ForgotSilence = "no answer three times running";
     internal const string ForgotUnheard = "not heard for 10 minutes";
     internal const string ForgotHands = "its number is now someone else";
     internal const string ForgotClash = "its number is in use by two stations";
@@ -79,12 +77,12 @@ internal static class TraceWords
     /// <summary>Every phrase above with the group it belongs to, in the order docs/trace.md lists them.</summary>
     internal static readonly (string Group, string Text)[] All =
     [
-        ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseTwoSilences), ("Chose", ChoseThreeSilences), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseAsking),
+        ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
         ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
-        ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked),
+        ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked), ("Owing", OweQueryAnswer),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
-        ("Forgot", ForgotSilence), ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
+        ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
         ("Built", DiscardBurst), ("Built", DiscardReport), ("Built", DiscardAnnouncement), ("Built", DiscardIdentification), ("Built", DiscardNotice),
         ("Due", DueFirst), ("Due", DueInterval),
         ("Carrier", CarrierPresent), ("Carrier", CarrierGone), ("Carrier", CarrierNone),
@@ -213,18 +211,6 @@ internal static class TraceText
     internal static string Sent(int count, string dest, double kbit, double airtimeSeconds, bool reportAsked) =>
         $"Sent {Datagrams(count)} to {dest} at {Rate(kbit)} kbit/s, {Seconds(airtimeSeconds)} s on air{(reportAsked ? ", report asked for" : "")}";
 
-    /// <summary>
-    /// A burst that asked for a report was met with silence. <paramref name="silences"/> is the count the rules hold; <paramref name="slower"/> says whether the next burst really will go slower for it
-    /// (at the slowest rate already, nothing more is said). A count past three (a silence still counted for a burst that was already on its way) is "still silent", never "4 of 3".
-    /// </summary>
-    internal static string NoAnswer(string who, int silences, bool slower) => silences switch
-    {
-        1 => $"No answer from {who} (1 of 3)",
-        2 => slower ? $"No answer from {who} (2 of 3): sending slower" : $"No answer from {who} (2 of 3)",
-        3 => slower ? $"No answer from {who} (3 of 3): back to the slowest rate" : $"No answer from {who} (3 of 3)",
-        _ => $"No answer from {who} (still silent)",
-    };
-
     // ---- Flow: addresses ----
 
     /// <summary>An address the host has sent to was located.</summary>
@@ -235,9 +221,6 @@ internal static class TraceText
 
     /// <summary>An address was heard from another station than the one it lived at.</summary>
     internal static string FoundMoved(string address, int now, int was) => $"Found {address} at station {now.ToString(Inv)}, was at station {was.ToString(Inv)}";
-
-    /// <summary>Three silences running: the reason is the line before.</summary>
-    internal static string LostAfterSilence(string address) => $"Lost track of {address}: sending to everyone until it is heard again";
 
     /// <summary>Ten minutes without a word.</summary>
     internal static string LostUnheard(string address) => $"Lost track of {address}: not heard for 10 minutes, sending to everyone until it is heard again";
@@ -394,7 +377,22 @@ internal static class TraceText
     internal static string AnswerWait(string who, double seconds) => $"Waiting up to {Seconds(seconds)} s for an answer from {who}";
 
     /// <summary>An answer came in time.</summary>
-    internal static string AnswerInTime(string who) => $"Heard from {who} within the wait: not counted as silence";
+    internal static string AnswerInTime(string who) => $"Heard from {who} within the wait: no query needed";
+
+    /// <summary>A query this station owes.</summary>
+    internal static string OwingQuery(string who, int attempt) => $"Owing {who} a query: ask {attempt.ToString(Inv)}";
+
+    /// <summary>A query went on air.</summary>
+    internal static string QuerySent(string who) => $"Sent {who} a query: asking for a report";
+
+    /// <summary>How long the station waits for a query's answer.</summary>
+    internal static string QueryWait(string who, double seconds) => $"Waiting up to {Seconds(seconds)} s for a query's answer from {who}";
+
+    /// <summary>A query went unanswered: ask again, waiting longer.</summary>
+    internal static string QueryUnanswered(string who, int attempt) => $"No answer from {who} to the query: asking again, {attempt.ToString(Inv)}";
+
+    /// <summary>A query was answered.</summary>
+    internal static string QueryAnswered(string who) => $"Heard from {who}: the query was answered";
 
     /// <summary>Why an identification is due.</summary>
     internal static string IdentificationDue(string reason) => "Identification due: " + reason;

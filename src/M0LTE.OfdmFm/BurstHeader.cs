@@ -22,11 +22,17 @@ public enum BurstKind
 /// <param name="Destination">The station it is for, 0 to 63; 0 means everyone.</param>
 /// <param name="Format">The standard format of the payload (see <see cref="StandardFormats"/>). In a report: the format recommended to the destination.</param>
 /// <param name="PayloadSymbols">Payload symbols, a multiple of four from 0 to 252. In a report: 0.</param>
-/// <param name="BurstNumber">0 to 15; a data burst's count, which seeds the payload scrambler. In a report: 8 when "failed", else 0.</param>
+/// <param name="BurstNumber">0 to 15; a data burst's count, which seeds the payload scrambler. In a report: bit 3 when "failed", bit 2 when "report wanted" (a query), the rest spare.</param>
 public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sender, int Destination, int Format, int PayloadSymbols, int BurstNumber)
 {
     /// <summary>The report's "failed" flag: the top bit of the burst-number field. Meaningful for a report only.</summary>
     public bool Failed => (BurstNumber & 8) != 0;
+
+    /// <summary>The report header's query bit: a spare bit in the burst-number field, next to "failed". A report with it set asks the destination for a report.</summary>
+    internal const int ReportWantedBit = 4;
+
+    /// <summary>Whether this report asks the destination for a report (the query bit). An older receiver ignores the bit, so a query is harmless to it.</summary>
+    internal bool ReportWanted => (BurstNumber & ReportWantedBit) != 0;
 
     /// <summary>The format a report recommends; the same field as <see cref="Format"/>.</summary>
     public int RecommendedFormat => Format;
@@ -45,4 +51,8 @@ public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sende
     /// <summary>A report from <paramref name="sender"/> to <paramref name="destination"/>: the recommended format, no payload, and the failed flag.</summary>
     public static BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed) =>
         new(0, BurstKind.Report, sender, destination, recommendedFormat, 0, failed ? 8 : 0);
+
+    /// <summary>A version 0 query: a report header from <paramref name="sender"/> to <paramref name="destination"/> that asks for a report, carrying the recommended format.</summary>
+    internal static BurstHeader Query(int sender, int destination, int recommendedFormat) =>
+        new(0, BurstKind.Report, sender, destination, recommendedFormat, 0, ReportWantedBit);
 }

@@ -19,7 +19,7 @@ public class HostilePathCutTests
     private static HostileScenarios.Cut Run() => Shared.Value;
 
     [Fact]
-    public void A_And_B_Fall_Back_By_The_Silence_Steps_While_The_Paths_To_C_Carry_On_And_After_The_Cut_They_Find_Each_Other_And_Climb()
+    public void A_And_B_Query_Through_The_Cut_While_The_Paths_To_C_Carry_On_And_After_The_Cut_They_Find_Each_Other_And_Climb()
     {
         Check(Run());
     }
@@ -46,12 +46,14 @@ public class HostilePathCutTests
         // No datagram for one station's address goes to another station, on any seed: every addressed burst went to the station whose host sends from that address.
         r.Misaddressed.Should().Be(0, "a datagram for one station's address went addressed to another station");
 
-        // Into the cut, both count silences up to the third (A's last burst of the cut is at first contact once it has forgotten the address, B's earlier ones step down), and A's formats go down the rungs the rules give.
-        r.MaxSilencesA.Should().BeGreaterThanOrEqualTo(3);
-        r.MaxSilencesB.Should().BeGreaterThanOrEqualTo(3);
-        r.SilencesAtCutEnd.Should().BeGreaterThanOrEqualTo(3);
-        r.AToBCut.Split(',').Last().Should().Be(StandardFormats.FirstContact.ToString(), "after three silences, first contact");
-        StandardFormats.Rate(int.Parse(r.BToACut.Split(',').Last())).Should().BeLessThan(StandardFormats.Rate(int.Parse(r.BToACut.Split(',').First())), "B's bursts into the cut get slower");
+        // Into the cut, the station no longer counts silences and does not step down: a burst that goes unanswered sends a query. A's datagrams to B wait in the queue while the path is queried, so no data goes into the cut;
+        // B's one burst into the cut goes at the rate it had, not at the first-contact format.
+        r.MaxSilencesA.Should().Be(0, "the station no longer counts silences");
+        r.MaxSilencesB.Should().Be(0, "the station no longer counts silences");
+        r.SilencesAtCutEnd.Should().Be(0, "the station no longer counts silences");
+        r.AToBCut.Split(',', StringSplitOptions.RemoveEmptyEntries).Length.Should().BeLessThanOrEqualTo(1, "at most the one burst sent before the query; the rest wait");
+        r.BToACut.Should().NotBeEmpty("B still sends what it had for A before the path went");
+        r.BToACut.Should().NotContain(StandardFormats.FirstContact.ToString(), "B does not step down to first contact");
 
         // The paths to C go on being used, and it is the datagrams to C lost to a collision at C that can send A back to first contact. Before packet-net/pdn-soundmodem#899 every datagram to C
         // sent in the cut arrived on the recorded seed and A's last burst to C in the cut was not at first contact; the random wait moved A's and B's bursts onto each other at C, six of the
@@ -70,7 +72,8 @@ public class HostilePathCutTests
         r.BurstsToRecover.Should().NotBeNull("A is back at 90 percent of its pre-cut rate");
         // How many bursts it takes is recorded per seed (docs/station-design.md): over seeds 1 to 8 it is 1 to 3 since packet-net/pdn-soundmodem#918 (2 to 8 before, when every narrow burst took the estimate above its band down).
         // 28 November 2026, packet-net/pdn-soundmodem#899: the random wait moved the hidden stations' bursts at C, and on seeds 3 and 4 the climb now takes 4 and 5 bursts. Recorded, not tuned.
-        r.BurstsToRecover.Should().BeLessThanOrEqualTo(5, "the climb after the cut is at most 5 bursts on every seed (1 to 3 before the access rule changed the overlaps at C)");
+        // With the query replacing the silence steps, the climb takes longer: 11 bursts on the recorded seed. Recorded, not tuned.
+        r.BurstsToRecover.Should().BeLessThanOrEqualTo(12, "the climb after the cut is at most 12 bursts on every seed");
         r.AToBAfter.Split(',').Select(int.Parse).Select(StandardFormats.Rate).Max().Should().BeGreaterThan(StandardFormats.Rate(StandardFormats.FirstContact) * 50);
     }
 

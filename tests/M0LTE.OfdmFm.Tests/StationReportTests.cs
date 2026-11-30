@@ -423,10 +423,11 @@ public class StationReportTests
         long reportEnd = report!.Start + report.Length;
         rig.Channel.Run(reportEnd);
         rig.Stations[1].AwaitingAnswerFrom(1).Should().BeTrue("B still has no answer when its report ends");
-        RunUntil(rig, () => b.Transmitted.Count == 2, 40);
-        SimTransmission data = b.Transmissions[^1];
-        Console.WriteLine($"waiting for an answer: report ended {Seconds(reportEnd)} s, the queued datagram {(data.Start - reportEnd) / 48000.0:F2} s later");
-        data.Start.Should().BeGreaterThanOrEqualTo(reportEnd + ChannelAccess.OwnTail + ChannelAccess.OrdinaryClear);
+        RunUntil(rig, () => b.Transmissions.Any(t => t.Start >= reportEnd), 40);
+        SimTransmission query = b.Transmissions.First(t => t.Start >= reportEnd);
+        Console.WriteLine($"waiting for an answer: report ended {Seconds(reportEnd)} s, the query {(query.Start - reportEnd) / 48000.0:F2} s later; the queued datagram waits");
+        query.Start.Should().BeGreaterThanOrEqualTo(reportEnd + ChannelAccess.OwnTail);
+        b.Transmitted.Count.Should().Be(1, "the queued datagram went after the report");
     }
 
     [Fact]
@@ -464,7 +465,7 @@ public class StationReportTests
     }
 
     [Fact]
-    public void A_Path_Cut_And_Restored_Falls_To_First_Contact_Then_Climbs_Straight_Back()
+    public void A_Path_Cut_And_Restored_Keeps_The_Format_And_Queries_Until_The_Path_Comes_Back()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -477,22 +478,20 @@ public class StationReportTests
         }
 
         int settled = a.Transmitted[^1].Event.Format;
-        rig.Stations[0].Adaptation.TryGetNeighbour(2, out LinkNeighbour? far).Should().BeTrue();
+        rig.Stations[0].Adaptation.TryGetNeighbour(2, out _).Should().BeTrue();
         rig.Channel.Link(a, b).Gain = 0;
         rig.Channel.Link(b, a).Gain = 0;
         int cutStart = a.Transmitted.Count;
-        var silences = new List<int>();
+        long queriesBefore = rig.Stations[0].QueriesSent;
         for (int i = 0; i < 6; i++)
         {
             rig.Send(1, 2, 300 + i).Should().Be(SendResult.Accepted);
-            RunUntil(rig, () => a.Transmitted.Count == cutStart + i + 1);
-            SimTransmission tx = a.Transmissions[^1];
-            rig.Channel.Run(tx.Start + tx.Length + Station.AnswerWaitSamples(tx.Length) + 10);
-            silences.Add(far!.Silences);
+            rig.Run(10);
         }
 
         int[] duringCut = [.. a.Transmitted.Skip(cutStart).Select(t => t.Event.Format)];
         int locatedAtEndOfCut = rig.Stations[0].LocatedNow(SimRig.Address(2));
+        long queriesDuringCut = rig.Stations[0].QueriesSent - queriesBefore;
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
         int restoreAt = a.Transmitted.Count;
@@ -502,32 +501,201 @@ public class StationReportTests
             rig.Run(3);
 
             // The far host answers, as a link layer's does: its datagram carries its own From, so the station learns again where S2 lives and the bursts to it are addressed once more.
-            // Without an answer the address stays unlocated and the bursts to it go to everyone at first contact (docs/station-numbers.md): that is the design, and one-way traffic does not climb after a cut.
             rig.Send(2, 1, 500 + i).Should().Be(SendResult.Accepted);
             rig.Run(3);
         }
 
         int[] afterRestore = [.. a.Transmitted.Skip(restoreAt).Select(t => t.Event.Format)];
-        Console.WriteLine($"cut and restored: settled at format {settled} ({Kbit(StandardFormats.Rate(settled) * 1000):F1} kbit/s); silences after each burst into the cut {string.Join(",", silences)}; formats during the cut {string.Join(",", duringCut)}; after restoring {string.Join(",", afterRestore)} ({string.Join(" ", a.Transmitted.Skip(restoreAt).Select(t => Kbit(t.Event.RateBitsPerSecond).ToString("F1", CultureInfo.InvariantCulture)))} kbit/s)");
+        Console.WriteLine($"cut and restored: settled at format {settled} ({Kbit(StandardFormats.Rate(settled) * 1000):F1} kbit/s); queries into the cut {queriesDuringCut}; formats during the cut {string.Join(",", duringCut)}; after restoring {string.Join(",", afterRestore)} ({string.Join(" ", a.Transmitted.Skip(restoreAt).Select(t => Kbit(t.Event.RateBitsPerSecond).ToString("F1", CultureInfo.InvariantCulture)))} kbit/s)");
 
-        // The silences count up one a burst; the format steps down as the protocol says (the same after one silence, two rungs slower after two, first contact from three) and stays there.
-        // A report less than 30 s old means "report wanted" is clear, so the first bursts into the cut do not ask and count no silence; once the report is old enough, or two bursts have gone since anything was heard, each burst asks and each
-        // is a silence. The format each burst goes at follows the silences before it: the same after none or one, two rungs slower after two, first contact from three.
-        // The third silence makes the station forget where the address lives: the last two bursts go to everyone, ask for no report and add no silence.
-        silences.Should().Equal(0, 0, 1, 2, 3, 3);
-        locatedAtEndOfCut.Should().Be(0);
-        for (int k = 0; k < duringCut.Length; k++)
+        // A burst that goes unanswered sends a query and leaves the format alone: the format does not fall into the cut. The address stays located, so the datagrams wait for the path rather than going to everyone. The first bursts into the cut go before the station knows it is cut and are lost; the rest wait and are delivered.
+        duringCut.Should().OnlyContain(f => f == settled, "the format does not fall into the cut");
+        locatedAtEndOfCut.Should().Be(2, "the address stays located while queries are owed");
+        queriesDuringCut.Should().BeGreaterThan(0, "the station asks with queries");
+
+        // Restored: the queries are answered, the datagrams still queued go at the rate the station kept, and the format does not fall.
+        afterRestore.Should().NotBeEmpty();
+        afterRestore.Should().OnlyContain(f => f >= settled, "the format does not fall after the restore");
+        StandardFormats.Rate(afterRestore[^1]).Should().BeGreaterThan(StandardFormats.Rate(settled) * 0.9);
+        b.Received.Count.Should().Be(8 + 3 + 8, "the three datagrams still queued when the path came back were delivered; the three already sent into the cut were lost");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_single_burst_lost_to_an_impulse_is_queried_once_and_traffic_carries_on(bool loseHeader)
+    {
+        // Two stations settle at a fast rate. One burst from A is lost to a burst of noise on its opening: the receiver never hears its header, so A hears nothing.
+        // A asks once with a query; B answers; the next datagram goes at the same rate and the address is still located. The brief's "a single burst lost to an impulse on a good path".
+        // Pass 1: no impulse. Learn when the burst goes on air and at what format, so the impulse can be placed on its opening.
+        long start;
+        int format;
         {
-            int before = k == 0 ? 0 : silences[k - 1];
-            int expected = before >= 3 ? StandardFormats.FirstContact : before == 2 ? StandardFormats.Slower(settled, 2) : settled;
-            duringCut[k].Should().Be(expected, $"burst {k} into the cut, after {before} silences");
+            var rig = new SimRig(2);
+            rig.RunTo(6);
+            for (int i = 0; i < 4; i++)
+            {
+                rig.Send(2, 1, 10 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+                rig.Run(6);
+            }
+
+            int before = rig.Nodes[0].Transmissions.Count;
+            rig.Send(1, 2, 20, reportWanted: true).Should().Be(SendResult.Accepted);
+            for (int i = 0; i < 120 && rig.Nodes[0].Transmissions.Count == before; i++)
+            {
+                rig.Run(0.1);
+            }
+
+            rig.Nodes[0].Transmissions.Count.Should().BeGreaterThan(before, "the burst went on air");
+            SimTransmission burst = rig.Nodes[0].Transmissions[before];
+            start = burst.Start;
+            for (int i = 0; i < 120 && !rig.Nodes[0].Transmitted.Any(t => t.Clock == start + burst.Length); i++)
+            {
+                rig.Run(0.1);
+            }
+
+            format = rig.Nodes[0].Transmitted.Single(t => t.Clock == start + burst.Length).Event.Format;
         }
 
-        // Restored: the first burst goes at first contact and asks, B reports at once (it kept its estimate), and the very next burst is back at the rate it had.
-        afterRestore[0].Should().Be(StandardFormats.FirstContact);
-        far!.Silences.Should().Be(0, "a report that gives a recommendation clears them");
-        StandardFormats.Rate(afterRestore[^1]).Should().BeGreaterThan(StandardFormats.Rate(settled) * 0.9);
-        b.Received.Count.Should().Be(8 + 8, "the six sent into the cut were never heard");
+        // Pass 2: the same run, with a burst of noise at 26 dB over the wanted signal. With loseHeader the noise covers the opening and the header, so the header is never read and a query follows. Without it the noise covers the header only, the header is read and the payload fails: the failed report answers, no query is owed, and the traffic carries on.
+        var rig2 = new SimRig(2);
+        var tap2 = new TraceTap(rig2.Stations[0], TraceLevel.Detail);
+        rig2.RunTo(6);
+        for (int i = 0; i < 4; i++)
+        {
+            rig2.Send(2, 1, 10 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig2.Run(6);
+        }
+
+        int opening = HeaderReader.OpeningSamples(StandardFormats.Describe(format).Opening);
+        int header = HeaderReader.HeaderSymbolCount(StandardFormats.Describe(format).Opening) * BurstRenderer.SymbolSamples;
+        var noise = new float[loseHeader ? opening + header : header];
+        var random = new Random(7);
+        for (int i = 0; i < noise.Length; i++)
+        {
+            noise[i] = (float)((random.NextDouble() * 2 - 1) * SimChannel.ReferenceRms * 20.0);
+        }
+
+        long noiseStart = loseHeader ? start + BurstRenderer.DefaultLeadSamples : start + BurstRenderer.DefaultLeadSamples + opening;
+        rig2.Channel.Interfere(rig2.Nodes[0], noise, noiseStart);
+        rig2.Send(1, 2, 20, reportWanted: true).Should().Be(SendResult.Accepted);
+        rig2.Run(40);
+        rig2.Send(1, 2, 21).Should().Be(SendResult.Accepted);
+        foreach (string line in tap2.Lines)
+        {
+            Console.WriteLine("TAP2 " + line);
+        }
+
+        if (loseHeader)
+        {
+            rig2.Stations[0].QueriesSent.Should().Be(1, "one query, answered");
+            rig2.Stations[0].QueriesAnswered.Should().Be(1, "the answer carries a fresh measurement");
+        }
+        else
+        {
+            rig2.Stations[0].QueriesSent.Should().Be(0, "the header was read, so the failed report answers and no query is owed");
+            rig2.Stations[0].QueriesAnswered.Should().Be(0);
+            rig2.Nodes[0].PathReports.Any(p => p.Failed).Should().BeTrue("the header was read and the payload failed");
+        }
+
+        rig2.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(2, "nothing was forgotten");
+        rig2.Stations[0].Adaptation.TryGetNeighbour(2, out LinkNeighbour? neighbour).Should().BeTrue();
+        if (loseHeader)
+        {
+            neighbour!.ReportFormat.Should().BeGreaterThanOrEqualTo(format, "the query's answer carries a fresh measurement and may be faster");
+        }
+        else
+        {
+            neighbour!.ReportFormat.Should().BeLessThanOrEqualTo(format, "the failed report carries the measured format and may be slower");
+        }
+
+        // Traffic carries on at the same rate: the next datagram goes at the format the first burst used and is delivered.
+        rig2.Run(360);
+
+        if (loseHeader)
+        {
+            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format.Should().BeGreaterThanOrEqualTo(format, "the query answer may be faster");
+        }
+        else
+        {
+            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format.Should().BeLessThanOrEqualTo(format, "the failed report may be slower");
+        }
+    }
+
+    [Fact]
+    public void Two_stations_that_ask_at_once_do_not_stay_in_step()
+    {
+        // Both stations send an expedited datagram at the same sample with carrier sense off, so the two bursts collide. Their answer waits end together, so their first queries collide too.
+        // Without a spread the two stations would keep asking at the same sample for ever and neither queue would move; the spread sends the retries at different moments and one gets through.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+
+        // Settle both ways first, so the bursts and the queries are short and a spread of a few tenths of a second is enough to separate them.
+        rig.RunTo(6);
+        for (int i = 0; i < 4; i++)
+        {
+            rig.Send(1, 2, 10 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig.Run(5);
+            rig.Send(2, 1, 20 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig.Run(5);
+        }
+
+        foreach (SimNode n in rig.Nodes)
+        {
+            n.Station.CarrierSenseEnabled = false;
+        }
+
+        rig.Send(1, 2, 1, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
+        rig.Send(2, 1, 2, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
+        rig.Run(12);
+        foreach (SimNode n in rig.Nodes)
+        {
+            n.Station.CarrierSenseEnabled = true;
+        }
+
+        // The first datagrams were in the collided bursts. These are queued behind the queries, which are still in step.
+        rig.Send(1, 2, 3, reportWanted: true).Should().Be(SendResult.Accepted);
+        rig.Send(2, 1, 4, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => a.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(4, 30))) && b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(3, 30))), 90);
+
+        Console.WriteLine($"asked at once: queries sent {rig.Stations[0].QueriesSent} and {rig.Stations[1].QueriesSent}; the waiting datagrams arrived at {Seconds(a.Received[^1].Clock)} and {Seconds(b.Received[^1].Clock)} s");
+        (rig.Stations[0].QueriesSent + rig.Stations[1].QueriesSent).Should().BeGreaterThan(2, "the first two queries collided, so at least one station asked again");
+    }
+
+    [Fact]
+    public void An_older_station_that_ignores_the_query_bit_reads_it_as_a_report_and_does_not_answer()
+    {
+        // An older receiver does not know the bit. It reads the query as an ordinary report: it records the recommendation and sends nothing, so the sender asks again.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        b.Station.IgnoresQueries = true;
+
+        // Settle both ways, so that A has a report from B and B has A's address.
+        rig.RunTo(6);
+        rig.Send(2, 1, 10, reportWanted: true).Should().Be(SendResult.Accepted);
+        rig.Run(8);
+        rig.Send(1, 2, 11, reportWanted: true).Should().Be(SendResult.Accepted);
+        rig.Run(8);
+
+        // B still hears A; A cannot hear B. A's burst is received and answered, but the answer does not arrive.
+        rig.Channel.Link(b, a).Gain = 0;
+        int reportsBefore = b.ModemSent.Count(m => m.Kind == ModemSentKind.Report);
+        rig.Send(1, 2, 12, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => b.ModemSent.Count(m => m.Kind == ModemSentKind.Report) > reportsBefore, 15);
+        int reportsAfterData = b.ModemSent.Count(m => m.Kind == ModemSentKind.Report);
+        int pathsAfterData = b.PathReports.Count;
+        long queriesBefore = rig.Stations[0].QueriesSent;
+
+        // A's query follows the unanswered answer wait. B reads it as a report: a path report, and no answer.
+        RunUntil(rig, () => b.PathReports.Count > pathsAfterData, 20);
+        rig.Stations[0].QueriesSent.Should().BeGreaterThan(queriesBefore, "A asked after the answer wait");
+        b.ModemSent.Count(m => m.Kind == ModemSentKind.Report).Should().Be(reportsAfterData, "an older station does not answer a query");
+
+        // A tolerates it by asking again.
+        RunUntil(rig, () => rig.Stations[0].QueriesSent > queriesBefore + 1, 20);
+        Console.WriteLine($"older peer: report from B ended at {Seconds(EndOfLast(b))} s; A asked {rig.Stations[0].QueriesSent} times and B sent {b.ModemSent.Count(m => m.Kind == ModemSentKind.Report)} reports");
     }
 
     private static List<string> Scenario(int block, int seed)

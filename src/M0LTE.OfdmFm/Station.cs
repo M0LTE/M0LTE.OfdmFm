@@ -48,7 +48,7 @@ internal enum TransmitState
 /// (<c>LinkAdaptation.Choose</c>), takes datagrams for it in order while they fit (up to 2.5 s of airtime, or one datagram if it needs longer), writes the prelude (the recommendation for the destination, "report wanted" when the rules or the host ask,
 /// and then the capability word), packs and renders the burst and hands the samples to the audio layer in <see cref="TransmitRequest"/>. A burst for everyone goes at the first-contact format with no prelude. The burst number counts up by one a burst, modulo 16.
 /// <see cref="TransmitStarted"/> tells the rules a burst was sent (<c>Sent</c>); <see cref="TransmitEnded"/> raises <see cref="Transmitted"/> for each datagram in it. If the burst asked for a report and no header of any burst from the station was read within the answer wait
-/// (3 s plus twice the burst's airtime) of its end, the rules are told of one silence (<c>NoAnswer</c>). A request withdrawn before it is keyed, or one the audio layer refuses (<see cref="TransmitRefused"/>), keeps its burst, built as it was, and is handed over again unchanged.
+/// (3 s plus twice the burst's airtime) of its end, the station owes that station a query: a header-only burst that asks for a report. A query is repeated after a wait that doubles each time, from 2 s up to a minute, and nothing long goes to that station while one is owed. A request withdrawn before it is keyed, or one the audio layer refuses (<see cref="TransmitRefused"/>), keeps its burst, built as it was, and is handed over again unchanged.
 /// </para>
 /// <para>
 /// <b>Channel access.</b> Transmissions are requested as a report, an expedited datagram or ordinary traffic. A report or expedited datagram is granted once the channel has been

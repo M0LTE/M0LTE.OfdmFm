@@ -184,50 +184,51 @@ public class StationExchangeTests
     }
 
     [Fact]
-    public void Silences_Step_The_Format_Down_As_The_Protocol_Says_Same_Then_Two_Rungs_Slower_Then_First_Contact()
+    public void A_Path_That_Goes_Quiet_Is_Queried_And_The_Format_Does_Not_Step_Down()
     {
         // Station 1 hears one burst from station 2 (so it has its own estimate of that path, and no report), then station 2 goes away: nothing it sends is heard and nothing comes back.
-        // With no report every burst asks for one, and after each the station waits 3 s plus twice the burst's airtime: that is one silence. By the protocol the burst after one silence goes at the same format,
-        // after two two rungs slower than that, after three or more at first contact.
+        // The first bursts into the cut go at the settled format; the one that asks for a report gets no answer, so the station owes a query and leaves the format alone.
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
         rig.RunTo(6);
         rig.Send(2, 1, 1).Should().Be(SendResult.Accepted);
         rig.Run(12);
         a.Received.Should().ContainSingle();
-        rig.Channel.Link(rig.Nodes[0], rig.Nodes[1]).Gain = 0;
-        rig.Channel.Link(rig.Nodes[1], rig.Nodes[0]).Gain = 0;
+        rig.Channel.Link(a, b).Gain = 0;
+        rig.Channel.Link(b, a).Gain = 0;
         LinkAdaptation rules = rig.Stations[0].Adaptation;
         rules.TryGetNeighbour(2, out LinkNeighbour? far).Should().BeTrue();
         int first = StandardFormats.Slower(far!.Recommended!.Value, LinkAdaptation.Caution);
         first.Should().BeGreaterThan(StandardFormats.Slower(first, 2), "the steps must be visible");
         StandardFormats.Rate(first).Should().BeGreaterThan(StandardFormats.Rate(StandardFormats.FirstContact));
 
-        var formats = new List<int>();
-        var silences = new List<int>();
-        for (int k = 0; k < 5; k++)
+        int before = a.Transmitted.Count;
+        long queriesBefore = rig.Stations[0].QueriesSent;
+        for (int k = 0; k < 3; k++)
         {
             rig.Send(1, 2, 10 + k).Should().Be(SendResult.Accepted);
-            while (a.Transmitted.Count < k + 1)
-            {
-                rig.Run(0.5);
-            }
-
-            formats.Add(a.Transmitted[k].Event.Format);
-            SimTransmission tx = a.Transmissions[^1];
-            long due = tx.Start + tx.Length + Station.AnswerWaitSamples(tx.Length);
-            rig.Channel.Run(due - 1);
-            silences.Add(far.Silences);
-            rig.Channel.Run(due);
-            silences.Add(far.Silences);
+            rig.Run(10);
         }
 
-        formats.Should().Equal(first, first, StandardFormats.Slower(first, 2), StandardFormats.FirstContact, StandardFormats.FirstContact);
-        // The third silence makes the station forget where the address lives, so the fourth and fifth bursts go to everyone, ask for no report and add no silence.
-        silences.Should().Equal(0, 1, 1, 2, 2, 3, 3, 3, 3, 3);
-        rig.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(0);
-        a.Transmitted.Skip(3).Select(t => t.Event.Address).Should().OnlyContain(x => x == SimRig.Address(2));
-        far.ReportFormat.Should().BeNull();
+        a.Transmitted.Skip(before).Select(t => t.Event.Format).Should().OnlyContain(f => f == first, "the format does not step down");
+        rig.Stations[0].QueriesSent.Should().BeGreaterThan(queriesBefore, "the unanswered burst is followed by a query");
+        far.Silences.Should().Be(0, "the station no longer counts silences");
+        rig.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(2, "the address is not forgotten");
+
+        // Further datagrams wait while the query is owed: no more data goes into the cut.
+        int afterQueries = a.Transmitted.Count;
+        rig.Send(1, 2, 20).Should().Be(SendResult.Accepted);
+        rig.Run(15);
+        a.Transmitted.Count.Should().Be(afterQueries, "the datagram waits for the path to be queried");
+
+        // The path is back: the query is answered and the waiting datagram goes at the same format.
+        rig.Channel.Link(a, b).Gain = 1.0;
+        rig.Channel.Link(b, a).Gain = 1.0;
+        rig.Run(40);
+        b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(20, 30))).Should().BeTrue("the waiting datagram was delivered");
+        a.Transmitted.Skip(afterQueries).Select(t => t.Event.Format).Should().OnlyContain(f => f >= first, "the format does not fall after the restore");
+        far.ReportFormat.Should().NotBeNull("the query was answered with a report");
     }
 
     private static List<string> Scenario(int block, int seed, int noiseSeed = 5)

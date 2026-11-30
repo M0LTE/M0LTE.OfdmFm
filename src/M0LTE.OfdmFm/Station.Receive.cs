@@ -705,7 +705,7 @@ public sealed partial class Station
         NoteSenderOfHeader(header.Sender);
         if (header.Sender != _number)
         {
-            // A report for this station or a burst addressed to it answers the wait for a report; other bursts from it extend the wait.
+            // A report for this station or a burst addressed to it answers the wait for a report and clears any query owed; other bursts from it extend the wait.
             NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
         }
 
@@ -1375,6 +1375,12 @@ public sealed partial class Station
         }
 
         _link.HeardReport(h.Sender, h.Format, h.Failed, now);
+        if (h.ReportWanted && !IgnoresQueries)
+        {
+            // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
+            OweQueryAnswer(h.Sender, r.End);
+        }
+
         AdaptationCalled?.Invoke(new AdaptationCall(true, h.Sender, h.Destination, h.Format, false, [], now, null, false, new LinkReport(h.Format, h.Failed), null, null));
         RaisePathReport(h.Sender, h.Format, h.Failed, now);
 
@@ -1529,9 +1535,6 @@ public sealed partial class Station
     /// <summary>Why a station's addresses were forgotten, for the trace.</summary>
     private enum ForgetWhy
     {
-        /// <summary>Three bursts running met silence.</summary>
-        Silence,
-
         /// <summary>Ten minutes without a word.</summary>
         Unheard,
 
@@ -1556,8 +1559,8 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// Forgets where every address at station <paramref name="who"/> lives: the station was unheard for ten minutes, or three bursts running to it met silence. Each address the host has sent to
-    /// that lived there is told with <see cref="LinkState"/> (not located, <see cref="LinkStateEvent.Gone"/>); a datagram waiting for it goes to everyone from now on. The same for the silence case and for a number whose id changed.
+    /// Forgets where every address at station <paramref name="who"/> lives: the station was unheard for ten minutes, or its number changed hands. Each address the host has sent to
+    /// that lived there is told with <see cref="LinkState"/> (not located, <see cref="LinkStateEvent.Gone"/>); a datagram waiting for it goes to everyone from now on. The same for a number whose id changed.
     /// </summary>
     private void ForgetAddressesAt(int who, double now, ForgetWhy why)
     {
@@ -1574,7 +1577,6 @@ public sealed partial class Station
                     string address = DestText(q.Address);
                     Flow(why switch
                     {
-                        ForgetWhy.Silence => TraceText.LostAfterSilence(address),
                         ForgetWhy.Unheard => TraceText.LostUnheard(address),
                         ForgetWhy.Clash => TraceText.LostClash(address, who),
                         _ => TraceText.LostChangedHands(address, who),
@@ -1587,7 +1589,6 @@ public sealed partial class Station
         {
             Detail(TraceText.ForgotStation(who, why switch
             {
-                ForgetWhy.Silence => TraceWords.ForgotSilence,
                 ForgetWhy.Unheard => TraceWords.ForgotUnheard,
                 ForgetWhy.Clash => TraceWords.ForgotClash,
                 _ => TraceWords.ForgotHands,

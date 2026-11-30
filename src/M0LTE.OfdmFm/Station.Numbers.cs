@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm;
 //   bits for its station id. If it has heard all 63 it takes the one unheard longest. It does not listen first. A station with no identity has neither, and no burst is for it.
 //   In hearing of each other. A station that reads a burst header whose sender is its own number, when it is not transmitting and not inside its own mute tail, takes a new number and a new id at once. Nothing is announced.
 //   One rule for the rest. Every identification burst carries the sender's station id. For each number a station remembers the id last heard there and when. A different id on a known number means the number has changed hands or is held
-//   by two stations: what the station measured for it and the addresses it had there are forgotten exactly as three silences forget a station (the host is told the addresses have gone, and datagrams queued for them stay queued and go to everyone with For), and, if the earlier id was heard
+//   by two stations: what the station measured for it and the addresses it had there are forgotten as when a station is forgotten after ten minutes unheard (the host is told the addresses have gone, and datagrams queued for them stay queued and go to everyone with For), and, if the earlier id was heard
 //   inside ten minutes, a Clash is owed: an identification burst that names the number and the id heard more recently. The station named takes a new number. The Clash waits a random 0 to 10 s, then goes by the ordinary access rules, and does not move the identification clock. When a station sends a Clash, or decodes one, it forgets the id it had on record for the number.
 //
 // A burst the station had built and not yet put on air (handed to the audio layer and not keyed, or taken back and waiting) carries the old number in its header and its scrambler seed. It is not patched: it is discarded, what it held goes
@@ -340,7 +340,7 @@ public sealed partial class Station
         _idAt[number] = at;
     }
 
-    /// <summary>What the station measured for a number, the addresses it had there and what it owed that station are forgotten, as when three silences forget a station. The host is told the addresses have gone (<see cref="LinkStateEvent.Gone"/>); what was queued for them stays queued and goes to everyone with For.</summary>
+    /// <summary>What the station measured for a number, the addresses it had there and what it owed that station are forgotten, as when a station is forgotten after ten minutes unheard. The host is told the addresses have gone (<see cref="LinkStateEvent.Gone"/>); what was queued for them stays queued and goes to everyone with For.</summary>
     private void ForgetNumber(int who, double now, bool clash)
     {
         bool restored = false;

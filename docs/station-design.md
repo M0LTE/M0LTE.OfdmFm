@@ -90,7 +90,7 @@ After a burst with "report wanted", the sender owes a query if nothing is heard 
 
 ## G. Driving the adaptation rules
 
-- Verdict in: `HeardData(sender, dest, heardFormat, decoded, quality, now, footing, sudden, theirReport, capability)`. Quality from `TrackedReceiver.Quality`, or `PayloadReceiver.MeasureOpening` for a failed burst; footing from `LinkAdaptation.Footing`. A returned report owed to this station is a lone report: "failed" if `Failed`, else "drop". The station adds "asked": decoded, prelude says wanted, `ReportFor` has a value. The rules never read that flag.
+- Verdict in: `HeardDataClassified(sender, dest, heardFormat, decoded, quality, now, footing, sudden, theirReport, capability, loss)`, where `loss` is the row `LinkAdaptation.Classify` gives the burst from its per-symbol miss (the station's path; the public `HeardData` keeps the old sudden rule and the prototype's vectors). Quality from `TrackedReceiver.Quality`, or `PayloadReceiver.MeasureOpening` for a failed burst; footing from `LinkAdaptation.Footing`. A returned report owed to this station is a lone report: "failed" if `Failed`, else "drop"; a failed report also carries `NotHeld` when the row is a hit. The station adds "asked": decoded, prelude says wanted, `ReportFor` has a value. The rules never read that flag.
 - A lone report for this station: `HeardReport`. If it says failed, `BurstNotDecoded` is raised with the tags of the datagrams in this station's latest burst to that sender that ended before the report began. The station knows its own transmissions, so the attribution is exact.
 - Sending: `Choose(dest, now)` at the moment the station decides to go, `Sent(dest)` on `TransmitStarted`, `NoAnswer(dest)` when the answer wait runs out; the station owes a query rather than counting a silence. The prelude carries `ReportFor`.
 - `PathReport` comes from `HeardReport` and from a prelude with a recommendation; `LinkState` from `TryGetNeighbour` after each call, with "gone" after the library's ten-minute forgetting.
@@ -623,6 +623,33 @@ The measurement is kept per sender, by the station number the header carried, an
 **What replaces three silences.** The three-silences rule is removed: a burst that goes unanswered no longer sends the station to the slowest format, and no longer forgets where the neighbour's addresses live. Addresses are still forgotten after ten minutes unheard and when a station number changes hands. The pure rules class `LinkAdaptation` keeps its three-silences behaviour and its recorded prototype vectors; the station no longer calls it.
 
 **Results.** The ungated suite's query tests, by construction on the simulator: a path that is cut and stays cut (queries only, at doubling intervals with a spread, no long bursts, datagrams expire and the host is told); a single burst lost to an impulse on a good path (one query, answered, traffic continues at the same rate, nothing forgotten); a path that is cut and comes back (found again at the first answered query); a query that collides, asked again at a different moment and answered; and an older peer that ignores the bit, which reads the query as an ordinary report and does not answer. The eight-seed comparisons are in the pull request and in `docs/channel-sharing.md`, "After the query burst (#975)".
+
+## The classification of a failed burst, as fixed (30 November 2026)
+
+The receiver's per-symbol miss, which it already had for the sudden judgement, now places a failed data burst in one row of the design's table ("Telling them apart" in `docs/channel-sharing.md`). The row decides what the failure is allowed to change. The weaker path and too ambitious rows move the estimate and the margin; the hit rows leave both alone and the report carries the "not held" bit; the flutter row widens the margin by the flutter term. The thresholds are starting values and are stated with the code in `LinkAdaptation.Classify`.
+
+**The rows.** The first that applies, in this order:
+
+| Row | What the receiver saw | What it does |
+|---|---|---|
+| sudden | the existing judgement: quality collapsed at some point and did not come back | a hit: nothing is held against the path |
+| isolated symbols | one to three payload symbols more than four times the payload's median miss, with the median floored at 0.5, plus 0.5 | a hit: nothing is held against the path |
+| flutter | the payload's last third has a median miss more than twice the first third's, or the first more than twice the last's, or the path's steadiness term is over 3 dB with the opening not weak | the flutter term widens the margin |
+| hit at start | the opening not weak and the format failed at no faster than one that decoded within the last 30 s | a hit: nothing is held against the path |
+| weaker path | the opening's median carrier, measured across the band, more than 2 dB under the estimate after the 3 dB discount for a failed opening | the estimate moves and the margin rises, as for a failed burst today |
+| too ambitious | the opening not weak and the format not shown to work | the estimate moves and the margin rises, as they do today |
+
+The order matters: the hit rows are tried before the weaker path, so a burst that is both sudden and weak is put down to the sudden, because the collapse is the stronger evidence, and a burst with a few bad symbols is a hit even if its opening is down. Flutter comes before the path rows because a path that moves is not held against. A burst whose opening is not weak and whose format has never worked is too ambitious; one whose format worked recently is a hit at the start. Only a burst whose median carrier is down is a weaker path, so a few bad carriers do not make a path look weak.
+
+**The flutter term.** A path that flutters widens the margin without any burst being held against it. The receiver keeps, for each neighbour, an exponential average of how far the smoothed estimate's mean moved between decoded bursts: the mean of the estimate in decibels, after the burst has been folded in, less the mean at the previous decoded burst, absolute, with a weight of 0.2 on the new figure. That is `LinkNeighbour.SteadinessDb`. The margin the format choice is made with is `Margin + SteadinessDb`; the public `Margin` stays the figure the results steer. A steady path keeps the term near zero, so a path that is merely noisy does not look like flutter. The term is only added when the receiver's classification is in use: the public `HeardData` call leaves it out and keeps the prototype's figures.
+
+**The "not held" bit.** A failed report's header has one spare bit beside "failed" and "query". The receiver sets it when the failure is a hit: the estimate, margin and cap were not moved, and the sender should not hold the failure against the path. The sender reads the bit and records it (`LinkNeighbour.ReportNotHeld`), but the format choice does not depend on it: a hit's report recommends the same format the receiver would have recommended anyway, so the recommendation alone is enough. An older receiver ignores the bit and holds the failure as it did before. The bit is bit 1 of the burst-number field; "failed" is bit 3 and "query" is bit 2.
+
+**The trace.** A failed burst gets a Detail line for its row: "Put the failed burst from GB7RDG-1 down to flutter: the margin widens by 4 dB" (docs/trace.md). The flutter row gives the term it widens by; the hit rows say nothing is held against the path; the weaker path and too ambitious rows say what moves.
+
+**The API.** The public `LinkReport` gains the optional `NotHeld` flag and `BurstHeader.Report` gains the optional `notHeld` argument. `HeardReport` gains the optional `notHeld` argument. `LinkNeighbour` gains `SteadinessDb`, `HitRate` and `ReportNotHeld`. The station's own path is `HeardDataClassified`, which takes the row; the public `HeardData` keeps the old sudden rule and the prototype's recorded vectors. The version is 0.4.0.
+
+**The truth-versus-verdict table.** The gated loss runs record, for every failed burst, the simulator's ground truth cause and the receiver's row. The table is under "After the classification (#976)" in `docs/channel-sharing.md`.
 
 ## Decided (Tom, 26 November 2026)
 

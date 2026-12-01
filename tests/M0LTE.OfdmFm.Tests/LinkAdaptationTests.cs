@@ -158,6 +158,20 @@ public class LinkAdaptationTests
     }
 
     [Fact]
+    public void A_Path_Whose_Estimate_Moves_Widens_The_Margin_By_The_Flutter_Term()
+    {
+        var station = new LinkAdaptation(1);
+        double[] first = StationVectorFile.Profile(3).ToArray();
+        double[] second = first.Select(v => v * 0.1).ToArray();
+        station.HeardDataClassified(2, 1, 20, true, first, 0.0, 0.0, false, null, null, LossClass.Decoded);
+        station.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.SteadinessDb.Should().Be(0.0, "the first decoded burst has nothing to compare with");
+        station.HeardDataClassified(2, 1, 20, true, second, 1.0, 0.0, false, null, null, LossClass.Decoded);
+        nb.SteadinessDb.Should().BeGreaterThan(0.0, "the estimate moved between the two decoded bursts");
+        nb.EffectiveMargin.Should().BeGreaterThan(nb.Margin, "the format choice sees the margin plus the flutter term");
+    }
+
+    [Fact]
     public void Calls_On_A_Station_That_Is_Known_Do_Not_Allocate()
     {
         var station = new LinkAdaptation(1);

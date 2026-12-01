@@ -90,7 +90,7 @@ public class StationReceiveTests
 
         rig.Calls.Where(c => !c.IsReport).Should().OnlyContain(c => c.Decoded);
 
-        // Replaying the same measurements by hand, in burst order, into a fresh set of rules gives the same state and the same answers.
+        // Replaying the same measurements by hand, in burst order, into a fresh set of rules gives the same state and the same answers. The station's path is the classified one (#976), so the replay uses it too.
         var fresh = new LinkAdaptation(MixedStream.Me);
         foreach (Station.AdaptationCall c in rig.Calls)
         {
@@ -100,7 +100,7 @@ public class StationReceiveTests
             }
             else
             {
-                fresh.HeardData(c.Sender, c.Dest, c.Format, c.Decoded, c.Quality, c.Now, c.FootingDb, c.Sudden, c.TheirReport, c.Capability).Should().Be(c.Returned);
+                fresh.HeardDataClassified(c.Sender, c.Dest, c.Format, c.Decoded, c.Quality, c.Now, c.FootingDb, c.Sudden, c.TheirReport, c.Capability, c.Loss).Should().Be(c.Returned);
             }
         }
 

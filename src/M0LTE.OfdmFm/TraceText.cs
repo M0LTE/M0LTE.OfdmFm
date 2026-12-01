@@ -295,6 +295,20 @@ internal static class TraceText
         $"Measured {who}{(openingOnly ? " from the opening only" : "")}: signal {Db(signalDb)} dB, estimate now {DbTenth(estimateDb)} dB, margin {DbTenth(marginDb)} dB, path good for {Rate(kbit)} kbit/s"
         + $" [format {format.ToString(Inv)}, measurement {measurement.ToString(Inv)}{(pending is int p ? $", faster format {p.ToString(Inv)} waits for a second burst" : "")}{(cap is int c ? $", held to format {c.ToString(Inv)} after a failure" : "")}]";
 
+    /// <summary>What a failed burst was put down to, for the Detail trace: the row of the design's table. The flutter row gives the margin term it widens by.</summary>
+    internal static string Classified(string who, LossClass row, double? flutterDb = null) =>
+        row switch
+        {
+            LossClass.WeakerPath => $"Put the failed burst from {who} down to a weaker path: the estimate moves and the margin rises",
+            LossClass.Flutter => $"Put the failed burst from {who} down to flutter: the margin widens by {Db(flutterDb ?? 0)} dB",
+            LossClass.IsolatedSymbols => $"Put the failed burst from {who} down to isolated symbols: nothing is held against the path",
+            LossClass.Sudden => $"Put the failed burst from {who} down to sudden: nothing is held against the path",
+            LossClass.HitAtStart => $"Put the failed burst from {who} down to a hit at the start: nothing is held against the path",
+            LossClass.TooAmbitious => $"Put the failed burst from {who} down to too ambitious: the estimate moves and the margin rises",
+            LossClass.Decoded => $"Put the burst from {who} down as decoded",
+            _ => $"Put the failed burst from {who} down as not classified",
+        };
+
     /// <summary>The channel turned busy, and why.</summary>
     internal static string ChannelBusy(string cause) => $"Channel busy: {cause}";
 

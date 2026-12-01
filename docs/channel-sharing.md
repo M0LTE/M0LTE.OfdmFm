@@ -50,12 +50,12 @@ The receiver has more to go on than a pass or a fail, because it measures every 
 
 | What the receiver sees | Read as | What changes |
 |---|---|---|
-| Signal down across the band, at the opening and throughout | weaker path | the estimate follows it, as now |
+| Signal down across the band, at the opening and throughout | weaker path | the estimate follows it and the margin rises, as now |
 | Quality rising and falling within the burst, or burst to burst with no trend | flutter | the steadiness measure, and so the margin |
 | A few isolated bad symbols in an otherwise clean burst | impulse | a hit; nothing else |
 | Clean, then bad from some point to the end (the existing "sudden" judgement) | something landed on it | a hit; nothing else |
 | Opening as good as ever, payload failed, at a format that worked in the last 30 s | something landed on it at the start | a hit; nothing else |
-| Opening as good as ever, payload failed, at a format not shown to work | the format was too ambitious | the margin, as now |
+| Opening as good as ever, payload failed, at a format not shown to work | the format was too ambitious | the estimate and the margin, as now |
 
 The sender has its own evidence when nothing comes back:
 
@@ -995,3 +995,59 @@ The channel in the new scenario is held about a fifth of the time, 12.5% by the 
 - **One average day part.** The measured 10.3% to 18.5% by hour is represented by a single 12.5% pattern (the report's 13.3 less the gaps that cross an hour boundary). The busiest hour is not a separate case.
 
 None of this changes the station: the item was docs and simulator only, and the library's version is unchanged. The new scenarios are part of the gated tier and are run with the rest of it.
+## After the classification (#976)
+
+1 December 2026. The same 20 scenarios over seeds 1 to 8, before (0.3.15, main `b7f6b91` without this change) and after (0.4.0 on `b7f6b91` with it), both on the same machine. The 17 baseline scenarios are as before; the three measured-channel scenarios are #51's busy group. A failed burst is now put in one row of the design's table from its per-symbol miss: weaker path, flutter, isolated symbols, sudden, a hit at the start, or too ambitious. The weaker path and too ambitious rows move the estimate and the margin; a hit leaves both alone and the report carries the "not held" bit; the flutter row widens the margin by the flutter term. Every seed of both runs is in `docs/channel-sharing-baseline-by-seed-before-classification.md` and `docs/channel-sharing-baseline-by-seed-after-classification.md`.
+
+| Scenario | Offered | Delivered before / after | Fast airtime % before / after | Bursts lost to another station before / after | Airtime not decoded before / after | Falls before / after | Addresses lost before / after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| busy-144800 | 630 | 473 / 467 | 79 / 78 | 102 / 95 | 59.4 / 60.6 | 0 / 0 | 0 / 0 |
+| busy-144800-carrier | 630 | 466 / 465 | 64 / 64 | 110 / 99 | 95.8 / 95.5 | 0 / 0 | 0 / 0 |
+| busy-off-carrier | 630 | 573 / 552 | 85 / 85 | 20 / 17 | 18.7 / 26.1 | 0 / 0 | 0 / 0 |
+| flutter-20hz-0.5 | 306 | 244 / 259 | 50 / 49 | 16 / 14 | 20.1 / 15.4 | 0 / 0 | 0 / 0 |
+| flutter-20hz-0.9 | 306 | 250 / 265 | 48 / 45 | 17 / 13 | 18.5 / 13.3 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.5 | 306 | 234 / 236 | 55 / 55 | 15 / 14 | 22.4 / 21.3 | 0 / 0 | 0 / 0 |
+| flutter-3hz-0.9 | 306 | 246 / 261 | 57 / 53 | 16 / 10 | 20.5 / 15.7 | 0 / 0 | 0 / 0 |
+| flutter-off | 306 | 262 / 264 | 72 / 71 | 16 / 16 | 13.5 / 13.4 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.5 | 306 | 246 / 257 | 53 / 50 | 16 / 10 | 19.9 / 15.4 | 0 / 0 | 0 / 0 |
+| flutter-sweep-0.9 | 306 | 249 / 261 | 48 / 45 | 15 / 10 | 19.3 / 15.4 | 0 / 0 | 0 / 0 |
+| hidden-impulses | 807 | 539 / 565 | 49 / 15 | 82 / 115 | 97.6 / 213.2 | 0 / 12 | 0 / 0 |
+| hidden-off | 807 | 731 / 731 | 74 / 74 | 60 / 60 | 37.9 / 37.9 | 0 / 0 | 0 / 0 |
+| impulses-heavy | 630 | 369 / 343 | 1 / 0 | 55 / 60 | 252.4 / 251.4 | 7 / 3 | 0 / 0 |
+| impulses-light | 630 | 520 / 533 | 71 / 70 | 28 / 29 | 30.7 / 29.4 | 0 / 0 | 0 / 0 |
+| impulses-moderate | 630 | 471 / 488 | 38 / 32 | 32 / 25 | 52.2 / 49.9 | 0 / 0 | 0 / 0 |
+| impulses-off | 630 | 557 / 553 | 84 / 84 | 30 / 15 | 22.5 / 24.3 | 0 / 0 | 0 / 0 |
+| step-12db | 517 | 450 / 449 | 39 / 36 | 26 / 31 | 27.7 / 27.7 | 0 / 0 | 0 / 0 |
+| step-off | 517 | 468 / 462 | 81 / 81 | 13 / 18 | 15.6 / 16.3 | 0 / 0 | 0 / 0 |
+| three-impulses | 624 | 345 / 372 | 25 / 13 | 89 / 91 | 184.7 / 238.7 | 0 / 12 | 0 / 0 |
+| three-off | 624 | 556 / 556 | 71 / 71 | 60 / 60 | 29.1 / 29.1 | 0 / 0 | 0 / 0 |
+| **All 20** | **10448** | **8249 / 8339** | **49 / 41** | **818 / 802** | **1058.5 / 1210.0** | **7 / 27** | **0 / 0** |
+
+Over all 20 scenarios the 10448 offered datagrams delivered 8249 before and 8339 after, a rise of 90 (1.1 percent); the fast-format share of airtime fell from 49 to 41 percent; the airtime on bursts not decoded rose from 1058.5 to 1210.0 seconds; the falls to the slowest format rose from 7 to 27; no addresses were lost on either side. The 17 baseline scenarios alone delivered 6737 to 6855 (1.8 percent), with the fast share 44 to 36 percent and the airtime 884.6 to 1027.8 seconds. The three measured-channel scenarios delivered 1512 to 1484 (1.9 percent) with the fast share unchanged at 75 percent: the measured channel itself is held (473 to 467 and 466 to 465), and the carrier-indication control fell 573 to 552 (3.7 percent).
+
+### The truth against the verdict
+
+Every failed burst in the after runs has a ground truth cause from the simulator and, where the receiver's verdict was applied, a row from the classification. The table counts them over the 160 after runs. "Not heard" is a burst whose header did not reach a verdict; "decoded" is a burst the receiver's own row called decoded, which a failed burst should not be.
+
+| Ground truth | not heard | decoded | weaker path | flutter | isolated symbols | sudden | hit at start | too ambitious | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| path too weak for the format | 34 | 0 | 67 | 0 | 0 | 0 | 94 | 117 | 312 |
+| another station's burst | 628 | 0 | 39 | 13 | 1 | 12 | 79 | 30 | 802 |
+| a fade | 10 | 0 | 82 | 4 | 0 | 0 | 30 | 22 | 148 |
+| an impulse | 121 | 0 | 154 | 105 | 16 | 37 | 58 | 38 | 529 |
+| none of these | 25 | 0 | 0 | 1 | 0 | 0 | 3 | 1 | 30 |
+| **Total** | **818** | **0** | **342** | **123** | **17** | **49** | **264** | **208** | **1821** |
+
+Of the 1821 failed bursts, 818 were not heard and 1003 were classified (55.1 percent). Under the mapping used here, a path-too-weak burst is consistent with a weaker-path row, another station's burst or an impulse with isolated symbols, sudden or hit at start, and a fade with flutter; "none of these" has no expected row and is left out. On that mapping 274 of 1791 (15.3 percent) were consistent with the truth. The reorder moved the impulse row: 154 of the 529 impulses are still called a weaker path (29 percent, against 38 percent before the reorder), and 111 are a hit row. The path-too-weak row is the poorest: only 67 of the 278 classified are called a weaker path, 94 are a hit at the start and 117 too ambitious, because the opening is not 2 dB down even when the path is too weak for the format. A fade is still mostly a weaker path (82 of 148) and only 4 are flutter. Another station's burst is mostly not heard (628 of 802); of the 174 heard, 92 are a hit row, 79 of them at the start. The thresholds are still first cuts.
+
+### What the comparison shows
+
+The claims the brief asked to test. Under impulses the group delivered 1917 before and 1917 after: light 520 to 533 and moderate 471 to 488 gained, heavy 369 to 343 lost 7 percent. The group's fast share held (28 to 29 percent), its airtime on lost bursts fell slightly (357.8 to 355.0 seconds), and its falls fell from 7 to 3. So the impulse claim is now met at the group level, but the heavy scenario is a real regression. The steady 12 dB step is held: 450 delivered before and 449 after, 39 to 36 percent fast, the same 27.7 seconds on lost bursts, and no falls. The fluttering path is held and improved: all six flutter scenarios delivered more (1731 to 1803 over the group), the fast share moved 55 to 53 percent, the airtime on lost bursts fell from 134.2 to 109.9 seconds, and there were no falls.
+
+The costs are in the shared channel and the control. The three-station and hidden-station scenarios delivered more (901 to 928 and 1270 to 1296) but their fast share fell (42 to 28 and 61 to 31 percent) and their airtime on lost bursts rose (213.8 to 267.8 and 135.5 to 251.1 seconds), with 12 falls each. The `busy-off-carrier` control, a quiet channel with the host's carrier indication on, fell from 573 to 552 delivered (3.7 percent) and spent 18.7 to 26.1 seconds on lost bursts; that is the clearest regression. The heavy impulse scenario lost 26 datagrams (7 percent). The fall count rose from 7 to 27, all in the shared-channel scenarios.
+
+The truth table shows where the classification still fails. The reorder did what it was asked to do for impulses: 154 of the 529 impulse-caused failures are still called a weaker path (29 percent, against 38 percent before the reorder), and 111 are a hit row. But the overall consistency is 15.3 percent, below the first cut's 17.2 percent, because the path-too-weak row is worse: only 67 of the 278 classified are a weaker path, 94 are a hit at the start and 117 too ambitious. A fade is still mostly a weaker path (82 of 148) and only 4 are flutter. The hit-at-start test is too loose on a real weak path, and the median-carrier test does not separate it from a hit.
+
+The thresholds are still first cuts. The next change should tighten the hit-at-start test and add the same-direction-over-more-than-one-burst test for a weaker path, and should look at the busy control's 3.7 percent.
+
+The "not held" bit is a failed report's header bit 1. The receiver sets it when the failure is a hit and the estimate, margin and cap were left alone. The sender reads it and records it, but the format choice does not depend on it: a hit's report recommends the same format the receiver would have recommended anyway. An older receiver ignores the bit and holds the failure as it did before. The public API additions are `LinkReport.NotHeld`, `BurstHeader.Report`'s `notHeld` argument and `HeardReport`'s `notHeld` argument; the new figures are `LinkNeighbour.SteadinessDb`, `HitRate` and `ReportNotHeld`. The version is 0.4.0.

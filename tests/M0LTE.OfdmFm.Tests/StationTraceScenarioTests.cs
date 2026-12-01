@@ -231,14 +231,14 @@ public class StationTraceScenarioTests
     {
         (TraceTap s1, TraceTap s2, TraceTap s3) = TraceScenarios.Interference();
 
-        // The burst from S1 (a long one at 42.9 kbit/s) was keyed over by S3 half way through: S2 heard it, could not decode it, knew something else had landed on it, and told S1.
-        s2.LinesAt(TraceLevel.Flow).SkipWhile(l => !l.StartsWith("  63.90  Heard S1 but could not decode", StringComparison.Ordinal)).Take(3).Should().Equal(
-            "  63.90  Heard S1 but could not decode it",
-            "  63.90  Something else landed on the burst from S1: not used to judge the path",
-            "  63.91  Told S1 its burst was not decoded: it can send at 42.9 kbit/s");
+        // The burst from S1 (a long one at 37.9 kbit/s) was keyed over by S3 half way through: S2 heard it, could not decode it, knew something else had landed on it, and told S1.
+        s2.LinesAt(TraceLevel.Flow).SkipWhile(l => !l.StartsWith("  64.32  Heard S1 but could not decode", StringComparison.Ordinal)).Take(3).Should().Equal(
+            "  64.32  Heard S1 but could not decode it",
+            "  64.32  Something else landed on the burst from S1: not used to judge the path",
+            "  64.32  Told S1 its burst was not decoded: it can send at 37.9 kbit/s");
         s2.Texts.Should().Contain("Owing S1 a report: its burst was not decoded");
-        s2.LinesAt(TraceLevel.Flow).Should().Contain("  21.20  Path from S1 is good for 42.9 kbit/s (was 33.5)", "an earlier burst raised the rate");
-        s1.LinesAt(TraceLevel.Flow).Should().Contain("  64.32  Told by S2: our burst was not decoded, we can send at 42.9 kbit/s");
+        s2.LinesAt(TraceLevel.Flow).Should().Contain("  21.20  Path from S1 is good for 37.9 kbit/s (was 33.5)", "an earlier burst raised the rate");
+        s1.LinesAt(TraceLevel.Flow).Should().Contain("  64.74  Told by S2: our burst was not decoded, we can send at 37.9 kbit/s");
         s1.Texts.Should().Contain("Told the host that its burst to S2 was not decoded: 1 datagram");
         s1.Texts.Should().NotContain(t => t.StartsWith("Holding ordinary traffic", StringComparison.Ordinal), "the report gave S1 the turn instead of holding it off");
 

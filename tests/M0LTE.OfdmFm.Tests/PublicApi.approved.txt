@@ -36,7 +36,7 @@ namespace M0LTE.OfdmFm
         public int Version { get; init; }
         public static M0LTE.OfdmFm.BurstHeader Data(int sender, int destination, int format, int payloadSymbols, int burstNumber) { }
         public static M0LTE.OfdmFm.BurstHeader Identification(int sender, int format, int payloadSymbols, int burstNumber) { }
-        public static M0LTE.OfdmFm.BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed) { }
+        public static M0LTE.OfdmFm.BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed, bool notHeld = false) { }
     }
     public static class BurstHeaderCodec
     {
@@ -226,7 +226,7 @@ namespace M0LTE.OfdmFm
         public int Number { get; }
         public M0LTE.OfdmFm.LinkChoice Choose(int dest, double now) { }
         public M0LTE.OfdmFm.LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, System.ReadOnlySpan<double> quality, double now, double? footingDb = default, bool sudden = false, M0LTE.OfdmFm.LinkReport? theirReport = default, int? capability = default) { }
-        public void HeardReport(int sender, int? recommended, bool failed, double now) { }
+        public void HeardReport(int sender, int? recommended, bool failed, double now, bool notHeld = false) { }
         public void NoAnswer(int dest) { }
         public int? ReportFor(int dest) { }
         public void Sent(int dest) { }
@@ -271,6 +271,7 @@ namespace M0LTE.OfdmFm
         public int? Capability { get; }
         public System.ReadOnlySpan<double> EstimateDb { get; }
         public int Good { get; }
+        public double HitRate { get; }
         public double? LastHeard { get; }
         public double Margin { get; }
         public double? MeasuredAt { get; }
@@ -278,8 +279,10 @@ namespace M0LTE.OfdmFm
         public int? Pending { get; }
         public int? Recommended { get; }
         public int? ReportFormat { get; }
+        public bool ReportNotHeld { get; }
         public double? ReportTime { get; }
         public int Silences { get; }
+        public double SteadinessDb { get; }
         public int? Told { get; }
         public int Unanswered { get; }
     }
@@ -293,9 +296,10 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct LinkReport : System.IEquatable<M0LTE.OfdmFm.LinkReport>
     {
-        public LinkReport(int? Format, bool Failed) { }
+        public LinkReport(int? Format, bool Failed, bool NotHeld = false) { }
         public bool Failed { get; init; }
         public int? Format { get; init; }
+        public bool NotHeld { get; init; }
     }
     public readonly struct LinkStateEvent : System.IEquatable<M0LTE.OfdmFm.LinkStateEvent>
     {

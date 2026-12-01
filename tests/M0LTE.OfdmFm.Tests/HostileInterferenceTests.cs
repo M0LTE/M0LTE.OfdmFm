@@ -40,17 +40,18 @@ public class HostileInterferenceTests
     }
 
     [Fact]
-    public void A_Weaker_Station_Keying_Over_A_Burst_At_The_Format_The_Warm_Up_Settles_On_Is_Recorded_As_The_Path_Failing()
+    public void A_Weaker_Station_Keying_Over_A_Burst_At_The_Format_The_Warm_Up_Settles_On_Is_Ridden_Over()
     {
-        // Before packet-net/pdn-soundmodem#899 the warm-up settled on format 26 and a burst 10 dB weaker was ridden over (noise 17 dB under it). The ordinary wait moves every send 0.8 s later and
-        // the warm-up now settles on format 27, where the same interferer is not ridden over: the burst is lost and the rules read it as the path failing. This records that outcome; it is a
-        // finding of the access-rule change, not a tuned comparison.
+        // Before packet-net/pdn-soundmodem#899 the warm-up settled on format 26 and a burst 10 dB weaker was ridden over (noise 17 dB under it). The ordinary wait moved every send 0.8 s later and
+        // the warm-up settled on format 27, where the same interferer was not ridden over. The classification of failed bursts (#976) leaves a hit's estimate and margin alone, and the flutter term
+        // widens the margin for a path that moves; the warm-up now settles on format 26 again, where the same interferer is ridden over and the burst decodes. This records that outcome; it is a
+        // finding of the classification, not a tuned comparison.
         HostileScenarios.Interference r = Run(0.5, -10);
         r.BurstFound.Should().BeTrue();
-        r.Decoded.Should().BeFalse("at format 27 a burst 10 dB weaker leaves noise 17 dB under it, which this format does not ride over");
+        r.Decoded.Should().BeTrue("at format 26 a burst 10 dB weaker leaves noise 17 dB under it, which this format rides over");
         r.Sudden.Should().BeFalse();
-        r.ReportedFailed.Should().BeTrue();
-        r.BigArrived.Should().BeFalse();
+        r.ReportedFailed.Should().BeFalse("nothing failed, so no failed report was owed");
+        r.BigArrived.Should().BeTrue("the burst decoded, so its datagram arrived");
     }
 
     [Fact]

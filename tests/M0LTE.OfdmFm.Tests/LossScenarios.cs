@@ -36,7 +36,8 @@ internal sealed record LossRun(
 /// <summary>
 /// The baseline scenarios (docs/channel-sharing.md, "Baseline: how the station behaves today"): steady traffic both ways for minutes of simulated time, with and without each impairment of the simulated channel, run over the same eight
 /// seeds and measured the same way. Nothing here changes the station; it records what the station does. The hosts resend nothing, so every loss on the air shows as a datagram not delivered. The capture model is the default one
-/// (assumed, never measured), the carrier indication is off (the station's own detector only), as in the other hostile scenarios.
+/// (assumed, never measured), the carrier indication is off (the station's own detector only), as in the other hostile scenarios, except in the busy group, which adds the measured 144.800 MHz channel with and without it
+/// (docs/channel-sharing.md, "The measured channel in the simulator").
 /// </summary>
 internal static class LossScenarios
 {
@@ -58,7 +59,7 @@ internal static class LossScenarios
     /// <summary>
     /// The outside carriers' level on the measured 144.800 MHz channel: 0 dB against <see cref="SimChannel.ReferenceRms"/>, the level of one of the scenario's own bursts at path gain 1, and 48 dB above the control's path. The
     /// listening station measures no levels and counts only carriers that quiet its receiver's hiss, so the outside stations are taken to be strong; this is the strength the three-station scenarios give their strongest path. What it
-    /// cannot show is a channel of weak outside stations, which the report cannot describe either (docs/channel-sharing.md, "What the measured channel changes").
+    /// cannot show is a channel of weak outside stations, which the report cannot describe either (docs/channel-sharing.md, "The measured channel in the simulator").
     /// </summary>
     public const double ForeignLevelDb = 0.0;
 

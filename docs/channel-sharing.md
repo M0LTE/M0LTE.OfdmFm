@@ -114,7 +114,7 @@ Changed:
 Every threshold here is a starting value, and the reading could not supply better ones. Three sources of real figures:
 
 1. **The trace** (#925) should say, for every lost burst, which row of the tables it was put in. A day on the air then gives the split nobody has published.
-2. **Listening.** A receiver left on a busy 2 m packet frequency gives how often and for how long others hold the channel, how many bursts on it cannot be decoded, and how that moves through a day, with no transmitting at all. Tom's suggestion: a public web receiver, through the OpenWebRX client pdn-soundmodem already has. In England the 2 m packet frequencies are 144.925, 144.9375 and 144.950 MHz, with APRS on 144.800. A web receiver's audio has been through its own demodulator and compression, so it will say little about impulsive noise; that needs a receiver of our own.
+2. **Listening.** A receiver left on a busy 2 m packet frequency gives how often and for how long others hold the channel, how many bursts on it cannot be decoded, and how that moves through a day, with no transmitting at all. Tom's suggestion: a public web receiver, through the OpenWebRX client pdn-soundmodem already has. In England the 2 m packet frequencies are 144.925, 144.9375 and 144.950 MHz, with APRS on 144.800. A web receiver's audio has been through its own demodulator and compression, so it will say little about impulsive noise; that needs a receiver of our own. **1 December 2026:** a listening station has been doing this since 27 November, and its figures are in "What a real 2 m channel looks like" below.
 3. **The field trial** (#917), with its aircraft.
 
 In simulation the design is judged as before: eight seeds each, three stations and a hidden station, now with impulses and a fluttering path added to the simulated channel. The claims to test: a busy or noisy channel no longer drags links to the slowest format; a quiet two-station link is no slower than today; and a fluttering path settles at a rate it can hold.
@@ -929,3 +929,57 @@ Over all 17 scenarios the totals are delivered 6735 to 6753 (+0.27 percent), bur
 The query holds traffic while it is owed, and in its first version two stations that fell silent together asked at the same sample: every query collided and both queues stalled for the rest of the run. On seed 8 that took `impulses-off` from 63 delivered to 5 and `impulses-light` from 55 to 5, with 67 datagrams still queued at the end of the former. The spread separates the retries: on the same seed `impulses-off` delivers 63 with 3 queries and `impulses-light` 55 with 4, and neither queue is left full. `impulses-heavy` seed 8 still falls from 46 to 32 delivered, the one large per-seed movement left; its scenario total is 379 to 372, and the loss is on the air, not in the queue (nothing dropped or queued at the end). Its after run sends 54 bursts and 39.3 seconds of airtime against 65 bursts and 136.1 seconds before, and spends 14.7 seconds on bursts that were never heard against 46.9: under heavy impulses the query holds datagrams back and spends far less airtime, so fewer of them get a chance to be heard. Recorded, not tuned.
 
 The brief's stop thresholds are per scenario, and no scenario's delivered total crosses them. The addresses lost and the falls to the slowest format both fall overall (3 to 0 and 11 to 9), which is the intended effect of replacing the three-silences rule. The other query tests are by construction on the simulator: a path that is cut and stays cut (queries only, datagrams wait and expire), a burst lost to an impulse (one query, answered, the same rate), a path cut and restored (found again at the first answered query), two stations that query at once (the spread separates them and the queues move), and an older peer that ignores the bit (it reads the query as a report, answers nothing, and the sender asks again).
+
+## The measured channel in the simulator (#914)
+
+1 December 2026. The evidence above is from a real channel; the 17 scenarios are of a simulated one. **None of the 17 was changed**: their traffic, paths and impairments are as they were, so every table above still stands. What was missing was outside traffic. The 17 scenarios are a quiet channel shared only by the stations in the scenario, which is the right control for the access and rate rules and the wrong model of a channel that is 13 percent held by a hundred other senders.
+
+### Where the assumptions and the measurements disagree
+
+| | Measured, 144.800 | Simulated control (two stations) | What it means |
+|---|---:|---:|---|
+| Channel held | 13.3% by others | 8.6% by the two stations | The control has nothing else on it. A pair sharing 144.800 adds its own 9% to the 13.3%, so the channel would be held about a fifth of the time. |
+| Bursts an hour | 344 | 684 | The measured channel has half the bursts, each three times as long. |
+| Burst length, mean | 1.39 s | 0.45 s | A 100-byte datagram against one or two whole AX.25 frames plus the transmitter's key-up. |
+| Gap between bursts, median | 3.45 s | 2.8 s by the draw (mean 4 s), one burst every 5.3 s as it goes on the air | Closer, but the shapes differ below. |
+| Gaps under 0.5 s | 22% | about 12% of the draws | The control's datagrams are drawn independently; the measured channel's are bunched. |
+| Bursts that ran together | 35% joined | 30 of 547 bursts lost to another station (5.5%) | Not like for like: `joined%` counts a property of the burst heard (two frames or a level step), while the simulator counts our bursts lost to another. Most measured run-together is one sender's own frames. |
+| Senders | 114 callsigns in 89 h | 2 | APRS is many one-shot senders; the scenarios are a conversation. |
+
+So the simulator's two loudest assumptions are about the traffic it does not have: no outside senders at all, and its own bursts are short. The first is corrected here. The second is what the control's traffic is (100-byte datagrams at the pair's rate) and is left alone: changing it would move every figure in this document, and the measured channel's burst length belongs to the outside traffic, which the new scenario carries.
+
+### What was added
+
+An impairment, `ForeignTrafficModel`, and three scenarios in a `busy` group:
+
+- **The impairment.** Carriers from outside the scenario at a receiver: 1200-baud Bell 202 AFSK (1200 Hz mark, 2200 Hz space), the sound a 2 m packet channel makes, in bursts whose lengths are exponential with the measured mean of 1.39 s above the report's 0.15 s floor (so median 1.01 s and p90 3.00 s against 2.92 measured), and whose gaps are drawn from the measured histogram of 29,531 gaps. Each receiver has its own stream, since two stations in different places need not hear the same outside stations. The carrier is at 0 dB against the reference burst, 48 dB above the control's path: the report has no levels, and it counts only carriers that quiet its receiver's hiss, so the outside stations are strong. The carrier goes through the simulator's capture model like any other signal; being AFSK, it is not this modem's own signal and does not decode as one.
+- **`busy-144800`.** The control's two stations, path and traffic, with the outside carriers at both receivers.
+- **`busy-off-carrier`.** The same control with the host's carrier indication on, as pdn-soundmodem's audio carrier sense gives it, with 100 ms notice.
+- **`busy-144800-carrier`.** Both together: the measured channel, heard by a station with a carrier indication.
+
+### What they show
+
+Seeds 1 to 8, the same measurement as the tables above:
+
+| Scenario | Offered | Delivered | Bytes a second | Own airtime | Bursts | Not decoded | of which another station's | of those, an outside carrier | Silences |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `impulses-off` (the control) | 630 | 557 (88.4%) | 19.3 | 8.55% | 547 | 64 | 30 | 0 | 5 |
+| `busy-144800` | 630 | 473 (75.1%) | 16.4 | 9.20% | 539 | 134 | 102 | 84 | 26 |
+| `busy-off-carrier` | CARRIER_OFF | | | | | | | 0 | |
+| `busy-144800-carrier` | CARRIER_ON | | | | | | | | |
+
+Without a carrier indication the outside channel costs 84 of the 630 datagrams, 13.3 points of delivery, and every one of the 84 was lost on the air: 84 of the 539 bursts (15.6%) ran into an outside carrier and all 84 failed. The path-too-weak losses are unchanged (31), so the whole difference is contention. This is the design's "a carrier the modem cannot decode is invisible without a carrier indication from the radio" measured, and the 15.6 percent is its size: the station's own detector found some of the outside carriers and keyed into the rest. A station that heard every one would have run only into the carriers that started during its own burst.
+
+With the host's carrier indication CARRIER_TEXT.
+
+The channel in the new scenario is held about a fifth of the time, 12.5% by the outside traffic by construction and 9.2% by our two stations: the measured channel plus a pair like the control's. The outside bursts are the measured lengths and gaps; our own are the control's. That is the measured channel as near as a measured histogram, a mean burst length and one level can make it.
+
+### What is still not modelled
+
+- **Levels.** The report has none, so every outside carrier is at one strong level. On a real channel the stations near the listening point are strong and the distant ones weak, and the weak ones would be heard by the detector less often.
+- **One pattern for every receiver.** Each receiver's outside stream is drawn from the same distributions but is otherwise independent: the two ends do not share one set of senders, and there is no hidden-station arrangement behind it.
+- **No quieting.** An FM receiver's noise falls while a carrier is present; the simulator's path noise does not, so the outside carrier is heard only as audio, not as a quieter receiver. The open-receiver model exists but is not used by these scenarios.
+- **Only one kind of outside carrier.** All of it is Bell 202 AFSK. Voice, other data modes and the 18% of measured carriers with no packet tone are not modelled; the station's detector sees AFSK only.
+- **One average day part.** The measured 10.3% to 18.5% by hour is represented by a single 12.5% pattern (the report's 13.3 less the gaps that cross an hour boundary). The busiest hour is not a separate case.
+
+None of this changes the station: the item was docs and simulator only, and the library's version is unchanged. The new scenarios are part of the gated tier and are run with the rest of it.

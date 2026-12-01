@@ -806,11 +806,11 @@ internal sealed class SimChannel
             Schedule(start + data.Length, () => n.OpenCarriers--);
         }
 
-        if (n.CarrierDelaySamples is not null)
+        if (n.CarrierDelaySamples is { } delay)
         {
             SimNode r = n;
-            Schedule(start, () => Carrier(r, +1));
-            Schedule(start + data.Length, () => Carrier(r, -1));
+            Schedule(start + delay, () => Carrier(r, +1));
+            Schedule(start + data.Length + delay, () => Carrier(r, -1));
         }
 
         Schedule(source.NextStart, () => ForeignEdge(n));

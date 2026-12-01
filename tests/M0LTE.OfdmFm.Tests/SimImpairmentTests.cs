@@ -107,6 +107,40 @@ public class SimImpairmentTests
     }
 
     [Fact]
+    public void The_Measured_144_800_Model_Has_The_Measured_Gaps_And_Rate()
+    {
+        ForeignTrafficModel model = ForeignTrafficModel.Measured144800(0);
+        model.MeanGapSeconds.Should().BeApproximately(9.70, 0.01);
+        model.MeanBurstSeconds.Should().Be(1.39);
+
+        // The report's own cycle: 1.39 s of burst and 9.70 s of gap is one burst every 11.09 s, 325 an hour against the 344 the report measured; the difference is the gaps that cross an
+        // hour boundary and so are in neither its histogram nor its mean. The duty cycle the model runs at is 12.5 percent, the report's 13.3 less the same boundary effect.
+        (3600 / (model.MeanBurstSeconds + model.MeanGapSeconds)).Should().BeApproximately(325, 1);
+        (100 * model.MeanBurstSeconds / (model.MeanBurstSeconds + model.MeanGapSeconds)).Should().BeApproximately(12.5, 0.1);
+    }
+
+    [Fact]
+    public void Outside_Carriers_Are_Bursts_Of_At_Least_The_Reports_Floor_At_The_Given_Level()
+    {
+        var source = new ForeignSource(ForeignTrafficModel.Measured144800(0), 5);
+        long previousEnd = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            (long start, float[] data) = source.Take();
+            start.Should().BeGreaterThanOrEqualTo(previousEnd, "the bursts follow one another");
+            double seconds = data.Length / 48000.0;
+            seconds.Should().BeGreaterThanOrEqualTo(0.149);
+            seconds.Should().BeLessThanOrEqualTo(ForeignTrafficModel.MaxBurstSeconds + 0.001);
+            double rms = Math.Sqrt(data.Sum(v => (double)v * v) / data.Length);
+            rms.Should().BeApproximately(SimChannel.ReferenceRms, SimChannel.ReferenceRms * 0.03, "a level of 0 dB is the reference burst's root mean square");
+            previousEnd = start + data.Length;
+        }
+
+        source.Bursts.Should().BeInAscendingOrder(b => b.Start);
+        source.Overlaps(0, previousEnd).Should().BeTrue();
+    }
+
+    [Fact]
     public void The_Share_Of_Events_That_Are_Trains_Follows_The_Probability_Within_Four_Standard_Deviations()
     {
         ImpulseSource s = Run(new ImpulseModel(2, 0, 0.3), 13, 1000);

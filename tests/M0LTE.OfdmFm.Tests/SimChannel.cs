@@ -62,6 +62,9 @@ internal sealed class SimNode
     /// <summary>Impulsive noise on this station's receiver input (see <see cref="ImpulseModel"/>). Null (the default): none. Set before <see cref="SimChannel.Run"/>.</summary>
     public ImpulseModel? Impulses { get; set; }
 
+    /// <summary>Carriers from outside the scenario, heard but not readable (see <see cref="ForeignTrafficModel"/>). Null (the default): none. Set before <see cref="SimChannel.Run"/>.</summary>
+    public ForeignTrafficModel? Foreign { get; set; }
+
     /// <summary>An unsquelched FM receiver (see <see cref="OpenReceiverModel"/>): hiss with no carrier, quieting while one is present. Null (the default): the receiver's noise is the paths' own (<see cref="SimLink.NoiseRms"/>). Set before <see cref="SimChannel.Run"/>.</summary>
     public OpenReceiverModel? OpenReceiver { get; set; }
 
@@ -150,6 +153,7 @@ internal sealed class SimNode
     internal CurveFilter? ReceiveCurveFilter;
     internal Random? CaptureRandom;
     internal ImpulseSource? ImpulseStream;
+    internal ForeignSource? ForeignStream;
     internal OpenReceiverNoise? OpenNoise;
 
     /// <summary>The impulses this receiver has been given so far, in order, when <see cref="Impulses"/> is set (ground truth for a test).</summary>
@@ -157,6 +161,9 @@ internal sealed class SimNode
 
     /// <summary>Whether an impulse overlapped the samples from <paramref name="from"/> up to <paramref name="to"/> at this receiver.</summary>
     public bool ImpulseOverlaps(long from, long to) => ImpulseStream?.Overlaps(from, to) ?? false;
+
+    /// <summary>Whether an outside carrier overlapped the samples from <paramref name="from"/> up to <paramref name="to"/> at this receiver.</summary>
+    public bool ForeignOverlaps(long from, long to) => ForeignStream?.Overlaps(from, to) ?? false;
 
     /// <summary>Every burst that reached this receiver, with what the path did to it, when <see cref="SimChannel.RecordDeliveries"/> is set.</summary>
     public List<SimDelivery> Deliveries { get; } = [];
@@ -766,6 +773,13 @@ internal sealed class SimChannel
             n.ImpulseStream = new ImpulseSource(impulses, unchecked((_seed * 15485863) + (n.Index * 2038) + 29));
         }
 
+        if (n.ForeignStream is null && n.Foreign is { } foreign)
+        {
+            n.ForeignStream = new ForeignSource(foreign, unchecked((_seed * 104729) + (n.Index * 7907) + 37));
+            SimNode node = n;
+            Schedule(n.ForeignStream.NextStart, () => ForeignEdge(node));
+        }
+
         if (n.OpenNoise is null && n.OpenReceiver is { } open)
         {
             n.OpenNoise = new OpenReceiverNoise(unchecked((_seed * 7919) + (n.Index * 17) + 5), open.HissBandHz, _block);
@@ -778,6 +792,28 @@ internal sealed class SimChannel
                 l.Noise = new FmNoise(unchecked((_seed * 7919) + (from.Index * 131) + (n.Index * 17) + 3), l.NoiseRms);
             }
         }
+    }
+
+    /// <summary>Puts the outside carrier due at the clock into the receiver's audio, and schedules the one after it. The carrier is at the receiver when its first sample is, so it needs no path delay; a carrier indication follows it as it would follow one of the stations', with the same notice.</summary>
+    private void ForeignEdge(SimNode n)
+    {
+        ForeignSource source = n.ForeignStream!;
+        (long start, float[] data) = source.Take();
+        n.Heard.Add(new Incoming { Start = start, Data = data, Level = Capture is null ? null : CaptureModel.Levels(data) });
+        if (n.OpenReceiver is not null)
+        {
+            Schedule(start, () => n.OpenCarriers++);
+            Schedule(start + data.Length, () => n.OpenCarriers--);
+        }
+
+        if (n.CarrierDelaySamples is { } delay)
+        {
+            SimNode r = n;
+            Schedule(start + delay, () => Carrier(r, +1));
+            Schedule(start + data.Length + delay, () => Carrier(r, -1));
+        }
+
+        Schedule(source.NextStart, () => ForeignEdge(n));
     }
 
     /// <summary>Feeds one station its audio for the next <paramref name="count"/> samples: what it hears from the others, noise, muted while it transmits or is deaf, through its receive filter and gain.</summary>

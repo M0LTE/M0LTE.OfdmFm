@@ -15,7 +15,8 @@ internal sealed record LossSpec(string Id, string Group, string Title, int Stati
 /// <summary>What one seeded run of a <see cref="LossSpec"/> came to, by the stations' own events and the simulator's ground truth.</summary>
 internal sealed record LossRun(
     string Id, int Seed, int Offered, int Delivered, int Dropped, int Queued, long DeliveredBytes, double Seconds, double[] AirSeconds, double NotDecodedAirSeconds, int DataBursts, int NotDecoded, int[] Causes, int ImpulseHit, int ImpulseHitNotDecoded,
-    int Falls, int FallsWithoutWeakCause, int Silences, int AddressesLost, int Duplicates, int DeliveredTwice, int WindowOffered, int WindowDelivered, int WindowNotDecoded, int WindowDataBursts)
+    int Falls, int FallsWithoutWeakCause, int Silences, int AddressesLost, int Duplicates, int DeliveredTwice, int WindowOffered, int WindowDelivered, int WindowNotDecoded, int WindowDataBursts,
+    int ForeignHit, int ForeignHitNotDecoded)
 {
     /// <summary>The names of the air-time bands, slowest first.</summary>
     public static readonly string[] Bands = ["slowest format", "slow (under 1 kbit/s)", "middle (1 to 10 kbit/s)", "fast (10 kbit/s and over)"];
@@ -28,13 +29,15 @@ internal sealed record LossRun(
         string.Create(CultureInfo.InvariantCulture,
             $"LOSS id={Id} seed={Seed} offered={Offered} delivered={Delivered} dropped={Dropped} queued={Queued} bytes={DeliveredBytes} seconds={Seconds:F1} air={string.Join("/", AirSeconds.Select(a => a.ToString("F1", CultureInfo.InvariantCulture)))} airnotdecoded={NotDecodedAirSeconds:F1} "
             + $"bursts={DataBursts} notdecoded={NotDecoded} causes={string.Join("/", Causes)} impulsehit={ImpulseHit} impulsehitnotdecoded={ImpulseHitNotDecoded} falls={Falls} fallsnoweak={FallsWithoutWeakCause} silences={Silences} addresseslost={AddressesLost} "
-            + $"duplicates={Duplicates} twice={DeliveredTwice} winoffered={WindowOffered} windelivered={WindowDelivered} winnotdecoded={WindowNotDecoded} winbursts={WindowDataBursts}");
+            + $"duplicates={Duplicates} twice={DeliveredTwice} winoffered={WindowOffered} windelivered={WindowDelivered} winnotdecoded={WindowNotDecoded} winbursts={WindowDataBursts} "
+            + $"foreignhit={ForeignHit} foreignhitnotdecoded={ForeignHitNotDecoded}");
 }
 
 /// <summary>
 /// The baseline scenarios (docs/channel-sharing.md, "Baseline: how the station behaves today"): steady traffic both ways for minutes of simulated time, with and without each impairment of the simulated channel, run over the same eight
 /// seeds and measured the same way. Nothing here changes the station; it records what the station does. The hosts resend nothing, so every loss on the air shows as a datagram not delivered. The capture model is the default one
-/// (assumed, never measured), the carrier indication is off (the station's own detector only), as in the other hostile scenarios.
+/// (assumed, never measured), the carrier indication is off (the station's own detector only), as in the other hostile scenarios, except in the busy group, which adds the measured 144.800 MHz channel with and without it
+/// (docs/channel-sharing.md, "The measured channel in the simulator").
 /// </summary>
 internal static class LossScenarios
 {
@@ -52,6 +55,13 @@ internal static class LossScenarios
 
     /// <summary>Impulse levels in dB over the wanted signal on the good path, and rates per second, for light, moderate and heavy; one event in ten is a train.</summary>
     public static readonly (string Name, double Rate, double LevelOverWantedDb, double Trains)[] ImpulseGrades = [("light", 0.5, 6, 0.1), ("moderate", 2.0, 10, 0.1), ("heavy", 8.0, 16, 0.1)];
+
+    /// <summary>
+    /// The outside carriers' level on the measured 144.800 MHz channel: 0 dB against <see cref="SimChannel.ReferenceRms"/>, the level of one of the scenario's own bursts at path gain 1, and 48 dB above the control's path. The
+    /// listening station measures no levels and counts only carriers that quiet its receiver's hiss, so the outside stations are taken to be strong; this is the strength the three-station scenarios give their strongest path. What it
+    /// cannot show is a channel of weak outside stations, which the report cannot describe either (docs/channel-sharing.md, "The measured channel in the simulator").
+    /// </summary>
+    public const double ForeignLevelDb = 0.0;
 
     private static LossFlow[] TwoWay(double gap = TwoStationGapSeconds) => [new LossFlow(1, 2, gap), new LossFlow(2, 1, gap)];
 
@@ -71,6 +81,37 @@ internal static class LossScenarios
         HostileScenarios.Pair(rig, 1, 2, 1.0);
         HostileScenarios.Pair(rig, 3, 2, 1.0);
     }
+
+    /// <summary>Outside carriers on every receiver, in the measured pattern of the 144.800 MHz channel.</summary>
+    private static Action<SimRig, int> Foreign(double levelDb) =>
+        (rig, _) =>
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.Foreign = ForeignTrafficModel.Measured144800(levelDb);
+            }
+        };
+
+    /// <summary>The host's carrier indication on at every station, as pdn-soundmodem's audio carrier sense gives it: heard 100 ms late, so a station can hold off.</summary>
+    private static Action<SimRig, int> Carrier =>
+        (rig, _) =>
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.CarrierDelaySamples = 4800;
+            }
+        };
+
+    /// <summary>The same outside carriers, with the carrier indication on.</summary>
+    private static Action<SimRig, int> ForeignWithCarrier(double levelDb) =>
+        (rig, _) =>
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.Foreign = ForeignTrafficModel.Measured144800(levelDb);
+                n.CarrierDelaySamples = 4800;
+            }
+        };
 
     private static Action<SimRig, int> Impulses(double rate, double levelDb, double trains) =>
         (rig, _) =>
@@ -135,6 +176,13 @@ internal static class LossScenarios
         list.Add(new LossSpec("three-impulses", "three", "Three stations that all hear each other, moderate impulses", 3, ThreeStationPaths, three, 300, 60, Impulses(2.0, 10, 0.1)));
         list.Add(new LossSpec("hidden-off", "hidden", "Control: a hidden station, no impulses", 3, HiddenPaths, hidden, 300, 60, null));
         list.Add(new LossSpec("hidden-impulses", "hidden", "A hidden station, moderate impulses", 3, HiddenPaths, hidden, 300, 60, Impulses(2.0, 10, 0.1)));
+
+        // (e) the measured 144.800 MHz channel: the same two stations as the control, sharing the channel with outside carriers in the pattern the listening station recorded.
+        list.Add(new LossSpec("busy-144800", "busy", "Two stations on the measured 144.800 MHz channel: 13.3 percent busy, bursts of about a second", 2, TwoStationPath, TwoWay(), 300, 60,
+            Foreign(ForeignLevelDb)));
+        list.Add(new LossSpec("busy-off-carrier", "busy", "Control: the same two stations with the host's carrier indication on, no outside carriers", 2, TwoStationPath, TwoWay(), 300, 60, Carrier));
+        list.Add(new LossSpec("busy-144800-carrier", "busy", "The same channel with the host's carrier indication on: the outside stations are heard 100 ms after they key", 2, TwoStationPath, TwoWay(), 300, 60,
+            ForeignWithCarrier(ForeignLevelDb)));
         return list;
     }
 
@@ -300,6 +348,6 @@ internal static class LossScenarios
 
         return new LossRun(
             spec.Id, seed, offered, delivered, dropped, queued, bytes, seconds, air, fates.Where(f => !f.Decoded).Sum(f => f.Length) / 48000.0, fates.Count, fates.Count(f => !f.Decoded), causes, fates.Count(f => f.ImpulseHit), fates.Count(f => f.ImpulseHit && !f.Decoded), falls, fallsNoWeak, silences, lost,
-            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts);
+            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts, fates.Count(f => f.ForeignHit), fates.Count(f => f.ForeignHit && !f.Decoded));
     }
 }

@@ -11,7 +11,7 @@ internal enum LossCause
     /// <summary>The path's steady gain was below what the burst's format needs, with nothing else going on.</summary>
     PathTooWeak,
 
-    /// <summary>Another station's burst, or the receiver's own transmission, overlapped it.</summary>
+    /// <summary>Another station's burst, an outside carrier, or the receiver's own transmission, overlapped it.</summary>
     OtherStation,
 
     /// <summary>The path was strong enough on average but the flutter took it below what the format needs.</summary>
@@ -33,9 +33,10 @@ internal enum LossCause
 /// <param name="Decoded">Whether the station it was for delivered any datagram of it.</param>
 /// <param name="Cause">When it was not decoded, why, by the order in <see cref="LossGroundTruth"/>.</param>
 /// <param name="ImpulseHit">Whether an impulse overlapped it at the receiver, decoded or not.</param>
+/// <param name="ForeignHit">Whether an outside carrier overlapped it at the receiver, decoded or not.</param>
 /// <param name="GainDb">The path's steady gain when it went on the air, dB against 1.</param>
 /// <param name="NeedDb">The gain its format needs, dB against 1 (infinite when no gain does).</param>
-internal sealed record BurstFate(int From, int To, long Start, int Length, int Format, bool Decoded, LossCause? Cause, bool ImpulseHit, double GainDb, double NeedDb);
+internal sealed record BurstFate(int From, int To, long Start, int Length, int Format, bool Decoded, LossCause? Cause, bool ImpulseHit, bool ForeignHit, double GainDb, double NeedDb);
 
 /// <summary>
 /// What a format needs from the path, found by asking the receiver itself: the lowest gain, in 0.3 dB steps, at which a burst of that format over the sims' usual noise (FM-shaped, 0.004) is decoded in at least 5 of 6 tries.
@@ -157,6 +158,7 @@ internal static class LossGroundTruth
                 double noiseScale = NoiseScale(rig, y);
                 double need = FormatNeed.MinGain(first.Format) * noiseScale;
                 bool impulse = y.ImpulseOverlaps(from, until);
+                bool foreign = y.ForeignOverlaps(from, until);
                 LossCause? cause = null;
                 if (!decoded)
                 {
@@ -164,7 +166,7 @@ internal static class LossGroundTruth
                     {
                         cause = LossCause.PathTooWeak;
                     }
-                    else if (OtherOverlaps(rig, x, y, tx))
+                    else if (foreign || OtherOverlaps(rig, x, y, tx))
                     {
                         cause = LossCause.OtherStation;
                     }
@@ -182,7 +184,7 @@ internal static class LossGroundTruth
                     }
                 }
 
-                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Length, first.Format, decoded, cause, impulse, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
+                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Length, first.Format, decoded, cause, impulse, foreign, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
             }
         }
 

@@ -159,6 +159,7 @@ One receiver at one place (Binfield, near Reading), hearing the channels through
 - **The audio runs about 1% short of the wall clock**, and the chunk timelines are stretched to fit. Burst lengths and gaps carry that error, about 10 ms in a second.
 - **`decoded%`** is the share of bursts in which at least one AX.25 frame was read. **`joined%`** is the share holding two or more frames or a 12 dB level step inside one burst: two transmissions back to back, or run together. **`notone%`** is a real carrier with no packet-like tone energy, which is not packet shaped.
 - **Hours are UTC**, and only hours with audio are counted: 5 days for 144.800, 2 for 144.925, 3 for 144.9375, 2 for 144.950. One day of the week, in November and December, at one place.
+- **The detector checks against what it decodes.** On 144.800, 74% of decoded frames fall inside a burst and 94% within a second of one; 1,170 of 20,299 are further out than a second. The burst edges are therefore loose, but not arbitrary.
 
 ### The four channels
 
@@ -199,7 +200,7 @@ Gaps between bursts, as a share of the gaps on that channel. Bins of 0.1 s from 
 
 ### 144.800 MHz: APRS, and the busiest channel by far
 
-The day has a working-hours shape: about 11% held overnight, rising through the morning to 18.5% at 10:00, then falling back after 16:00. A burst is 1.01 s at the median and 2.92 s at the 90th percentile, so the channel is held for the length of a whole APRS frame or two: 344 bursts an hour, one every ten and a half seconds, but not evenly spaced. A fifth of the gaps are under half a second (frames sent back to back, or two senders on top of one another) and a third of the bursts hold more than one frame or a level step. At the other end, 7% of gaps are over half a minute and 1% over a minute. 114 distinct callsigns were heard in 89 hours, and 37% of bursts carried a frame the station could read: many one-shot senders, some digipeated pairs, not a conversation. The 18% with no tone are carriers this AX.25 modem could not read at all, whether voice, another mode or a collision.
+The day has a working-hours shape: about 11% held overnight, rising through the morning to 18.5% at 10:00, then falling back after 16:00. A burst is 1.01 s at the median and 2.92 s at the 90th percentile, so the channel is held for the length of a whole APRS frame or two: 344 bursts an hour, one every ten and a half seconds, but not evenly spaced. A fifth of the gaps are under half a second (frames sent back to back, or a second sender keying as soon as the first stops) and a third of the bursts hold more than one frame or a level step. At the other end, 7% of gaps are over half a minute and 1% over a minute. 114 distinct callsigns were heard in 89 hours, and 37% of bursts carried a frame the station could read: many one-shot senders, some digipeated pairs, not a conversation. The 18% with no tone are carriers with nothing packet shaped in them at all: voice or another mode, not packet.
 
 This is the channel the loss design should be judged against: it is the only one of the four with enough traffic to see the gaps and the run-together that the design's "another station" row describes.
 
@@ -952,27 +953,38 @@ So the simulator's two loudest assumptions are about the traffic it does not hav
 
 An impairment, `ForeignTrafficModel`, and three scenarios in a `busy` group:
 
-- **The impairment.** Carriers from outside the scenario at a receiver: 1200-baud Bell 202 AFSK (1200 Hz mark, 2200 Hz space), the sound a 2 m packet channel makes, in bursts whose lengths are exponential with the measured mean of 1.39 s above the report's 0.15 s floor (so median 1.01 s and p90 3.00 s against 2.92 measured), and whose gaps are drawn from the measured histogram of 29,531 gaps. Each receiver has its own stream, since two stations in different places need not hear the same outside stations. The carrier is at 0 dB against the reference burst, 48 dB above the control's path: the report has no levels, and it counts only carriers that quiet its receiver's hiss, so the outside stations are strong. The carrier goes through the simulator's capture model like any other signal; being AFSK, it is not this modem's own signal and does not decode as one.
+- **The impairment.** Carriers from outside the scenario at a receiver: 1200-baud Bell 202 AFSK (1200 Hz mark, 2200 Hz space), the sound a 2 m packet channel makes, in bursts whose lengths are exponential with the measured mean of 1.39 s above the report's 0.15 s floor (so median 1.01 s and p90 3.00 s against 2.92 measured), and whose gaps are drawn from the measured histogram of 29,531 gaps (325 bursts an hour, against the 344 measured: the gaps that cross an hour boundary are in neither the histogram nor the mean). Each receiver has its own stream, since two stations in different places need not hear the same outside stations. The carrier is at 0 dB against the reference burst, 48 dB above the control's path: the report has no levels, and it counts only carriers that quiet its receiver's hiss, so the outside stations are strong. The carrier goes through the simulator's capture model like any other signal; being AFSK, it is not this modem's own signal and does not decode as one.
 - **`busy-144800`.** The control's two stations, path and traffic, with the outside carriers at both receivers.
 - **`busy-off-carrier`.** The same control with the host's carrier indication on, as pdn-soundmodem's audio carrier sense gives it, with 100 ms notice.
 - **`busy-144800-carrier`.** Both together: the measured channel, heard by a station with a carrier indication.
 
 ### What they show
 
-Seeds 1 to 8, the same measurement as the tables above:
+Seeds 1 to 8. The group is a two by two: the host's carrier indication off and on, and the measured outside traffic off and on. Datagrams delivered of 630:
+
+| | No outside traffic | The measured 144.800 traffic | What the outside traffic costs |
+|---|---:|---:|---:|
+| Detector only | 557 (88.4%) | 473 (75.1%) | 84 (13.3 points) |
+| Host carrier indication | 573 (91.0%) | 470 (74.6%) | 103 (16.3 points) |
+
+And the detail, the same measurement as the tables above:
 
 | Scenario | Offered | Delivered | Bytes a second | Own airtime | Bursts | Not decoded | of which another station's | of those, an outside carrier | Silences |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `impulses-off` (the control) | 630 | 557 (88.4%) | 19.3 | 8.55% | 547 | 64 | 30 | 0 | 5 |
 | `busy-144800` | 630 | 473 (75.1%) | 16.4 | 9.20% | 539 | 134 | 102 | 84 | 26 |
-| `busy-off-carrier` | CARRIER_OFF | | | | | | | 0 | |
-| `busy-144800-carrier` | CARRIER_ON | | | | | | | | |
+| `busy-off-carrier` | 630 | 573 (91.0%) | 19.9 | 8.67% | 562 | 53 | 20 | 0 | 3 |
+| `busy-144800-carrier` | 630 | 470 (74.6%) | 16.3 | 12.40% | 529 | 137 | 107 | 94 | 32 |
 
-Without a carrier indication the outside channel costs 84 of the 630 datagrams, 13.3 points of delivery, and every one of the 84 was lost on the air: 84 of the 539 bursts (15.6%) ran into an outside carrier and all 84 failed. The path-too-weak losses are unchanged (31), so the whole difference is contention. This is the design's "a carrier the modem cannot decode is invisible without a carrier indication from the radio" measured, and the 15.6 percent is its size: the station's own detector found some of the outside carriers and keyed into the rest. A station that heard every one would have run only into the carriers that started during its own burst.
+Every seed is in `docs/channel-sharing-busy-by-seed.md`.
 
-With the host's carrier indication CARRIER_TEXT.
+Without a carrier indication the outside channel costs 84 of the 630 datagrams, 13.3 points of delivery. In the same runs 84 of the 539 bursts (15.6%) ran into an outside carrier, and every one of those bursts failed. The path-too-weak losses do not move (31 in the control and in the busy run), so the whole difference is contention. This is the design's "a carrier the modem cannot decode is invisible without a carrier indication from the radio" measured, and the 15.6 percent is its size: the station's own detector found some of the outside carriers and keyed into the rest.
 
-The channel in the new scenario is held about a fifth of the time, 12.5% by the outside traffic by construction and 9.2% by our two stations: the measured channel plus a pair like the control's. The outside bursts are the measured lengths and gaps; our own are the control's. That is the measured channel as near as a measured histogram, a mean burst length and one level can make it.
+With the host's carrier indication the outside channel costs **more**, not less: 103 datagrams against 84. The indication is worth 16 datagrams when nobody else is on the channel (573 against 557), so on this channel it gives its gain away again, and the two busy totals, 470 and 473, are within seed noise of each other. The detail table shows the mechanism in the airtime: the carrier-and-outside run's mean burst is 0.68 s against 0.49, its own airtime 12.4% against 9.2, and 44% of its airtime is at the slowest format against 20% (the pooled 12.4% is seed 6's 35.4%; the other seven seeds are 7.8 to 10.4%). One seed carries most of that: on seed 6 the link never rose above first contact, spent 113.5 s of the 360 at the slowest format (bursts of up to 9 s), 79.5 s of its airtime on bursts that were never heard, held the channel 35.4% of the time itself, and delivered 48 of 76 with 26 of 62 bursts lost. No fall is counted there, because it never got above first contact to fall from.
+
+That is the circle #914 describes, made rather than assumed: a station that hears the channel waits for it, its reports are late, the rate stays down, its bursts are long, and the outside traffic hits them more. The first-contact burst is the worst of it: on this channel a burst of 4 to 9 s meets an outside carrier two times in five to three times in five. The indication also narrows the ordinary wait to 0.8 to 1.1 s, and about a tenth of the measured gaps end between 0.8 and 1.6 s, so a station that has just heard the channel clear keys into the next burst as it starts. A carrier that begins after the station has keyed cannot be avoided by any indication; that part is the hit rule's work, and the hit rule is not built. The design's two answers, a wait that widens with how busy the channel is seen to be (#910) and bursts that shorten under hits, are not built either, and seed 6 is the case for both.
+
+The channel in the new scenario is held about a fifth of the time, 12.5% by the outside traffic by construction and 9.2% (detector) or 12.4% (indication) by our two stations: the measured channel plus a pair like the control's. The outside bursts are the measured lengths and gaps; our own are the control's. That is the measured channel as near as a measured histogram, a mean burst length and one level can make it.
 
 ### What is still not modelled
 

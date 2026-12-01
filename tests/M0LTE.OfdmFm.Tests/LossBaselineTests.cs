@@ -80,3 +80,11 @@ public class LossBaselineStepAndSharedChannelTests : LossBaselineBase
     [InlineData("hidden-impulses")]
     public void StepAndSharedChannel(string id) => Baseline(id);
 }
+
+/// <summary>Two stations on the measured 144.800 MHz channel: the same traffic and path as the impulses control, with outside carriers in the recorded pattern.</summary>
+public class LossBaselineMeasuredChannelTests : LossBaselineBase
+{
+    [Theory]
+    [InlineData("busy-144800")]
+    public void MeasuredChannel(string id) => Baseline(id);
+}

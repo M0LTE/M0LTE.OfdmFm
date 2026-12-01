@@ -206,11 +206,11 @@ This is the channel the loss design should be judged against: it is the only one
 
 ### 144.925 MHz: quiet, and almost nothing packet shaped
 
-3.1% held, and the shape of the day is the opposite of APRS: lowest 02 to 05 UTC (2.1%) and highest in the evening (4.6% at 22:00, 4.4% at 14:00 and 19:00). The bursts are short, 0.28 s at the median, and only 7% decode. 97% of carriers have no packet-like tone, and two callsigns were heard in 24 hours. Whatever holds this channel is not AX.25 packet as this modem reads it: the report says what it saw, not what it was.
+3.1% held, and the shape of the day is the opposite of APRS: lowest at 02, 03 and 05 UTC (2.1%) and highest in the evening (4.6% at 22:00, 4.4% at 14:00 and 19:00). The bursts are short, 0.28 s at the median, and only 7% decode. 97% of carriers have no packet-like tone, and two callsigns were heard in 24 hours. Whatever holds this channel is not AX.25 packet as this modem reads it: the report says what it saw, not what it was.
 
 ### 144.9375 MHz: quiet, with two busy hours
 
-1.4% held over three days, but 07:00 and 10:00 UTC stand at 5.4% and 5.3%, with 176 bursts in each hour against 23 to 88 in the rest: two to eight times the traffic, at hours that look like a scheduled net rather than a random rise. The bursts then are 0.6 to 0.7 s at the median, twice the length of the quiet hours'. Ten per cent decode, four callsigns were heard, and 36% of gaps are under half a second: a small number of stations sending short runs, then long silence (19% of gaps over a minute). This is the shape of connected packet: quiet, and busy when one station has something to send.
+1.4% held over three days, but 07:00 and 10:00 UTC stand at 5.4% and 5.3%, with 176 bursts in each hour against 23 to 88 in the rest: two to eight times the traffic, at hours that look like a scheduled net rather than a random rise. The bursts then are 0.6 to 0.7 s at the median, twice the length of the quiet hours'. Ten percent decode, four callsigns were heard, and 36% of gaps are under half a second: a small number of stations sending short runs, then long silence (19% of gaps over a minute). This is the shape of connected packet: quiet, and busy when one station has something to send.
 
 ### 144.950 MHz: quieter still
 

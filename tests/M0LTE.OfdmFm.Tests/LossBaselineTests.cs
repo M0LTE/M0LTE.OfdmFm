@@ -86,5 +86,7 @@ public class LossBaselineMeasuredChannelTests : LossBaselineBase
 {
     [Theory]
     [InlineData("busy-144800")]
+    [InlineData("busy-off-carrier")]
+    [InlineData("busy-144800-carrier")]
     public void MeasuredChannel(string id) => Baseline(id);
 }

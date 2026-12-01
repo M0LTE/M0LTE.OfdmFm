@@ -91,6 +91,27 @@ internal static class LossScenarios
             }
         };
 
+    /// <summary>The host's carrier indication on at every station, as pdn-soundmodem's audio carrier sense gives it: heard 100 ms late, so a station can hold off.</summary>
+    private static Action<SimRig, int> Carrier =>
+        (rig, _) =>
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.CarrierDelaySamples = 4800;
+            }
+        };
+
+    /// <summary>The same outside carriers, with the carrier indication on.</summary>
+    private static Action<SimRig, int> ForeignWithCarrier(double levelDb) =>
+        (rig, _) =>
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.Foreign = ForeignTrafficModel.Measured144800(levelDb);
+                n.CarrierDelaySamples = 4800;
+            }
+        };
+
     private static Action<SimRig, int> Impulses(double rate, double levelDb, double trains) =>
         (rig, _) =>
         {
@@ -158,6 +179,9 @@ internal static class LossScenarios
         // (e) the measured 144.800 MHz channel: the same two stations as the control, sharing the channel with outside carriers in the pattern the listening station recorded.
         list.Add(new LossSpec("busy-144800", "busy", "Two stations on the measured 144.800 MHz channel: 13.3 percent busy, bursts of about a second", 2, TwoStationPath, TwoWay(), 300, 60,
             Foreign(ForeignLevelDb)));
+        list.Add(new LossSpec("busy-off-carrier", "busy", "Control: the same two stations with the host's carrier indication on, no outside carriers", 2, TwoStationPath, TwoWay(), 300, 60, Carrier));
+        list.Add(new LossSpec("busy-144800-carrier", "busy", "The same channel with the host's carrier indication on: the outside stations are heard 100 ms after they key", 2, TwoStationPath, TwoWay(), 300, 60,
+            ForeignWithCarrier(ForeignLevelDb)));
         return list;
     }
 

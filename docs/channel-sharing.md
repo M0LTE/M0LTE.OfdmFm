@@ -147,7 +147,7 @@ Checked against the source or its abstract on 27 November 2026 unless marked.
 
 ## What a real 2 m channel looks like
 
-1 December 2026. A listening station, receive only, has recorded the two-metre packet channels through the Reading club's public web receiver (sdr.radarc.org) since 27 November 2026. It runs pdn-soundmodem on 144.800 MHz (AX.25 1200 AFSK, which is APRS) and on one of 144.925, 144.9375 and 144.950 MHz at a time (AX.25 and IL2P together), and works out busy time and bursts from the raw audio. These are its figures at 2026-12-01 18:17 UTC. Nothing was transmitted, and neither the receiver nor the analysis is ours.
+1 December 2026. A listening station, receive only, has recorded the two-metre packet channels through the Reading club's public web receiver (sdr.radarc.org) since 27 November 2026. It runs pdn-soundmodem on 144.800 MHz (AX.25 1200 AFSK, which is APRS) and on one of 144.925, 144.9375 and 144.950 MHz at a time (AX.25 and IL2P together), and works out busy time and bursts from the raw audio. These are its figures at 2026-12-01 18:17 UTC. Nothing was transmitted; the receiver is the club's and the analysis is the listening station's.
 
 ### What it can and cannot say
 
@@ -155,7 +155,7 @@ One receiver at one place (Binfield, near Reading), hearing the channels through
 
 - **A weak carrier is not seen.** The figures are a floor: a station with a better antenna hears more, and every share below is for that receiver's position, not for any one station.
 - **Levels mean nothing.** Strong and weak are not told apart; only whether the hiss was quieted.
-- **Collisions shorter than about 0.1 s are invisible.** Gaps under about 0.1 s are not resolved, so back-to-back frames count as one burst. That makes `joined%` a lower bound.
+- **Two transmissions starting within about 0.1 s of each other are not told apart.** Gaps under about 0.1 s are not resolved, so back-to-back frames count as one burst. That makes `joined%` a lower bound.
 - **The audio runs about 1% short of the wall clock**, and the chunk timelines are stretched to fit. Burst lengths and gaps carry that error, about 10 ms in a second.
 - **`decoded%`** is the share of bursts in which at least one AX.25 frame was read. **`joined%`** is the share holding two or more frames or a 12 dB level step inside one burst: two transmissions back to back, or run together. **`notone%`** is a real carrier with no packet-like tone energy, which is not packet shaped.
 - **Hours are UTC**, and only hours with audio are counted: 5 days for 144.800, 2 for 144.925, 3 for 144.9375, 2 for 144.950. One day of the week, in November and December, at one place.
@@ -168,7 +168,7 @@ One receiver at one place (Binfield, near Reading), hearing the channels through
 | Hours (days) | 89.4 (5) | 24.0 (2) | 42.2 (3) | 23.1 (2) |
 | Busy, all hours | 13.3% | 3.1% | 1.4% | 0.9% |
 | Busiest hour | 18.5% at 10 | 4.6% at 22 | 5.4% at 07 | 1.5% at 10 and 18 |
-| Quietest hour | 10.3% at 22 | 2.1% at 02 to 05 | 0.5% at 19 | 0.4% at 12 |
+| Quietest hour | 10.3% at 22 | 2.1% at 02, 03 and 05 | 0.5% at 19 | 0.4% at 12 |
 | Bursts an hour | 344 | 214 | 59 | 56 |
 | Burst median / p90 / longest, s | 1.01 / 2.92 / 9.63 | 0.28 / 0.81 / 4.54 | 0.56 / 1.69 / 5.89 | 0.52 / 1.07 / 6.00 |
 | Mean burst, s | 1.39 | 0.52 | 0.86 | 0.58 |
@@ -199,7 +199,7 @@ Gaps between bursts, as a share of the gaps on that channel. Bins of 0.1 s from 
 
 ### 144.800 MHz: APRS, and the busiest channel by far
 
-The working day shows: about 11% held overnight, rising through the morning to 18.5% at 10:00, then falling back after 16:00. A burst is 1.01 s at the median and 2.92 s at the 90th percentile, so the channel is held for the length of a whole APRS frame or two: 344 bursts an hour, one every ten and a half seconds, but not evenly spaced. A fifth of the gaps are under half a second (frames sent back to back, or two senders on top of one another) and a third of the bursts hold more than one frame or a level step. At the other end, 7% of gaps are over half a minute and 1% over a minute. 114 distinct callsigns were heard in 89 hours, and 37% of bursts carried a frame the station could read: many one-shot senders, some digipeated pairs, not a conversation. The 18% with no tone are carriers this AX.25 modem could not read at all, whether voice, another mode or a collision.
+The day has a working-hours shape: about 11% held overnight, rising through the morning to 18.5% at 10:00, then falling back after 16:00. A burst is 1.01 s at the median and 2.92 s at the 90th percentile, so the channel is held for the length of a whole APRS frame or two: 344 bursts an hour, one every ten and a half seconds, but not evenly spaced. A fifth of the gaps are under half a second (frames sent back to back, or two senders on top of one another) and a third of the bursts hold more than one frame or a level step. At the other end, 7% of gaps are over half a minute and 1% over a minute. 114 distinct callsigns were heard in 89 hours, and 37% of bursts carried a frame the station could read: many one-shot senders, some digipeated pairs, not a conversation. The 18% with no tone are carriers this AX.25 modem could not read at all, whether voice, another mode or a collision.
 
 This is the channel the loss design should be judged against: it is the only one of the four with enough traffic to see the gaps and the run-together that the design's "another station" row describes.
 
@@ -209,7 +209,7 @@ This is the channel the loss design should be judged against: it is the only one
 
 ### 144.9375 MHz: quiet, with two busy hours
 
-1.4% held over three days, but 07:00 and 10:00 UTC stand at 5.4% and 5.3%, with 176 bursts in each hour against 23 to 88 in the rest: six to eight times the traffic, at the hour of a morning net, not a random rise. The bursts then are 0.6 to 0.7 s at the median, twice the length of the quiet hours'. Ten per cent decode, four callsigns were heard, and 36% of gaps are under half a second: a small number of stations sending short runs, then long silence (19% of gaps over a minute). This is the shape of connected packet: quiet, and busy when one station has something to send.
+1.4% held over three days, but 07:00 and 10:00 UTC stand at 5.4% and 5.3%, with 176 bursts in each hour against 23 to 88 in the rest: two to eight times the traffic, at hours that look like a scheduled net rather than a random rise. The bursts then are 0.6 to 0.7 s at the median, twice the length of the quiet hours'. Ten per cent decode, four callsigns were heard, and 36% of gaps are under half a second: a small number of stations sending short runs, then long silence (19% of gaps over a minute). This is the shape of connected packet: quiet, and busy when one station has something to send.
 
 ### 144.950 MHz: quieter still
 
@@ -217,10 +217,10 @@ This is the channel the loss design should be judged against: it is the only one
 
 ### What this says about the channels and the design
 
-- **The busiest channel is APRS, not connected packet.** 144.800 is held about four times as long as 144.925 and fifteen times as long as 144.9375, and carried about twenty times as many decoded frames (20,303 against 964 over the three connected-packet channels). Connected packet, as this receiver hears it, is quiet; the design's busy-channel case is the APRS channel.
+- **The busiest channel is APRS, not connected packet.** 144.800 is held about four times as long as 144.925 and nine to fifteen times as long as the other two, and carried about twenty times as many decoded frames (20,303 against 964 over the three connected-packet channels). Connected packet, as this receiver hears it, is quiet; the design's busy-channel case is the APRS channel.
 - **The traffic is not Poisson.** The gaps are bunched at both ends: 17% to 36% of them under half a second, and 7% to 32% over half a minute. A model that draws gaps from one exponential matches the mean and neither end.
 - **Bursts last about a second**, three times the 0.45 s a 100-byte datagram takes in the simulator's good-path control, because an APRS burst is one or two whole frames plus the transmitter's key-up, not a short data burst.
-- **Run-together is common but mostly not a collision.** 35% of 144.800's bursts held two or more frames or a level step; most of that is one station's frames sent back to back (the gaps tell the same story), and only the level steps are two senders. The design's "another station's burst" is the smaller part of it.
+- **Run-together is common but mostly not a collision.** 35% of 144.800's bursts held two or more frames or a level step; most of that is one station's frames sent back to back (the gaps tell the same story), and a level step is more likely two senders than one. The design's "another station's burst" is the smaller part of it.
 
 ## Baseline: how the station behaves today
 

@@ -74,6 +74,8 @@ The flat pair is one burst better on the seeds where Reading's 3 kHz opening sur
 
 The opening. A 2 kHz or 4 kHz format opens on the carriers up to 3 kHz; a 5 kHz format opens on the full band. Where the path is cut inside the opening, the header loses the carriers above the cut, and the occasional burst is lost even though the payload's band is fine. That is the five or six left on Reading, the two on the bench curve, and the eight or nine on the transmitter cut. A narrower opening for the 2, 3 and 4 kHz bands would fix all three, and would let the Reading end use 2 kHz rather than 1.5 kHz worth of payload. That is an on-air format change and is not in this pull request.
 
+One part of the leftover is measured separately: a receiver that ramps the first symbols of a burst made a failed burst's opening read low, so one failure could collapse the rate on a sloping path. That is packet-net/pdn-soundmodem#995, fixed in [`opening-attack.md`](opening-attack.md).
+
 ## Does this make #887 less needed?
 
 For the payload band, yes. A receiver that has learned the band tells the sender what rate it may use, and the sender's formats are then no wider than the band; the far end does not have to declare its transmit width for the data to fit. What is still missing is the opening, which no rate in the report can constrain. A declared width, or a narrower opening chosen from the learned band, would cover it. The first-contact and identification bursts are already format 192, the 1.5 kHz band at 0.25 kbit/s, so they occupy 0 to 1.5 kHz and about 0.4 s for the opening: as narrow as anything the modem has.

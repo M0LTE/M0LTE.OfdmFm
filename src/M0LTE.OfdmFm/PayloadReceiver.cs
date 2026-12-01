@@ -65,6 +65,13 @@ public sealed class PayloadReceiver
     private const double VarianceFloor = 1e-30;
     private const double Guard = 2.0;
 
+    /// <summary>
+    /// How much more power the opening's header symbols may carry than its training symbols before the difference is taken for the
+    /// receiver's attack rather than the path, dB. A receiver coming out of its quieting ramps the first few symbols of every burst;
+    /// a path that fades inside an opening is the other way round, and is left alone.
+    /// </summary>
+    private const double AttackPowerDb = 2.0;
+
     // The ladder's steps are searched a vector at a time: its tables and sums are laid out with this many steps to a carrier (the 81 padded with zeros).
     private static readonly int LadderStride = (LadderSteps + Vector<double>.Count - 1) / Vector<double>.Count * Vector<double>.Count;
 
@@ -531,6 +538,32 @@ public sealed class PayloadReceiver
             Limit(_knownRe, _knownIm, symbols, driveDb);
         }
 
+        // The opening's power in its training and in its header. A receiver's attack is a common gain over the first symbols: it
+        // lifts the header above the training, and the channel from the training is then low by that much.
+        double trainingPower = 0;
+        for (int r = 0; r < t; r++)
+        {
+            int row = r * Carriers;
+            for (int c = 0; c < nb; c++)
+            {
+                double re = yRe[row + c];
+                double im = yIm[row + c];
+                trainingPower += (re * re) + (im * im);
+            }
+        }
+
+        double headerPower = 0;
+        for (int r = t; r < symbols; r++)
+        {
+            int row = r * Carriers;
+            for (int c = 0; c < nb; c++)
+            {
+                double re = yRe[row + c];
+                double im = yIm[row + c];
+                headerPower += (re * re) + (im * im);
+            }
+        }
+
         // The channel from the training alone.
         for (int c = 0; c < nb; c++)
         {
@@ -545,6 +578,21 @@ public sealed class PayloadReceiver
 
             _rawRe[c] = sr / t;
             _rawIm[c] = si / t;
+        }
+
+        // If the header is stronger than the training, the receiver was still coming out of its quieting over the training: take the
+        // channel up to the header's level. The attack is a gain on the whole opening, so one scale serves every carrier; the header's
+        // own fit to the corrected channel is then what is left over, the path's and the noise's.
+        double trainingMean = trainingPower / (t * (double)nb);
+        double headerMean = headerPower / (h * (double)nb);
+        if (headerMean > trainingMean * Math.Pow(10.0, AttackPowerDb / 10.0))
+        {
+            double scale = Math.Sqrt(headerMean / trainingMean);
+            for (int c = 0; c < nb; c++)
+            {
+                _rawRe[c] *= scale;
+                _rawIm[c] *= scale;
+            }
         }
 
         _smooth5[(int)opening].Smooth(_rawRe, _rawIm, _qhRe, _qhIm);

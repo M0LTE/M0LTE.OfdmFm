@@ -667,9 +667,17 @@ public sealed partial class Station
         _access.GoStraightOn();
     }
 
-    /// <summary>True when anything is queued for an address that lives at station <paramref name="number"/> now (expedited only, when <paramref name="expeditedOnly"/>).</summary>
+    /// <summary>
+    /// True when anything is queued for an address that lives at station <paramref name="number"/> now (expedited only, when <paramref name="expeditedOnly"/>) and may go to it: nothing does while a query to it is in progress,
+    /// so a report is not counted as covered by data that the query holds back (packet-net/pdn-soundmodem#998).
+    /// </summary>
     private bool HasQueuedAt(int number, bool expeditedOnly)
     {
+        if (_queryAttempt[number] > 0)
+        {
+            return false;
+        }
+
         double now = ClockSeconds(SampleCount);
         for (int i = 0; i < _queueList.Count; i++)
         {
@@ -1200,7 +1208,12 @@ public sealed partial class Station
         if (destination == _number && kind is BurstKind.Data or BurstKind.Report)
         {
             _answeredAt[sender] = SampleCount;
-            ClearQuery(sender);
+            if (kind == BurstKind.Report)
+            {
+                // A report answers a query. A data burst does only once its prelude is read and gives a recommendation (ApplyData): one that gives none, or does not decode, is word from the station but not a report.
+                ClearQuery(sender);
+            }
+
             return;
         }
 
@@ -1287,7 +1300,9 @@ public sealed partial class Station
             long ended = check.Ended;
             int attempt = check.Attempt;
             _answerChecks.RemoveAt(0);
-            if (_answeredAt[dest] > ended)
+
+            // A burst's wait is answered by any header addressed to this station; a query's only by a report, which clears the query and its wait with it.
+            if (attempt == 0 ? _answeredAt[dest] > ended : _queryAttempt[dest] == 0)
             {
                 if (WantsDetail())
                 {
@@ -1298,6 +1313,12 @@ public sealed partial class Station
                 {
                     ClearQuery(dest);
                 }
+            }
+            else if (attempt >= QueryAttemptsMax)
+            {
+                // The query whose wait reached the ceiling went unanswered too: stop asking, and let the traffic held for the station go again.
+                GiveUpQuery(dest);
+                RaiseLinkState(dest, ClockSeconds(due));
             }
             else if (!QueriesSuspended)
             {

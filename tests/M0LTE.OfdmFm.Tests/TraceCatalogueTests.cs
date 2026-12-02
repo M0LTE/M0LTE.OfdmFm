@@ -64,6 +64,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.QueryWait), TraceLevel.Detail, TraceText.QueryWait("GB7RDG-1", 2)),
             (nameof(TraceText.QueryUnanswered), TraceLevel.Flow, TraceText.QueryUnanswered("GB7RDG-1", 2)),
             (nameof(TraceText.QueryAnswered), TraceLevel.Flow, TraceText.QueryAnswered("GB7RDG-1")),
+            (nameof(TraceText.QueryGaveUp), TraceLevel.Flow, TraceText.QueryGaveUp("GB7RDG-1", 6)),
             (nameof(TraceText.AnswerWait), TraceLevel.Detail, TraceText.AnswerWait("GB7RDG-1", 6.96)),
             (nameof(TraceText.AnswerInTime), TraceLevel.Detail, TraceText.AnswerInTime("GB7RDG-1")),
             (nameof(TraceText.Found), TraceLevel.Flow, TraceText.Found("GB7RDG-1")),

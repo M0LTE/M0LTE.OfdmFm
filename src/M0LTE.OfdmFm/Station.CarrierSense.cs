@@ -192,6 +192,12 @@ public sealed partial class Station
             }
 
             double x = audio[i];
+            if (!double.IsFinite(x))
+            {
+                // A NaN or infinite sample would latch the filter and both averages for good, and the sense would never see the band go quiet again (packet-net/pdn-soundmodem#998). It is not audio: skip it.
+                continue;
+            }
+
             double v = x;
             double[] state = _bandState;
             for (int k = 0; k < 4; k++)

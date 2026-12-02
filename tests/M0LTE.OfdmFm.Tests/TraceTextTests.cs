@@ -147,6 +147,9 @@ public class TraceTextTests
     [Fact]
     public void A_query_was_answered() => TraceText.QueryAnswered("GB7RDG-1").Should().Be("Heard from GB7RDG-1: the query was answered");
 
+    [Fact]
+    public void Queries_given_up() => TraceText.QueryGaveUp("GB7RDG-1", 6).Should().Be("No answer from GB7RDG-1 to 6 queries: sending its traffic again");
+
     // ---- Flow: addresses ----
 
     [Fact]
@@ -352,7 +355,7 @@ public class TraceTextTests
             TraceText.HeardForUs("a", 1, 3), TraceText.HeardForEveryone("a", 1, 3), TraceText.HeardForEveryoneAsking("a", 1, "b", 3), TraceText.HeardForOther("a", 1, "b", 3), TraceText.HeardNotDecoded("a"), TraceText.HeardUnreadable("a"),
             TraceText.HeardIdentified("a", "M0LTE", 3), TraceText.LandedOn("a"), TraceText.PathGood("a", 1, 2), TraceText.ToldBy("a", 1, true), TraceText.Told("a", 1, true), TraceText.ToldHere("a", "b"),
             TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.Sent(1, "a", 1, 1, true),
-            TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
+            TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.QueryGaveUp("a", 6), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
             TraceText.ChannelBusyWaiting("a"), TraceText.ChannelClearWaiting("a"), TraceText.CallsignSet("a"), TraceText.TookNumber(1), TraceText.SentIdentification("a", 1), TraceText.NumberChangedInUse(1, 2), TraceText.NumberChangedTold(1, 2),
             TraceText.NumberClash(1), TraceText.NumberClashListening(1), TraceText.NumberChangedHands(1), TraceText.ToldToMove(1), TraceText.HeardMoveNotice(1), TraceText.DroppedBurst("a"), TraceText.LostBurst("a"),
             TraceText.Measured("a", 1, 2, 3, 4, 5, 6, false, null, null), TraceText.ChannelBusy("a"), TraceText.ChannelClear(), TraceText.CarrierFromRadio(true), TraceText.AskedToSend("a", "b"), TraceText.DrewWaitSlots(1, 1, 2, 1),

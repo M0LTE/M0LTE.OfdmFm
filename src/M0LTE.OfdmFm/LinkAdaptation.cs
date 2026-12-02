@@ -108,6 +108,9 @@ public sealed class LinkNeighbour
     /// <summary>Whether the receiver's classification is in use for this neighbour. The public <c>HeardData</c> call leaves it false and keeps the prototype's figures; the station's classified path sets it true.</summary>
     internal bool Classified { get; set; }
 
+    /// <summary>Failed bursts in a row put down to flutter or to isolated symbols, with nothing decoded between them: neither row moves the path's figures, so a format that keeps failing so would keep being recommended.</summary>
+    internal int NotHeldRun { get; set; }
+
     /// <summary>
     /// The margin the recommendation is made with: the margin, plus the flutter term when the classification is in use. A path whose decoded bursts move up and down widens the margin by how far they move,
     /// without the failure being held against the path. The public <see cref="Margin"/> is the part the results steer; this is what the format choice sees.
@@ -160,6 +163,7 @@ public sealed class LinkNeighbour
         LastMeanDb = 0.0;
         HaveMean = false;
         Classified = false;
+        NotHeldRun = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -206,6 +210,12 @@ public sealed class LinkAdaptation
 
     /// <summary>Decibels a burst must fall below the estimate, across its band, to replace it outright.</summary>
     public const double DropDb = 2.0;
+
+    /// <summary>
+    /// Failed bursts in a row that may be put down to flutter or isolated symbols, with nothing decoded between them, before the next is held against the path: 2. One or two can be chance (a hit, a path that moved);
+    /// a third at the same format is the format failing. A starting value, like the classification's thresholds.
+    /// </summary>
+    internal const int NotHeldRunMax = 2;
 
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
@@ -361,6 +371,10 @@ public sealed class LinkAdaptation
 
         LinkNeighbour nb = Neighbour(sender, now);
 
+        // Two failures in a row already put down to flutter or isolated symbols, with nothing decoded since: a third is not let off again. It falls to the path rows, so the margin rises and the cap steps down
+        // (packet-net/pdn-soundmodem#998). Without this, neither row changes the recommendation and the link stays at a format that keeps failing.
+        bool heldNow = nb.NotHeldRun >= NotHeldRunMax;
+
         // A few isolated bad symbols: one to three payload symbols more than four times the payload's median miss, with the median floored at 0.5, plus 0.5.
         // A hit is recognised before a weaker path is considered, so a burst with a few bad symbols is not put down to the path.
         if (known > 0 && miss.Length >= known + 6)
@@ -377,7 +391,7 @@ public sealed class LinkAdaptation
                 }
             }
 
-            if (bad is >= 1 and <= 3)
+            if (bad is >= 1 and <= 3 && !heldNow)
             {
                 return LossClass.IsolatedSymbols;
             }
@@ -396,19 +410,19 @@ public sealed class LinkAdaptation
             Span<double> scratch = payload.Length <= 512 ? stackalloc double[payload.Length] : new double[payload.Length];
             double first = Median(payload[..third], scratch);
             double last = Median(payload[(payload.Length - third)..], scratch);
-            if (first > 0.0 && (last > (2.0 * first) || first > (2.0 * last)))
+            if (first > 0.0 && (last > (2.0 * first) || first > (2.0 * last)) && !heldNow)
             {
                 return LossClass.Flutter;
             }
         }
 
-        if (nb.SteadinessDb > 3.0 && !openingIsWeak)
+        if (nb.SteadinessDb > 3.0 && !openingIsWeak && !heldNow)
         {
             return LossClass.Flutter;
         }
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
-        if (!openingIsWeak && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        if (!openingIsWeak && !heldNow && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;
@@ -568,6 +582,15 @@ public sealed class LinkAdaptation
         nb.LastHeard = now;
         nb.Unanswered = 0;
         nb.HitRate = (0.9 * nb.HitRate) + (hit ? 0.1 : 0.0);
+        if (decoded || penalise)
+        {
+            nb.NotHeldRun = 0;
+        }
+        else if (loss is LossClass.Flutter or LossClass.IsolatedSymbols)
+        {
+            nb.NotHeldRun++;
+        }
+
         if (decoded)
         {
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);

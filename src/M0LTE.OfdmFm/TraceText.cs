@@ -409,6 +409,9 @@ internal static class TraceText
     /// <summary>A query was answered.</summary>
     internal static string QueryAnswered(string who) => $"Heard from {who}: the query was answered";
 
+    /// <summary>The last query went unanswered: stop asking and send the station's traffic again.</summary>
+    internal static string QueryGaveUp(string who, int queries) => $"No answer from {who} to {queries.ToString(Inv)} queries: sending its traffic again";
+
     /// <summary>Why an identification is due.</summary>
     internal static string IdentificationDue(string reason) => "Identification due: " + reason;
 

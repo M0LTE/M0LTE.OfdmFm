@@ -120,8 +120,14 @@ public sealed class LinkNeighbour
     /// <summary>The capability word from their last decoded burst that carried one.</summary>
     public int? Capability { get; internal set; }
 
-    /// <summary>The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. Only ever narrows.</summary>
+    /// <summary>
+    /// The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. It narrows on a step and widens by
+    /// one band after three decoded bursts in a row whose openings measure the band above within reach of the passband.
+    /// </summary>
     internal int BandTop { get; set; }
+
+    /// <summary>Decoded bursts in a row whose openings measured the next wider band within reach of the passband.</summary>
+    internal int WidenRun { get; set; }
 
     /// <summary>The lowest carrier frequency, Hz, the path from this neighbour has been measured to carry, or 0 before one is known.</summary>
     internal double LowEdgeHz { get; set; }
@@ -154,6 +160,7 @@ public sealed class LinkNeighbour
         HitRate = 0.0;
         Capability = null;
         BandTop = 0;
+        WidenRun = 0;
         LowEdgeHz = 0;
     }
 }
@@ -222,6 +229,15 @@ public sealed class LinkAdaptation
     /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
     /// </summary>
     private const double MaxBandDropDb = 14.0;
+
+    /// <summary>
+    /// How far below the passband the band above the learned top may be and still be taken as reachable, dB. It is below <see cref="MaxBandDropDb"/> so that a band between the two is
+    /// neither narrowed nor widened: the band cannot chase a path that sits in between.
+    /// </summary>
+    private const double WidenReachDb = 8.0;
+
+    /// <summary>Decoded bursts in a row that must show the band above within reach before the band widens by one.</summary>
+    private const int WidenBursts = 3;
 
     /// <summary>How far below the passband the band above must be, once measured, before the band below it is taken as the top, dB.</summary>
     private const double MinWiderDropDb = 3.0;
@@ -481,13 +497,17 @@ public sealed class LinkAdaptation
     /// look at it; it is not taken.
     /// </summary>
     public LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb = null, bool sudden = false, LinkReport? theirReport = null, int? capability = null) =>
-        HeardDataCore(sender, dest, heardFormat, decoded, quality, now, footingDb, sudden, theirReport, capability, LossClass.Unknown);
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, default, now, footingDb, sudden, theirReport, capability, LossClass.Unknown);
 
-    /// <summary>The station's path to the rules: the same, with the receiver's row for a failed burst; Unknown keeps the old sudden rule.</summary>
-    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss) =>
-        HeardDataCore(sender, dest, heardFormat, decoded, quality, now, footingDb, sudden, theirReport, capability, loss);
+    /// <summary>
+    /// The station's path to the rules: the same, with the receiver's row for a failed burst; Unknown keeps the old sudden rule.
+    /// <paramref name="openingQuality"/> is the whole opening's per-carrier quality on a decoded burst (NaN above the opening's band and
+    /// where it measured nothing), which the band-widening rule needs because the payload alone never reaches above its own band.
+    /// </summary>
+    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingQuality = default) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, openingQuality, now, footingDb, sudden, theirReport, capability, loss);
 
-    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss)
+    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss)
     {
         if ((uint)dest >= Neighbours)
         {
@@ -520,6 +540,19 @@ public sealed class LinkAdaptation
                 nb.LastMeanDb = mean;
                 nb.HaveMean = true;
             }
+        }
+
+        if (decoded)
+        {
+            if (measure)
+            {
+                ConsiderWidening(nb, heardFormat, quality, openingQuality);
+            }
+        }
+        else
+        {
+            // three decoded bursts running: a failure breaks the run, so a path that is moving has to prove itself again
+            nb.WidenRun = 0;
         }
 
         nb.LastHeard = now;
@@ -936,6 +969,89 @@ public sealed class LinkAdaptation
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Widens the learned band by one standard band when the burst's opening measures the next band up within <see cref="WidenReachDb"/> of the passband, on
+    /// <see cref="WidenBursts"/> decoded bursts in a row. The opening is what reaches above a narrow payload: a 2 kHz format opens up to 3 kHz, and a 4 kHz or wider
+    /// format opens on the full band, so only a burst that already reaches there can say anything. A burst that measures the band above beyond reach clears the run;
+    /// one that does not reach it at all leaves the run alone. Both the passband and the band above are put on the same footing (the opening uses fewer carriers,
+    /// so its carriers are individually stronger) before they are compared.
+    /// </summary>
+    private void ConsiderWidening(LinkNeighbour nb, int format, ReadOnlySpan<double> quality, ReadOnlySpan<double> opening)
+    {
+        if (nb.BandTop == 0 || opening.Length != Carriers)
+        {
+            return;
+        }
+
+        double payloadFooting = Footing(format);
+        double openingFooting = Footing(format, opening: true);
+        int count = 0;
+        for (int i = 0; i < Carriers; i++)
+        {
+            double hz = CarrierHz[i];
+            if (hz < PassbandLowHz || hz > PassbandHighHz)
+            {
+                continue;
+            }
+
+            double db = double.NaN;
+            if (i < quality.Length && !double.IsNaN(quality[i]))
+            {
+                db = (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - payloadFooting;
+            }
+            else if (!double.IsNaN(opening[i]))
+            {
+                db = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
+            }
+
+            if (!double.IsNaN(db))
+            {
+                levels[count++] = db;
+            }
+        }
+
+        if (count < 8)
+        {
+            return;
+        }
+
+        levels.AsSpan(0, count).Sort();
+        double level = count % 2 == 1 ? levels[count / 2] : (levels[(count / 2) - 1] + levels[count / 2]) / 2;
+
+        int b = nb.BandTop - 1;
+        int from = b == BandTops.Length - 1 ? 0 : BandTopCarrier[b + 1] + 1;
+        int middle = (from + BandTopCarrier[b]) / 2;
+        int n = 0;
+        for (int i = middle; i <= BandTopCarrier[b]; i++)
+        {
+            if (!double.IsNaN(opening[i]))
+            {
+                bandLevels[n++] = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
+            }
+        }
+
+        if (n == 0)
+        {
+            // The opening does not reach the next band up: it says nothing either way, and a run of bursts that do reach there is not broken by it.
+            return;
+        }
+
+        bandLevels.AsSpan(0, n).Sort();
+        double top = n % 2 == 1 ? bandLevels[n / 2] : (bandLevels[(n / 2) - 1] + bandLevels[n / 2]) / 2;
+        if (top < level - WidenReachDb)
+        {
+            nb.WidenRun = 0;
+            return;
+        }
+
+        nb.WidenRun++;
+        if (nb.WidenRun >= WidenBursts)
+        {
+            nb.BandTop = b;
+            nb.WidenRun = 0;
         }
     }
 

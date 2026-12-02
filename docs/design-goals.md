@@ -12,7 +12,7 @@ Agreed between Tom (M0LTE) and Claude on 2026-12-02. These are the goals the mod
 
 4. **It fits itself to whatever it is given.** use the hardware and path available as well as possible, learned, never hand-tuned. Rate, band edges, drive and deviation, lead-in, opening: all learned.
 5. **Separately in each direction between each pair of stations.** A's transmitter into B's receiver is a different path from B's into A's, and neither is assumed from the other.
-6. **Settings are few** (see 21). The occupied-bandwidth cap exists because licences and band plans limit emissions, which the modem cannot learn; everything about the radios and path is measured.
+6. **Settings are few** (see 22). The occupied-bandwidth cap exists because licences and band plans limit emissions, which the modem cannot learn; everything about the radios and path is measured.
 7. **Radios and settings change rarely.** So learning can be slow and deliberate (calibration, sounding) and done outside the host's traffic; it does not need to chase second-by-second changes. Signal level and interference do change quickly; the radios' audio does not.
 8. **Get data flowing as soon as the transmitter is stable.** Lead-in at or under 20 ms, set by measurement, not a guessed TXDELAY.
 9. **Mostly on its own channel, but polite and tolerant.** It is expected to run mostly on a channel of its own, while being reasonably polite to other traffic and reasonably tolerant of it. Share fairly and lose little: Carrier sense (from the radio where it can tell us, from the audio where it cannot, from burst detection as the last resort), a random wait, turns for the station just spoken to, cheap queries before assuming the worst, and never slowing down because of somebody else's interference.

@@ -6,6 +6,8 @@ Every burst names its own format in its header, so a receiver needs no setting t
 
 The design of the live station, and what has been built of it so far, is in [docs/station-design.md](docs/station-design.md).
 
+What the modem is for, and what every change to it is judged against, is in [docs/design-goals.md](docs/design-goals.md).
+
 ## Install
 
 ```sh

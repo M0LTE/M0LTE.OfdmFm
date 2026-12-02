@@ -38,6 +38,9 @@ public sealed partial class Station
     /// <summary>The longest a query waits before asking again, in samples (60 s): the design's "up to a minute".</summary>
     internal const int QueryWaitCeilingSamples = 60 * SampleRate;
 
+    /// <summary>How soon a query's wait is looked at again when it ran out while a data burst from the station to this one was still being decoded, in samples (0.1 s).</summary>
+    private const int QueryRecheckSamples = SampleRate / 10;
+
     /// <summary>The most a query's retry is spread beyond its doubling, in samples (1 s): two stations that fall silent together would otherwise ask again in step, and every query would collide.</summary>
     internal const int QuerySpreadSamples = SampleRate;
 
@@ -1313,6 +1316,11 @@ public sealed partial class Station
                 {
                     ClearQuery(dest);
                 }
+            }
+            else if (attempt > 0 && _answeredAt[dest] > ended && BurstUnappliedFrom(dest))
+            {
+                // A data burst from the station to this one has been read and not yet decoded: its prelude may be the answer. Look again shortly rather than ask over it.
+                AddAnswerCheck(SampleCount + QueryRecheckSamples, dest, ended, attempt, Math.Max(check.Limit, SampleCount + QueryRecheckSamples));
             }
             else if (attempt >= QueryAttemptsMax)
             {

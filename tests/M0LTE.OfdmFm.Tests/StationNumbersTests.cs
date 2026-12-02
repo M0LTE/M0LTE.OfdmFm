@@ -770,7 +770,10 @@ public class StationNumbersTests
         lone.Station.QueriesSent.Should().Be(1, "nothing answered the burst, so a query went");
         lone.Station.QueryOutstanding(5).Should().BeTrue();
 
+        // Past the receiver's mute after its own transmission, the number is heard with another id.
+        lone.Run(1);
         lone.Hear(Ident(5, 0x2222BBBB), 1);
+        lone.Station.IdHeardOn(5).Should().Be(0x2222BBBBu);
         lone.Station.QueryOutstanding(5).Should().BeFalse("the station queried is no longer there");
         lone.Station.KeyUpLeads.Should().BeEmpty("the leads were the old holder's");
     }

@@ -162,6 +162,8 @@ public sealed partial class Station
         public bool HasOpeningQuality;
         public int Known;
         public int MissLength;
+        public double OpeningRms;
+        public SoundingMeasurement? Sounding;
     }
 
     /// <summary>What one thread running a job needs. Large, so made on first use and kept.</summary>
@@ -674,7 +676,7 @@ public sealed partial class Station
             return;
         }
 
-        if (header.Kind is not (BurstKind.Data or BurstKind.Report or BurstKind.Identification))
+        if (header.Kind is not (BurstKind.Data or BurstKind.Report or BurstKind.Identification or BurstKind.Sounding))
         {
             // An unknown type under a known version still carries its length: the opening and the payload symbols it names.
             Note(c, header, NoteReason.UnsupportedKind);
@@ -689,8 +691,24 @@ public sealed partial class Station
             return;
         }
 
+        bool sounding = header.Kind == BurstKind.Sounding;
         int length;
-        if (header.Kind is BurstKind.Data or BurstKind.Identification)
+        if (sounding)
+        {
+            // A sounding: the first-contact opening and header, then the tone and multitone. Its burst number is the
+            // number of ladder steps, which fixes the true length; the header's payload-symbol field only keeps a
+            // station that does not know the type off the channel long enough.
+            if (header.Destination == 0 || header.Format != StandardFormats.FirstContact
+                || StandardFormats.Describe(header.Format).Opening != c.Opening || header.BurstNumber is < 1 or > Sounding.MaxSteps)
+            {
+                Note(c, header, NoteReason.Invalid);
+                NothingCameOf(c);
+                return;
+            }
+
+            length = HeaderReader.OpeningSamples(c.Opening) + Sounding.ToneSamples(header.BurstNumber);
+        }
+        else if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
             length = PayloadReceiver.SamplesNeeded(header);
             if (length < 0 || StandardFormats.Describe(header.Format).Opening != c.Opening || (header.Kind == BurstKind.Identification && header.Destination != 0))
@@ -858,7 +876,8 @@ public sealed partial class Station
             }
 
             int total = (int)(r.End + PostPadSamples - from);
-            BurstJob job = RentJob(total, PayloadReceiver.PayloadRoom(r.Header));
+            int payloadRoom = r.Header.Kind == BurstKind.Sounding ? 0 : PayloadReceiver.PayloadRoom(r.Header);
+            BurstJob job = RentJob(total, payloadRoom);
             RingCopy(from, job.Samples.AsSpan(0, total));
             job.Length = total;
             job.Pre = (int)(r.Start - from);
@@ -1028,12 +1047,39 @@ public sealed partial class Station
     {
         BurstJob job = r.Job!;
         ReadOnlySpan<float> capture = job.Samples.AsSpan(0, job.Length);
+        if (r.Header.Kind == BurstKind.Sounding)
+        {
+            job.Sounding = SoundingMeasurement.Measure(capture, job.Pre, r.Header.BurstNumber, _receiveUnitsPerKhz);
+            job.Decoded = false;
+            job.HasQuality = false;
+            lock (_gate)
+            {
+                r.State = BurstState.Done;
+            }
+
+            return;
+        }
+
         PayloadReceiveResult result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
         job.Sudden = context.Tracked.Sudden;
         job.Known = context.Tracked.KnownSymbols;
         ReadOnlySpan<double> miss = context.Tracked.Miss;
         job.MissLength = miss.Length;
         miss.CopyTo(job.Miss);
+        if (r.Header.Kind is BurstKind.Data or BurstKind.Identification)
+        {
+            int training = HeaderReader.TrainingSymbolCount(r.Opening) * BurstRenderer.SymbolSamples;
+            double sum = 0;
+            int from = job.Pre;
+            int count = Math.Min(training, job.Length - from);
+            for (int i = 0; i < count; i++)
+            {
+                sum += (double)capture[from + i] * capture[from + i];
+            }
+
+            job.OpeningRms = count > 0 ? Math.Sqrt(sum / count) : 0;
+        }
+
         if (result.Accepted && result.CheckPassed)
         {
             job.Decoded = true;
@@ -1171,6 +1217,9 @@ public sealed partial class Station
                 case BurstState.Done when r.Header.Kind == BurstKind.Identification:
                     ApplyIdentification(r);
                     break;
+                case BurstState.Done when r.Header.Kind == BurstKind.Sounding:
+                    ApplySounding(r);
+                    break;
                 case BurstState.Done:
                     ApplyData(r);
                     break;
@@ -1216,6 +1265,17 @@ public sealed partial class Station
                 their = new LinkReport(prelude.Recommended, prelude.Failed);
                 capability = prelude.Capability;
             }
+
+            if (unpacked)
+            {
+                ReadCalibrationItems(items, sender, r.End, mine);
+                if (prelude.Capability is int word)
+                {
+                    NoteCapability(sender, word);
+                }
+            }
+
+            NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
         }
 
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
@@ -1437,8 +1497,18 @@ public sealed partial class Station
 
     // ---- what the station knows of each address the host has sent to ----
 
-    /// <summary>The largest datagram one burst to a station carries at this format: the longest burst's payload less the largest prelude, the block of items with one From key and the datagram's length.</summary>
-    private static int DatagramRoomFor(int format) => Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead);
+    /// <summary>The largest datagram one burst to a station carries at this format: the longest burst's payload less the largest prelude, the block of items with one From key, the datagram's length, and the calibration items this station would add.</summary>
+    private int DatagramRoomFor(int format, int who)
+    {
+        int extra = 0;
+        if (who != 0)
+        {
+            extra += _ownDeviationKhz is not null ? 2 + CalibrationCodec.DeviationBytes : 0;
+            extra += OwesCalibration(who) ? 2 + CalibrationCodec.CalibrationBytes : 0;
+        }
+
+        return Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead - extra);
+    }
 
     /// <summary>What the station knows of neighbour <paramref name="who"/>, with the format <c>Choose</c> gives now. False when the rules hold nothing about it.</summary>
     private bool DescribeStation(int who, double now, out int chosen, out LinkKnowledge knowledge, out double age, out int told)
@@ -1497,11 +1567,11 @@ public sealed partial class Station
         if (!DescribeStation(who, now, out chosen, out LinkKnowledge knowledge, out double age, out int told))
         {
             chosen = -1;
-            return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact), LinkKnowledge.FirstContact, 0, false);
+            return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact, who), LinkKnowledge.FirstContact, 0, false);
         }
 
         bool known = knowledge != LinkKnowledge.FirstContact;
-        return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false);
+        return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen, who), knowledge, Math.Max(0, age), false);
     }
 
     /// <summary>Raises <see cref="LinkState"/> for an address the host has sent to if what it would say differs from what it said last.</summary>

@@ -70,6 +70,9 @@ public sealed partial class Station
         /// <summary>True when the burst is an announcement (a data burst with no datagrams), not a lone report.</summary>
         public bool Announcement;
 
+        /// <summary>The station its Calibration item is for, when it carries one; 0 otherwise.</summary>
+        public int CalibrationStation;
+
         /// <summary>For an announcement: the key of the address it tells.</summary>
         public uint AnnounceKey;
         public float[]? Audio;
@@ -685,8 +688,21 @@ public sealed partial class Station
         int format = _link.Choose(a.Station, now).Format;
         int? recommended = _link.ReportFor(a.Station);
         PayloadCodec.WriteRun(a.Key, 0, 0, _fromValue);
-        _addressItems[0] = new ExtensionItem(PayloadCodec.FromTag, _fromValue.AsMemory(0, PayloadCodec.RunBytes));
-        int length = PayloadCodec.Pack(new PayloadPrelude(false, recommended, false, null), _addressItems.AsSpan(0, 1), default, _payload);
+        int itemCount = 0;
+        _addressItems[itemCount++] = new ExtensionItem(PayloadCodec.FromTag, _fromValue.AsMemory(0, PayloadCodec.RunBytes));
+        if (TryWriteDeviation(out _))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+        }
+
+        _report.CalibrationStation = 0;
+        if (OwesCalibration(a.Station))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, _calibrationOwed[a.Station].Value.AsMemory());
+            _report.CalibrationStation = a.Station;
+        }
+
+        int length = PayloadCodec.Pack(new PayloadPrelude(false, recommended, false, null), _addressItems.AsSpan(0, itemCount), default, _payload);
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
@@ -716,6 +732,12 @@ public sealed partial class Station
     private void OnReportBurstStarted()
     {
         _report.Started = true;
+        if (_report.CalibrationStation != 0)
+        {
+            _calibrationOwed.Remove(_report.CalibrationStation);
+            _report.CalibrationStation = 0;
+        }
+
         if (_report.Kind == OwedKind.Query)
         {
             _querySent[_report.Dest] = true;

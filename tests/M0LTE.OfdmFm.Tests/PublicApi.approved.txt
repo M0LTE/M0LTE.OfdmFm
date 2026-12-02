@@ -330,6 +330,8 @@ namespace M0LTE.OfdmFm
         Identification = 1,
         Announcement = 2,
         Clash = 3,
+        Sounding = 4,
+        Calibration = 5,
     }
     public readonly struct PathReportEvent : System.IEquatable<M0LTE.OfdmFm.PathReportEvent>
     {
@@ -516,6 +518,7 @@ namespace M0LTE.OfdmFm
         public void SetIdentificationTail(double seconds) { }
         public M0LTE.OfdmFm.IdentityResult SetIdentity(string callsign) { }
         public void SetLastIdentification(double secondsAgo) { }
+        public void SetReceiveScale(double audioUnitsPerKhz) { }
         public void Skip(int count) { }
         public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.LinkStateEvent> Snapshot() { }
         public void TransmitEnded(long id, long sampleIndex) { }

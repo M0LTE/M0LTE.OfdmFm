@@ -413,6 +413,7 @@ internal sealed class ChannelAccess
     /// <summary>The union of the causes, as of the last update.</summary>
     public bool Busy => _busy;
 
+
     /// <summary>True once the host has called for an external indication at all.</summary>
     public bool ExternalSupplied => _externalSupplied;
 

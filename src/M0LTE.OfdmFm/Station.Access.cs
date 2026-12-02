@@ -64,6 +64,9 @@ public sealed partial class Station
     /// <summary>The sample the channel was last busy until, which the waits are counted from (the 5 s start-up listen counted in).</summary>
     internal long ClearSince => _access.ClearSince;
 
+    /// <summary>How many requests are waiting, for a test.</summary>
+    internal int RequestsPending => _access.WaitingCount;
+
     /// <summary>The station's own time to notice a carrier, in samples: one slot of the random wait.</summary>
     internal int NoticeSamples => _access.NoticeSamples;
 
@@ -269,6 +272,10 @@ public sealed partial class Station
     {
         ChannelBusy?.Invoke(new ChannelBusyEvent(busy));
         TraceChannel(busy);
+        if (!busy)
+        {
+            ScheduleSoundingCheck();
+        }
     }
 
     private void GrantRequest(ChannelAccess.Request request)
@@ -316,10 +323,21 @@ public sealed partial class Station
         {
             OnClashBurstStarted();
         }
+        else if (ReferenceEquals(request, _soundingRequest))
+        {
+            OnSoundingStarted();
+        }
+        else if (ReferenceEquals(request, _calibrationRequest))
+        {
+            OnCalibrationStarted();
+        }
 
         if (request.Modem is { } modem)
         {
-            ModemSentTo = ReferenceEquals(request, _reportRequest) ? _report.Dest : 0;
+            ModemSentTo = ReferenceEquals(request, _reportRequest) ? _report.Dest
+                : ReferenceEquals(request, _soundingRequest) ? _soundingTarget
+                : ReferenceEquals(request, _calibrationRequest) ? _calibrationDest
+                : 0;
             ModemSent?.Invoke(modem);
         }
 
@@ -407,6 +425,14 @@ public sealed partial class Station
             else if (ReferenceEquals(request, _clashRequest))
             {
                 OnClashBurstEnded();
+            }
+            else if (ReferenceEquals(request, _soundingRequest))
+            {
+                OnSoundingEnded();
+            }
+            else if (ReferenceEquals(request, _calibrationRequest))
+            {
+                OnCalibrationEnded();
             }
 
             if (ReferenceEquals(request, _reportRequest) && !_report.Announcement)

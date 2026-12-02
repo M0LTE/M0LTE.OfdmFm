@@ -123,7 +123,7 @@ public class LinkAddressStationTests
         (BurstHeader header, byte[] payload) = DecodeBurst(audio[0]);
         header.Kind.Should().Be(BurstKind.Identification);
         byte[] expected = new byte[40];
-        int n = PayloadCodec.PackIdentification("M0S1"u8, 0, default, expected);
+        int n = PayloadCodec.PackIdentification("M0S1"u8, Station.CapabilityWord, default, expected);
         payload.AsSpan(0, n).ToArray().Should().Equal(expected.AsSpan(0, n).ToArray(), "the callsign's length first, as it always was");
         payload[0].Should().Be(4);
         rig.Stations[1].LearnedAddresses.Count.Should().Be(1, "only the address in the datagram's From: the identification added none");

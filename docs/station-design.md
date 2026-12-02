@@ -686,3 +686,35 @@ Settled without being put to Tom, because each is a starting value or an interna
 5. **One burst's length:** a ceiling of airtime (the prototype's 2.5 s to start) or one datagram, whichever is the longer, so that a datagram that needs a long burst still goes whole.
 6. **`Choose` is called only once the channel is free**, and the burst is rendered at once, so there is nothing to undo when a request is withdrawn.
 7. **Transmitter duty limits belong to the audio layer**, which knows the transmitter.
+
+## Calibration as built (2 December 2026, slice 2)
+
+The sounding signal, its measurement, the two on-air items and the station's side of them are built. Nothing about the occupied-bandwidth cap is built here: the figure this slice produces is what the cap will need, and the join waits for slice 1.
+
+What was built:
+
+- **The sounding burst** (`Sounding.cs`, `BurstRenderer.RenderSounding`, `BurstKind.Sounding`, `BurstHeader.SoundingBurst`). Burst type 3, addressed to one station, at the first-contact format and its opening. The tone follows the header: 1 kHz at -24, -18, -12, -9, -6, -3 and -1 dBFS, 80 ms each, then 200 ms of equal 1, 3 and 8 kHz tones at -12 dBFS total. The header's burst number is the number of ladder steps (6 or 7); its payload-symbol field is the tone's length rounded up to a whole number of four symbols, so a station that does not know type 3 holds the channel long enough.
+- **The measurement** (`SoundingMeasurement`). Each step's middle 60 ms, the 1 kHz fundamental, its second and third harmonics (dBc), and the multitone's level at 3 and 8 kHz against 1 kHz. The line through the two lowest steps gives the ladder's reference; the first step more than 1 dB below it is the onset of limiting; the line's value at full scale is the peak deviation, and a transmitter that limits reports the peak it actually reaches. The departure of the linear steps from that line is reported as linearity; a station sends no Calibration when it is over 0.5 dB, so a sounding with another burst on top of it is discarded rather than believed. A receiver with no anchor reports the ratios and no kHz.
+- **The anchor** (`Station.SetReceiveScale`). The host gives a receiver whose audio layer is its own FM demodulator on IQ its sample units per kHz: anchor class 1, no hops, never replaced. Every other station anchors itself from a transmitter whose deviation it was told, by measuring that transmitter's opening (class 2), or from the known steps of that transmitter's sounding; each such figure carries one more hop, and 0.5 dB of guard per hop. A better (fewer-hop) class 2 anchor replaces a worse one. There is no noise-floor anchor (class 3) yet: it needs the bench's measurement against an SDR, as the design says.
+- **The two items.** Transmit (tag 4, two bytes) carries the station's own calibrated peak deviation at full scale in 0.05 kHz units and its anchor class and hops; it goes in every data burst to one station and every identification burst once there is a figure, and not before, so unknown is never mistaken for zero. Calibration (tag 5, four bytes) carries a sounding's result back: deviation, anchor class and hops, onset of limiting, and the 3 kHz and 8 kHz responses as signed nibbles. It goes on the next data burst to the sender, or on a calibration burst of its own after 1.5 s if no data goes that way. The capability word sets bit 0, "measures soundings".
+- **When soundings go.** A neighbour that shows the flag gets a sounding on first contact, then once a day: only when the channel has been clear for 30 s and the host has nothing queued, one neighbour at a time, six steps first and seven once a figure has come back. Every decoded data or identification burst from a neighbour with a known deviation is a level check against that calibration; more than 1 dB of change asks for a new sounding. A neighbour whose deviation this station already measured from that neighbour's own sounding gets no first-contact sounding; its daily one starts the day.
+- **At most two measurers.** A station keeps the two highest figures it has been given for its own deviation, and announces the highest. Class 1 and class 2 figures are kept alike; the item says which is which and how many hops.
+
+Proof, seeds 1 to 8, each run printed by the tests:
+
+| Test | Result |
+|---|---|
+| `SoundingTests`, linear transmitters at 0.86 and 5.2 kHz per full scale, and 5.2 kHz with a hard limiter at 0.35 full scale (1.82 kHz), all unknown to the station | an anchored receiver reports each within 0.07 dB on every seed; an unanchored one reports the ladder's ratios within 0.1 dB per step and no kHz; the onset of limiting is the first step 1 dB short at limiters of 0.7, 0.5, 0.35 and 0.25; harmonics are -78.5 dBc on the linear transmitter and -11.4 dBc at the limiter; a measured response curve at -6 dB (3 kHz) and -12 dB (8 kHz) comes back within 1 dB |
+| `SoundingStationTests`, B at 5.2 kHz sounding A, linear and hard-limited | 16 of 16 runs: A measures 5.20 kHz (linear) or 1.83 to 1.85 kHz (limiter, truth 1.82), and B's own figure comes back in a Calibration item within 0.05 kHz; seeds 1 to 8 reported |
+| `SoundingStationTests`, a chain of three, A the class 1 anchor, B at 0.86 kHz and C at 5.2 kHz | on all eight seeds B and C learn their own figures from A's calibration, then each anchors its own receiver to the other's announced figure (class 2, one hop) and measures the other: B 5.20, C 0.85 on every seed |
+
+Choices this slice left open, taken as the simplest that fits the design:
+
+1. The tone levels are peak amplitude over full scale, which is how the trial's ladder was set. The multitone is 1, 3 and 8 kHz, the last the top of the widest standard band.
+2. A sounding's length is in the header's burst-number field, not a new field: the payload-symbol field is rounded up so that an older station holds long enough.
+3. A station sends no Transmit item until it has a figure, rather than a zero; the item's deviation byte of 0 also means unknown, so the two readings agree.
+4. The calibration burst waits 1.5 s, the requested-report wait, for data to ride on.
+5. The linearity gate is 0.5 dB.
+6. A lost sounding is not counted against anyone and is not retried before the sender's next scheduled sounding; the design gives no retry rule, and the test seam shortens the interval to exercise one.
+
+What is not built: the join to the occupied-bandwidth cap. The figure is kept and announced, but no band limit is computed from it, no re-announcement happens and the trace does not yet say verified or unverified. That is slice 1's table plus this figure, and it is step 3 of this slice, waiting on M0LTE.OfdmFm's cap work for packet-net/pdn-soundmodem#887.

@@ -36,6 +36,7 @@ internal sealed class SimRig
             }
 
             s.IdentificationSuspended = true; // identification has its own tests; the others see only what they are about (a test of it sets this back)
+            s.SoundingsSuspended = true; // likewise calibration: a test of it sets this back
             s.QueriesSuspended = !queries; // a station with nobody listening would otherwise fill the channel with queries; the tests that are about queries leave this on
             Stations.Add(s);
             Nodes.Add(Channel.Add(s, $"S{i}"));

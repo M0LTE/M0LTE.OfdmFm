@@ -258,6 +258,8 @@ public class StationTraceTests
     public void A_busy_two_station_exchange_with_no_trace_handler_allocates_nothing_and_builds_no_line()
     {
         (Station a, Station b, Wire wire) = WiredPair();
+        a.SoundingsSuspended = true; // this is about trace allocation, not calibration
+        b.SoundingsSuspended = true;
         int receivedByA = 0;
         int receivedByB = 0;
         a.Received += _ => receivedByA++;

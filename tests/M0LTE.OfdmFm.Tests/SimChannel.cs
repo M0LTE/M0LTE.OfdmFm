@@ -64,6 +64,15 @@ internal sealed class SimNode
     /// <summary>Linear gain of the receiver's audio (after its noise and filter).</summary>
     public double ReceiveGain { get; set; } = 1.0;
 
+    /// <summary>The receiver's audio level per kHz of deviation: the fact the calibration calls an anchor when the host knows it (1000 units per kHz, say). 1.0, the default, leaves every earlier test exactly as it was, its radio one unit per kHz.</summary>
+    public double ReceiveUnitsPerKhz { get; set; } = 1.0;
+
+    /// <summary>The transmitter's peak deviation at full scale, kHz: what the frequency modulator does with a full-scale sample. 1.0, the default, leaves every earlier test exactly as it was.</summary>
+    public double TransmitPeakDeviationKhz { get; set; } = 1.0;
+
+    /// <summary>A hard limiter in the transmitter's audio path, in full-scale units: samples above it are held there before the modulator, as an overdriven audio chain does. Null (the default): none.</summary>
+    public double? TransmitLimiter { get; set; }
+
     /// <summary>The transmitter's key-up delay, samples: the first this many samples of what the audio layer plays are not radiated (a slow transmitter cuts off the start of the lead-in).</summary>
     public int KeyUpSamples { get; set; }
 
@@ -907,6 +916,14 @@ internal sealed class SimChannel
             }
         }
 
+        if (n.ReceiveUnitsPerKhz != 1.0)
+        {
+            for (int i = 0; i < block.Length; i++)
+            {
+                block[i] = (float)(block[i] * n.ReceiveUnitsPerKhz);
+            }
+        }
+
         if (n.RecordInput)
         {
             n.Input.AddRange(block.ToArray());
@@ -1138,6 +1155,22 @@ internal sealed class SimChannel
         if (n.TransmitCurve is { } curve)
         {
             curve.Build().Process(tx);
+        }
+
+        if (n.TransmitLimiter is { } limiter)
+        {
+            for (int i = 0; i < tx.Length; i++)
+            {
+                tx[i] = (float)Math.Clamp(tx[i], -limiter, limiter);
+            }
+        }
+
+        if (n.TransmitPeakDeviationKhz != 1.0)
+        {
+            for (int i = 0; i < tx.Length; i++)
+            {
+                tx[i] = (float)(tx[i] * n.TransmitPeakDeviationKhz);
+            }
         }
 
         int swallowed = Math.Min(n.KeyUpSamples, tx.Length);

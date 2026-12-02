@@ -32,7 +32,7 @@ public sealed partial class Station
     private readonly byte[] _idItemValue = new byte[PayloadCodec.KeyBytes];
     private readonly byte[] _clashItemValue = new byte[PayloadCodec.ClashBytes];
     private readonly byte[] _tailItemValue = new byte[PayloadCodec.TailBytes];
-    private readonly ExtensionItem[] _identItems = new ExtensionItem[2];
+    private readonly ExtensionItem[] _identItems = new ExtensionItem[3];
 
     // Clashes owed: the number and the id that is to move. One goes in each burst.
     private readonly List<(int Number, uint Id, long ReadyAt)> _clashesOwed = [];
@@ -224,6 +224,9 @@ public sealed partial class Station
             _access.TakeBack(ident);
         }
 
+        DiscardSounding();
+        DiscardCalibration();
+
         if (_clashBuilt && _clashRequest is { State: not ChannelAccess.RequestState.Started } clash)
         {
             if (WantsDetail())
@@ -353,6 +356,7 @@ public sealed partial class Station
 
         ForgetAddressesAt(who, now, clash ? ForgetWhy.Clash : ForgetWhy.ChangedHands);
         _unsaidTold[who] = null;
+        ForgetSounding(who);
         _link.Forget(who);
         _stationShown[who] = default;
         _owedSlots[who] = default;
@@ -536,7 +540,13 @@ public sealed partial class Station
         PayloadCodec.WriteClash(number, id, _clashItemValue);
         _identItems[0] = new ExtensionItem(PayloadCodec.StationIdTag, _idItemValue);
         _identItems[1] = new ExtensionItem(PayloadCodec.ClashTag, _clashItemValue);
-        int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems, _payload);
+        int count = 2;
+        if (TryWriteDeviation(out _))
+        {
+            _identItems[count++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+        }
+
+        int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, count), _payload);
         IdentificationPayloadBuilt?.Invoke(_payload.AsSpan(0, length).ToArray());
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int burstNumber = _burstNumber;

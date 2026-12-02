@@ -24,6 +24,17 @@ internal sealed class SimRig
                 s.WithIdentity($"M0S{i}");
             }
 
+            // The crest-factor experiments drive every station the same way, from the environment: nothing by default.
+            if (double.TryParse(Environment.GetEnvironmentVariable("SM_TX_EXTRA_DB"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double extraDb))
+            {
+                s.RenderExtraDriveDb = extraDb;
+            }
+
+            if (Environment.GetEnvironmentVariable("SM_TX_PEAK_HANDLING") == "1")
+            {
+                s.RenderPeakHandling = TransmitPeakHandling.ClipFilterAll;
+            }
+
             s.IdentificationSuspended = true; // identification has its own tests; the others see only what they are about (a test of it sets this back)
             s.QueriesSuspended = !queries; // a station with nobody listening would otherwise fill the channel with queries; the tests that are about queries leave this on
             Stations.Add(s);

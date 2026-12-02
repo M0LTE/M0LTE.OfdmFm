@@ -1,5 +1,15 @@
 namespace M0LTE.OfdmFm;
 
+/// <summary>How a rendered burst is held to full scale when the station drives it above its nominal root mean square level.</summary>
+internal enum TransmitPeakHandling
+{
+    /// <summary>The prototype's rendering: scale to the format's drive, clip at the peak limit. What every burst did before the crest-factor work.</summary>
+    None,
+
+    /// <summary>The whole burst, opening included, is driven further and clipped and filtered to the opening's band, so no new spectrum.</summary>
+    ClipFilterAll,
+}
+
 /// <summary>
 /// Turns a burst header and a payload into audio samples: the transmit side of the adaptive OFDM-FM modem, from the
 /// header and payload bytes to 48 kHz floats. Pinned to the prototype (<c>modem.waveform</c> and <c>modem.report_wave</c>)
@@ -95,6 +105,21 @@ public sealed class BurstRenderer
     /// <summary>How many samples the peak limit touched in the last burst: those whose size was over the limit before it acted. Zero before the first burst.</summary>
     public int LimitedSamples { get; private set; }
 
+    /// <summary>
+    /// Extra decibels over the format's own drive, for tests of peak handling: 0 is the format's drive, negative gives a reference with
+    /// headroom (which the peak limit then leaves alone). The peak limit still acts at <see cref="PeakLimit"/>.
+    /// </summary>
+    internal double ExtraDriveDb { get; set; }
+
+    /// <summary>How the station holds the peaks of a burst rendered above its nominal level. None is the prototype's rendering.</summary>
+    internal TransmitPeakHandling PeakHandling { get; set; }
+
+    /// <summary>The extra drive the crest-factor work adds, in decibels over the format's own drive: where the ladder ceilings stop gaining and the occupied band still fits a 12.5 kHz channel.</summary>
+    internal const double PeakHandlingDriveDb = 2.0;
+
+    /// <summary>Clip and filter passes over each symbol.</summary>
+    private const int PeakHandlingIterations = 4;
+
     /// <summary>The samples a data burst of this format and length takes, lead-in included.</summary>
     public int SamplesFor(int format, int payloadSymbols)
     {
@@ -181,13 +206,21 @@ public sealed class BurstRenderer
 
         _gridSymbols = known + symbols;
         Span<double> body = Transform();
-        double scale = BurstGrid.Level(body, spec.DriveDb);
+        double extra = ExtraDriveDb + (PeakHandling == TransmitPeakHandling.None ? 0 : PeakHandlingDriveDb);
+        double scale = BurstGrid.Level(body, spec.DriveDb + extra);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] *= scale;
         }
 
-        return Finish(body, samples);
+        if (PeakHandling == TransmitPeakHandling.None)
+        {
+            return Finish(body, samples);
+        }
+
+        ApplyClipFilter(body, shape.BandCarriers, out int limited);
+        LimitedSamples = limited;
+        return Write(body, samples);
     }
 
     /// <summary>
@@ -214,7 +247,7 @@ public sealed class BurstRenderer
         _gridSymbols = reportShape.Training + reportShape.HeaderSymbols;
         Span<double> body = Transform();
         double level = RmsFull / Math.Sqrt(BurstGrid.SumOfSquares(body) / body.Length);
-        double drive = Math.Pow(10, driveDb / 20);
+        double drive = Math.Pow(10, (driveDb + ExtraDriveDb) / 20);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] = body[i] * level * drive;
@@ -242,12 +275,100 @@ public sealed class BurstRenderer
     // The grid's symbols as the body (see BurstGrid).
     private Span<double> Transform() => BurstGrid.Transform(_gridRe, _gridIm, _gridSymbols, _fftRe, _fftIm, _body);
 
+    // Holds each symbol to the band's carriers after clipping, and copies the filtered tail into the cyclic prefix.
+    // The clip is at the peak limit, the filter keeps only the bins the opening already occupies, and the processed part is finally
+    // scaled to the peak limit, so the burst's spectrum is the one it had and its average level is what the peaks allow.
+    private void ApplyClipFilter(Span<double> body, int bandCarriers, out int limited)
+    {
+        limited = 0;
+        int symbols = _gridSymbols;
+        for (int s = 0; s < symbols; s++)
+        {
+            int at = s * SymbolSamples;
+            for (int iteration = 0; iteration < PeakHandlingIterations; iteration++)
+            {
+                for (int i = 0; i < FftSize; i++)
+                {
+                    int j = at + CyclicPrefix + i;
+                    double v = body[j];
+                    if (v > PeakLimit)
+                    {
+                        body[j] = PeakLimit;
+                        if (iteration == 0)
+                        {
+                            limited++;
+                        }
+                    }
+                    else if (v < -PeakLimit)
+                    {
+                        body[j] = -PeakLimit;
+                        if (iteration == 0)
+                        {
+                            limited++;
+                        }
+                    }
+                }
+
+                Array.Clear(_fftRe);
+                Array.Clear(_fftIm);
+                body.Slice(at + CyclicPrefix, FftSize).CopyTo(_fftRe);
+                RealFft.Forward(_fftRe, _fftIm);
+                for (int k = 0; k < FftSize; k++)
+                {
+                    int folded = k <= FftSize / 2 ? k : FftSize - k;
+                    if (folded < FirstBin || folded >= FirstBin + bandCarriers)
+                    {
+                        _fftRe[k] = 0;
+                        _fftIm[k] = 0;
+                    }
+                }
+
+                RealFft.Inverse(_fftRe, _fftIm);
+                for (int i = 0; i < FftSize; i++)
+                {
+                    body[at + CyclicPrefix + i] = _fftRe[i];
+                }
+            }
+
+            for (int i = 0; i < CyclicPrefix; i++)
+            {
+                body[at + i] = body[at + CyclicPrefix + FftSize - CyclicPrefix + i];
+            }
+        }
+
+        double peak = 0;
+        for (int i = 0; i < body.Length; i++)
+        {
+            peak = Math.Max(peak, Math.Abs(body[i]));
+        }
+
+        if (peak > 0)
+        {
+            double scale = PeakLimit / peak;
+            for (int i = 0; i < body.Length; i++)
+            {
+                body[i] *= scale;
+            }
+        }
+    }
+
+    // Writes the lead-in and the body as floats.
+    private int Write(Span<double> body, Span<float> samples)
+    {
+        samples[.._lead].Clear();
+        Span<float> o = samples.Slice(_lead, body.Length);
+        for (int i = 0; i < body.Length; i++)
+        {
+            o[i] = (float)body[i];
+        }
+
+        return _lead + body.Length;
+    }
+
     // Counts what the limit touches, clips, and writes the lead-in and the body as floats.
     private int Finish(Span<double> body, Span<float> samples)
     {
         int limited = 0;
-        samples[.._lead].Clear();
-        Span<float> o = samples.Slice(_lead, body.Length);
         for (int i = 0; i < body.Length; i++)
         {
             double v = body[i];
@@ -255,13 +376,12 @@ public sealed class BurstRenderer
             {
                 limited++;
                 v = v > 0 ? PeakLimit : -PeakLimit;
+                body[i] = v;
             }
-
-            o[i] = (float)v;
         }
 
         LimitedSamples = limited;
-        return _lead + body.Length;
+        return Write(body, samples);
     }
 
     private static OpeningShape[] BuildShapes()

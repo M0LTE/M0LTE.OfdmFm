@@ -53,6 +53,17 @@ internal sealed class SimNode
     /// <summary>The transmitter's key-up delay, samples: the first this many samples of what the audio layer plays are not radiated (a slow transmitter cuts off the start of the lead-in).</summary>
     public int KeyUpSamples { get; set; }
 
+    /// <summary>The host's level in decibels, as <c>--level</c> gives it, applied to what the station renders before the sound card sees it. Zero (the default): the station's samples unchanged.</summary>
+    public double HostLevelDb { get; set; }
+
+    /// <summary>
+    /// The sound card's full scale, as a hard limit on what it plays: the station's samples are scaled by <see cref="HostLevelDb"/> and anything over this is held here, as the card does. Null (the default): no limit, so a station's own rendering is all that shapes the burst. Set it to 1.0 to model a card fed the host's level, so a host level above 0 dB clips the peaks as it would on air.
+    /// </summary>
+    public double? SoundCardClip { get; set; }
+
+    /// <summary>Samples the sound card's limit touched in the last transmission: those whose size was over it before it acted. Zero when <see cref="SoundCardClip"/> is null.</summary>
+    public int SoundCardLimitedSamples { get; internal set; }
+
     /// <summary>The host's Morse: after an identification burst the transmitter stays keyed for this many samples (the other stations' modems hear silence: they cannot hear Morse) and the transmission ends then. Zero: it ends with the burst.</summary>
     public int IdentificationTailSamples { get; set; }
 
@@ -1060,6 +1071,41 @@ internal sealed class SimChannel
         n.Station.TransmitStarted(plan.Id, Clock);
         n.Transmitting = true;
         float[] tx = plan.Samples.ToArray();
+
+        // The host's level, then the sound card: the card holds anything over full scale here. The radio's own filters follow it.
+        n.SoundCardLimitedSamples = 0;
+        double hostGain = Math.Pow(10, n.HostLevelDb / 20);
+        if (n.HostLevelDb != 0)
+        {
+            for (int i = 0; i < tx.Length; i++)
+            {
+                tx[i] = (float)(tx[i] * hostGain);
+            }
+        }
+
+        if (n.SoundCardClip is { } fullScale)
+        {
+            int limited = 0;
+            for (int i = 0; i < tx.Length; i++)
+            {
+                float v = tx[i];
+                if (v > fullScale)
+                {
+                    v = (float)fullScale;
+                    limited++;
+                }
+                else if (v < -fullScale)
+                {
+                    v = (float)-fullScale;
+                    limited++;
+                }
+
+                tx[i] = v;
+            }
+
+            n.SoundCardLimitedSamples = limited;
+        }
+
         if (n.IdentificationTailSamples > 0 && n.ModemSent.Count > modemSentBefore && n.ModemSent[^1].Kind == ModemSentKind.Identification)
         {
             tx = AddMorse(tx, n.IdentificationTailSamples);

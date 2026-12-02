@@ -531,7 +531,7 @@ public sealed partial class Station
         (int number, uint id, _) = _clashesOwed[first];
         _clashesOwed.RemoveAt(first);
         int format = StandardFormats.FirstContact;
-        _renderer ??= new BurstRenderer();
+        _renderer ??= NewRenderer();
         PayloadCodec.WriteKey(_stationId, _idItemValue);
         PayloadCodec.WriteClash(number, id, _clashItemValue);
         _identItems[0] = new ExtensionItem(PayloadCodec.StationIdTag, _idItemValue);

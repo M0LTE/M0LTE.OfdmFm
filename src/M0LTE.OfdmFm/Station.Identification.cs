@@ -225,7 +225,7 @@ public sealed partial class Station
         }
 
         int format = StandardFormats.FirstContact;
-        _renderer ??= new BurstRenderer();
+        _renderer ??= NewRenderer();
         PayloadCodec.WriteKey(_stationId, _idItemValue);
         _identItems[0] = new ExtensionItem(PayloadCodec.StationIdTag, _idItemValue);
         int items = 1;

@@ -643,7 +643,7 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
         FormatSpec spec = StandardFormats.Describe(choice.Format);
-        _renderer ??= new BurstRenderer();
+        _renderer ??= NewRenderer();
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
@@ -690,7 +690,7 @@ public sealed partial class Station
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
-        _renderer ??= new BurstRenderer();
+        _renderer ??= NewRenderer();
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);

@@ -227,6 +227,14 @@ public sealed partial class Station
     private readonly int?[] _unsaidTold = new int?[64];
     private ReadOnlyMemory<byte>[] _pack = new ReadOnlyMemory<byte>[16];
     private BurstRenderer? _renderer;
+
+    /// <summary>Extra decibels over the format's drive for every burst this station renders: a test seam for the crest-factor measurements, 0 by default.</summary>
+    internal double RenderExtraDriveDb { get; set; }
+
+    /// <summary>How the station holds the peaks of a burst it renders above its nominal drive: a test seam, <see cref="TransmitPeakHandling.None"/> by default.</summary>
+    internal TransmitPeakHandling RenderPeakHandling { get; set; }
+
+    private BurstRenderer NewRenderer() => new() { ExtraDriveDb = RenderExtraDriveDb, PeakHandling = RenderPeakHandling };
     private ChannelAccess.Request? _data;
     private Action _onAnswerTimer = null!;
     private TimerHandle _answerTimer;
@@ -822,7 +830,7 @@ public sealed partial class Station
         int dest = q.Address.IsEveryone ? 0 : LocatedAt(q.Key, now);
         bool everyone = dest == 0;
         bool withFor = everyone && !q.Address.IsEveryone;
-        _renderer ??= new BurstRenderer();
+        _renderer ??= NewRenderer();
         LinkChoice choice = everyone ? new LinkChoice(StandardFormats.FirstContact, false) : _link.Choose(dest, now);
         int overhead = everyone ? 0 : PreludeBytes;
 

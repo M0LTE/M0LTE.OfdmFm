@@ -155,6 +155,25 @@ public class SimChannelTests
     }
 
     [Fact]
+    public void The_Sound_Card_Holds_A_Burst_Driven_Over_Full_Scale()
+    {
+        var rig = new SimRig(2);
+        rig.Nodes[0].SoundCardClip = 1.0;
+        rig.Nodes[0].HostLevelDb = 6;
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, priority: SendPriority.Expedited);
+        rig.Run(20);
+
+        rig.Nodes[0].SoundCardLimitedSamples.Should().BeGreaterThan(0, "6 dB of host level takes the peaks past full scale");
+
+        var quiet = new SimRig(2);
+        quiet.RunTo(6);
+        quiet.Send(1, 2, 1, priority: SendPriority.Expedited);
+        quiet.Run(20);
+        quiet.Nodes[0].SoundCardLimitedSamples.Should().Be(0, "the limit is off unless a test sets it");
+    }
+
+    [Fact]
     public void A_Station_Deaf_After_Its_Own_Transmission_Misses_The_Start_Of_A_Reply()
     {
         int Replies(int deaf)

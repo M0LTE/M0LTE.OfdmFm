@@ -1,6 +1,6 @@
 namespace M0LTE.OfdmFm;
 
-/// <summary>What a burst is: the header's 3-bit type. Values 3 to 7 are spare and read back as whatever number was sent.</summary>
+/// <summary>What a burst is: the header's 3-bit type. Values 4 to 7 are spare and read back as whatever number was sent.</summary>
 public enum BurstKind
 {
     /// <summary>A burst with a payload.</summary>
@@ -11,6 +11,9 @@ public enum BurstKind
 
     /// <summary>A burst to everyone that carries the sender's callsign and capability word, laid out as a data burst.</summary>
     Identification = 2,
+
+    /// <summary>A sounding: an ordinary opening and header, then the stepped tone and multitone of <see cref="Sounding"/>, addressed to one neighbour that measures them. The header's burst number is the number of ladder steps; its payload-symbol field is 0; its format names the opening and is the first-contact format.</summary>
+    Sounding = 3,
 }
 
 /// <summary>
@@ -53,6 +56,20 @@ public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sende
     /// <summary>A version 0 identification burst from <paramref name="sender"/>: addressed to everyone (destination 0), laid out as a data burst, its payload the callsign and capability word (see <see cref="PayloadCodec.PackIdentification"/>).</summary>
     public static BurstHeader Identification(int sender, int format, int payloadSymbols, int burstNumber) =>
         new(0, BurstKind.Identification, sender, 0, format, payloadSymbols, burstNumber);
+
+    /// <summary>A sounding from <paramref name="sender"/> to one neighbour: <paramref name="steps"/> ladder steps (1 to 7) in the burst-number field, at the first-contact format and opening.</summary>
+    /// <remarks>
+    /// The payload-symbol field is not zero: it is the tone's length rounded up to a whole number of four symbols'
+    /// worth, so that a station which does not know burst type 3 holds the channel for at least as long as the tone
+    /// lasts, as it must for any burst it cannot read. A station that knows the type uses the step count instead.
+    /// </remarks>
+    public static BurstHeader SoundingBurst(int sender, int destination, int steps)
+    {
+        Sounding.ValidateSteps(steps);
+        int toneSymbols = (Sounding.ToneSamples(steps) + BurstRenderer.SymbolSamples - 1) / BurstRenderer.SymbolSamples;
+        int payloadSymbols = ((toneSymbols + 3) / 4) * 4;
+        return new BurstHeader(0, BurstKind.Sounding, sender, destination, StandardFormats.FirstContact, payloadSymbols, steps);
+    }
 
     /// <summary>A report from <paramref name="sender"/> to <paramref name="destination"/>: the recommended format, no payload, the failed flag and, when it failed, whether the failure is not held against the path.</summary>
     public static BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed, bool notHeld = false) =>

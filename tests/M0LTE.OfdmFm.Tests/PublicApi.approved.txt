@@ -37,6 +37,7 @@ namespace M0LTE.OfdmFm
         public static M0LTE.OfdmFm.BurstHeader Data(int sender, int destination, int format, int payloadSymbols, int burstNumber) { }
         public static M0LTE.OfdmFm.BurstHeader Identification(int sender, int format, int payloadSymbols, int burstNumber) { }
         public static M0LTE.OfdmFm.BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed, bool notHeld = false) { }
+        public static M0LTE.OfdmFm.BurstHeader SoundingBurst(int sender, int destination, int steps) { }
     }
     public static class BurstHeaderCodec
     {
@@ -49,6 +50,7 @@ namespace M0LTE.OfdmFm
         Data = 0,
         Report = 1,
         Identification = 2,
+        Sounding = 3,
     }
     public readonly struct BurstNotDecodedEvent : System.IEquatable<M0LTE.OfdmFm.BurstNotDecodedEvent>
     {
@@ -67,8 +69,10 @@ namespace M0LTE.OfdmFm
         public int LimitedSamples { get; }
         public int RenderData(in M0LTE.OfdmFm.BurstHeader header, System.ReadOnlySpan<byte> payload, System.Span<float> samples) { }
         public int RenderReport(in M0LTE.OfdmFm.BurstHeader report, M0LTE.OfdmFm.FormatOpening opening, double driveDb, System.Span<float> samples) { }
+        public int RenderSounding(in M0LTE.OfdmFm.BurstHeader header, System.Span<float> samples) { }
         public int ReportSamples(M0LTE.OfdmFm.FormatOpening opening) { }
         public int SamplesFor(int format, int payloadSymbols) { }
+        public int SoundingSamples(int steps) { }
     }
     public readonly struct ChannelBusyEvent : System.IEquatable<M0LTE.OfdmFm.ChannelBusyEvent>
     {
@@ -423,6 +427,38 @@ namespace M0LTE.OfdmFm
         public double MedianMilliseconds { get; init; }
         public double MinimumMilliseconds { get; init; }
         public int Unmeasured { get; init; }
+    }
+    public static class Sounding
+    {
+        public const int MaxSteps = 7;
+        public const double MultiToneDbfs = -12D;
+        public const int MultiToneSamples = 9600;
+        public const int OpeningSamples = 19008;
+        public const int OpeningSymbols = 9;
+        public const int SampleRate = 48000;
+        public const int StepGuardSamples = 480;
+        public const int StepSamples = 3840;
+        public const double ToneHz = 1000D;
+        public static System.ReadOnlySpan<double> HarmonicHz { get; }
+        public static System.ReadOnlySpan<double> LadderDbfs { get; }
+        public static System.ReadOnlySpan<double> MultiToneHz { get; }
+        public static int ToneSamples(int steps) { }
+        public static int TotalSamples(int steps) { }
+        public static void WriteTone(System.Span<double> destination, int steps) { }
+    }
+    public sealed class SoundingMeasurement
+    {
+        public bool Anchored { get; }
+        public double HarmonicsDb { get; }
+        public double LinearityDb { get; }
+        public double? OnsetDbfs { get; }
+        public double? PeakDeviationKhz { get; }
+        public double Response3KhzDb { get; }
+        public double ResponseTopDb { get; }
+        public System.ReadOnlySpan<double> StepDeviationKhz { get; }
+        public System.ReadOnlySpan<double> StepLevelsDb { get; }
+        public int Steps { get; }
+        public static M0LTE.OfdmFm.SoundingMeasurement Measure(System.ReadOnlySpan<float> audio, int start, int steps, double? audioUnitsPerKhz) { }
     }
     public static class StandardFormats
     {

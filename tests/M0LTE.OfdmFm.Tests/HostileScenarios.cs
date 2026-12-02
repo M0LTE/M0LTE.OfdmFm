@@ -357,11 +357,16 @@ internal static class HostileScenarios
         rig.Stations[2].Adaptation.TryGetNeighbour(1, out LinkNeighbour? ofA).Should().BeTrue();
         int measures = ofA!.Measures;
         int? rec = ofA.Recommended;
+        double hitRate = ofA.HitRate;
         c.Transmissions.Should().BeEmpty("C only listened");
         rig.Send(3, 1, 300);
         rig.Run(30);
         TransmittedEvent first = c.Transmitted[0].Event;
         int expected = rec is { } r ? StandardFormats.Slower(r, LinkAdaptation.Caution) : StandardFormats.FirstContact;
+        if (hitRate > LinkAdaptation.HitRateHigh)
+        {
+            expected = LinkAdaptation.FasterWithinBand(expected);
+        }
         rig.Stations[0].Adaptation.TryGetNeighbour(3, out LinkNeighbour? aOfC);
         int? supported = aOfC?.Recommended;
         return new Overheard(
@@ -371,7 +376,7 @@ internal static class HostileScenarios
 
     public static string Describe(Overheard r) =>
         $"overhearing: C measured A {r.HeardMeasures} times and recommended format {r.Recommended?.ToString(CultureInfo.InvariantCulture) ?? "-"} ({Hostile.F(Kbit(r.RecommendedRate))} kbit/s); its first burst to A went at format {r.FirstFormat} ({Hostile.F(Kbit(r.FirstRate), "F2")} kbit/s; "
-        + $"two rungs slower than the recommendation is format {r.ExpectedFormat}; first contact would be {Hostile.F(Kbit(SimRig.FirstContactRate), "F2")} kbit/s); A decoded it {r.FirstDecoded} and then recommended format {r.SupportedFormat?.ToString(CultureInfo.InvariantCulture) ?? "-"} ({Hostile.F(Kbit(r.SupportedRate))} kbit/s)";
+        + $"the caution with the give-back is format {r.ExpectedFormat}; first contact would be {Hostile.F(Kbit(SimRig.FirstContactRate), "F2")} kbit/s); A decoded it {r.FirstDecoded} and then recommended format {r.SupportedFormat?.ToString(CultureInfo.InvariantCulture) ?? "-"} ({Hostile.F(Kbit(r.SupportedRate))} kbit/s)";
 
     // ---- 5. a burst for everyone ----
 

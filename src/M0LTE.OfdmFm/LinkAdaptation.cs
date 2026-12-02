@@ -34,8 +34,8 @@ internal enum LossClass
     TooAmbitious,
 }
 
-/// <summary>The format for the next burst to a neighbour, and whether to set "report wanted" in it.</summary>
-public readonly record struct LinkChoice(int Format, bool ReportWanted);
+/// <summary>The format for the next burst to a neighbour, whether to set "report wanted" in it, whether the hit-rate rule gave back one rung, whether the burst is a probe one rung faster, and whether the margin was taken back again.</summary>
+public readonly record struct LinkChoice(int Format, bool ReportWanted, bool GivenBack = false, bool Probe = false, bool TookBack = false);
 
 /// <summary>
 /// What one station holds of one other station (the prototype's <c>Neighbour</c>), in both roles. As a receiver: a running estimate
@@ -108,6 +108,9 @@ public sealed class LinkNeighbour
     /// <summary>Whether the receiver's classification is in use for this neighbour. The public <c>HeardData</c> call leaves it false and keeps the prototype's figures; the station's classified path sets it true.</summary>
     internal bool Classified { get; set; }
 
+    /// <summary>Whether the hit-rate rule gave one rung back on the last choice, for the trace.</summary>
+    internal bool GivenBack { get; set; }
+
     /// <summary>
     /// The margin the recommendation is made with: the margin, plus the flutter term when the classification is in use. A path whose decoded bursts move up and down widens the margin by how far they move,
     /// without the failure being held against the path. The public <see cref="Margin"/> is the part the results steer; this is what the format choice sees.
@@ -151,6 +154,7 @@ public sealed class LinkNeighbour
         LastMeanDb = 0.0;
         HaveMean = false;
         Classified = false;
+        GivenBack = false;
         HitRate = 0.0;
         Capability = null;
         BandTop = 0;
@@ -183,6 +187,12 @@ public sealed class LinkAdaptation
 
     /// <summary>The margin goes down by this on a success, dB.</summary>
     public const double MarginDown = 0.01;
+
+    /// <summary>The reliable hit rate at which the sender gives one rung back, a starting value.</summary>
+    public const double HitRateHigh = 0.3;
+
+    /// <summary>The margin goes down by this on a decoded burst faster than the recommendation, dB: the probe's direct evidence that the margin was too wide. A starting value.</summary>
+    public const double MarginProbeDown = 0.5;
 
     /// <summary>The most the margin rises to, dB.</summary>
     public const double MarginMax = 12.0;
@@ -498,12 +508,18 @@ public sealed class LinkAdaptation
         bool mine = Number != 0 && dest == Number;
         int? droppedFrom = nb.Recommended;
         bool classified = loss != LossClass.Unknown;
+        // The truth table in docs/channel-sharing.md shows sudden, isolated symbols and flutter are almost always a hit cause, and too ambitious is the only path row with a majority. Hit at start and weaker path are not reliable, so they change nothing.
+        bool unknown = classified && loss is LossClass.HitAtStart or LossClass.WeakerPath;
+        bool path = classified && loss is LossClass.TooAmbitious;
         nb.Classified = classified;
         bool hit = classified
-            ? loss is LossClass.IsolatedSymbols or LossClass.Sudden or LossClass.HitAtStart
+            ? !unknown && loss is LossClass.IsolatedSymbols or LossClass.Sudden
             : sudden;
-        bool measure = !sudden && (decoded || (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : true));
-        bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);
+        bool reliableHit = classified && loss is LossClass.IsolatedSymbols or LossClass.Sudden or LossClass.Flutter;
+        // A failure at a format faster than the one recommended is the probe's failure: nothing is held against the path, so no estimate, margin or cap move.
+        bool fasterThanRecommended = classified && !decoded && nb.Recommended is int recommendedAt && StandardFormats.Rate(heardFormat) > StandardFormats.Rate(recommendedAt);
+        bool measure = !sudden && (decoded || (classified ? path && !fasterThanRecommended : true));
+        bool penalise = !decoded && !fasterThanRecommended && (classified ? path : !sudden);
         if (!quality.IsEmpty && measure)
         {
             // a burst something else came on top of says nothing about the path
@@ -524,10 +540,14 @@ public sealed class LinkAdaptation
 
         nb.LastHeard = now;
         nb.Unanswered = 0;
-        nb.HitRate = (0.9 * nb.HitRate) + (hit ? 0.1 : 0.0);
+        if (!unknown && !fasterThanRecommended)
+        {
+            nb.HitRate = (0.9 * nb.HitRate) + ((classified ? reliableHit : hit) ? 0.1 : 0.0);
+        }
         if (decoded)
         {
-            nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
+            double down = classified && nb.Recommended is int recommendedNow && StandardFormats.Rate(heardFormat) > StandardFormats.Rate(recommendedNow) ? MarginProbeDown : MarginDown;
+            nb.Margin = Math.Max(0.0, nb.Margin - down);
             nb.Good++;
             nb.LastDecodedFormat = heardFormat;
             nb.LastDecodedAt = now;
@@ -561,7 +581,7 @@ public sealed class LinkAdaptation
             }
         }
 
-        bool unchanged = classified ? hit : sudden;
+        bool unchanged = classified ? hit || unknown : sudden;
         int? rec = unchanged && nb.Recommended is not null ? nb.Recommended : Recommend(nb);
         if (dest == 0 || !mine)
         {
@@ -571,7 +591,7 @@ public sealed class LinkAdaptation
         if (!decoded)
         {
             nb.Told = rec;
-            return new LinkReport(rec, true, classified && hit);
+            return new LinkReport(rec, true, classified && (hit || unknown || fasterThanRecommended));
         }
 
         if (droppedFrom is int before && rec is int after && StandardFormats.Rate(after) < StandardFormats.Rate(before)
@@ -624,29 +644,34 @@ public sealed class LinkAdaptation
     public LinkChoice Choose(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int n, bool wanted) = ChooseBeforeSilences(nb, now);
+        bool wasGivenBack = nb.GivenBack;
+        (int n, bool wanted, bool givenBack) = ChooseBeforeSilences(nb, now);
         if (nb.Silences >= 3)
         {
             n = StandardFormats.FirstContact;
+            givenBack = false;
         }
         else if (nb.Silences == 2)
         {
             n = StandardFormats.Slower(n, 2);
+            givenBack = false;
         }
 
+        nb.GivenBack = givenBack;
+
         // asking costs the far end a fifth of a second; it is worth it when nothing has come back from them lately
-        return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2);
+        return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2, givenBack, false, wasGivenBack && !givenBack);
     }
 
     /// <summary>Whether the next burst to <paramref name="dest"/> goes at a lower rate than it would with no silences counted against it: what the station's "sending slower" can truthfully say (for the trace).</summary>
     internal bool SilencesSlowNext(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int before, _) = ChooseBeforeSilences(nb, now);
+        (int before, _, _) = ChooseBeforeSilences(nb, now);
         return StandardFormats.Rate(Choose(dest, now).Format) < StandardFormats.Rate(before);
     }
 
-    private (int Format, bool Wanted) ChooseBeforeSilences(LinkNeighbour nb, double now)
+    private (int Format, bool Wanted, bool GivenBack) ChooseBeforeSilences(LinkNeighbour nb, double now)
     {
         int? own = null;
         if (nb.Recommended is int recommended)
@@ -681,7 +706,25 @@ public sealed class LinkAdaptation
             wanted = age >= FreshSeconds;
         }
 
-        return (n, wanted);
+        bool givenBack = false;
+        if (nb.HitRate > HitRateHigh && nb.Recommended is not null)
+        {
+            int faster = FasterWithinBand(n);
+            if (faster != n)
+            {
+                n = faster;
+                givenBack = true;
+            }
+        }
+
+        return (n, wanted, givenBack);
+    }
+
+    /// <summary>The next faster rung in the same band, or the same format when it is already the band's top. A starting rule for the hit-rate give-back and the probe.</summary>
+    internal static int FasterWithinBand(int number)
+    {
+        int rung = number % StandardFormats.Rungs;
+        return rung + 1 < StandardFormats.Rungs ? number + 1 : number;
     }
 
     /// <summary>A data burst went to <paramref name="dest"/>.</summary>

@@ -109,6 +109,9 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s` | The rate fell after the datagram was accepted and one burst no longer carries it. |
 | Detail | `Queued a 30 byte datagram for G4ABC-1: 2 waiting` | The host handed over a datagram. The number is how many are waiting for that address. |
 | Detail | `Chose 54.9 kbit/s for G4ABC-1 [format 29]: report said 70.4 kbit/s, 11.5 s ago` | The rate chosen for a burst, and why (the reasons are listed under Reasons and kinds). ", asking for a report" is added when the burst asks for one. |
+| Detail | `Gave back the margin to G4ABC-1: one rung faster at 54.9 kbit/s [format 29]` | The reliable hit rate was over the starting threshold, so the choice went one rung faster than the report. |
+| Detail | `Took back the margin to G4ABC-1: the hit rate fell` | The hit rate fell below the threshold and the choice went back to the report's rate. |
+| Detail | `Probe to G4ABC-1 at 54.9 kbit/s [format 29]: one rung faster, one in twenty` | A short burst on a steady, successful path went one rung faster than the choice, about one burst in twenty. Whether it decoded is the ordinary Heard or Measured line. |
 | Detail | `Queue for G4ABC-1 is full: 30.2 s on air waiting` | The queue reached its limit. |
 | Detail | `Queue for G4ABC-1 can take datagrams again` | A full queue drained below half. |
 

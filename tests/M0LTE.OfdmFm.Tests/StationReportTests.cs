@@ -130,7 +130,7 @@ public class StationReportTests
     }
 
     [Fact]
-    public void A_10_dB_Drop_Costs_One_Burst_The_Failure_Is_Reported_Alone_And_The_Hint_Names_Exactly_That_Burst()
+    public void A_10_dB_Drop_Is_Unknown_While_The_Weaker_Path_Is_Unreliable_And_Each_Lost_Burst_Is_Hinted()
     {
         SimRig rig = Settled();
         SimNode a = rig.Nodes[0];
@@ -155,24 +155,25 @@ public class StationReportTests
 
         string formats = string.Join(" ", a.Transmitted.Skip(before).Select(t => $"{t.Event.Tag.Value}:f{t.Event.Format}"));
         Console.WriteLine($"10 dB drop: was at format {atSettled} ({Kbit(StandardFormats.Rate(atSettled) * 1000):F1} kbit/s), then {formats}; lost {string.Join(",", lost)}; hints {string.Join(";", a.NotDecoded.Select(h => $"{Seconds(h.Clock)} s tags {string.Join(",", h.Tags)}"))}");
-        lost.Should().Equal(300L);
-        b.Received.Count.Should().Be(received + 3);
-
-        // B reported "failed" alone, once, and A heard it: a path report marked failed, and the hint names exactly the lost burst's datagram. (A second lone report followed, a requested one: two bursts had gone since A had
-        // heard anything, so the sender's rules set "report wanted" again. The kinds are counted apart.)
+        // The weaker path is not one of the reliable classes in the truth table, so each failure is unknown and not held: the link does not slow and all four datagrams are lost. Each still gets a failed report and a hint naming its datagram.
+        lost.Should().Equal(300L, 301L, 302L, 303L);
+        b.Received.Count.Should().Be(received);
         Console.WriteLine($"10 dB drop: lone reports after the drop {Count(b) - reportsBefore}, owed {rig.Stations[1].ReportsOwedCount}");
-        rig.Stations[1].ReportsOwedCount.Failed.Should().Be(1);
-        a.PathReports.Count(p => p.Failed).Should().Be(1);
-        a.PathReports[^1].Failed.Should().BeFalse("the next report, if any, says nothing failed");
-        (long Clock, LinkAddress Address, long[] Tags) hint = a.NotDecoded.Should().ContainSingle().Subject;
-        hint.Tags.Should().Equal(300L);
-        hint.Address.Should().Be(SimRig.Address(2));
-        hint.Clock.Should().BeGreaterThan(EndOfLast(a) - 8 * 48000 * 3, "raised soon after the burst");
+        rig.Stations[1].ReportsOwedCount.Failed.Should().Be(4, "each of the four failures is owed a failed report");
+        a.PathReports.Count(p => p.Failed).Should().Be(4);
+        a.NotDecoded.Should().HaveCount(4);
+        for (int i = 0; i < 4; i++)
+        {
+            a.NotDecoded[i].Tags.Should().Equal(300L + i);
+            a.NotDecoded[i].Address.Should().Be(SimRig.Address(2));
+        }
 
-        // The report was a response to that burst and no other: the hint came after the report was heard.
+        a.NotDecoded[^1].Clock.Should().BeGreaterThan(EndOfLast(a) - 8 * 48000 * 3, "raised soon after the burst");
+
+        // The reports were responses to those bursts and no others: the last hint came after the last failed report was heard.
         List<string> log = rig.Channel.Log;
-        int pathAt = log.FindIndex(l => l.Contains(" S1 path ", StringComparison.Ordinal) && l.EndsWith("failed True", StringComparison.Ordinal));
-        int hintAt = log.FindIndex(l => l.Contains(" S1 notdecoded ", StringComparison.Ordinal));
+        int pathAt = log.FindLastIndex(l => l.Contains(" S1 path ", StringComparison.Ordinal) && l.EndsWith("failed True", StringComparison.Ordinal));
+        int hintAt = log.FindLastIndex(l => l.Contains(" S1 notdecoded ", StringComparison.Ordinal));
         pathAt.Should().BeGreaterThan(0);
         hintAt.Should().Be(pathAt + 1);
     }

@@ -172,6 +172,51 @@ public class LinkAdaptationTests
     }
 
     [Fact]
+    public void The_Next_Faster_Rung_Is_The_Band_Rung_Plus_One()
+    {
+        LinkAdaptation.FasterWithinBand(0).Should().Be(1);
+        LinkAdaptation.FasterWithinBand(StandardFormats.Rungs - 1).Should().Be(StandardFormats.Rungs - 1, "the band's top has no faster rung in the band");
+        LinkAdaptation.FasterWithinBand(StandardFormats.Rungs).Should().Be(StandardFormats.Rungs + 1);
+    }
+
+    [Fact]
+    public void A_Probe_Failure_At_A_Faster_Format_Leaves_The_Margin_And_Cap_Alone()
+    {
+        var station = new LinkAdaptation(1);
+        double[] first = StationVectorFile.Profile(3).ToArray();
+        station.HeardDataClassified(2, 1, 20, true, first, 0.0, 0.0, false, null, null, LossClass.Decoded);
+        station.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        double margin = nb!.Margin;
+        double[] estimate = nb.EstimateDb.ToArray();
+        int? cap = nb.Cap;
+        LinkReport? report = station.HeardDataClassified(2, 1, 21, false, first, 1.0, 0.0, false, null, null, LossClass.TooAmbitious);
+        report.Should().NotBeNull();
+        report!.Value.Failed.Should().BeTrue();
+        report.Value.NotHeld.Should().BeTrue("a failure at a format faster than the recommendation is the probe's failure and is not held");
+        nb.Margin.Should().Be(margin);
+        nb.Cap.Should().Be(cap);
+        nb.EstimateDb.ToArray().Should().Equal(estimate);
+    }
+
+    [Fact]
+    public void The_Hit_Rate_Gives_One_Rung_Back_And_Takes_It_Back_When_It_Falls()
+    {
+        var station = new LinkAdaptation(1);
+        double[] first = StationVectorFile.Profile(3).ToArray();
+        station.HeardDataClassified(2, 1, 20, true, first, 0.0, 0.0, false, null, null, LossClass.Decoded);
+        station.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        LinkChoice normal = station.Choose(2, 1.0);
+        nb!.HitRate = 0.5;
+        LinkChoice given = station.Choose(2, 2.0);
+        given.GivenBack.Should().BeTrue("the reliable hit rate is over the starting threshold");
+        given.Format.Should().Be(LinkAdaptation.FasterWithinBand(normal.Format));
+        nb.HitRate = 0.0;
+        LinkChoice taken = station.Choose(2, 3.0);
+        taken.TookBack.Should().BeTrue("the hit rate fell and the margin came back");
+        taken.Format.Should().Be(normal.Format);
+    }
+
+    [Fact]
     public void Calls_On_A_Station_That_Is_Known_Do_Not_Allocate()
     {
         var station = new LinkAdaptation(1);

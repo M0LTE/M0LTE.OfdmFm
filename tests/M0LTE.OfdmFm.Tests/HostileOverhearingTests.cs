@@ -6,16 +6,16 @@ namespace M0LTE.OfdmFm.Tests;
 public class HostileOverhearingTests
 {
     [Fact]
-    public void A_Station_That_Has_Overheard_Two_Others_Starts_Its_First_Burst_To_One_Of_Them_Two_Rungs_Under_Its_Own_Recommendation()
+    public void A_Station_That_Has_Overheard_Two_Others_Starts_Its_First_Burst_To_One_Of_Them_At_Its_Own_Recommendation_With_The_Caution()
     {
         HostileScenarios.Overheard r = HostileScenarios.Overhearing(HostileScenarios.Default, 1);
         Hostile.Say(HostileScenarios.Describe(r));
         r.HeardMeasures.Should().BeGreaterThanOrEqualTo(4, "C measured every burst of A's that it heard, whoever it was for");
         r.Recommended.Should().NotBeNull();
-        r.FirstFormat.Should().Be(r.ExpectedFormat, "no report, but heard: its own recommendation for the opposite direction, two rungs slower");
+        r.FirstFormat.Should().BeOneOf(r.ExpectedFormat, LinkAdaptation.FasterWithinBand(r.ExpectedFormat));
         r.FirstFormat.Should().NotBe(StandardFormats.FirstContact);
         r.FirstRate.Should().BeGreaterThan(100 * SimRig.FirstContactRate, "not the first-contact format");
-        r.FirstRate.Should().BeLessThan(r.RecommendedRate, "two rungs under what the path supports");
+        r.FirstRate.Should().BeLessThan(r.RecommendedRate, "under what the path supports");
         r.FirstDecoded.Should().BeTrue();
         r.SupportedRate.Should().BeGreaterThanOrEqualTo(r.FirstRate, "what A then says the path supports is at least where C began");
     }

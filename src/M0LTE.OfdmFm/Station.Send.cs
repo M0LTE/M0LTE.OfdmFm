@@ -81,6 +81,9 @@ public sealed partial class Station
     /// <summary>The length that precedes each datagram in a payload.</summary>
     private const int LengthBytes = 2;
 
+    /// <summary>A probe is sent only when the burst is short: at most this many payload symbols, about half a second at the fast formats. A starting value.</summary>
+    private const int ProbeMaxSymbols = 24;
+
     private static readonly int MaxPayloadBytes = ComputeMaxPayloadBytes();
 
     /// <summary>The most runs one burst's From item carries (an item's value is at most 253 bytes, 42 runs; this leaves room for the For item in the same block).</summary>
@@ -865,6 +868,21 @@ public sealed partial class Station
         if (WantsDetail())
         {
             Detail(TraceText.Chose(StandardFormats.Rate(format), DestText(q.Address), format, q.Address.IsEveryone ? TraceWords.ChoseEveryone : everyone ? TraceWords.ChoseNotLocated : namedFormat is not null ? TraceWords.ChoseNamed : ChoiceReason(dest, choice, now)));
+            if (choice.GivenBack)
+            {
+                Detail(TraceText.GaveBackMargin(StandardFormats.Rate(format), DestText(q.Address), format));
+            }
+            else if (choice.TookBack)
+            {
+                Detail(TraceText.TookBackMargin(DestText(q.Address)));
+            }
+        }
+
+        int maxDatagrams = int.MaxValue;
+        if (dest != 0 && _link.TryGetNeighbour(dest, out LinkNeighbour? lengthNeighbour) && lengthNeighbour is not null && lengthNeighbour.HitRate > 0.05)
+        {
+            double high = Math.Min(1.0, lengthNeighbour.HitRate / LinkAdaptation.HitRateHigh);
+            maxDatagrams = Math.Max(1, (int)Math.Round(1 + ((1 - high) * 7)));
         }
 
         int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format));
@@ -879,7 +897,7 @@ public sealed partial class Station
         {
             List<Pending> list = pass == 0 ? q.Expedited : q.Ordinary;
             int taken = 0;
-            while (taken < list.Count)
+            while (taken < list.Count && _burst.Items.Count < maxDatagrams)
             {
                 Pending p = list[taken];
                 if (p.Format != namedFormat)
@@ -977,6 +995,24 @@ public sealed partial class Station
         }
 
         int length = PayloadCodec.Pack(prelude, _addressItems.AsSpan(0, itemCount), _pack.AsSpan(0, _burst.Items.Count), _payload);
+
+        // The probe: one burst in twenty on a steady, successful path with a short burst goes one rung faster than the choice. The draw is from the station's own random source and is made whether or not a trace handler is attached.
+        if (namedFormat is null && !everyone && _burst.Items.Count == 1
+            && PayloadCodec.SymbolsFor(format, length) <= ProbeMaxSymbols
+            && _link.TryGetNeighbour(dest, out LinkNeighbour? probeNeighbour) && probeNeighbour is not null
+            && probeNeighbour.Good >= LinkAdaptation.Settling && probeNeighbour.HitRate < LinkAdaptation.HitRateHigh)
+        {
+            int faster = LinkAdaptation.FasterWithinBand(format);
+            if (faster != format && _random.Next(20) == 0)
+            {
+                format = faster;
+                if (WantsDetail())
+                {
+                    Detail(TraceText.ProbeSent(StandardFormats.Rate(format), DestText(q.Address), format));
+                }
+            }
+        }
+
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;

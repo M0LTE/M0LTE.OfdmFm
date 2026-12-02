@@ -216,8 +216,10 @@ namespace M0LTE.OfdmFm
         public const double DropDb = 2D;
         public const double ForgetSeconds = 600D;
         public const double FreshSeconds = 30D;
+        public const double HitRateHigh = 0.3D;
         public const double MarginDown = 0.01D;
         public const double MarginMax = 12D;
+        public const double MarginProbeDown = 0.5D;
         public const double MarginStart = 3D;
         public const double MarginUp = 0.5D;
         public const int Settling = 3;
@@ -255,9 +257,12 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct LinkChoice : System.IEquatable<M0LTE.OfdmFm.LinkChoice>
     {
-        public LinkChoice(int Format, bool ReportWanted) { }
+        public LinkChoice(int Format, bool ReportWanted, bool GivenBack = false, bool Probe = false, bool TookBack = false) { }
         public int Format { get; init; }
+        public bool GivenBack { get; init; }
+        public bool Probe { get; init; }
         public bool ReportWanted { get; init; }
+        public bool TookBack { get; init; }
     }
     public enum LinkKnowledge
     {

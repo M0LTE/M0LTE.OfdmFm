@@ -379,6 +379,15 @@ internal static class TraceText
     /// <summary>The rate and its reason, when a burst was built.</summary>
     internal static string Chose(double kbit, string dest, int format, string reason) => $"Chose {Rate(kbit)} kbit/s for {dest} [format {format.ToString(Inv)}]: {reason}";
 
+    /// <summary>The hit-rate rule gave one rung back.</summary>
+    internal static string GaveBackMargin(double kbit, string dest, int format) => $"Gave back the margin to {dest}: one rung faster at {Rate(kbit)} kbit/s [format {format.ToString(Inv)}]";
+
+    /// <summary>The hit rate fell and the margin came back.</summary>
+    internal static string TookBackMargin(string dest) => $"Took back the margin to {dest}: the hit rate fell";
+
+    /// <summary>A probe went one rung faster than the choice; whether it decoded is the ordinary Heard or Measured line that follows.</summary>
+    internal static string ProbeSent(double kbit, string dest, int format) => $"Probe to {dest} at {Rate(kbit)} kbit/s [format {format.ToString(Inv)}]: one rung faster, one in twenty";
+
     /// <summary>A report this station owes.</summary>
     internal static string OwingReport(string who, string reason) => $"Owing {who} a report: {reason}";
 

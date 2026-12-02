@@ -1,7 +1,38 @@
 namespace M0LTE.OfdmFm;
 
-/// <summary>A recommendation as a report carries it: the format, or none when the sender has nothing to recommend yet, and whether the burst it answers failed.</summary>
-public readonly record struct LinkReport(int? Format, bool Failed);
+/// <summary>A recommendation as a report carries it: the format, or none when the sender has nothing to recommend yet, whether the burst it answers failed, and, when it failed, whether the failure is not held against the path.</summary>
+public readonly record struct LinkReport(int? Format, bool Failed, bool NotHeld = false);
+
+/// <summary>
+/// What a failed burst is put down to, from what the receiver measured. The weaker path, flutter and too ambitious rows change the path's figures; the hit rows do not.
+/// The thresholds that separate them are starting values, stated with each in <see cref="LinkAdaptation.Classify"/>.
+/// </summary>
+internal enum LossClass
+{
+    /// <summary>Not classified: the recorded prototype vectors and a caller that gives no classification use the old sudden rule.</summary>
+    Unknown,
+
+    /// <summary>The payload decoded.</summary>
+    Decoded,
+
+    /// <summary>The signal is down across the band at the opening: the path is weaker.</summary>
+    WeakerPath,
+
+    /// <summary>The quality moves up and down within the burst: flutter, which widens the margin rather than failing the format.</summary>
+    Flutter,
+
+    /// <summary>A few isolated bad symbols in an otherwise clean payload: something landed on it.</summary>
+    IsolatedSymbols,
+
+    /// <summary>Quality clean and then bad to the end: the existing sudden judgement.</summary>
+    Sudden,
+
+    /// <summary>The opening was as good as ever and the payload failed at a format that worked in the last 30 s: something landed on it at the start.</summary>
+    HitAtStart,
+
+    /// <summary>The opening was as good as ever and the payload failed at a format not shown to work: the format was too ambitious.</summary>
+    TooAmbitious,
+}
 
 /// <summary>The format for the next burst to a neighbour, and whether to set "report wanted" in it.</summary>
 public readonly record struct LinkChoice(int Format, bool ReportWanted);
@@ -53,11 +84,38 @@ public sealed class LinkNeighbour
     /// <summary>When that report arrived (seconds), or null.</summary>
     public double? ReportTime { get; internal set; }
 
+    /// <summary>Whether that report said its failure was not held against the path. For the trace and the tests; the sender's format rule obeys the recommendation either way.</summary>
+    public bool ReportNotHeld { get; internal set; }
+
     /// <summary>Bursts that asked for a report and got none since the last report that gave a recommendation.</summary>
     public int Silences { get; internal set; }
 
     /// <summary>Bursts sent to them since anything at all was heard from them.</summary>
     public int Unanswered { get; internal set; }
+
+    /// <summary>The format of the last data burst from them that decoded, and when, for telling a hit at the start from a format too ambitious.</summary>
+    internal int? LastDecodedFormat { get; set; }
+
+    internal double? LastDecodedAt { get; set; }
+
+    /// <summary>How much successive decoded bursts differ, in dB: the spread the margin is widened by for a path that moves. A starting figure.</summary>
+    public double SteadinessDb { get; internal set; }
+
+    internal double LastMeanDb { get; set; }
+
+    internal bool HaveMean { get; set; }
+
+    /// <summary>Whether the receiver's classification is in use for this neighbour. The public <c>HeardData</c> call leaves it false and keeps the prototype's figures; the station's classified path sets it true.</summary>
+    internal bool Classified { get; set; }
+
+    /// <summary>
+    /// The margin the recommendation is made with: the margin, plus the flutter term when the classification is in use. A path whose decoded bursts move up and down widens the margin by how far they move,
+    /// without the failure being held against the path. The public <see cref="Margin"/> is the part the results steer; this is what the format choice sees.
+    /// </summary>
+    internal double EffectiveMargin => Classified ? Margin + SteadinessDb : Margin;
+
+    /// <summary>Hits per burst, faded with time: how often something lands on a burst from them. A starting figure.</summary>
+    public double HitRate { get; internal set; }
 
     /// <summary>The capability word from their last decoded burst that carried one.</summary>
     public int? Capability { get; internal set; }
@@ -84,8 +142,16 @@ public sealed class LinkNeighbour
         MeasuredAt = null;
         ReportFormat = null;
         ReportTime = null;
+        ReportNotHeld = false;
         Silences = 0;
         Unanswered = 0;
+        LastDecodedFormat = null;
+        LastDecodedAt = null;
+        SteadinessDb = 0.0;
+        LastMeanDb = 0.0;
+        HaveMean = false;
+        Classified = false;
+        HitRate = 0.0;
         Capability = null;
         BandTop = 0;
         LowEdgeHz = 0;
@@ -248,6 +314,161 @@ public sealed class LinkAdaptation
     // ---- receiving ----
 
     /// <summary>
+    /// Puts a failed data burst in one row of the design's table from what the receiver measured. The hit rows are tried before the weaker path:
+    /// sudden, then isolated symbols, then flutter, then a hit at the start. The weaker-path test uses the existing 2 dB measurement drop and
+    /// 3 dB failed-opening discount, on the median carrier, so a few bad carriers do not make a path look weak. A symbol is an isolated bad one when
+    /// its miss is more than four times the payload's median miss, with the median floored at 0.5, plus 0.5 (the shape of the sudden test's three times plus 0.5); flutter
+    /// is a first-third to last-third median miss ratio over two, either way, or a steadiness term over 3 dB when the opening is not weak; and a
+    /// format is one that worked when it decoded within the existing 30 s freshness window. <paramref name="known"/> is the number of opening symbols in <paramref name="miss"/>.
+    /// </summary>
+    internal LossClass Classify(int sender, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> miss, int known, bool sudden, double now)
+    {
+        if (decoded)
+        {
+            return LossClass.Decoded;
+        }
+
+        if (sudden)
+        {
+            return LossClass.Sudden;
+        }
+
+        LinkNeighbour nb = Neighbour(sender, now);
+
+        // A few isolated bad symbols: one to three payload symbols more than four times the payload's median miss, with the median floored at 0.5, plus 0.5.
+        // A hit is recognised before a weaker path is considered, so a burst with a few bad symbols is not put down to the path.
+        if (known > 0 && miss.Length >= known + 6)
+        {
+            ReadOnlySpan<double> payload = miss[known..];
+            Span<double> scratch = payload.Length <= 512 ? stackalloc double[payload.Length] : new double[payload.Length];
+            double median = Median(payload, scratch);
+            int bad = 0;
+            for (int i = 0; i < payload.Length; i++)
+            {
+                if (payload[i] > (4.0 * Math.Max(median, 0.5)) + 0.5)
+                {
+                    bad++;
+                }
+            }
+
+            if (bad is >= 1 and <= 3)
+            {
+                return LossClass.IsolatedSymbols;
+            }
+        }
+
+        // The opening is more than the existing 2 dB measurement drop under the estimate, after the existing 3 dB failed-opening discount,
+        // on the median carrier, so a few bad carriers do not make a path look weak. The clean parts of the burst are what the median shows.
+        bool openingIsWeak = quality.Length == Carriers && WeakerThanEstimate(nb, quality, Footing(heardFormat, opening: true));
+
+        // Flutter: the last third's median miss is more than twice the first third's, or the reverse, and no single collapse to the end (sudden is already out).
+        // A path whose decoded bursts have been moving (the steadiness term is over 3 dB) is flutter too, so a failure on it is not held against the path.
+        if (known > 0 && miss.Length >= known + 6)
+        {
+            ReadOnlySpan<double> payload = miss[known..];
+            int third = payload.Length / 3;
+            Span<double> scratch = payload.Length <= 512 ? stackalloc double[payload.Length] : new double[payload.Length];
+            double first = Median(payload[..third], scratch);
+            double last = Median(payload[(payload.Length - third)..], scratch);
+            if (first > 0.0 && (last > (2.0 * first) || first > (2.0 * last)))
+            {
+                return LossClass.Flutter;
+            }
+        }
+
+        if (nb.SteadinessDb > 3.0 && !openingIsWeak)
+        {
+            return LossClass.Flutter;
+        }
+
+        // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
+        if (!openingIsWeak && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+            && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
+        {
+            return LossClass.HitAtStart;
+        }
+
+        if (openingIsWeak)
+        {
+            return LossClass.WeakerPath;
+        }
+
+        return LossClass.TooAmbitious;
+    }
+
+    private bool WeakerThanEstimate(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb)
+    {
+        ReadOnlySpan<double> est = nb.Estimate;
+        Span<double> drops = stackalloc double[Carriers];
+        int seen = 0;
+        for (int i = 0; i < Carriers; i++)
+        {
+            if (double.IsNaN(quality[i]) || double.IsNaN(est[i]))
+            {
+                continue;
+            }
+
+            drops[seen++] = (10.0 * Math.Log10(Math.Max(quality[i], 1e-6))) - footingDb - CoarseDb - est[i];
+        }
+
+        if (seen == 0)
+        {
+            return false;
+        }
+
+        Span<double> sorted = drops[..seen];
+        sorted.Sort();
+        double median = (seen & 1) == 1 ? sorted[seen / 2] : (sorted[(seen / 2) - 1] + sorted[seen / 2]) / 2.0;
+        return median < -DropDb;
+    }
+
+    private static double Median(ReadOnlySpan<double> x, Span<double> scratch)
+    {
+        Span<double> s = scratch[..x.Length];
+        x.CopyTo(s);
+        s.Sort();
+        int m = s.Length;
+        return (m & 1) == 1 ? s[m / 2] : (s[(m / 2) - 1] + s[m / 2]) / 2.0;
+    }
+
+    private static double MeanDb(ReadOnlySpan<double> quality, double footingDb)
+    {
+        double sum = 0.0;
+        int seen = 0;
+        for (int i = 0; i < quality.Length; i++)
+        {
+            if (double.IsNaN(quality[i]))
+            {
+                continue;
+            }
+
+            sum += (10.0 * Math.Log10(Math.Max(quality[i], 1e-6))) - footingDb;
+            seen++;
+        }
+
+        return seen > 0 ? sum / seen : 0.0;
+    }
+
+    /// <summary>The mean of an estimate already in decibels, across the carriers it has a figure for.</summary>
+    private static double MeanOfDb(ReadOnlySpan<double> estimate)
+    {
+        double sum = 0.0;
+        int seen = 0;
+        for (int i = 0; i < estimate.Length; i++)
+        {
+            if (double.IsNaN(estimate[i]))
+            {
+                continue;
+            }
+
+            sum += estimate[i];
+            seen++;
+        }
+
+        return seen > 0 ? sum / seen : 0.0;
+    }
+
+    /// <summary>
     /// A data burst from <paramref name="sender"/> was heard. <paramref name="decoded"/>: its payload passed its check.
     /// <paramref name="quality"/>: the quality on each carrier as measured from it (333 power ratios, NaN where it gave none: from its
     /// payload's carriers if decoded, from its opening if not), or empty if there was nothing worth measuring.
@@ -259,7 +480,14 @@ public sealed class LinkAdaptation
     /// due because the sender asked is left to the caller. The prototype takes the prelude's "report wanted" flag here and does not
     /// look at it; it is not taken.
     /// </summary>
-    public LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb = null, bool sudden = false, LinkReport? theirReport = null, int? capability = null)
+    public LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb = null, bool sudden = false, LinkReport? theirReport = null, int? capability = null) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, now, footingDb, sudden, theirReport, capability, LossClass.Unknown);
+
+    /// <summary>The station's path to the rules: the same, with the receiver's row for a failed burst; Unknown keeps the old sudden rule.</summary>
+    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, now, footingDb, sudden, theirReport, capability, loss);
+
+    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss)
     {
         if ((uint)dest >= Neighbours)
         {
@@ -269,18 +497,40 @@ public sealed class LinkAdaptation
         LinkNeighbour nb = Neighbour(sender, now);
         bool mine = Number != 0 && dest == Number;
         int? droppedFrom = nb.Recommended;
-        if (!quality.IsEmpty && !sudden)
+        bool classified = loss != LossClass.Unknown;
+        nb.Classified = classified;
+        bool hit = classified
+            ? loss is LossClass.IsolatedSymbols or LossClass.Sudden or LossClass.HitAtStart
+            : sudden;
+        bool measure = !sudden && (decoded || (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : true));
+        bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);
+        if (!quality.IsEmpty && measure)
         {
             // a burst something else came on top of says nothing about the path
-            Measure(nb, quality, footingDb ?? Footing(heardFormat), !decoded, now);
+            double footing = footingDb ?? Footing(heardFormat);
+            Measure(nb, quality, footing, !decoded, now);
+            if (decoded && classified)
+            {
+                double mean = MeanOfDb(nb.Estimate);
+                if (nb.HaveMean)
+                {
+                    nb.SteadinessDb = (0.8 * nb.SteadinessDb) + (0.2 * Math.Abs(mean - nb.LastMeanDb));
+                }
+
+                nb.LastMeanDb = mean;
+                nb.HaveMean = true;
+            }
         }
 
         nb.LastHeard = now;
         nb.Unanswered = 0;
+        nb.HitRate = (0.9 * nb.HitRate) + (hit ? 0.1 : 0.0);
         if (decoded)
         {
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
             nb.Good++;
+            nb.LastDecodedFormat = heardFormat;
+            nb.LastDecodedAt = now;
             if (nb.Good >= 2)
             {
                 nb.Cap = null;
@@ -296,7 +546,7 @@ public sealed class LinkAdaptation
                 HeardReport(sender, report.Format, report.Failed, now);
             }
         }
-        else if (!sudden)
+        else if (penalise)
         {
             nb.Good = 0;
             if (nb.Recommended is not int recommended || StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(recommended))
@@ -311,7 +561,8 @@ public sealed class LinkAdaptation
             }
         }
 
-        int? rec = sudden && nb.Recommended is not null ? nb.Recommended : Recommend(nb);
+        bool unchanged = classified ? hit : sudden;
+        int? rec = unchanged && nb.Recommended is not null ? nb.Recommended : Recommend(nb);
         if (dest == 0 || !mine)
         {
             return null;
@@ -320,7 +571,7 @@ public sealed class LinkAdaptation
         if (!decoded)
         {
             nb.Told = rec;
-            return new LinkReport(rec, true);
+            return new LinkReport(rec, true, classified && hit);
         }
 
         if (droppedFrom is int before && rec is int after && StandardFormats.Rate(after) < StandardFormats.Rate(before)
@@ -350,9 +601,10 @@ public sealed class LinkAdaptation
     /// <summary>
     /// A report from <paramref name="sender"/>, alone or in a data burst's prelude. <paramref name="recommended"/>: null when the
     /// prelude gave none (the sender has not heard this station). That is word from them but not a report: the silences stand.
-    /// <paramref name="failed"/> is not looked at, as in the prototype: the sender obeys the recommendation either way.
+    /// <paramref name="failed"/> is not looked at, as in the prototype: the sender obeys the recommendation either way. <paramref name="notHeld"/> is recorded for
+    /// the trace and the tests; the format rule does not need it, because a hit's recommendation is unchanged.
     /// </summary>
-    public void HeardReport(int sender, int? recommended, bool failed, double now)
+    public void HeardReport(int sender, int? recommended, bool failed, double now, bool notHeld = false)
     {
         _ = failed;
         LinkNeighbour nb = Neighbour(sender, now);
@@ -360,6 +612,7 @@ public sealed class LinkAdaptation
         {
             nb.ReportFormat = format;
             nb.ReportTime = now;
+            nb.ReportNotHeld = notHeld;
             nb.Silences = 0;
         }
 
@@ -403,7 +656,7 @@ public sealed class LinkAdaptation
         else if (BuildProfile(nb))
         {
             // what this station would recommend for the opposite direction, taken as a guess at this one
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.Margin), Caution);
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;
@@ -764,7 +1017,7 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.Margin, 0.0, nb.Cap, nb.BandTop);
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Cap, nb.BandTop);
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

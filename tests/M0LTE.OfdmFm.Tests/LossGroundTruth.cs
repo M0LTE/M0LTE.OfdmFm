@@ -28,6 +28,7 @@ internal enum LossCause
 /// <param name="From">The sending station's index.</param>
 /// <param name="To">The index of the station the burst was for.</param>
 /// <param name="Start">The sample it went on the air at.</param>
+/// <param name="End">The sample it came off the air at.</param>
 /// <param name="Length">Its length, samples.</param>
 /// <param name="Format">The format it was sent at.</param>
 /// <param name="Decoded">Whether the station it was for delivered any datagram of it.</param>
@@ -36,7 +37,7 @@ internal enum LossCause
 /// <param name="ForeignHit">Whether an outside carrier overlapped it at the receiver, decoded or not.</param>
 /// <param name="GainDb">The path's steady gain when it went on the air, dB against 1.</param>
 /// <param name="NeedDb">The gain its format needs, dB against 1 (infinite when no gain does).</param>
-internal sealed record BurstFate(int From, int To, long Start, int Length, int Format, bool Decoded, LossCause? Cause, bool ImpulseHit, bool ForeignHit, double GainDb, double NeedDb);
+internal sealed record BurstFate(int From, int To, long Start, long End, int Length, int Format, bool Decoded, LossCause? Cause, bool ImpulseHit, bool ForeignHit, double GainDb, double NeedDb);
 
 /// <summary>
 /// What a format needs from the path, found by asking the receiver itself: the lowest gain, in 0.3 dB steps, at which a burst of that format over the sims' usual noise (FM-shaped, 0.004) is decoded in at least 5 of 6 tries.
@@ -184,7 +185,7 @@ internal static class LossGroundTruth
                     }
                 }
 
-                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Length, first.Format, decoded, cause, impulse, foreign, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
+                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Start + tx.Length, tx.Length, first.Format, decoded, cause, impulse, foreign, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
             }
         }
 

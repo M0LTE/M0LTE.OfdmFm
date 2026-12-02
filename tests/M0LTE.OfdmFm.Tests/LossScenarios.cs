@@ -16,13 +16,16 @@ internal sealed record LossSpec(string Id, string Group, string Title, int Stati
 internal sealed record LossRun(
     string Id, int Seed, int Offered, int Delivered, int Dropped, int Queued, long DeliveredBytes, double Seconds, double[] AirSeconds, double NotDecodedAirSeconds, int DataBursts, int NotDecoded, int[] Causes, int ImpulseHit, int ImpulseHitNotDecoded,
     int Falls, int FallsWithoutWeakCause, int Silences, int AddressesLost, int Duplicates, int DeliveredTwice, int WindowOffered, int WindowDelivered, int WindowNotDecoded, int WindowDataBursts,
-    int ForeignHit, int ForeignHitNotDecoded)
+    int ForeignHit, int ForeignHitNotDecoded, int[] Verdicts, int[][] TruthVsVerdict)
 {
     /// <summary>The names of the air-time bands, slowest first.</summary>
     public static readonly string[] Bands = ["slowest format", "slow (under 1 kbit/s)", "middle (1 to 10 kbit/s)", "fast (10 kbit/s and over)"];
 
     /// <summary>The names of the causes, in the order of <see cref="LossCause"/>.</summary>
     public static readonly string[] CauseNames = ["path too weak for the format", "another station's burst", "a fade", "an impulse", "none of these"];
+
+    /// <summary>The verdict columns of <see cref="TruthVsVerdict"/>, in <see cref="LossClass"/> order.</summary>
+    public static readonly string[] VerdictNames = ["not heard", "decoded", "weaker path", "flutter", "isolated symbols", "sudden", "hit at start", "too ambitious"];
 
     /// <summary>A line a script can read back: every figure of the run, in order.</summary>
     public string Line() =>
@@ -31,6 +34,11 @@ internal sealed record LossRun(
             + $"bursts={DataBursts} notdecoded={NotDecoded} causes={string.Join("/", Causes)} impulsehit={ImpulseHit} impulsehitnotdecoded={ImpulseHitNotDecoded} falls={Falls} fallsnoweak={FallsWithoutWeakCause} silences={Silences} addresseslost={AddressesLost} "
             + $"duplicates={Duplicates} twice={DeliveredTwice} winoffered={WindowOffered} windelivered={WindowDelivered} winnotdecoded={WindowNotDecoded} winbursts={WindowDataBursts} "
             + $"foreignhit={ForeignHit} foreignhitnotdecoded={ForeignHitNotDecoded}");
+
+    /// <summary>A line a script can read back: the truth-versus-verdict matrix for the failed bursts, rows by <see cref="LossCause"/> and columns by <see cref="LossClass"/>.</summary>
+    public string TruthLine() =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"TRUTH id={Id} seed={Seed} notdecoded={NotDecoded} rows={string.Join(";", TruthVsVerdict.Select(row => string.Join("/", row)))} verdicts={string.Join("/", Verdicts)}");
 }
 
 /// <summary>
@@ -219,11 +227,18 @@ internal static class LossScenarios
         }
 
         plan.Sort((a, b) => a.Clock.CompareTo(b.Clock));
+        var calls = new List<Station.AdaptationCall>[rig.Stations.Count];
+        for (int i = 0; i < rig.Stations.Count; i++)
+        {
+            calls[i] = [];
+            rig.Stations[i].AdaptationCalled = calls[i].Add;
+        }
+
         ledger.RunWithHost(spec.TrafficSeconds + spec.DrainSeconds, 0.5, plan);
-        return Measure(spec, seed, rig, ledger);
+        return Measure(spec, seed, rig, ledger, calls);
     }
 
-    private static LossRun Measure(LossSpec spec, int seed, SimRig rig, Ledger ledger)
+    private static LossRun Measure(LossSpec spec, int seed, SimRig rig, Ledger ledger, List<Station.AdaptationCall>[] calls)
     {
         double seconds = rig.Channel.Clock / 48000.0;
         int offered = ledger.Items.Count;
@@ -346,8 +361,39 @@ internal static class LossScenarios
             }
         }
 
+        var verdicts = new int[8];
+        var truth = new int[5][];
+        for (int i = 0; i < truth.Length; i++)
+        {
+            truth[i] = new int[8];
+        }
+
+        foreach (BurstFate f in fates.Where(f => !f.Decoded))
+        {
+            Station.AdaptationCall? match = null;
+            foreach (Station.AdaptationCall c in calls[f.To])
+            {
+                if (c.IsReport || c.Sender != rig.Stations[f.From].StationNumber || c.Format != f.Format)
+                {
+                    continue;
+                }
+
+                if (Math.Abs((c.Now * 48000.0) - f.End) > 2.0)
+                {
+                    continue;
+                }
+
+                match = c;
+                break;
+            }
+
+            LossClass verdict = match?.Loss ?? LossClass.Unknown;
+            verdicts[(int)verdict]++;
+            truth[(int)f.Cause!.Value][(int)verdict]++;
+        }
+
         return new LossRun(
             spec.Id, seed, offered, delivered, dropped, queued, bytes, seconds, air, fates.Where(f => !f.Decoded).Sum(f => f.Length) / 48000.0, fates.Count, fates.Count(f => !f.Decoded), causes, fates.Count(f => f.ImpulseHit), fates.Count(f => f.ImpulseHit && !f.Decoded), falls, fallsNoWeak, silences, lost,
-            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts, fates.Count(f => f.ForeignHit), fates.Count(f => f.ForeignHit && !f.Decoded));
+            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts, fates.Count(f => f.ForeignHit), fates.Count(f => f.ForeignHit && !f.Decoded), verdicts, truth);
     }
 }

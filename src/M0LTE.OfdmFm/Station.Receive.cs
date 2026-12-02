@@ -151,12 +151,15 @@ public sealed partial class Station
         public float[] Samples = [];
         public byte[] Payload = [];
         public readonly double[] Quality = new double[Carriers];
+        public readonly double[] Miss = new double[StandardFormats.MaxSymbols + 9];
         public int Length;
         public int Pre;
         public bool Decoded;
         public int PayloadBytes;
         public bool Sudden;
         public bool HasQuality;
+        public int Known;
+        public int MissLength;
     }
 
     /// <summary>What one thread running a job needs. Large, so made on first use and kept.</summary>
@@ -195,7 +198,7 @@ public sealed partial class Station
     internal readonly record struct JobStart(bool IsHeader, long Start);
 
     /// <summary>One call into the adaptation rules, as made, for a test's hook.</summary>
-    internal readonly record struct AdaptationCall(bool IsReport, int Sender, int Dest, int Format, bool Decoded, double[] Quality, double Now, double? FootingDb, bool Sudden, LinkReport? TheirReport, int? Capability, LinkReport? Returned);
+    internal readonly record struct AdaptationCall(bool IsReport, int Sender, int Dest, int Format, bool Decoded, double[] Quality, double Now, double? FootingDb, bool Sudden, LinkReport? TheirReport, int? Capability, LinkReport? Returned, LossClass Loss = LossClass.Unknown);
 
     /// <summary>A test's hook, called by a worker just before it runs a job (it may block, to hold the job until the test lets it go).</summary>
     internal Action<JobStart>? JobStarting { get; set; }
@@ -1025,6 +1028,10 @@ public sealed partial class Station
         ReadOnlySpan<float> capture = job.Samples.AsSpan(0, job.Length);
         PayloadReceiveResult result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
         job.Sudden = context.Tracked.Sudden;
+        job.Known = context.Tracked.KnownSymbols;
+        ReadOnlySpan<double> miss = context.Tracked.Miss;
+        job.MissLength = miss.Length;
+        miss.CopyTo(job.Miss);
         if (result.Accepted && result.CheckPassed)
         {
             job.Decoded = true;
@@ -1206,8 +1213,9 @@ public sealed partial class Station
         }
 
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
-        LinkReport? owed = _link.HeardData(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability);
-        AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed));
+        LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
+        LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss);
+        AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
         bool valid = false;
         uint? forKey = null;
         ReadOnlySpan<byte> runs = default;
@@ -1220,7 +1228,7 @@ public sealed partial class Station
 
         if (Trace is not null)
         {
-            TraceHeardData(h, job, decoded, unpacked && valid, datagramCount, forKey, before);
+            TraceHeardData(h, job, decoded, unpacked && valid, datagramCount, forKey, before, loss);
             if (unpacked && mine && prelude.Recommended is int toldFormat && (toldFormat != before.ReportFormat || prelude.Failed) && WantsFlow())
             {
                 Flow(TraceText.ToldBy(StationName(sender), StandardFormats.Rate(toldFormat), prelude.Failed));
@@ -1374,7 +1382,7 @@ public sealed partial class Station
             Flow(TraceText.ToldBy(StationName(h.Sender), StandardFormats.Rate(h.Format), h.Failed));
         }
 
-        _link.HeardReport(h.Sender, h.Format, h.Failed, now);
+        _link.HeardReport(h.Sender, h.Format, h.Failed, now, h.NotHeld);
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.

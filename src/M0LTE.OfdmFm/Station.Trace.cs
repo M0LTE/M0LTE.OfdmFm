@@ -375,8 +375,8 @@ public sealed partial class Station
         return count == 0 ? double.NaN : sum / count;
     }
 
-    /// <summary>The lines for a data burst that was heard: what it was, then what it did to the estimate and the path.</summary>
-    private void TraceHeardData(BurstHeader h, BurstJob job, bool decoded, bool usable, int count, uint? forKey, NeighbourBefore before)
+    /// <summary>The lines for a data burst that was heard: what it was, then what the receiver put a failure down to, then what the burst did to the estimate and the path.</summary>
+    private void TraceHeardData(BurstHeader h, BurstJob job, bool decoded, bool usable, int count, uint? forKey, NeighbourBefore before, LossClass loss)
     {
         int sender = h.Sender;
         double signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers) : double.NaN;
@@ -408,6 +408,12 @@ public sealed partial class Station
             {
                 Flow(TraceText.LandedOn(who));
             }
+        }
+
+        if (!decoded && loss != LossClass.Unknown && WantsDetail())
+        {
+            double? flutter = _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null ? nb.SteadinessDb : null;
+            Detail(TraceText.Classified(StationName(sender), loss, flutter));
         }
 
         TraceMeasured(sender, h.Format, decoded, signal, before);

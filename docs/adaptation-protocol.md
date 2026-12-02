@@ -63,6 +63,21 @@ M, per neighbour, steered by results. It starts at 3 dB.
 
 That settles where about one burst in fifty fails.
 
+### The classification of a failed burst
+
+A failed burst is not all the same. The receiver measures every symbol of the burst, and the pattern of the misses says what happened. It puts the failure in one row of the design's table (`docs/channel-sharing.md`, "Telling them apart"):
+
+- **Sudden:** the quality collapsed at some point and did not come back. Nothing is held against the path.
+- **Isolated symbols:** one to three symbols in the payload are far worse than the rest. Nothing is held against the path.
+- **Flutter:** the payload's misses rise or fall across the burst by more than a factor of two between its first and last third, or the path's steadiness term is over 3 dB with the opening not weak. The margin widens by the flutter term.
+- **Hit at start:** the opening is not weak and the format failed at no faster than one that decoded within the last 30 s. Nothing is held against the path.
+- **Weaker path:** the opening's median carrier, measured across the band, is more than 2 dB under the estimate. The estimate follows it at once and the margin rises, as for a failed burst today.
+- **Too ambitious:** the opening is not weak and the format has not been shown to work. The estimate moves and the margin rises, as they do today.
+
+The list is the order. The hit rows are tried before the weaker path, so a burst with a few bad symbols is not put down to the path, and flutter is tried before the path rows. The weaker path and too ambitious rows move the estimate and the margin; the flutter row widens the margin by the flutter term; the hit rows leave both alone, and the report carries the "not held" bit so the sender does not hold the failure against the path either. The flutter term is an exponential average of how far the smoothed estimate's mean moved between decoded bursts, in decibels. It is part of the margin the format choice uses, not of the public margin figure. The thresholds are starting values and are stated with the code in `LinkAdaptation.Classify`.
+
+The row is also what the Detail trace says: "Put the failed burst from GB7RDG-1 down to flutter: the margin widens by 4 dB" (`docs/trace.md`).
+
 ### The recommendation
 
 1. For each standard format, work out the margin the estimate leaves it: how far the estimate could fall, on every carrier alike, before the format's carriers between them no longer carry what the format asks of them. The format is credited with its own power on each carrier (the footing above, the other way round). How many bits a carrier carries at a given quality belongs with the format list (packet-net/pdn-soundmodem#831).

@@ -21,6 +21,7 @@ public abstract class LossBaselineBase
         {
             LossRun r = LossScenarios.Run(spec, seed);
             Hostile.Say(r.Line());
+            Hostile.Say(r.TruthLine());
             r.Offered.Should().BeGreaterThan(0);
             r.Duplicates.Should().Be(0, $"seed {seed}: no burst's datagram is delivered twice");
             r.DeliveredTwice.Should().Be(0, $"seed {seed}: no datagram arrives twice");

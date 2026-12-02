@@ -44,6 +44,9 @@ public sealed partial class Station
         /// <summary>For a query: how many queries have been sent to this neighbour, so the next wait can double.</summary>
         public int Attempt;
 
+        /// <summary>For a failed report: whether the failure is not held against the path.</summary>
+        public bool NotHeld;
+
         /// <summary>For the trace: how the station was named when the report fell owed, so that every line about this report names it the same way.</summary>
         public string? Name;
     }
@@ -282,6 +285,7 @@ public sealed partial class Station
             }
 
             Put(sender, report.Failed ? OwedKind.Failed : OwedKind.Drop, report.Format, burstEnd, burstEnd);
+            _owedSlots[sender].NotHeld = report.NotHeld;
             if (Trace is not null)
             {
                 _owedSlots[sender].Name = StationName(sender);
@@ -644,7 +648,7 @@ public sealed partial class Station
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
-            : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed);
+            : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
         _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         _report.Built = true;
         _report.Started = false;

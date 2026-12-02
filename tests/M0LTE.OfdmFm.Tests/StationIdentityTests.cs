@@ -260,6 +260,10 @@ public class StationIdentityTests
         Outcome listener = Scenario(bIdentified: false);
         SimRig rig = listener.Rig;
         SimNode b = rig.Nodes[1];
+
+        // A has been querying B's number all along. Since #998 its queries stop after the sixth and its held datagrams go, which starts a new round, and a query heard after B has its identity is rightly answered.
+        // That is not what this test is about, so A asks no more.
+        rig.Stations[0].QueriesSuspended = true;
         rig.Stations[1].SetIdentity("M0S2").Should().Be(IdentityResult.Accepted);
         rig.Stations[1].OwedReports.Should().BeEmpty();
         rig.Stations[1].AskedReportsOwed.Should().Be(0);

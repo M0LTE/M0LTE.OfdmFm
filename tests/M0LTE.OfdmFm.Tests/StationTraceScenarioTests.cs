@@ -217,11 +217,14 @@ public class StationTraceScenarioTests
         s1.Texts.Should().NotContain("Chose 0.25 kbit/s for S2 [format 192]: two silences running, two steps slower, asking for a report");
         rig.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(2, "the address stays located while the path is queried");
 
-        // The path comes back: S2 sends S1 a datagram, the query is answered and the waiting datagrams go.
+        // The path comes back: S2 sends S1 a datagram. S2 has never heard S1, so its prelude gives no recommendation: word from S2 but not a report, and the query stands (#998).
+        // The sixth query's wait then runs out, S1 stops asking and its traffic goes again.
         rig.Channel.Connect(rig.Nodes[0], rig.Nodes[1], 1.0, 0.004);
         rig.Send(2, 1, 99);
         rig.Run(25);
-        s1.Texts.Should().Contain("Heard from S2: the query was answered");
+        s1.Texts.Should().NotContain("Heard from S2: the query was answered");
+        rig.Run(40);
+        s1.Texts.Should().Contain("No answer from S2 to 6 queries: sending its traffic again");
     }
 
     // ---- a burst that did not decode ----

@@ -36,7 +36,11 @@ public static partial class StandardFormats
     /// lattice, between -40 and 40, so the same decisions give the same double.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public static double MarginDb(int number, ReadOnlySpan<double> quality, double heardDriveDb = 0.0)
+    public static double MarginDb(int number, ReadOnlySpan<double> quality, double heardDriveDb = 0.0) =>
+        MarginDb(number, quality, heardDriveDb, Describe(number).DriveDb);
+
+    /// <summary>The same at <paramref name="driveDb"/> rather than the format's own drive: what the cap leaves it, for the recommender.</summary>
+    internal static double MarginDb(int number, ReadOnlySpan<double> quality, double heardDriveDb, double driveDb)
     {
         if (quality.Length != FullBandCarriers)
         {
@@ -45,7 +49,7 @@ public static partial class StandardFormats
 
         FormatSpec s = Describe(number);
         int used = s.Carriers;
-        double lift = (double)FullBandCarriers / used * Math.Pow(10.0, (s.DriveDb - heardDriveDb) / 10.0);
+        double lift = (double)FullBandCarriers / used * Math.Pow(10.0, (driveDb - heardDriveDb) / 10.0);
         double need = s.InfoBitsPerCarrier * used;
         double[] row = Gmi.Value.Row(s.ConstellationBits);
         Span<double> carried = stackalloc double[FullBandCarriers];
@@ -79,13 +83,14 @@ public static partial class StandardFormats
     /// the lower number. <paramref name="noFasterThan"/>: a format whose rate is not to be exceeded, in whatever band.
     /// </summary>
     public static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0.0, int? noFasterThan = null) =>
-        Recommend(quality, marginDb, heardDriveDb, noFasterThan, 0);
+        Recommend(quality, marginDb, heardDriveDb, noFasterThan, 0, TransmitLimits.Unknown);
 
     /// <summary>
-    /// The same, with formats narrower than <paramref name="narrowestBand"/> (a <see cref="FormatSpec.Band"/>, 0 the widest) left out: what a receiver recommends when it has learned
-    /// that the path carries nothing above a band, so no wider format can be heard however good the level.
+    /// The same, with formats narrower than <paramref name="narrowestBand"/> (a <see cref="FormatSpec.Band"/>, 0 the widest) left out, and with every
+    /// format judged at the drive the sender's announced transmit limits leave it: what a receiver recommends when it has learned that the path carries
+    /// nothing above a band, so no wider format can be heard however good the level.
     /// </summary>
-    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand)
+    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits)
     {
         if (quality.Length != FullBandCarriers)
         {
@@ -98,13 +103,22 @@ public static partial class StandardFormats
             ceiling = Describe(ceilingFormat).KbitPerSecond + 1e-9;
         }
 
+        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits);
+        return best < 0 ? MostRobust : best;
+    }
+
+    /// <summary>
+    /// One walk of the format list, fastest rate first, each format judged at the drive the sender's announced limit leaves it. A band marked not used is
+    /// left out; a format whose own drive is above its band's limit is judged at the limit, which is what the sender renders it at.
+    /// </summary>
+    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits)
+    {
         // Same answer as walking 0 to 255 and keeping the best by (rate, margin) with the lower number winning a tie, but in order of
         // rate, fastest first: the first rate at which any format holds decides, and the slower ones are never worked out.
-        int[] order = ByRate.Value;
         int best = -1;
         double bestMargin = 0;
         long groupRate = 0;
-        foreach (int n in order)
+        foreach (int n in ByRate.Value)
         {
             long rate = RateInThousandths(n);
             if (best >= 0 && rate < groupRate)
@@ -112,17 +126,18 @@ public static partial class StandardFormats
                 break;
             }
 
-            if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand)
+            double? driveDb = limits.EffectiveDrive(n);
+            if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand || driveDb is null)
             {
                 continue;
             }
 
-            if (!MayHold(n, quality, heardDriveDb, marginDb))
+            if (!MayHold(n, quality, heardDriveDb, marginDb, driveDb.Value))
             {
                 continue;
             }
 
-            double m = MarginDb(n, quality, heardDriveDb);
+            double m = MarginDb(n, quality, heardDriveDb, driveDb.Value);
             if (m >= marginDb && (best < 0 || m > bestMargin || (m == bestMargin && n < best)))
             {
                 best = n;
@@ -131,23 +146,47 @@ public static partial class StandardFormats
             }
         }
 
-        return best < 0 ? MostRobust : best;
+        return best;
     }
 
     /// <summary>The rate of a format in thousandths of a kbit/s, rounded as the prototype's <c>round(rate, 3)</c> does.</summary>
     internal static long RateInThousandths(int number) => (long)Math.Round(Describe(number).KbitPerSecond * 1000.0, MidpointRounding.ToEven);
 
+    /// <summary>
+    /// The fastest format whose rate is no more than <paramref name="noFasterThan"/> and whose band the station uses, or the most robust format when none
+    /// does. What a sender does with a recommendation in a band its own cap does not use: it keeps the rate it was told and finds the widest usable band that
+    /// carries it, rather than dropping to the slowest format of all.
+    /// </summary>
+    internal static int FastestWithinBands(int noFasterThan, TransmitLimits limits)
+    {
+        long ceiling = RateInThousandths(noFasterThan);
+        foreach (int n in ByRate.Value)
+        {
+            if (RateInThousandths(n) > ceiling)
+            {
+                continue;
+            }
+
+            if (limits.BandUsable(Table[n].Band))
+            {
+                return n;
+            }
+        }
+
+        return MostRobust;
+    }
+
     /// <summary>Bits a carrier gets from a constellation of this many bits at this signal to noise ratio in dB (the prototype's <c>carried</c>, for one carrier).</summary>
     internal static double Carried(int constellationBits, double snrDb) => Gmi.Value.Interpolate(Gmi.Value.Row(constellationBits), snrDb);
 
     /// <summary>
-    /// False only when <see cref="MarginDb"/> is certain to come out under <paramref name="marginDb"/>, from one evaluation instead
+    /// False only when the margin is certain to come out under <paramref name="marginDb"/>, from one evaluation instead
     /// of the bisection's ten. The bisection ends on the largest point of a lattice (-40 plus whole steps of 80/512 dB) at which what
     /// the carriers carry still meets what the format asks, so when that falls with the reduction, as it does for every table row
     /// but the one-bit row (which dips by 1e-4 between 9 and 10 dB), the margin reaches <paramref name="marginDb"/> exactly when the
     /// first lattice point at or above it holds. The one-bit formats are always worked out in full.
     /// </summary>
-    private static bool MayHold(int number, ReadOnlySpan<double> quality, double heardDriveDb, double marginDb)
+    private static bool MayHold(int number, ReadOnlySpan<double> quality, double heardDriveDb, double marginDb, double driveDb)
     {
         FormatSpec s = Table[number];
         const double Lattice = (MarginHighDb - MarginLowDb) / 512;
@@ -178,7 +217,7 @@ public static partial class StandardFormats
         }
 
         int used = s.Carriers;
-        double lift = (double)FullBandCarriers / used * Math.Pow(10.0, (s.DriveDb - heardDriveDb) / 10.0);
+        double lift = (double)FullBandCarriers / used * Math.Pow(10.0, (driveDb - heardDriveDb) / 10.0);
         Span<double> carried = stackalloc double[FullBandCarriers];
         return CarriedSum(quality, used, lift, MarginLowDb + (k * Lattice), Gmi.Value.Row(s.ConstellationBits), carried) >= s.InfoBitsPerCarrier * used;
     }

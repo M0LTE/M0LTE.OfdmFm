@@ -40,7 +40,6 @@ public sealed partial class Station
     private bool _calibrationBuilt;
     private TimerHandle _calibrationTimer;
     private long _calibrationTimerAt = -1;
-    private readonly byte[] _deviationValue = new byte[CalibrationCodec.DeviationBytes];
     private readonly byte[] _calibrationValue = new byte[CalibrationCodec.CalibrationBytes];
     private double? _receiveUnitsPerKhz;
     private int _receiveAnchorClass = CalibrationCodec.AnchorNone;
@@ -325,6 +324,8 @@ public sealed partial class Station
         {
             n.Attempts = 0;
         }
+
+        AfterCalibration();
     }
 
     /// <summary>Drops measured figures older than the design's 24 hours, and recomputes the highest that is left.</summary>
@@ -344,6 +345,7 @@ public sealed partial class Station
             _ownAnchorClass = CalibrationCodec.AnchorNone;
             _ownAnchorHops = 0;
             _ownDeviationAt = long.MinValue;
+            AfterCalibration();
             return;
         }
 
@@ -358,20 +360,7 @@ public sealed partial class Station
         _ownAnchorClass = best.AnchorClass;
         _ownAnchorHops = best.Hops;
         _ownDeviationAt = best.At;
-    }
-
-    /// <summary>Writes the Transmit item's value for this station, or false when its deviation is unknown and it has nothing to say.</summary>
-    private bool TryWriteDeviation(out ReadOnlySpan<byte> value)
-    {
-        if (_ownDeviationKhz is not { } khz || SampleCount - _ownDeviationAt > _calibrationMaxAge)
-        {
-            value = default;
-            return false;
-        }
-
-        CalibrationCodec.WriteDeviation(_deviationValue, khz, _ownAnchorClass, _ownAnchorHops);
-        value = _deviationValue;
-        return true;
+        AfterCalibration();
     }
 
     /// <summary>True when this station owes <paramref name="station"/> a Calibration item, whether it may ride on a burst yet or not.</summary>
@@ -971,9 +960,9 @@ public sealed partial class Station
         double now = ClockSeconds(SampleCount);
         LinkChoice choice = _link.Choose(_calibrationDest, now);
         int itemCount = 0;
-        if (TryWriteDeviation(out _))
+        if (TryWriteTransmit(out _))
         {
-            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
         }
 
         _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, owed.Value.AsMemory());

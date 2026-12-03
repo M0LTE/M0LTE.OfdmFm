@@ -255,3 +255,13 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 - "Sent" is stamped when the burst goes on air and its time on air is the burst's length, lead-in included, as the host's `Transmitted` event counts it. The answer wait is counted from the end of the burst and does not include the lead-in.
 - Nothing is said twice. The reason a line has is in the line, or in the line directly before it. A query's count goes up by one each time it is asked again.
 - A handler that throws is ignored: the station carries on as if it had returned, so a faulty handler cannot leave it half-way through a change. A handler that calls the station gets `InvalidOperationException`, as from any other event.
+
+### Occupied bandwidth
+
+| Level | Line | When |
+|---|---|---|
+| Flow | `Occupied bandwidth capped at 11 kHz` | The host set the occupied-bandwidth cap. |
+| Flow | `Occupied bandwidth cap removed` | The host took the cap away. |
+| Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from the assumed deviation, not a measured one. Said once for each setting of the cap. |
+| Flow | `Occupied bandwidth cap of 11 kHz now uses 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and announced. Said once for each calibrated figure. |
+| Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |

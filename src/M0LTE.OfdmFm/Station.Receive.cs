@@ -1256,7 +1256,6 @@ public sealed partial class Station
         bool everyone = h.Destination == 0;
         bool decoded = job.Decoded;
         ReadOnlySpan<double> quality = job.HasQuality ? job.Quality : default;
-        double footing = LinkAdaptation.Footing(h.Format, opening: !decoded);
         LinkReport? their = null;
         int? capability = null;
         PayloadPrelude prelude = default;
@@ -1287,6 +1286,13 @@ public sealed partial class Station
         }
 
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
+        if (unpacked)
+        {
+            // The Transmit item is a fact about the sender, whoever the burst was for: keep it before the recommendation for that sender is worked out.
+            HeardTransmitLimits(sender, items, now);
+        }
+
+        double footing = ReceivedFooting(sender, h.Format, opening: !decoded);
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
@@ -1511,7 +1517,7 @@ public sealed partial class Station
         int extra = 0;
         if (who != 0)
         {
-            extra += _ownDeviationKhz is not null ? 2 + CalibrationCodec.DeviationBytes : 0;
+            extra += AnnouncesTransmit ? TransmitItemBytes : 0;
             extra += OwesCalibration(who) ? 2 + CalibrationCodec.CalibrationBytes : 0;
         }
 

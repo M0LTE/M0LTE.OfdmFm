@@ -4,7 +4,7 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>The cases of packet-net/pdn-soundmodem#978: unlike radios, each two stations with steady traffic both ways.</summary>
-internal enum UnlikeCase
+public enum UnlikeCase
 {
     /// <summary>Two wide radios with nothing between them: what the path carries, for the cost of the narrow ones to be stated against.</summary>
     Control,
@@ -98,7 +98,7 @@ internal sealed record UnlikeDirection(
 }
 
 /// <summary>One case over one seed.</summary>
-internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace);
+internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0);
 
 /// <summary>
 /// The cases of packet-net/pdn-soundmodem#978 as they are run, not as they should be. Two stations, one sample clock, a host that offers one 30 byte datagram
@@ -185,10 +185,29 @@ internal static class UnlikeRadioCase
         }
     }
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null)
     {
-        var rig = new SimRig(2, seed: seed);
+        var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits);
         Configure(rig, kind);
+        if (ignoresTransmitLimits is not null)
+        {
+            // An older station has no cap either: it is a station built before the setting existed, not a capped one that keeps quiet about it.
+            for (int i = 0; i < rig.Stations.Count; i++)
+            {
+                if (ignoresTransmitLimits(i + 1))
+                {
+                    rig.Stations[i].OccupiedBandwidthKhz = null;
+                }
+            }
+        }
+
+        if (occupiedBandwidthKhz is not null)
+        {
+            foreach (SimNode node in rig.Nodes)
+            {
+                node.CapMeterPeakDeviationKhz = OccupiedBandwidth.AssumedPeakDeviationKhz;
+            }
+        }
 
         var trace = new List<string>();
         // Flow is what the table needs; SM_UNLIKE_DETAIL=1 keeps every line, for quoting a rate decision when the figures move.
@@ -234,7 +253,9 @@ internal static class UnlikeRadioCase
             seed,
             Direction(rig, 0, 1, offered[0], refused[0]),
             Direction(rig, 1, 0, offered[1], refused[1]),
-            detail ? [.. trace] : [.. trace.Where(l => l.Contains("could not decode", StringComparison.Ordinal) || l.Contains("No answer from", StringComparison.Ordinal) || l.Contains("not decoded", StringComparison.Ordinal)).Take(12)]);
+            detail ? [.. trace] : [.. trace.Where(l => l.Contains("could not decode", StringComparison.Ordinal) || l.Contains("No answer from", StringComparison.Ordinal) || l.Contains("not decoded", StringComparison.Ordinal)).Take(12)],
+            rig.Nodes[0].PeakOccupiedBandwidthKhz,
+            rig.Nodes[1].PeakOccupiedBandwidthKhz);
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)

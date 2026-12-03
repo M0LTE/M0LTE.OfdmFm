@@ -490,9 +490,11 @@ namespace M0LTE.OfdmFm
         public M0LTE.OfdmFm.ChannelOccupancySnapshot ChannelOccupancy { get; }
         public bool HasWork { get; }
         public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.SenderKeyUp> KeyUpLeads { get; }
+        public double? OccupiedBandwidthKhz { get; set; }
         public long SampleCount { get; }
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }
+        public static double MinimumOccupiedBandwidthKhz { get; }
         public event System.Action<M0LTE.OfdmFm.BurstNotDecodedEvent>? BurstNotDecoded;
         public event System.Action<M0LTE.OfdmFm.ChannelBusyEvent>? ChannelBusy;
         public event System.Action<M0LTE.OfdmFm.ChannelOccupancyEvent>? ChannelOccupancyReported;

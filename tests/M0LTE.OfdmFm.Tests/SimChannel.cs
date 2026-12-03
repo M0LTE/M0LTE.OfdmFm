@@ -38,6 +38,20 @@ internal sealed class SimNode
     /// <summary>A measured passband for this station's receiver, applied after its Butterworth filters (see <see cref="AudioCurve"/>). Null: none.</summary>
     public AudioCurve? ReceiveCurve { get; set; }
 
+    /// <summary>Changes the receiver's measured curve mid-run, as a radio swapped in: the next block builds the new filter.</summary>
+    public void SetReceiveCurve(AudioCurve? curve)
+    {
+        ReceiveCurve = curve;
+        ReceiveCurveFilter = null;
+    }
+
+    /// <summary>Changes the receiver's low-pass corner mid-run, as a radio swapped in: the next block builds the new filter.</summary>
+    public void SetReceiveLowPass(double? hz)
+    {
+        ReceiveLowPassHz = hz;
+        ReceiveFilter = null;
+    }
+
     /// <summary>A low-pass on what this station's transmitter radiates, 4th order Butterworth at this frequency. Null: none.</summary>
     public double? TransmitLowPassHz { get; set; }
 

@@ -31,6 +31,26 @@ public class BandLearningTests
         return view!;
     }
 
+    /// <summary>A quality profile as the rules see it: <paramref name="db"/> is the path's level, and <paramref name="footingDb"/> the extra power the measured part of the burst has per carrier.</summary>
+    private static double[] Raw(Func<double, double> db, double footingDb) => Profile(hz => db(hz) + footingDb);
+
+    /// <summary>The payload and opening quality of a decoded 2 kHz format: the payload never reaches above its own band; the opening reaches 3 kHz.</summary>
+    private static (double[] Payload, double[] Opening) TwoKilohertzBurst(Func<double, double> db)
+    {
+        const int format = 5 * StandardFormats.Rungs;
+        double payloadFooting = LinkAdaptation.Footing(format);
+        double openingFooting = LinkAdaptation.Footing(format, opening: true);
+        double[] payload = Raw(hz => hz <= 2000 ? db(hz) : double.NaN, payloadFooting);
+        double[] opening = Raw(hz => hz <= 3000 ? db(hz) : double.NaN, openingFooting);
+        return (payload, opening);
+    }
+
+    private static LinkReport? HeardDecoded(LinkAdaptation station, double[] payload, double[] opening, double now)
+    {
+        const int format = 5 * StandardFormats.Rungs;
+        return station.HeardDataClassified(2, 1, format, decoded: true, payload, now, LinkAdaptation.Footing(format), false, null, null, LossClass.Decoded, opening);
+    }
+
     [Fact]
     public void A_steep_drop_at_the_top_narrows_the_band_to_the_band_below_it()
     {
@@ -110,18 +130,117 @@ public class BandLearningTests
     }
 
     [Fact]
-    public void A_band_once_narrowed_is_never_widened()
+    public void A_band_widens_by_one_after_three_decoded_bursts_whose_openings_reach_the_next()
     {
-        // The narrow measurement narrows the band; the flat wide one after it is a burst that decoded, and says the path can carry 8 kHz. It must not undo the
-        // finding: the radio at the far end has not changed, and a wide format that once failed here will fail again.
+        // The receiver's path was cut and is now flat. The payload stays inside 2 kHz, but the opening reaches 3 kHz, and three decoded bursts in a row that
+        // measure it within reach of the passband widen the band by one: the rule of design section 4.
         var station = new LinkAdaptation(1);
         station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
         View(station).BandTop.Should().Be(5);
 
-        station.HeardData(2, 1, 31, decoded: true, Profile(_ => 0), now: 10);
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 10);
+        View(station).BandTop.Should().Be(5, "one burst is not proof");
+        HeardDecoded(station, payload, opening, 20);
+        View(station).BandTop.Should().Be(5, "two bursts are not proof");
+        HeardDecoded(station, payload, opening, 30);
 
-        View(station).BandTop.Should().Be(5, "the band only ever narrows");
-        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000);
+        View(station).BandTop.Should().Be(4, "three decoded bursts in a row widen the band by one");
+        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000);
+    }
+
+    [Fact]
+    public void A_band_above_beyond_eight_dB_does_not_widen_the_band()
+    {
+        // Reading's cliff after a 2 kHz band: the opening reaches 3 kHz but the carriers there are far below the passband. The 8 dB rule leaves the band alone.
+        var station = new LinkAdaptation(1);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+
+        (double[] payload, double[] opening) = TwoKilohertzBurst(hz => hz <= 2000 ? 0 : -10);
+        for (int i = 0; i < 6; i++)
+        {
+            HeardDecoded(station, payload, opening, 10 + i);
+        }
+
+        View(station).BandTop.Should().Be(5, "the band above is not within reach");
+    }
+
+    [Fact]
+    public void A_burst_whose_opening_does_not_reach_the_next_band_says_nothing_about_widening()
+    {
+        // A 1.5 kHz format between the 2 kHz ones cannot see 3 kHz. It neither counts nor breaks the run, because it has nothing to say either way.
+        var station = new LinkAdaptation(1);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 10);
+        HeardDecoded(station, payload, opening, 20);
+
+        double[] low = Profile(hz => hz <= 1500 ? 0 : double.NaN);
+        station.HeardDataClassified(2, 1, 192, decoded: true, low, 30, LinkAdaptation.Footing(192), false, null, null, LossClass.Decoded, low);
+
+        HeardDecoded(station, payload, opening, 40);
+        View(station).BandTop.Should().Be(4, "the 1.5 kHz burst did not break the run of three");
+    }
+
+    [Fact]
+    public void A_failed_burst_breaks_the_run_of_decoded_bursts()
+    {
+        // "Three decoded bursts running": a failed burst in between means the path has to prove itself again.
+        var station = new LinkAdaptation(1);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 10);
+        HeardDecoded(station, payload, opening, 20);
+
+        station.HeardDataClassified(2, 1, 192, decoded: false, opening, 30, LinkAdaptation.Footing(192, opening: true), false, null, null, LossClass.WeakerPath, opening);
+
+        HeardDecoded(station, payload, opening, 40);
+        View(station).BandTop.Should().Be(5, "two decoded bursts then one failed one are not three running");
+
+        HeardDecoded(station, payload, opening, 50);
+        HeardDecoded(station, payload, opening, 60);
+        View(station).BandTop.Should().Be(4, "three decoded bursts after the failure widen it");
+    }
+
+    [Fact]
+    public void A_band_between_eight_and_fourteen_dB_does_not_flap()
+    {
+        // After the band has widened to 3 kHz, a path that sits 10 dB down at 4 kHz is beyond the 8 dB reach and not yet the 14 dB step that narrows. Six bursts leave it alone.
+        var station = new LinkAdaptation(1);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 10);
+        HeardDecoded(station, payload, opening, 20);
+        HeardDecoded(station, payload, opening, 30);
+        View(station).BandTop.Should().Be(4);
+
+        // A 4 kHz format's opening is the full band, so it reaches 4 kHz; the path is 10 dB down there.
+        const int fourKilohertz = 3 * StandardFormats.Rungs;
+        double[] widePayload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -10) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
+        double[] wideOpening = Raw(hz => hz <= 3000 ? 0 : -10, LinkAdaptation.Footing(fourKilohertz, opening: true));
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, widePayload, 40 + i, LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, wideOpening);
+        }
+
+        View(station).BandTop.Should().Be(4, "10 dB down is outside the 8 dB reach and inside the 14 dB narrowing rule");
+    }
+
+    [Fact]
+    public void A_payload_alone_does_not_widen_the_band()
+    {
+        // A decoded burst's own payload never reaches above its format's band. The rule reads the opening, which says what is above the payload; without
+        // that measurement the burst cannot say the band above is reachable.
+        var station = new LinkAdaptation(1);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        (double[] payload, _) = TwoKilohertzBurst(_ => 0.0);
+
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardDataClassified(2, 1, 5 * StandardFormats.Rungs, decoded: true, payload, 10 + i, LinkAdaptation.Footing(5 * StandardFormats.Rungs), false, null, null, LossClass.Decoded);
+        }
+
+        View(station).BandTop.Should().Be(5, "the payload says nothing above 2 kHz");
     }
 
     [Fact]

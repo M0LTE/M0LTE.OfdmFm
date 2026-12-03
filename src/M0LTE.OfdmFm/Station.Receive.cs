@@ -151,6 +151,7 @@ public sealed partial class Station
         public float[] Samples = [];
         public byte[] Payload = [];
         public readonly double[] Quality = new double[Carriers];
+        public readonly double[] OpeningQuality = new double[Carriers];
         public readonly double[] Miss = new double[StandardFormats.MaxSymbols + 9];
         public int Length;
         public int Pre;
@@ -158,6 +159,7 @@ public sealed partial class Station
         public int PayloadBytes;
         public bool Sudden;
         public bool HasQuality;
+        public bool HasOpeningQuality;
         public int Known;
         public int MissLength;
     }
@@ -1041,12 +1043,16 @@ public sealed partial class Station
             {
                 quality.CopyTo(job.Quality);
                 MarkUnmeasured(job.Quality, StandardFormats.Describe(r.Header.Format).Carriers);
+                quality.CopyTo(job.OpeningQuality);
+                MarkUnmeasured(job.OpeningQuality, HeaderReader.OpeningCarriers(StandardFormats.Describe(r.Header.Format).Opening));
                 job.HasQuality = true;
+                job.HasOpeningQuality = true;
             }
         }
         else
         {
             job.Decoded = false;
+            job.HasOpeningQuality = false;
             job.HasQuality = context.Tracked.MeasureOpening(capture, job.Pre, r.Header, r.Bits, job.Quality);
         }
 
@@ -1214,7 +1220,8 @@ public sealed partial class Station
 
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
-        LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss);
+        ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
+        LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
         bool valid = false;
         uint? forKey = null;

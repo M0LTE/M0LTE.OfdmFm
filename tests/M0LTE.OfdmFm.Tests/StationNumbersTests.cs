@@ -259,7 +259,7 @@ public class StationNumbersTests
 
         built.Should().ContainSingle("one transmission, one identification");
         // The callsign M0S1 (a length byte and four characters), the capability word 0, then item 1, four bytes: the id.
-        Convert.ToHexString(built[0]).Should().Be("044D305331" + "0000" + "0104DEADBEEF");
+        Convert.ToHexString(built[0]).Should().Be("044D305331" + "0001" + "0104DEADBEEF");
         rig.Stations[1].IdHeardOn(5).Should().Be(0xDEADBEEFu, "read back by the station that heard it");
         rig.Stations[1].IdHeardOn(9).Should().BeNull();
         rig.Nodes[1].Identified.Should().ContainSingle().Which.Event.Callsign.Should().Be("M0S1");
@@ -281,7 +281,7 @@ public class StationNumbersTests
         }
 
         built.Count.Should().BeGreaterThanOrEqualTo(4);
-        built.Should().OnlyContain(p => Convert.ToHexString(p) == "044D305331" + "0000" + "0104DEADBEEF");
+        built.Should().OnlyContain(p => Convert.ToHexString(p) == "044D305331" + "0001" + "0104DEADBEEF");
         rig.Nodes[1].Identified.Count.Should().Be(built.Count);
         rig.Stations[1].IdHeardOn(5).Should().Be(0xDEADBEEFu);
     }
@@ -595,9 +595,9 @@ public class StationNumbersTests
         lone.Run(1);
 
         built.Should().HaveCount(2);
-        Convert.ToHexString(built[0]).Should().Be("054D304C5445" + "0000" + "010422222222");
+        Convert.ToHexString(built[0]).Should().Be("054D304C5445" + "0001" + "010422222222");
         // The callsign M0LTE, the capability word, this station's own id, then the Clash: number 5 and the later id.
-        Convert.ToHexString(built[1]).Should().Be("054D304C5445" + "0000" + "010422222222" + "020505" + "2222BBBB");
+        Convert.ToHexString(built[1]).Should().Be("054D304C5445" + "0001" + "010422222222" + "020505" + "2222BBBB");
         sent.Select(e => e.Kind).Should().Equal(ModemSentKind.Identification, ModemSentKind.Clash);
         sent[1].Format.Should().Be(StandardFormats.FirstContact);
         due.Should().ContainSingle("the identification, once, before the notice; the notice is not an identification and raises nothing");

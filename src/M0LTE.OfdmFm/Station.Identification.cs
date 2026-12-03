@@ -236,6 +236,11 @@ public sealed partial class Station
             items = 2;
         }
 
+        if (TryWriteDeviation(out _))
+        {
+            _identItems[items++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+        }
+
         int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, items), _payload);
         IdentificationPayloadBuilt?.Invoke(_payload.AsSpan(0, length).ToArray());
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
@@ -364,6 +369,13 @@ public sealed partial class Station
         if (read)
         {
             ReadNumberItems(sender, items, r.End, now);
+            ReadCalibrationItems(items, sender, r.End, addressedToUs: false);
+            if (!SoundingsSuspended)
+            {
+                NoteCapability(sender, capability);
+            }
+
+            NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
         }
 
         // A burst to everyone, measured like any other from that station; nothing is owed for it.

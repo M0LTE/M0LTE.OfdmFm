@@ -134,6 +134,63 @@ public sealed class BurstRenderer
         return _lead + ((shape.Training + shape.HeaderSymbols) * SymbolSamples);
     }
 
+    /// <summary>The samples a sounding of this many ladder steps takes, lead-in included.</summary>
+    public int SoundingSamples(int steps) => _lead + Sounding.TotalSamples(steps);
+
+    /// <summary>
+    /// Renders a sounding: the ordinary opening and header of <paramref name="header"/>'s format (which must be the
+    /// first-contact format), at the format's drive, then the stepped tone and multitone of <see cref="Sounding"/>. The
+    /// header's burst number is the number of ladder steps.
+    /// </summary>
+    /// <returns>The samples written: <see cref="SoundingSamples"/>.</returns>
+    /// <exception cref="ArgumentException">The header is not a version 0 sounding at the first-contact format, or the span is too small.</exception>
+    public int RenderSounding(in BurstHeader header, Span<float> samples)
+    {
+        if (header.Kind != BurstKind.Sounding || header.Version != 0)
+        {
+            throw new ArgumentException("A sounding needs a version 0 sounding header.", nameof(header));
+        }
+
+        if (header.Format != StandardFormats.FirstContact)
+        {
+            throw new ArgumentException("A sounding uses the first-contact format and its opening.", nameof(header));
+        }
+
+        int steps = header.BurstNumber;
+        Sounding.ValidateSteps(steps);
+        int total = SoundingSamples(steps);
+        if (samples.Length < total)
+        {
+            throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
+        }
+
+        BurstHeaderCodec.Write(header, _headerBits);
+        FormatSpec spec = StandardFormats.Describe(header.Format);
+        OpeningShape shape = ShapeOf(spec.Opening);
+        BuildOpening(spec.Opening, 1.0);
+        _gridSymbols = shape.Training + shape.HeaderSymbols;
+        Span<double> body = Transform();
+        double scale = BurstGrid.Level(body, spec.DriveDb + ExtraDriveDb);
+        for (int i = 0; i < body.Length; i++)
+        {
+            body[i] *= scale;
+        }
+
+        int toneSamples = Sounding.ToneSamples(steps);
+        Span<double> tone = _body.AsSpan(body.Length, toneSamples);
+        Sounding.WriteTone(tone, steps);
+
+        // The opening and header are held to full scale exactly as a data burst's are; the tone is below the limit.
+        int written = Finish(body, samples);
+        Span<float> output = samples.Slice(written, toneSamples);
+        for (int i = 0; i < toneSamples; i++)
+        {
+            output[i] = (float)tone[i];
+        }
+
+        return total;
+    }
+
     /// <summary>The symbols of the last burst's grid (opening and payload), for tests.</summary>
     internal int GridSymbols => _gridSymbols;
 

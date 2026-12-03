@@ -32,10 +32,10 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void With_No_Tail_The_Payload_Is_Byte_For_Byte_What_0_2_0_Sent()
+    public void With_No_Tail_The_Payload_Is_The_Callsign_The_Capability_Word_And_The_Station_Id()
     {
-        // Captured from main (0.2.0) before the change: callsign M0LTE, capability word 0, the station id item with C0DE0001.
-        const string Vector = "054D304C544500000104C0DE0001";
+        // Callsign M0LTE, capability word 1 (revision 0, measures soundings), then the station id item with C0DE0001.
+        const string Vector = "054D304C544500010104C0DE0001";
         IdentPayload(null).Should().Be(Vector);
         IdentPayload(0).Should().Be(Vector, "a tail of zero is no tail");
     }
@@ -48,7 +48,7 @@ public class StationIdentifyFirstTests
     [InlineData(25.5, "FF")]
     public void A_Tail_Is_Carried_In_Tenths_Of_A_Second_Rounded_Up_In_One_Item_With_Tag_3_After_The_Station_Id(double seconds, string tenths)
     {
-        IdentPayload(seconds).Should().Be("054D304C544500000104C0DE0001" + "0301" + tenths);
+        IdentPayload(seconds).Should().Be("054D304C544500010104C0DE0001" + "0301" + tenths);
     }
 
     [Theory]
@@ -417,6 +417,8 @@ public class StationIdentifyFirstTests
         var channel = new SimChannel(4800, seed);
         var a = new Station(1, new Random((seed * 10) + 1), runJobsInline: true).WithIdentity("M0AAA");
         var b = new Station(2, new Random((seed * 10) + 2), runJobsInline: true).WithIdentity("M0BBB");
+        a.SoundingsSuspended = true; // this is about identification order, not calibration
+        b.SoundingsSuspended = true;
         if (announceTail)
         {
             a.SetIdentificationTail(TailSeconds);

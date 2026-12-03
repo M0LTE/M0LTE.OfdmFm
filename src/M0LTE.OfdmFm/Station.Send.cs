@@ -72,8 +72,8 @@ public sealed partial class Station
         return (int)Math.Min(wait, QueryWaitCeilingSamples);
     }
 
-    /// <summary>The capability word this station advertises: revision 0 of the format list in the top four bits, no optional features (none are defined). Sent in the prelude whenever "report wanted" is.</summary>
-    internal const int CapabilityWord = 0x0000;
+    /// <summary>The capability word this station advertises: revision 0 of the format list in the top four bits, and the "measures soundings" flag. Sent in the prelude whenever "report wanted" is, and in every identification burst.</summary>
+    internal const int CapabilityWord = CapabilityFlags;
 
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
@@ -188,6 +188,10 @@ public sealed partial class Station
         public long StartedAt;
         public float[]? Audio;
         public int Length;
+
+        /// <summary>The station a Calibration item in this burst is for, cleared when the burst goes on air; 0 when it carries none.</summary>
+        public int CalibrationStation;
+
         public readonly List<Pending> Items = [];
     }
 
@@ -197,7 +201,7 @@ public sealed partial class Station
     private readonly List<AddressQueue> _affected = [];
     private readonly byte[] _fromValue = new byte[MaxRuns * PayloadCodec.RunBytes];
     private readonly byte[] _forValue = new byte[PayloadCodec.KeyBytes];
-    private readonly ExtensionItem[] _addressItems = new ExtensionItem[2];
+    private readonly ExtensionItem[] _addressItems = new ExtensionItem[4];
     private readonly Stack<Pending> _freePending = new();
     private readonly Stack<float[]> _freeAudio = new();
     private readonly Burst _burst = new();
@@ -337,7 +341,14 @@ public sealed partial class Station
             uint toKey = to.IsEveryone ? 0 : to.Key;
             int number = to.IsEveryone ? 0 : LocatedAt(toKey, now);
             int chosenFormat = format ?? FormatFor(number, now);
-            int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone);
+            int extra = 0;
+            if (number != 0)
+            {
+                extra += _ownDeviationKhz is not null ? 2 + CalibrationCodec.DeviationBytes : 0;
+                extra += OwesCalibration(number) ? 2 + CalibrationCodec.CalibrationBytes : 0;
+            }
+
+            int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone) - extra;
             if (datagram.Length > room)
             {
                 if (WantsFlow())
@@ -741,6 +752,16 @@ public sealed partial class Station
             return PrepareClash(request);
         }
 
+        if (ReferenceEquals(request, _soundingRequest))
+        {
+            return PrepareSounding(request);
+        }
+
+        if (ReferenceEquals(request, _calibrationRequest))
+        {
+            return PrepareCalibration(request);
+        }
+
         if (!ReferenceEquals(request, _data))
         {
             // A burst that carries its samples already.
@@ -833,9 +854,13 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         LinkChoice choice = everyone ? new LinkChoice(StandardFormats.FirstContact, false) : _link.Choose(dest, now);
         int overhead = everyone ? 0 : PreludeBytes;
+        bool includeDeviation = !everyone && _ownDeviationKhz is not null;
+        bool includeCalibration = !everyone && OwesCalibration(dest);
+        int extraItems = (includeDeviation ? 2 + CalibrationCodec.DeviationBytes : 0)
+            + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0);
 
         // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState. A datagram the host named a format for is judged at that format.
-        int aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
+        int aloneBlock = PayloadCodec.AddressBlockSize(1, withFor) + extraItems;
         for (;;)
         {
             Pending? head = q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary.Count > 0 ? q.Ordinary[0] : null;
@@ -846,6 +871,16 @@ public sealed partial class Station
 
             int headFormat = head.Format ?? choice.Format;
             int largest = PayloadCodec.Capacity(headFormat, StandardFormats.MaxSymbols);
+            if (head.Length + LengthBytes + overhead + aloneBlock > largest && extraItems > 0)
+            {
+                // Host data is not dropped for a calibration item or a deviation figure: leave both out of this burst.
+                // The Calibration item goes on its own burst after its wait, and the figure on a later one.
+                includeDeviation = false;
+                includeCalibration = false;
+                extraItems = 0;
+                aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
+            }
+
             if (head.Length + LengthBytes + overhead + aloneBlock <= largest)
             {
                 break;
@@ -899,7 +934,15 @@ public sealed partial class Station
 
                 bool newRun = previous is null || previous.From != p.From || previous.Protocol != p.Protocol || runLength == 255;
                 int nextRuns = runs + (newRun ? 1 : 0);
-                int need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
+                int need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + extraItems + datagramBytes + LengthBytes + p.Length;
+                if (need > ceiling && extraItems > 0)
+                {
+                    includeDeviation = false;
+                    includeCalibration = false;
+                    extraItems = 0;
+                    need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
+                }
+
                 if (_burst.Items.Count > 0 && (need > ceiling || nextRuns > MaxRuns))
                 {
                     full = true;
@@ -958,6 +1001,18 @@ public sealed partial class Station
         {
             PayloadCodec.WriteKey(q.Key, _forValue);
             _addressItems[itemCount++] = new ExtensionItem(PayloadCodec.ForTag, _forValue);
+        }
+
+        _burst.CalibrationStation = 0;
+        if (includeDeviation && TryWriteDeviation(out _))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+        }
+
+        if (includeCalibration && OwesCalibration(dest))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, _calibrationOwed[dest].Value.AsMemory());
+            _burst.CalibrationStation = dest;
         }
 
         int? toldBefore = null;
@@ -1035,6 +1090,14 @@ public sealed partial class Station
 
         _burst.Started = true;
         _burst.StartedAt = sampleIndex;
+        if (_burst.CalibrationStation != 0)
+        {
+            // The Calibration item is on the air: the sender no longer owes it.
+            _calibrationOwed.Remove(_burst.CalibrationStation);
+            _burst.CalibrationStation = 0;
+            EnsureCalibrationRequest();
+        }
+
         if (_burst.Dest != 0 && _unsaidTold[_burst.Dest] is int unsaid)
         {
             _unsaidTold[_burst.Dest] = null;

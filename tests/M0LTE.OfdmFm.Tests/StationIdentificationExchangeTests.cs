@@ -51,16 +51,16 @@ public class StationIdentificationExchangeTests
         a.IdentificationsDue.Should().ContainSingle();
         b.IdentificationsDue.Should().ContainSingle();
 
-        // B hears A's callsign and capability word (the station's own: revision 0, no flags). A callsign names nothing: B's host can send to it, and the address is not located.
+        // B hears A's callsign and capability word (the station's own: revision 0, the measures-soundings flag). A callsign names nothing: B's host can send to it, and the address is not located.
         IdentifiedEvent atB = b.Identified.Should().ContainSingle().Subject.Event;
-        atB.Should().Be(new IdentifiedEvent("M0AAA", 0));
+        atB.Should().Be(new IdentifiedEvent("M0AAA", Station.CapabilityWord));
         b.Station.Snapshot().Should().BeEmpty("the host has sent to nobody");
         b.Station.Send(TestBurst.Datagram(2, 10), Name("M0AAA"), SimRig.Address(2), LinkProtocol.NoLayer3, new HostTag(2)).Should().Be(SendResult.Accepted);
         b.Station.Snapshot().Should().ContainSingle().Which.Located.Should().BeFalse("a heard callsign is not an address anyone sent from");
 
         // A has B's address located and hears B's callsign all the same.
         IdentifiedEvent atA = a.Identified.Should().ContainSingle().Subject.Event;
-        atA.Should().Be(new IdentifiedEvent("M0BBB", 0));
+        atA.Should().Be(new IdentifiedEvent("M0BBB", Station.CapabilityWord));
         a.Station.Snapshot().Select(s => s.Address).Should().Equal(HostB);
         a.LinkStates.Select(l => l.Address).Should().NotContain(Name("M0BBB"));
 
@@ -68,7 +68,7 @@ public class StationIdentificationExchangeTests
         b.Received.Should().ContainSingle().Which.Addressing.Should().Be(Addressing.ToThisStation);
         a.Received.Should().BeEmpty();
         Station.AdaptationCall heard = callsB.Should().ContainSingle(c => c.Dest == 0).Subject;
-        (heard.Sender, heard.Decoded, heard.Capability, heard.Returned, heard.IsReport).Should().Be((1, true, 0, null, false));
+        (heard.Sender, heard.Decoded, heard.Capability, heard.Returned, heard.IsReport).Should().Be((1, true, Station.CapabilityWord, null, false));
         heard.Quality.Should().NotBeEmpty("it is measured like any other burst from that station");
         b.Station.AskedReportsOwed.Should().Be(0);
         b.Station.OwedReports.Should().BeEmpty();

@@ -268,13 +268,30 @@ public class StationAccessTests
         Station station = Make();
         var driver = new StreamDriver(station);
         var bits = new byte[BurstHeaderCodec.HeaderBits];
-        var ident = new BurstHeader(0, (BurstKind)3, 5, 0, 12, 40, 0);
+        var ident = new BurstHeader(0, (BurstKind)4, 5, 0, 12, 40, 0);
         driver.PushTo(Start, Blocks(block));
         long index = Start - 3000;
         driver.At(Start + 100, () => station.TakeInHeader(index, FormatOpening.Full, ident, bits));
         driver.PushTo(Start + 200000, Blocks(block));
 
         driver.Busy.Should().Equal([(Start + 100, true), (index + 4224 + (40 * 2112), false)]);
+    }
+
+    [Theory]
+    [InlineData(480)]
+    [InlineData(37)]
+    public void A_sounding_header_this_version_rejects_still_holds_the_channel_for_its_named_length(int block)
+    {
+        Station station = Make();
+        var driver = new StreamDriver(station);
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        var sounding = new BurstHeader(0, BurstKind.Sounding, 5, 0, StandardFormats.FirstContact, 20, 5);
+        driver.PushTo(Start, Blocks(block));
+        long index = Start - 3000;
+        driver.At(Start + 100, () => station.TakeInHeader(index, FormatOpening.UpTo1500Hz, sounding, bits));
+        driver.PushTo(Start + 200000, Blocks(block));
+
+        driver.Busy.Should().Equal([(Start + 100, true), (index + HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz) + (20 * 2112), false)]);
     }
 
     [Theory]

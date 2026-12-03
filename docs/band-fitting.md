@@ -2,7 +2,7 @@
 
 The trial's two radios do not pass the same audio. Reading (FT-450D, data jack) is flat to 2 kHz and then falls 25 dB in 500 Hz to a brick wall at 2.6 kHz, with a low cut near 300 Hz; Winchester (Alinco) slopes down about 6 dB an octave and is 38 dB down at 8 kHz. Until 0.3.12 the modem measured all of that, reported it in its estimate, and then recommended a rate that only a format above the edge could carry. This page records the band fitting that changes it, what it did to the unlike-radio cases of packet-net/pdn-soundmodem#978, and what it did to the trial's own measured curves.
 
-It generalises packet-net/pdn-soundmodem#886. It does not build #887 (a declared transmit width, which is a setting and an on-air field).
+It generalises packet-net/pdn-soundmodem#886. Packet-net/pdn-soundmodem#887 is now built too, as an occupied-bandwidth cap rather than a channel width: see [`occupied-bandwidth.md`](occupied-bandwidth.md). The band here is what a receiver has learned the path carries; the cap is what the operator says the station may radiate.
 
 ## What is learned
 

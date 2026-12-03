@@ -226,19 +226,19 @@ public sealed partial class Station
 
         int format = StandardFormats.FirstContact;
         _renderer ??= NewRenderer();
+        NoteCapOnce();
         PayloadCodec.WriteKey(_stationId, _idItemValue);
         _identItems[0] = new ExtensionItem(PayloadCodec.StationIdTag, _idItemValue);
         int items = 1;
+        if (TryWriteTransmit(out _))
+        {
+            _identItems[items++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
+        }
+
         if (_tailTenths > 0)
         {
             _tailItemValue[0] = _tailTenths;
-            _identItems[1] = new ExtensionItem(PayloadCodec.TailTag, _tailItemValue);
-            items = 2;
-        }
-
-        if (TryWriteDeviation(out _))
-        {
-            _identItems[items++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+            _identItems[items++] = new ExtensionItem(PayloadCodec.TailTag, _tailItemValue);
         }
 
         int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, items), _payload);
@@ -248,6 +248,7 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
+        ClampRenderer(format);
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio);
         _identAudio = audio;
         _identBuilt = true;
@@ -347,7 +348,6 @@ public sealed partial class Station
         int sender = h.Sender;
         bool decoded = job.Decoded;
         ReadOnlySpan<double> quality = job.HasQuality ? job.Quality : default;
-        double footing = LinkAdaptation.Footing(h.Format, opening: !decoded);
         ReadOnlySpan<byte> callsign = default;
         int capability = 0;
         ExtensionReader items = default;
@@ -370,6 +370,7 @@ public sealed partial class Station
         {
             ReadNumberItems(sender, items, r.End, now);
             ReadCalibrationItems(items, sender, r.End, addressedToUs: false);
+            HeardTransmitLimits(sender, items, now);
             if (!SoundingsSuspended)
             {
                 NoteCapability(sender, capability);
@@ -377,6 +378,8 @@ public sealed partial class Station
 
             NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
         }
+
+        double footing = ReceivedFooting(sender, h.Format, opening: !decoded);
 
         // A burst to everyone, measured like any other from that station; nothing is owed for it.
         int? word = read ? capability : null;

@@ -424,6 +424,30 @@ internal static class TraceText
     /// <summary>The host said when the station last identified.</summary>
     internal static string LastIdentificationTold(double secondsAgo) => $"Told by the host that the last identification was {Seconds(secondsAgo)} s ago";
 
+    /// <summary>The occupied-bandwidth cap was set (Flow).</summary>
+    internal static string CapSet(double khz) => $"Occupied bandwidth capped at {KhzText(khz)} kHz";
+
+    /// <summary>The cap was taken away (Flow).</summary>
+    internal static string CapRemoved() => "Occupied bandwidth cap removed";
+
+    /// <summary>The cap is in force and its figure is assumed until the transmitter is calibrated (Flow, once).</summary>
+    internal static string CapUnverified(double khz, double peakDeviationKhz) =>
+        $"Occupied bandwidth cap of {KhzText(khz)} kHz is unverified: assuming {KhzText(peakDeviationKhz)} kHz peak deviation at full scale until the transmitter is calibrated";
+
+    /// <summary>The cap's figure is now measured at full scale (Flow).</summary>
+    internal static string CapMeasured(double khz, double peakDeviationKhz) =>
+        $"Occupied bandwidth cap of {KhzText(khz)} kHz now uses {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
+
+    /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
+    internal static string DriveClamped(double formatDb, double toDb, int band, double capKhz) =>
+        $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(band)} kHz band";
+
+    private static string KhzText(double khz) => Fixed(khz, "0.##");
+
+    private static string DbText(double db) => Fixed(db, "0.##");
+
+    private static string BandText(int band) => Fixed(StandardFormats.Describe(band * StandardFormats.Rungs).TopHz / 1000.0, "0.##");
+
     /// <summary>A header read that the station did nothing with.</summary>
     internal static string HeaderNotUsed(string reason) => $"Header read but not used: {reason}";
 

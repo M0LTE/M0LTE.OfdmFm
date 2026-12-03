@@ -114,6 +114,15 @@ public sealed class BurstRenderer
     /// <summary>How the station holds the peaks of a burst rendered above its nominal level. None is the prototype's rendering.</summary>
     internal TransmitPeakHandling PeakHandling { get; set; }
 
+    /// <summary>
+    /// The most the total drive of a burst may be, in decibels over full drive, or null for no limit: the occupied-bandwidth cap's per-band
+    /// limit. A burst's own drive (with any extra) is held to it; nothing is ever driven harder than its format.
+    /// </summary>
+    internal double? MaxDriveDb { get; set; }
+
+    /// <summary>The drive the last burst was rendered at after the cap, in decibels over full drive.</summary>
+    internal double LastDriveDb { get; private set; }
+
     /// <summary>The extra drive the crest-factor work adds, in decibels over the format's own drive: where the ladder ceilings stop gaining and the occupied band still fits a 12.5 kHz channel.</summary>
     internal const double PeakHandlingDriveDb = 2.0;
 
@@ -264,7 +273,14 @@ public sealed class BurstRenderer
         _gridSymbols = known + symbols;
         Span<double> body = Transform();
         double extra = ExtraDriveDb + (PeakHandling == TransmitPeakHandling.None ? 0 : PeakHandlingDriveDb);
-        double scale = BurstGrid.Level(body, spec.DriveDb + extra);
+        double drive = spec.DriveDb + extra;
+        if (MaxDriveDb is double maxDrive)
+        {
+            drive = Math.Min(drive, maxDrive);
+        }
+
+        LastDriveDb = drive;
+        double scale = BurstGrid.Level(body, drive);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] *= scale;
@@ -304,7 +320,14 @@ public sealed class BurstRenderer
         _gridSymbols = reportShape.Training + reportShape.HeaderSymbols;
         Span<double> body = Transform();
         double level = RmsFull / Math.Sqrt(BurstGrid.SumOfSquares(body) / body.Length);
-        double drive = Math.Pow(10, (driveDb + ExtraDriveDb) / 20);
+        double totalDrive = driveDb + ExtraDriveDb;
+        if (MaxDriveDb is double maxDrive)
+        {
+            totalDrive = Math.Min(totalDrive, maxDrive);
+        }
+
+        LastDriveDb = totalDrive;
+        double drive = Math.Pow(10, totalDrive / 20);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] = body[i] * level * drive;

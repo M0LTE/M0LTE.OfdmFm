@@ -16,7 +16,7 @@ internal sealed record LossSpec(string Id, string Group, string Title, int Stati
 internal sealed record LossRun(
     string Id, int Seed, int Offered, int Delivered, int Dropped, int Queued, long DeliveredBytes, double Seconds, double[] AirSeconds, double NotDecodedAirSeconds, int DataBursts, int NotDecoded, int[] Causes, int ImpulseHit, int ImpulseHitNotDecoded,
     int Falls, int FallsWithoutWeakCause, int Silences, int AddressesLost, int Duplicates, int DeliveredTwice, int WindowOffered, int WindowDelivered, int WindowNotDecoded, int WindowDataBursts,
-    int ForeignHit, int ForeignHitNotDecoded, int[] Verdicts, int[][] TruthVsVerdict)
+    int ForeignHit, int ForeignHitNotDecoded, int[] Verdicts, int[][] TruthVsVerdict, double PeakOccupiedKhz = 0)
 {
     /// <summary>The names of the air-time bands, slowest first.</summary>
     public static readonly string[] Bands = ["slowest format", "slow (under 1 kbit/s)", "middle (1 to 10 kbit/s)", "fast (10 kbit/s and over)"];
@@ -33,7 +33,7 @@ internal sealed record LossRun(
             $"LOSS id={Id} seed={Seed} offered={Offered} delivered={Delivered} dropped={Dropped} queued={Queued} bytes={DeliveredBytes} seconds={Seconds:F1} air={string.Join("/", AirSeconds.Select(a => a.ToString("F1", CultureInfo.InvariantCulture)))} airnotdecoded={NotDecodedAirSeconds:F1} "
             + $"bursts={DataBursts} notdecoded={NotDecoded} causes={string.Join("/", Causes)} impulsehit={ImpulseHit} impulsehitnotdecoded={ImpulseHitNotDecoded} falls={Falls} fallsnoweak={FallsWithoutWeakCause} silences={Silences} addresseslost={AddressesLost} "
             + $"duplicates={Duplicates} twice={DeliveredTwice} winoffered={WindowOffered} windelivered={WindowDelivered} winnotdecoded={WindowNotDecoded} winbursts={WindowDataBursts} "
-            + $"foreignhit={ForeignHit} foreignhitnotdecoded={ForeignHitNotDecoded}");
+            + $"foreignhit={ForeignHit} foreignhitnotdecoded={ForeignHitNotDecoded} peakbw={PeakOccupiedKhz:F2}");
 
     /// <summary>A line a script can read back: the truth-versus-verdict matrix for the failed bursts, rows by <see cref="LossCause"/> and columns by <see cref="LossClass"/>.</summary>
     public string TruthLine() =>
@@ -207,10 +207,17 @@ internal static class LossScenarios
     }
 
     /// <summary>Runs one scenario at one seed.</summary>
-    public static LossRun Run(LossSpec spec, int seed)
+    public static LossRun Run(LossSpec spec, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null)
     {
-        SimRig rig = HostileScenarios.Make(spec.Stations, seed, HostileScenarios.Default, false);
+        SimRig rig = HostileScenarios.Make(spec.Stations, seed, HostileScenarios.Default, false, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits);
         rig.Channel.RecordDeliveries = true;
+        if (occupiedBandwidthKhz is not null)
+        {
+            foreach (SimNode node in rig.Nodes)
+            {
+                node.CapMeterPeakDeviationKhz = OccupiedBandwidth.AssumedPeakDeviationKhz;
+            }
+        }
         spec.Paths(rig);
         spec.Impair?.Invoke(rig, seed);
         var ledger = new Ledger(rig, seed) { MaxAttempts = 1 };
@@ -394,6 +401,6 @@ internal static class LossScenarios
 
         return new LossRun(
             spec.Id, seed, offered, delivered, dropped, queued, bytes, seconds, air, fates.Where(f => !f.Decoded).Sum(f => f.Length) / 48000.0, fates.Count, fates.Count(f => !f.Decoded), causes, fates.Count(f => f.ImpulseHit), fates.Count(f => f.ImpulseHit && !f.Decoded), falls, fallsNoWeak, silences, lost,
-            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts, fates.Count(f => f.ForeignHit), fates.Count(f => f.ForeignHit && !f.Decoded), verdicts, truth);
+            ledger.Duplicates().Count, twice, winOffered, winDelivered, winNotDecoded, winBursts, fates.Count(f => f.ForeignHit), fates.Count(f => f.ForeignHit && !f.Decoded), verdicts, truth, rig.Nodes.Max(n => n.PeakOccupiedBandwidthKhz));
     }
 }

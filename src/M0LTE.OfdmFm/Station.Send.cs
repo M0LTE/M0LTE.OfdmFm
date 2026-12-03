@@ -78,6 +78,9 @@ public sealed partial class Station
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
 
+    /// <summary>The largest the Transmit item takes in the extension block: its tag and length and four bytes, present beside the capability word.</summary>
+    private const int TransmitItemBytes = 2 + TransmitLimits.BandBytes + CalibrationCodec.DeviationBytes;
+
     /// <summary>The length that precedes each datagram in a payload.</summary>
     private const int LengthBytes = 2;
 
@@ -344,7 +347,7 @@ public sealed partial class Station
             int extra = 0;
             if (number != 0)
             {
-                extra += _ownDeviationKhz is not null ? 2 + CalibrationCodec.DeviationBytes : 0;
+                extra += AnnouncesTransmit ? TransmitItemBytes : 0;
                 extra += OwesCalibration(number) ? 2 + CalibrationCodec.CalibrationBytes : 0;
             }
 
@@ -852,11 +855,13 @@ public sealed partial class Station
         bool everyone = dest == 0;
         bool withFor = everyone && !q.Address.IsEveryone;
         _renderer ??= NewRenderer();
+        NoteCapOnce();
         LinkChoice choice = everyone ? new LinkChoice(StandardFormats.FirstContact, false) : _link.Choose(dest, now);
-        int overhead = everyone ? 0 : PreludeBytes;
-        bool includeDeviation = !everyone && _ownDeviationKhz is not null;
+        bool wanted = !everyone && (choice.ReportWanted || q.Expedited.Any(p => p.ReportWanted) || q.Ordinary.Any(p => p.ReportWanted));
+        bool includeTransmit = !everyone && AnnouncesTransmit;
         bool includeCalibration = !everyone && OwesCalibration(dest);
-        int extraItems = (includeDeviation ? 2 + CalibrationCodec.DeviationBytes : 0)
+        int overhead = everyone ? 0 : PreludeBytes;
+        int extraItems = (includeTransmit ? TransmitItemBytes : 0)
             + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0);
 
         // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState. A datagram the host named a format for is judged at that format.
@@ -873,9 +878,9 @@ public sealed partial class Station
             int largest = PayloadCodec.Capacity(headFormat, StandardFormats.MaxSymbols);
             if (head.Length + LengthBytes + overhead + aloneBlock > largest && extraItems > 0)
             {
-                // Host data is not dropped for a calibration item or a deviation figure: leave both out of this burst.
-                // The Calibration item goes on its own burst after its wait, and the figure on a later one.
-                includeDeviation = false;
+                // Host data is not dropped for a Transmit item or a calibration item: leave both out of this burst.
+                // The Calibration item goes on its own burst after its wait, and the Transmit item on a later one.
+                includeTransmit = false;
                 includeCalibration = false;
                 extraItems = 0;
                 aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
@@ -912,7 +917,6 @@ public sealed partial class Station
 
         int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format));
         int datagramBytes = 0;
-        bool wanted = !everyone && choice.ReportWanted;
         _burst.Items.Clear();
         int runs = 0;
         int runLength = 0;
@@ -937,7 +941,7 @@ public sealed partial class Station
                 int need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + extraItems + datagramBytes + LengthBytes + p.Length;
                 if (need > ceiling && extraItems > 0)
                 {
-                    includeDeviation = false;
+                    includeTransmit = false;
                     includeCalibration = false;
                     extraItems = 0;
                     need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
@@ -1004,9 +1008,9 @@ public sealed partial class Station
         }
 
         _burst.CalibrationStation = 0;
-        if (includeDeviation && TryWriteDeviation(out _))
+        if (includeTransmit && TryWriteTransmit(out _))
         {
-            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
         }
 
         if (includeCalibration && OwesCalibration(dest))
@@ -1022,6 +1026,11 @@ public sealed partial class Station
         }
 
         PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityWord : null);
+        if (includeTransmit && TryWriteTransmit(out _))
+        {
+            // Beside the capability word: this station's own limits and calibrated deviation, so that the far end recommends nothing this station will not use.
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
+        }
         if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
@@ -1046,6 +1055,7 @@ public sealed partial class Station
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
+        ClampRenderer(format);
         _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
         Array.Clear(_pack, 0, _burst.Items.Count);
 

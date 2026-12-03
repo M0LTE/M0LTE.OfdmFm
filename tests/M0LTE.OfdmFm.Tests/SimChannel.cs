@@ -108,6 +108,23 @@ internal sealed class SimNode
     /// <summary>The audio layer's own delay between a request and playing it, samples: the request starts at its earliest sample plus this. During it the station may withdraw the request.</summary>
     public int StartLatencySamples { get; set; }
 
+    /// <summary>
+    /// When set, the 99 percent FM occupied bandwidth of every burst this station radiates is measured at this full-scale peak deviation, kHz, and the
+    /// largest figure is kept in <see cref="PeakOccupiedBandwidthKhz"/>. The measurement is of the station's own samples after the host's level and the
+    /// sound card, before the radio's own audio filters: what the modem is responsible for, on the design's transmitter linear to full scale. A radio
+    /// whose audio path adds a response of its own is outside it. Null (the default): nothing is measured.
+    /// </summary>
+    public double? CapMeterPeakDeviationKhz { get; set; }
+
+    /// <summary>The largest occupied bandwidth <see cref="CapMeterPeakDeviationKhz"/> measured over the bursts radiated, kHz; 0 before one.</summary>
+    public double PeakOccupiedBandwidthKhz { get; internal set; }
+
+    /// <summary>Keep a copy of every burst's samples as the radio deviated them, for a test that measures them itself. Off by default.</summary>
+    public bool KeepTransmittedAudio { get; set; }
+
+    /// <summary>The samples of every burst, in order, when <see cref="KeepTransmittedAudio"/> is set.</summary>
+    public List<float[]> TransmittedAudio { get; } = [];
+
     /// <summary>The audio layer cannot key: for each request handed over, given its number (1 for the first the station ever asked for), true refuses it (nothing is radiated). Null: none refused.</summary>
     public Func<int, bool>? RefuseRequest { get; set; }
 
@@ -1137,6 +1154,18 @@ internal sealed class SimChannel
             n.SoundCardLimitedSamples = limited;
         }
 
+
+        if (n.CapMeterPeakDeviationKhz is double deviationKhz)
+        {
+            var samples = new double[tx.Length];
+            for (int i = 0; i < tx.Length; i++)
+            {
+                samples[i] = tx[i];
+            }
+
+            n.PeakOccupiedBandwidthKhz = Math.Max(n.PeakOccupiedBandwidthKhz, PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0));
+        }
+
         if (n.IdentificationTailSamples > 0 && n.ModemSent.Count > modemSentBefore && n.ModemSent[^1].Kind == ModemSentKind.Identification)
         {
             tx = AddMorse(tx, n.IdentificationTailSamples);
@@ -1175,6 +1204,12 @@ internal sealed class SimChannel
 
         int swallowed = Math.Min(n.KeyUpSamples, tx.Length);
         tx.AsSpan(0, swallowed).Clear();
+        if (n.KeepTransmittedAudio)
+        {
+            n.TransmittedAudio.Add((float[])tx.Clone());
+        }
+
+
         long start = Clock;
         int length = tx.Length;
         var record = new SimTransmission(plan.Id, start, length);

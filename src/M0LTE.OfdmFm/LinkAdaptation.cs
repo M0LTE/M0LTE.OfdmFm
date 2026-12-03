@@ -120,6 +120,9 @@ public sealed class LinkNeighbour
     /// <summary>The capability word from their last decoded burst that carried one.</summary>
     public int? Capability { get; internal set; }
 
+    /// <summary>The transmit limits they last announced: the highest total drive they will use in each band, or not used. Unknown until they say.</summary>
+    internal TransmitLimits TransmitLimits { get; set; }
+
     /// <summary>
     /// The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. It narrows on a step and widens by
     /// one band after three decoded bursts in a row whose openings measure the band above within reach of the passband.
@@ -159,6 +162,7 @@ public sealed class LinkNeighbour
         Classified = false;
         HitRate = 0.0;
         Capability = null;
+        TransmitLimits = default;
         BandTop = 0;
         WidenRun = 0;
         LowEdgeHz = 0;
@@ -289,6 +293,12 @@ public sealed class LinkAdaptation
 
     /// <summary>This station's number, 1 to 63. Held by the station that owns the rules: it changes when the station moves to another number (docs/station-numbers.md).</summary>
     public int Number { get; internal set; }
+
+    /// <summary>
+    /// What this station's own occupied-bandwidth cap allows it to transmit: used when it chooses a format for itself and announced to neighbours.
+    /// Unknown (the default) is no cap: every band is usable and a format's drive is its own.
+    /// </summary>
+    internal TransmitLimits OwnTransmitLimits { get; set; }
 
     /// <summary>Forgets everything held about a neighbour: its number has changed hands. The next burst heard from it starts a new record.</summary>
     internal void Forget(int who)
@@ -617,6 +627,21 @@ public sealed class LinkAdaptation
         return null;
     }
 
+    /// <summary>
+    /// The transmit limits <paramref name="sender"/> announced. They are kept against the neighbour and the recommendation for it is brought within
+    /// them straight away, so a burst that carries the item is not recommended past what the sender says it will use. An announcement of new limits
+    /// takes the place of the old one.
+    /// </summary>
+    internal void HeardTransmitLimits(int sender, TransmitLimits limits, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.TransmitLimits = limits;
+        if (nb.Recommended is int recommended && !limits.BandUsable(StandardFormats.Describe(recommended).Band))
+        {
+            nb.Recommended = Recommend(nb);
+        }
+    }
+
     /// <summary>The recommendation to carry in a burst to <paramref name="dest"/> (null: nothing to recommend yet), noting that they have been told.</summary>
     public int? ReportFor(int dest)
     {
@@ -667,8 +692,25 @@ public sealed class LinkAdaptation
             n = StandardFormats.Slower(n, 2);
         }
 
+        // a band the station's own cap does not fit at drive 0 is not used: step down to one it does use. Its drive is clamped at rendering.
+        n = WithinOwnBands(n);
+
         // asking costs the far end a fifth of a second; it is worth it when nothing has come back from them lately
         return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2);
+    }
+
+    /// <summary>
+    /// Brings a format into a band the station's own cap uses, never faster than it was: the fastest usable-band format whose rate is no more than the one
+    /// given. The first-contact format's band always is one: a cap too small for it is refused when it is set.
+    /// </summary>
+    private int WithinOwnBands(int n)
+    {
+        if (!OwnTransmitLimits.Known || OwnTransmitLimits.BandUsable(StandardFormats.Describe(n).Band))
+        {
+            return n;
+        }
+
+        return StandardFormats.FastestWithinBands(n, OwnTransmitLimits);
     }
 
     /// <summary>Whether the next burst to <paramref name="dest"/> goes at a lower rate than it would with no silences counted against it: what the station's "sending slower" can truthfully say (for the trace).</summary>
@@ -688,8 +730,8 @@ public sealed class LinkAdaptation
         }
         else if (BuildProfile(nb))
         {
-            // what this station would recommend for the opposite direction, taken as a guess at this one
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin), Caution);
+            // what this station would recommend for the opposite direction, taken as a guess at this one, within what it may itself transmit
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnTransmitLimits), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;
@@ -1133,7 +1175,7 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Cap, nb.BandTop);
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Cap, nb.BandTop, nb.TransmitLimits);
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

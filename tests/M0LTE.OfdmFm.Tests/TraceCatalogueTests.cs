@@ -105,6 +105,11 @@ public class TraceCatalogueTests
             (nameof(TraceText.HeardMoveNotice), TraceLevel.Flow, TraceText.HeardMoveNotice(23)),
             (nameof(TraceText.NoticeCancelled), TraceLevel.Detail, TraceText.NoticeCancelled(23)),
             (nameof(TraceText.BuiltDiscarded), TraceLevel.Detail, TraceText.BuiltDiscarded(TraceWords.DiscardBurst)),
+            (nameof(TraceText.CapSet), TraceLevel.Flow, TraceText.CapSet(11)),
+            (nameof(TraceText.CapRemoved), TraceLevel.Flow, TraceText.CapRemoved()),
+            (nameof(TraceText.CapUnverified), TraceLevel.Flow, TraceText.CapUnverified(11, 5.85)),
+            (nameof(TraceText.CapMeasured), TraceLevel.Flow, TraceText.CapMeasured(11, 5.2)),
+            (nameof(TraceText.DriveClamped), TraceLevel.Detail, TraceText.DriveClamped(6, 3, 6, 11)),
         ];
 
     private static string[][] Rows() => [.. Doc().Split('\n').Select(line => line.Split('|').Select(c => c.Trim()).ToArray())];

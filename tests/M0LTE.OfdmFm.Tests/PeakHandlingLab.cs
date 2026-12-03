@@ -539,9 +539,11 @@ internal static class PeakHandlingLab
     /// trial measured it: the audio integrated to phase, the complex baseband's power spectrum, and the band around the carrier that
     /// holds 99 percent of it. This is the figure #887 is about.
     /// </summary>
-    public static double FmOccupiedKhz(ReadOnlySpan<double> body)
+    public static double FmOccupiedKhz(ReadOnlySpan<double> body) => FmOccupiedKhz(body, 5850.0);
+
+    /// <summary>The same with the transmitter's full-scale peak deviation given: the audio is the only input, so the deviation sets the phase.</summary>
+    public static double FmOccupiedKhz(ReadOnlySpan<double> body, double fullScaleDeviationHz)
     {
-        const double FullScaleDeviationHz = 5850.0;
         int size = 8192;
         int hop = size / 2;
         var re = new double[size];
@@ -562,7 +564,7 @@ internal static class PeakHandlingLab
             Array.Clear(im);
             for (int i = 0; i < size; i++)
             {
-                phase += 2 * Math.PI * FullScaleDeviationHz * body[start + i] / BurstRenderer.SampleRate;
+                phase += 2 * Math.PI * fullScaleDeviationHz * body[start + i] / BurstRenderer.SampleRate;
                 re[i] = Math.Cos(phase) * window[i];
                 im[i] = Math.Sin(phase) * window[i];
             }

@@ -32,7 +32,7 @@ public sealed partial class Station
     private readonly byte[] _idItemValue = new byte[PayloadCodec.KeyBytes];
     private readonly byte[] _clashItemValue = new byte[PayloadCodec.ClashBytes];
     private readonly byte[] _tailItemValue = new byte[PayloadCodec.TailBytes];
-    private readonly ExtensionItem[] _identItems = new ExtensionItem[3];
+    private readonly ExtensionItem[] _identItems = new ExtensionItem[4];
 
     // Clashes owed: the number and the id that is to move. One goes in each burst.
     private readonly List<(int Number, uint Id, long ReadyAt)> _clashesOwed = [];
@@ -536,16 +536,17 @@ public sealed partial class Station
         _clashesOwed.RemoveAt(first);
         int format = StandardFormats.FirstContact;
         _renderer ??= NewRenderer();
+        NoteCapOnce();
         PayloadCodec.WriteKey(_stationId, _idItemValue);
         PayloadCodec.WriteClash(number, id, _clashItemValue);
         _identItems[0] = new ExtensionItem(PayloadCodec.StationIdTag, _idItemValue);
-        _identItems[1] = new ExtensionItem(PayloadCodec.ClashTag, _clashItemValue);
-        int count = 2;
-        if (TryWriteDeviation(out _))
+        int count = 1;
+        if (TryWriteTransmit(out _))
         {
-            _identItems[count++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+            _identItems[count++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
         }
 
+        _identItems[count++] = new ExtensionItem(PayloadCodec.ClashTag, _clashItemValue);
         int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, count), _payload);
         IdentificationPayloadBuilt?.Invoke(_payload.AsSpan(0, length).ToArray());
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
@@ -553,6 +554,7 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
+        ClampRenderer(format);
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, burstNumber), _payload.AsSpan(0, length), audio);
         _clashAudio = audio;
         _clashBuilt = true;

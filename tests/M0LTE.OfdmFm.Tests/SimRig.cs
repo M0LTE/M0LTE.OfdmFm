@@ -8,7 +8,7 @@ internal sealed class SimRig
     /// <summary>The first-contact format's rate, bit/s.</summary>
     public static readonly double FirstContactRate = StandardFormats.Rate(StandardFormats.FirstContact) * 1000.0;
 
-    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false, bool queries = true)
+    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false, bool queries = true, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null)
     {
         Channel = new SimChannel(block, seed);
         for (int i = 1; i <= stations; i++)
@@ -19,6 +19,16 @@ internal sealed class SimRig
             Station s = randomNumbers
                 ? new(random, runJobsInline: true)
                 : new(numbers?[i - 1] ?? i, ids?[i - 1] ?? (0xC0DE0000u | (uint)(numbers?[i - 1] ?? i)), random, runJobsInline: true);
+            if (occupiedBandwidthKhz is double cap)
+            {
+                s.OccupiedBandwidthKhz = cap;
+            }
+
+            if (ignoresTransmitLimits?.Invoke(i) ?? false)
+            {
+                s.TransmitLimitsIgnored = true;
+            }
+
             if (identified?.Invoke(i) ?? true)
             {
                 s.WithIdentity($"M0S{i}");

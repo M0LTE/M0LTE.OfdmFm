@@ -23,6 +23,7 @@ What is here:
 - **The waveform.** Render and receive bursts in any of the 256 formats, pinned to a prototype by test vectors.
 - **The rate rules.** What a station measures, what it recommends to a sender, and what it chooses to send at.
 - **A live station** (`Station`). It takes a continuous audio stream and a host's datagrams and does the rest: finds and decodes bursts, decides when it may transmit, picks the rate for each neighbour, tells other stations what their path supports and hears the same back, identifies itself, picks its own on-air number, and learns where the host's link addresses live. It has no threads, no clock and no I/O of its own: a host pushes audio in and is called back.
+- **The occupied-bandwidth cap** (0.4.3, packet-net/pdn-soundmodem#887). The one setting: an ITU 99 percent occupied bandwidth in kHz. The station holds every burst to it, announces its per-band limits and its calibrated deviation to neighbours, and judges every format at the drive the limit leaves. The table and the figures are in [docs/occupied-bandwidth.md](docs/occupied-bandwidth.md).
 - **Carrier sense from the receiver's audio** (0.3.5). Where the radio gives no carrier indication, the station also hears a carrier in the receiver's own hiss going quiet, from the edge, so that it stops keying into the time burst detection takes. A receiver with no usable hiss floor is left to detection alone.
 
 How far it has been tried:

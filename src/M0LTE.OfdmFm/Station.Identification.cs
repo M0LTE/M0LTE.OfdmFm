@@ -370,10 +370,13 @@ public sealed partial class Station
         {
             ReadNumberItems(sender, items, r.End, now);
             ReadCalibrationItems(items, sender, r.End, addressedToUs: false);
-            NoteCapability(sender, capability);
-        }
+            if (!SoundingsSuspended)
+            {
+                NoteCapability(sender, capability);
+            }
 
-        NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
+            NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
+        }
 
         // A burst to everyone, measured like any other from that station; nothing is owed for it.
         int? word = read ? capability : null;

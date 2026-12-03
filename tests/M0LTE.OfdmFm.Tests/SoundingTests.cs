@@ -79,6 +79,34 @@ public class SoundingTests
     }
 
     [Fact]
+    public void A_Dipped_Step_Is_Not_An_Onset_And_The_Measurement_Is_Discarded()
+    {
+        // A short fade or collision dips one middle step. That is not a flat top; reading it as limiting would
+        // under-state the deviation, the unsafe side for the cap.
+        var renderer = new BurstRenderer();
+        var audio = new float[renderer.SoundingSamples(7)];
+        renderer.RenderSounding(BurstHeader.SoundingBurst(1, 2, 7), audio);
+        int step = 3;
+        int from = Lead + Sounding.OpeningSamples + (step * Sounding.StepSamples) + (Sounding.StepSamples / 2);
+        for (int i = from; i < from + (Sounding.StepSamples / 2); i++)
+        {
+            audio[i] *= 0.6f; // a 4.4 dB dip in the second half of one step
+        }
+
+        SoundingMeasurement m = SoundingMeasurement.Measure(audio, Lead, 7, 1.0);
+        m.OnsetDbfs.Should().BeNull("one dipped step is not a limiting plateau");
+        m.LinearityDb.Should().BeGreaterThan(0.5, "and the ladder is no longer linear, so a station discards it");
+    }
+
+    [Fact]
+    public void An_All_Zero_Sounding_Fails_The_Linearity_Gate()
+    {
+        var audio = new float[BurstRenderer.DefaultLeadSamples + Sounding.TotalSamples(5)];
+        SoundingMeasurement m = SoundingMeasurement.Measure(audio, Lead, 5, 1.0);
+        double.IsFinite(m.LinearityDb).Should().BeFalse("a sounding with no tone cannot pass the gate");
+    }
+
+    [Fact]
     public void The_Onset_Of_Limiting_Is_The_First_Step_One_Decibel_Short()
     {
         foreach (double level in new[] { 0.7, 0.5, 0.35, 0.25 })
@@ -140,15 +168,32 @@ public class SoundingTests
     }
 
     [Fact]
-    public void A_Six_Step_Sounding_Is_The_Designs_First_Sounding()
+    public void A_Five_Step_Sounding_Is_The_Designs_First_Sounding()
     {
         var renderer = new BurstRenderer();
-        var samples = new float[renderer.SoundingSamples(6)];
-        renderer.RenderSounding(BurstHeader.SoundingBurst(1, 2, 6), samples);
-        renderer.SoundingSamples(6).Should().Be(Lead + Sounding.OpeningSamples + (6 * Sounding.StepSamples) + Sounding.MultiToneSamples);
-        SoundingMeasurement m = SoundingMeasurement.Measure(samples, Lead, 6, 1.0);
-        m.Steps.Should().Be(6);
+        var samples = new float[renderer.SoundingSamples(5)];
+        renderer.RenderSounding(BurstHeader.SoundingBurst(1, 2, 5), samples);
+        renderer.SoundingSamples(5).Should().Be(Lead + Sounding.OpeningSamples + (5 * Sounding.StepSamples) + Sounding.MultiToneSamples);
+        SoundingMeasurement m = SoundingMeasurement.Measure(samples, Lead, 5, 1.0);
+        m.Steps.Should().Be(5);
         m.PeakDeviationKhz.Should().BeApproximately(1.0, 0.02);
+        Sounding.LadderDbfs[4].Should().Be(-6.0, "five steps stop at -6 dBFS, as the design says");
+    }
+
+    [Fact]
+    public void The_Multitone_Peak_Is_Under_The_First_Soundings_Highest_Step()
+    {
+        var renderer = new BurstRenderer();
+        var samples = new float[renderer.SoundingSamples(5)];
+        renderer.RenderSounding(BurstHeader.SoundingBurst(1, 2, 5), samples);
+        int start = Lead + Sounding.OpeningSamples + (5 * Sounding.StepSamples);
+        double peak = 0;
+        for (int i = start; i < start + Sounding.MultiToneSamples; i++)
+        {
+            peak = Math.Max(peak, Math.Abs(samples[i]));
+        }
+
+        (20.0 * Math.Log10(peak)).Should().BeLessThanOrEqualTo(Sounding.LadderDbfs[4] + 0.01);
     }
 
     private static int FirstShortStep(SoundingMeasurement m)

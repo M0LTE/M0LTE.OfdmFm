@@ -432,6 +432,7 @@ namespace M0LTE.OfdmFm
     }
     public static class Sounding
     {
+        public const int FirstSoundingSteps = 5;
         public const int MaxSteps = 7;
         public const double MultiToneDbfs = -12D;
         public const int MultiToneSamples = 9600;
@@ -451,6 +452,7 @@ namespace M0LTE.OfdmFm
     public sealed class SoundingMeasurement
     {
         public bool Anchored { get; }
+        public double AudioAtFullScale { get; }
         public double HarmonicsDb { get; }
         public double LinearityDb { get; }
         public double? OnsetDbfs { get; }

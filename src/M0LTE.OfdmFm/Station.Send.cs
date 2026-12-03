@@ -854,16 +854,10 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         LinkChoice choice = everyone ? new LinkChoice(StandardFormats.FirstContact, false) : _link.Choose(dest, now);
         int overhead = everyone ? 0 : PreludeBytes;
-        int extraItems = 0;
-        if (!everyone && _ownDeviationKhz is not null)
-        {
-            extraItems += 2 + CalibrationCodec.DeviationBytes;
-        }
-
-        if (!everyone && OwesCalibration(dest))
-        {
-            extraItems += 2 + CalibrationCodec.CalibrationBytes;
-        }
+        bool includeDeviation = !everyone && _ownDeviationKhz is not null;
+        bool includeCalibration = !everyone && OwesCalibration(dest);
+        int extraItems = (includeDeviation ? 2 + CalibrationCodec.DeviationBytes : 0)
+            + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0);
 
         // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState. A datagram the host named a format for is judged at that format.
         int aloneBlock = PayloadCodec.AddressBlockSize(1, withFor) + extraItems;
@@ -877,6 +871,16 @@ public sealed partial class Station
 
             int headFormat = head.Format ?? choice.Format;
             int largest = PayloadCodec.Capacity(headFormat, StandardFormats.MaxSymbols);
+            if (head.Length + LengthBytes + overhead + aloneBlock > largest && extraItems > 0)
+            {
+                // Host data is not dropped for a calibration item or a deviation figure: leave both out of this burst.
+                // The Calibration item goes on its own burst after its wait, and the figure on a later one.
+                includeDeviation = false;
+                includeCalibration = false;
+                extraItems = 0;
+                aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
+            }
+
             if (head.Length + LengthBytes + overhead + aloneBlock <= largest)
             {
                 break;
@@ -931,6 +935,14 @@ public sealed partial class Station
                 bool newRun = previous is null || previous.From != p.From || previous.Protocol != p.Protocol || runLength == 255;
                 int nextRuns = runs + (newRun ? 1 : 0);
                 int need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + extraItems + datagramBytes + LengthBytes + p.Length;
+                if (need > ceiling && extraItems > 0)
+                {
+                    includeDeviation = false;
+                    includeCalibration = false;
+                    extraItems = 0;
+                    need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
+                }
+
                 if (_burst.Items.Count > 0 && (need > ceiling || nextRuns > MaxRuns))
                 {
                     full = true;
@@ -992,18 +1004,15 @@ public sealed partial class Station
         }
 
         _burst.CalibrationStation = 0;
-        if (!everyone)
+        if (includeDeviation && TryWriteDeviation(out _))
         {
-            if (TryWriteDeviation(out _))
-            {
-                _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
-            }
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _deviationValue.AsMemory());
+        }
 
-            if (OwesCalibration(dest))
-            {
-                _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, _calibrationOwed[dest].Value.AsMemory());
-                _burst.CalibrationStation = dest;
-            }
+        if (includeCalibration && OwesCalibration(dest))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, _calibrationOwed[dest].Value.AsMemory());
+            _burst.CalibrationStation = dest;
         }
 
         int? toldBefore = null;

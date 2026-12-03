@@ -12,7 +12,7 @@ public enum BurstKind
     /// <summary>A burst to everyone that carries the sender's callsign and capability word, laid out as a data burst.</summary>
     Identification = 2,
 
-    /// <summary>A sounding: an ordinary opening and header, then the stepped tone and multitone of <see cref="Sounding"/>, addressed to one neighbour that measures them. The header's burst number is the number of ladder steps; its payload-symbol field is 0; its format names the opening and is the first-contact format.</summary>
+    /// <summary>A sounding: an ordinary opening and header, then the stepped tone and multitone of <see cref="Sounding"/>, addressed to one neighbour that measures them. The header's burst number is the number of ladder steps; its payload-symbol field is the tone's length rounded up to a whole number of four symbols, so a station that does not know type 3 holds the channel long enough; its format names the opening and is the first-contact format.</summary>
     Sounding = 3,
 }
 

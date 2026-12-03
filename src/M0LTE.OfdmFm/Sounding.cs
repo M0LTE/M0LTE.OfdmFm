@@ -7,10 +7,10 @@ namespace M0LTE.OfdmFm;
 /// shape scaled by the transmitter's peak deviation at full scale.
 /// </summary>
 /// <remarks>
-/// The ladder runs -24, -18, -12, -9, -6, -3 and -1 dBFS, 80 ms each. The design sends a first sounding of six steps (to
-/// -6 dBFS) and the full seven only once the result shows full scale is inside the cap; a sounding's header carries the
-/// number of steps in its burst-number field. The multitone follows the ladder: equal-amplitude tones at 1, 3 and 8 kHz,
-/// the last the top of the widest standard band, at -12 dBFS total. 8 kHz is the reference point for "the top of the
+/// The ladder runs -24, -18, -12, -9, -6, -3 and -1 dBFS, 80 ms each. The design sends a first sounding of five steps (to
+/// -6 dBFS) and the full seven only once a calibrated figure shows full scale is inside the cap; a sounding's header
+/// carries the number of steps in its burst-number field. The multitone follows the ladder: equal-amplitude tones at 1, 3 and 8 kHz,
+/// the last the top of the widest standard band, at -12 dBFS peak. 8 kHz is the reference point for "the top of the
 /// band" in the calibration item; 3 kHz is the highest tone a narrow-band radio passes, and 1 kHz is the reference.
 /// </remarks>
 public static class Sounding
@@ -30,7 +30,7 @@ public static class Sounding
     /// <summary>The multitone's length, samples: 200 ms.</summary>
     public const int MultiToneSamples = 9600;
 
-    /// <summary>The multitone's total level, dBFS.</summary>
+    /// <summary>The multitone's total peak level, dBFS: the three components' peaks add to this, so the waveform never rises above it. Peak, not root mean square, so that the first sounding stays under its highest ladder step.</summary>
     public const double MultiToneDbfs = -12.0;
 
     internal static readonly double[] Multi = [1000.0, 3000.0, 8000.0];
@@ -51,6 +51,9 @@ public static class Sounding
 
     /// <summary>The most ladder steps a sounding can carry: the full ladder.</summary>
     public const int MaxSteps = 7;
+
+    /// <summary>The steps the first sounding carries: five, to -6 dBFS. The sixth and seventh raise the tone above that, and wait until a calibrated figure shows full scale fits the station's cap.</summary>
+    public const int FirstSoundingSteps = 5;
 
     private static readonly double[] Ladder = [-24.0, -18.0, -12.0, -9.0, -6.0, -3.0, -1.0];
 
@@ -90,8 +93,8 @@ public static class Sounding
             }
         }
 
-        // Each component carries an equal share of the multitone's total root mean square.
-        double each = DbToAmplitude(MultiToneDbfs) * Math.Sqrt(2.0 / Multi.Length);
+        // Each component is an equal share of the multitone's peak, so the three peaks add up to the level named.
+        double each = DbToAmplitude(MultiToneDbfs) / Multi.Length;
         for (int i = 0; i < MultiToneSamples; i++, at++)
         {
             double v = 0;
@@ -131,6 +134,7 @@ public sealed class SoundingMeasurement
         double[] levelsDb,
         double[] deviationKhz,
         bool anchored,
+        double audioAtFullScale,
         double? peakDeviationKhz,
         double? onsetDbfs,
         double linearityDb,
@@ -142,6 +146,7 @@ public sealed class SoundingMeasurement
         _levelsDb = levelsDb;
         _deviationKhz = deviationKhz;
         Anchored = anchored;
+        AudioAtFullScale = audioAtFullScale;
         PeakDeviationKhz = peakDeviationKhz;
         OnsetDbfs = onsetDbfs;
         LinearityDb = linearityDb;
@@ -155,6 +160,9 @@ public sealed class SoundingMeasurement
 
     /// <summary>True when the receiver knows its audio level per kHz, so the kHz figures are absolute.</summary>
     public bool Anchored { get; }
+
+    /// <summary>The tone's amplitude at full scale in the receiver's own audio units, from the line through the linear steps: the figure an unanchored receiver divides by a known transmission's kHz to find its own scale.</summary>
+    public double AudioAtFullScale { get; }
 
     /// <summary>The transmitter's peak deviation at full scale, kHz: the ladder's line extended to 0 dBFS, or the level it flattens at when the transmitter limits. Null without an anchor.</summary>
     public double? PeakDeviationKhz { get; }
@@ -235,14 +243,33 @@ public sealed class SoundingMeasurement
         {
             if (levelsDb[step] - (Sounding.LadderDbfs[step] + offset) < -1.0)
             {
-                onset = Sounding.LadderDbfs[step];
-                linear = step;
+                // Limiting is a flat top, not one dip: the candidate counts only when every later step is also at
+                // least 1 dB short of the line and the ladder never falls. A fade or a collision in one step is not
+                // limiting, and treating it as one would under-state the deviation.
+                bool flat = true;
+                for (int later = step; later < steps && flat; later++)
+                {
+                    flat = levelsDb[later] - (Sounding.LadderDbfs[later] + offset) <= -1.0
+                        && (later == step || levelsDb[later] >= levelsDb[later - 1] - 0.2);
+                }
+
+                if (flat)
+                {
+                    onset = Sounding.LadderDbfs[step];
+                    linear = step;
+                }
+
                 break;
             }
         }
 
         double worstHarmonic = -200.0;
         double linearity = 0;
+        if (!double.IsFinite(offset))
+        {
+            linearity = double.PositiveInfinity;
+        }
+
         for (int step = 0; step < steps; step++)
         {
             worstHarmonic = Math.Max(worstHarmonic, harmonics[step]);
@@ -262,6 +289,16 @@ public sealed class SoundingMeasurement
 
         double response3 = Ratio(multi[1], multi[0]);
         double responseTop = Ratio(multi[2], multi[0]);
+
+        double audioAtFull = 0;
+        int counted = 0;
+        for (int step = 0; step < linear; step++)
+        {
+            audioAtFull += amplitudes[step] / Sounding.DbToAmplitude(Sounding.LadderDbfs[step]);
+            counted++;
+        }
+
+        audioAtFull /= counted;
 
         var deviation = Array.Empty<double>();
         double? peak = null;
@@ -288,23 +325,32 @@ public sealed class SoundingMeasurement
             }
             else
             {
-                // The transmitter is compressing, so the fundamental no longer follows the drive: its flat top is the
-                // deviation it actually reaches at full scale, and that is the waveform's peak, not the tone's fundamental.
+                // The transmitter is compressing, so the fundamental no longer follows the drive. Its flat top is the
+                // deviation it reaches, but only when the two highest steps agree that it has stopped rising; one
+                // clipped step is not a plateau, and the line through the linear steps over-states, which is the safe side.
+                double highest = peaks[steps - 1];
+                double second = steps >= 2 ? peaks[steps - 2] : 0;
+                bool plateau = highest > 0 && second > 0 && 20.0 * Math.Log10(highest / second) <= 0.5;
                 double top = 0;
-                for (int step = 0; step < steps; step++)
+                if (plateau)
                 {
-                    top = Math.Max(top, peaks[step]);
+                    for (int step = 0; step < steps; step++)
+                    {
+                        top = Math.Max(top, peaks[step]);
+                    }
                 }
 
-                peak = top / scale;
+                peak = top > 0 ? top / scale : fitted;
             }
         }
 
-        return new SoundingMeasurement(steps, levelsDb, deviation, audioUnitsPerKhz is not null, peak, onset, linearity, worstHarmonic, response3, responseTop);
+        return new SoundingMeasurement(steps, levelsDb, deviation, audioUnitsPerKhz is not null, audioAtFull, peak, onset, linearity, worstHarmonic, response3, responseTop);
     }
 
     private static double Ratio(double numerator, double denominator) =>
-        numerator > 0 && denominator > 0 ? 20.0 * Math.Log10(numerator / denominator) : double.NaN;
+        numerator > 0 && denominator > 0 && double.IsFinite(20.0 * Math.Log10(numerator / denominator))
+            ? 20.0 * Math.Log10(numerator / denominator)
+            : -8.0;
 
     /// <summary>The amplitude of a sinusoid at <paramref name="hz"/> in a window that holds a whole number of its cycles (Goertzel).</summary>
     internal static double Amplitude(ReadOnlySpan<float> x, double hz)

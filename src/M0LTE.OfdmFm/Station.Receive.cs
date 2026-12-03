@@ -701,8 +701,10 @@ public sealed partial class Station
             if (header.Destination == 0 || header.Format != StandardFormats.FirstContact
                 || StandardFormats.Describe(header.Format).Opening != c.Opening || header.BurstNumber is < 1 or > Sounding.MaxSteps)
             {
+                // A sounding header this version does not accept may be a later variant, so hold the channel for the
+                // length it names, as for a burst type this version does not know, rather than talking over it.
                 Note(c, header, NoteReason.Invalid);
-                NothingCameOf(c);
+                HoldForBurst(c.Index + HeaderReader.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
                 return;
             }
 
@@ -1049,7 +1051,13 @@ public sealed partial class Station
         ReadOnlySpan<float> capture = job.Samples.AsSpan(0, job.Length);
         if (r.Header.Kind == BurstKind.Sounding)
         {
-            job.Sounding = SoundingMeasurement.Measure(capture, job.Pre, r.Header.BurstNumber, _receiveUnitsPerKhz);
+            // Only the station a sounding is addressed to measures it; everyone else learns only its length and holds
+            // the channel, so no receive path allocates for a sounding that is not theirs.
+            if (_number != 0 && r.Header.Destination == _number)
+            {
+                job.Sounding = SoundingMeasurement.Measure(capture, job.Pre, r.Header.BurstNumber, _receiveUnitsPerKhz);
+            }
+
             job.Decoded = false;
             job.HasQuality = false;
             lock (_gate)
@@ -1269,7 +1277,7 @@ public sealed partial class Station
             if (unpacked)
             {
                 ReadCalibrationItems(items, sender, r.End, mine);
-                if (prelude.Capability is int word)
+                if (!SoundingsSuspended && prelude.Capability is int word)
                 {
                     NoteCapability(sender, word);
                 }

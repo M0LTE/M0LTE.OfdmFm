@@ -280,6 +280,23 @@ public class StationAccessTests
     [Theory]
     [InlineData(480)]
     [InlineData(37)]
+    public void A_sounding_header_this_version_rejects_still_holds_the_channel_for_its_named_length(int block)
+    {
+        Station station = Make();
+        var driver = new StreamDriver(station);
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        var sounding = new BurstHeader(0, BurstKind.Sounding, 5, 0, StandardFormats.FirstContact, 20, 5);
+        driver.PushTo(Start, Blocks(block));
+        long index = Start - 3000;
+        driver.At(Start + 100, () => station.TakeInHeader(index, FormatOpening.UpTo1500Hz, sounding, bits));
+        driver.PushTo(Start + 200000, Blocks(block));
+
+        driver.Busy.Should().Equal([(Start + 100, true), (index + HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz) + (20 * 2112), false)]);
+    }
+
+    [Theory]
+    [InlineData(480)]
+    [InlineData(37)]
     public void An_external_indication_is_busy_while_set_and_for_100_ms_after_whatever_the_block_size(int block)
     {
         Station station = Make();

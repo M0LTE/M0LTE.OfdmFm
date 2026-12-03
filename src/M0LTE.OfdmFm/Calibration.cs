@@ -53,14 +53,17 @@ internal static class CalibrationCodec
         peakDeviationKhz = 0;
         anchorClass = 0;
         hops = 0;
-        if (value.Length != DeviationBytes)
+        if (value.Length < DeviationBytes)
         {
             return false;
         }
 
-        peakDeviationKhz = value[0] * 0.05;
-        anchorClass = value[1] >> 4;
-        hops = value[1] & 15;
+        // The design's Transmit item begins with slice 1's four band-limit nibbles and then these two bytes, so a
+        // longer item is read from its end and any future addition before the figure is skipped.
+        ReadOnlySpan<byte> tail = value[^DeviationBytes..];
+        peakDeviationKhz = tail[0] * 0.05;
+        anchorClass = tail[1] >> 4;
+        hops = tail[1] & 15;
         return anchorClass <= AnchorNoise;
     }
 
@@ -81,11 +84,13 @@ internal static class CalibrationCodec
         onsetDbfs = null;
         response3KhzDb = 0;
         responseTopDb = 0;
-        if (value.Length != CalibrationBytes)
+        if (value.Length < CalibrationBytes)
         {
             return false;
         }
 
+        // The four bytes are the figure; anything a later version appends is ignored, as the design's readers take the
+        // bytes they know and ignore the rest.
         peakDeviationKhz = value[0] * 0.05;
         anchorClass = value[1] >> 4;
         hops = value[1] & 15;

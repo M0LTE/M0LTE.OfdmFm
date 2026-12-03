@@ -19,6 +19,15 @@ public sealed partial class Station
     /// <summary>The default interval between soundings to one neighbour: a day.</summary>
     internal const long SoundingIntervalSamples = 24L * 60L * 60L * SampleRate;
 
+    /// <summary>How long a measured figure is kept before it counts as unknown again: 24 hours, the design's memory for calibration.</summary>
+    internal const long CalibrationMaxAgeSamples = 24L * 60L * 60L * SampleRate;
+
+    /// <summary>A calibration item is accepted only from a station this one sounded this recently, samples: 5 minutes.</summary>
+    internal const long CalibrationAcceptSamples = 5L * 60L * SampleRate;
+
+    /// <summary>A drift in a neighbour's bursts may invalidate its figure at most this often: one hour.</summary>
+    internal const long DriftLimitSamples = 60L * 60L * SampleRate;
+
     /// <summary>A shift in an ordinary burst's level against the calibration, in dB, that asks for a new sounding.</summary>
     internal const double SoundingDriftDb = 1.0;
 
@@ -39,7 +48,8 @@ public sealed partial class Station
     private double? _ownDeviationKhz;
     private int _ownAnchorClass = CalibrationCodec.AnchorNone;
     private int _ownAnchorHops;
-    private bool _fullLadder;
+    private long _ownDeviationAt = long.MinValue;
+    private long _calibrationMaxAge = CalibrationMaxAgeSamples;
     private long _soundingInterval = SoundingIntervalSamples;
     private ChannelAccess.Request? _soundingRequest;
     private int _soundingTarget;
@@ -61,6 +71,9 @@ public sealed partial class Station
         /// <summary>When a sounding to them is due on the sample clock; <see cref="long.MaxValue"/> when none is.</summary>
         public long DueAt = long.MaxValue;
 
+        /// <summary>When the due time was set, so that a just-heard station is not pruned before its link record is written.</summary>
+        public long MarkedAt = long.MinValue / 2;
+
         /// <summary>A sounding has gone to them since the station got its identity.</summary>
         public bool Sounded;
 
@@ -71,6 +84,20 @@ public sealed partial class Station
 
         /// <summary>The level an ordinary burst from them is expected to be, in the receiver's units: the reference a drift is measured against.</summary>
         public double? ReferenceLevel;
+
+        /// <summary>The format the reference was taken at; a burst at another format, drive or opening is not comparable.</summary>
+        public int ReferenceFormat = -1;
+
+        /// <summary>When this station last put a sounding to them, and when their last Calibration item for it arrived.</summary>
+        public long LastSoundingSentAt = long.MinValue;
+        public long LastCalibrationAt = long.MinValue;
+
+        /// <summary>Soundings sent without a Calibration coming back since, for the retry backoff.</summary>
+        public int Attempts;
+
+        /// <summary>When a drift last invalidated their figure, for the rate limit.</summary>
+        public long DriftAt = long.MinValue / 2;
+
     }
 
     private sealed record OwnDeviation(int Station, double Khz, int AnchorClass, int Hops, long At);
@@ -80,6 +107,17 @@ public sealed partial class Station
     {
         public byte[] Value = [];
         public long Due;
+    }
+
+    /// <summary>The age at which a measured figure counts as unknown, samples. A test's seam: it is 24 hours and a test sets it shorter.</summary>
+    internal long CalibrationMaxAge
+    {
+        get => _calibrationMaxAge;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _calibrationMaxAge = value;
+        }
     }
 
     /// <summary>The interval between soundings to one neighbour, samples. A test's seam: it is a day and a test sets it shorter. Set before the station first transmits.</summary>
@@ -102,11 +140,79 @@ public sealed partial class Station
     /// <summary>True when the station knows its own receiver's audio level per kHz, so a sounding's figures are absolute.</summary>
     internal bool ReceiveAnchored => _receiveUnitsPerKhz is not null;
 
-    /// <summary>The station's own peak deviation at full scale in kHz, when a neighbour has measured it.</summary>
-    internal double? OwnDeviationKhz => _ownDeviationKhz;
+    /// <summary>The station's own peak deviation at full scale in kHz, when a neighbour has measured it and it is not older than the design's 24 hours.</summary>
+    internal double? OwnDeviationKhz
+    {
+        get
+        {
+            PruneOwnDeviations(SampleCount);
+            return _ownDeviationKhz;
+        }
+    }
 
     /// <summary>How many soundings have gone on air.</summary>
     internal long SoundingsSent => _soundingsSent;
+
+    /// <summary>The steps the last sounding was built with, for a test.</summary>
+    internal int LastSoundingSteps { get; private set; }
+
+    /// <summary>This station's receiver scale, for a test.</summary>
+    internal double? ReceiveUnitsForTest => _receiveUnitsPerKhz;
+
+    /// <summary>Gives this station a measured figure for its own deviation, as a Calibration item would, for a test.</summary>
+    internal void TellOwnDeviationForTest(int measurer, double khz, int anchorClass = CalibrationCodec.AnchorDemodulator, int hops = 0) =>
+        NoteOwnDeviation(measurer, khz, anchorClass, hops, SampleCount);
+
+    /// <summary>Gives this station a neighbour's advertised deviation, as its Transmit item would, for a test.</summary>
+    internal void TellNeighbourDeviationForTest(int station, double khz, int anchorClass = CalibrationCodec.AnchorDemodulator, int hops = 0)
+    {
+        NeighbourSounding n = Neighbour(station);
+        n.Measures = true;
+        n.TheirDeviationKhz = khz;
+        n.TheirAnchorClass = anchorClass;
+        n.TheirAnchorHops = hops;
+    }
+
+    /// <summary>Notes a capability word as a prelude or identification would, for a test.</summary>
+    internal void NoteCapabilityForTest(int station, int capability)
+    {
+        if (SoundingsSuspended)
+        {
+            return;
+        }
+
+        NoteCapability(station, capability);
+    }
+
+    /// <summary>A level check as a decoded burst would make, for a test.</summary>
+    internal void NoteBurstLevelForTest(int station, BurstKind kind, int format, double openingRms) =>
+        NoteBurstLevel(station, kind, format, openingRms);
+
+    /// <summary>True when a sounding to a neighbour is due now, for a test.</summary>
+    internal bool SoundingDueForTest(int station) =>
+        _soundings.TryGetValue(station, out NeighbourSounding? n) && n.Measures && n.DueAt <= SampleCount;
+
+    /// <summary>When this station last sounded a neighbour, for a test.</summary>
+    internal long LastSoundingSentAtForTest(int station) =>
+        _soundings.TryGetValue(station, out NeighbourSounding? n) ? n.LastSoundingSentAt : long.MinValue;
+
+    /// <summary>When a neighbour's last Calibration item for this station arrived, for a test.</summary>
+    internal long LastCalibrationAtForTest(int station) =>
+        _soundings.TryGetValue(station, out NeighbourSounding? n) ? n.LastCalibrationAt : long.MinValue;
+
+    /// <summary>When a sounding to a neighbour is due, for a test; <see cref="long.MaxValue"/> when none is.</summary>
+    internal long SoundingDueAtForTest(int station) =>
+        _soundings.TryGetValue(station, out NeighbourSounding? n) ? n.DueAt : long.MaxValue;
+
+    /// <summary>The retry delay after a sounding got no answer, for a test.</summary>
+    internal static long RetryDelayForTest(int attempts) => RetryDelay(attempts);
+
+    /// <summary>Sets the receiver anchor as a sounding or an opening would, for a test.</summary>
+    internal bool AnchorForTest(double unitsPerKhz, int hops, bool fromSounding) => TryAnchor(unitsPerKhz, hops, fromSounding);
+
+    /// <summary>Owes a Calibration item to a station, as a measured sounding would, for a test of a burst's room.</summary>
+    internal void OweCalibrationForTest(int station) =>
+        _calibrationOwed[station] = new OwedCalibration { Value = [0, 0, 0, 0], Due = SampleCount };
 
     /// <summary>A test's hook: each sounding this station measured, before the quality gate, with the sender's number.</summary>
     internal Action<int, SoundingMeasurement>? SoundingMeasured { get; set; }
@@ -174,7 +280,7 @@ public sealed partial class Station
                     NeighbourSounding n = Neighbour(sender);
                     n.TheirAnchorClass = anchorClass;
                     n.TheirAnchorHops = hops;
-                    if (khz > 0 && anchorClass != CalibrationCodec.AnchorNone)
+                    if (khz > 0 && anchorClass is CalibrationCodec.AnchorDemodulator or CalibrationCodec.AnchorTransmitter)
                     {
                         n.TheirDeviationKhz = khz;
                     }
@@ -185,8 +291,11 @@ public sealed partial class Station
                 if (CalibrationCodec.TryReadCalibration(value, out double khz, out int anchorClass, out int hops, out _, out _, out _))
                 {
                     _calibrationsReceived++;
-                    if (khz > 0 && anchorClass != CalibrationCodec.AnchorNone)
+                    NeighbourSounding n = Neighbour(sender);
+                    bool invited = n.LastSoundingSentAt != long.MinValue && burstEnd - n.LastSoundingSentAt <= CalibrationAcceptSamples;
+                    if (invited && khz > 0 && anchorClass is CalibrationCodec.AnchorDemodulator or CalibrationCodec.AnchorTransmitter)
                     {
+                        n.LastCalibrationAt = burstEnd;
                         NoteOwnDeviation(sender, khz, anchorClass, hops, burstEnd);
                     }
                 }
@@ -197,25 +306,64 @@ public sealed partial class Station
     /// <summary>Records a measurer's figure for this station's own deviation, keeping at most two and preferring the highest (which the design says wins).</summary>
     private void NoteOwnDeviation(int measurer, double khz, int anchorClass, int hops, long at)
     {
-        _ownDeviations.RemoveAll(o => o.Station == measurer);
+        for (int i = _ownDeviations.Count - 1; i >= 0; i--)
+        {
+            if (_ownDeviations[i].Station == measurer)
+            {
+                _ownDeviations.RemoveAt(i);
+            }
+        }
+
         _ownDeviations.Add(new OwnDeviation(measurer, khz, anchorClass, hops, at));
+        PruneOwnDeviations(at);
+        OwnDeviation best = _ownDeviations[0];
+        _ownDeviationKhz = best.Khz;
+        _ownAnchorClass = best.AnchorClass;
+        _ownAnchorHops = best.Hops;
+        _ownDeviationAt = best.At;
+        if (_soundings.TryGetValue(measurer, out NeighbourSounding? n))
+        {
+            n.Attempts = 0;
+        }
+    }
+
+    /// <summary>Drops measured figures older than the design's 24 hours, and recomputes the highest that is left.</summary>
+    private void PruneOwnDeviations(long now)
+    {
+        for (int i = _ownDeviations.Count - 1; i >= 0; i--)
+        {
+            if (now - _ownDeviations[i].At > _calibrationMaxAge)
+            {
+                _ownDeviations.RemoveAt(i);
+            }
+        }
+
+        if (_ownDeviations.Count == 0)
+        {
+            _ownDeviationKhz = null;
+            _ownAnchorClass = CalibrationCodec.AnchorNone;
+            _ownAnchorHops = 0;
+            _ownDeviationAt = long.MinValue;
+            return;
+        }
+
         _ownDeviations.Sort((a, b) => b.Khz.CompareTo(a.Khz));
         if (_ownDeviations.Count > 2)
         {
-            _ownDeviations.RemoveAt(2);
+            _ownDeviations.RemoveRange(2, _ownDeviations.Count - 2);
         }
 
         OwnDeviation best = _ownDeviations[0];
         _ownDeviationKhz = best.Khz;
         _ownAnchorClass = best.AnchorClass;
         _ownAnchorHops = best.Hops;
-        _fullLadder = true;
-        }
+        _ownDeviationAt = best.At;
+    }
 
     /// <summary>Writes the Transmit item's value for this station, or false when its deviation is unknown and it has nothing to say.</summary>
     private bool TryWriteDeviation(out ReadOnlySpan<byte> value)
     {
-        if (_ownDeviationKhz is not { } khz)
+        if (_ownDeviationKhz is not { } khz || SampleCount - _ownDeviationAt > _calibrationMaxAge)
         {
             value = default;
             return false;
@@ -263,14 +411,13 @@ public sealed partial class Station
         }
 
         // The result is what we measured, using our own scale if we have one. A neighbour's advertised deviation also
-        // lets an unanchored receiver anchor itself: the sounding's steps are at known dBFS, so their absolute levels
-        // give this receiver's own units per kHz from their known kHz.
-        if (_receiveUnitsPerKhz is null && n.TheirDeviationKhz is { } theirKhz && theirKhz > 0)
+        // lets an unanchored receiver anchor itself: the sounding's line at full scale, in audio units, over their known
+        // kHz is this receiver's own units per kHz. The line is used, not a single step, so one step's noise or a
+        // collided edge cannot set a wrong scale.
+        if ((_receiveUnitsPerKhz is null || _receiveAnchorClass != CalibrationCodec.AnchorDemodulator)
+            && n.TheirDeviationKhz is { } theirKhz && theirKhz > 0 && measurement.AudioAtFullScale > 0)
         {
-            double step1 = measurement.StepLevelsDb[0];
-            double audio = Sounding.DbToAmplitude(step1);
-            double khz = theirKhz * Sounding.DbToAmplitude(Sounding.LadderDbfs[0]);
-            if (khz > 0 && audio > 0 && TryAnchor(audio / khz, Math.Min(15, n.TheirAnchorHops + 1)))
+            if (TryAnchor(measurement.AudioAtFullScale / theirKhz, Math.Min(15, n.TheirAnchorHops + 1), fromSounding: true))
             {
                 measurement = SoundingMeasurement.Measure(CaptureOf(job), job.Pre, steps, _receiveUnitsPerKhz);
             }
@@ -307,7 +454,9 @@ public sealed partial class Station
             return;
         }
 
-        if (kind is not (BurstKind.Data or BurstKind.Identification) || n.TheirDeviationKhz is not { } theirKhz || theirKhz <= 0)
+        if (kind is not (BurstKind.Data or BurstKind.Identification)
+            || n.TheirDeviationKhz is not { } theirKhz || theirKhz <= 0
+            || n.TheirAnchorClass is not (CalibrationCodec.AnchorDemodulator or CalibrationCodec.AnchorTransmitter))
         {
             return;
         }
@@ -316,11 +465,9 @@ public sealed partial class Station
         double expectedDeviation = theirKhz * BurstRenderer.RmsFull * drive;
         if (_receiveUnitsPerKhz is null)
         {
-            if (expectedDeviation > 0 && openingRms > 0)
-            {
-                TryAnchor(openingRms / expectedDeviation, Math.Min(15, n.TheirAnchorHops + 1));
-            }
-
+            // An opening's absolute level is not a safe anchor: it depends on the format's drive, the receiver's
+            // filtering and the burst's own clipping. A receiver anchors from the fitted ladder of a sounding, whose
+            // line and linearity are its own check; ordinary bursts are only a level check once it is anchored.
             return;
         }
 
@@ -330,34 +477,68 @@ public sealed partial class Station
             return;
         }
 
-        if (n.ReferenceLevel is not { } reference)
+        if (n.ReferenceLevel is not { } reference || n.ReferenceFormat != format)
         {
             n.ReferenceLevel = openingRms / expected;
+            n.ReferenceFormat = format;
             return;
         }
 
         double drift = 20.0 * Math.Log10((openingRms / expected) / reference);
-        if (Math.Abs(drift) > SoundingDriftDb)
+        if (Math.Abs(drift) > SoundingDriftDb && SampleCount - n.DriftAt > DriftLimitSamples)
         {
+            // The level of their bursts moved. That says nothing about this station's transmitter, so this station does
+            // not sound anyone; the figure held for them is no longer trusted and their next sounding will replace it.
+            // An hour's limit keeps a link that changes format or drive from invalidating a figure on every burst.
             n.ReferenceLevel = null;
-            MarkSoundingDue(sender, SampleCount);
+            n.TheirDeviationKhz = null;
+            n.DriftAt = SampleCount;
+            for (int i = _ownDeviations.Count - 1; i >= 0; i--)
+            {
+                if (_ownDeviations[i].Station == sender)
+                {
+                    _ownDeviations.RemoveAt(i);
+                }
             }
+
+            PruneOwnDeviations(SampleCount);
+        }
     }
 
     /// <summary>
     /// Anchors this receiver's scale from a known transmitter: class 2, with one more hop than the figure it came from.
     /// A host-given class 1 anchor is never replaced; a class 2 one is only replaced by one with fewer hops.
     /// </summary>
-    private bool TryAnchor(double unitsPerKhz, int hops)
+    private bool TryAnchor(double unitsPerKhz, int hops, bool fromSounding = false)
     {
         if (!(unitsPerKhz > 0) || double.IsInfinity(unitsPerKhz))
         {
             return false;
         }
 
-        if (_receiveUnitsPerKhz is not null && (_receiveAnchorClass == CalibrationCodec.AnchorDemodulator || (_receiveAnchorClass == CalibrationCodec.AnchorTransmitter && hops >= _receiveAnchorHops)))
+        if (_receiveUnitsPerKhz is { } current)
         {
-            return false;
+            if (_receiveAnchorClass == CalibrationCodec.AnchorDemodulator)
+            {
+                return false;
+            }
+
+            if (hops > _receiveAnchorHops)
+            {
+                return false;
+            }
+
+            // An equal-hop scale is replaced only by a sounding's verified ladder, and only when it differs by more
+            // than 1 dB: a receiver volume changed under a class 2 anchor is then corrected, while burst-to-burst
+            // scatter is not.
+            if (hops == _receiveAnchorHops)
+            {
+                double change = Math.Abs(20.0 * Math.Log10(unitsPerKhz / current));
+                if (!fromSounding || change <= 1.0)
+                {
+                    return false;
+                }
+            }
         }
 
         _receiveUnitsPerKhz = unitsPerKhz;
@@ -378,12 +559,28 @@ public sealed partial class Station
 
         NeighbourSounding n = Neighbour(sender);
         n.Measures = true;
-        if (!n.Sounded && n.DueAt == long.MaxValue && n.TheirDeviationKhz is null)
+        if (n.Sounded || n.DueAt != long.MaxValue)
         {
-            // First contact. A neighbour whose sounding we have already measured needs no sounding from us; the daily
-            // one starts a day from now.
-            MarkSoundingDue(sender, SampleCount);
+            return;
         }
+
+        PruneOwnDeviations(SampleCount);
+        if (_ownDeviations.Any(o => o.Station == sender))
+        {
+            // We already hold a figure from this measurer: first contact is covered, and the daily refresh is a day away.
+            n.Sounded = true;
+            n.DueAt = SampleCount + _soundingInterval;
+            return;
+        }
+
+        if (_ownDeviations.Count >= 2)
+        {
+            // At most two measurers: a third neighbour is not asked while two fresh figures are held. An expired figure
+            // drops out above, and then a new neighbour is asked.
+            return;
+        }
+
+        MarkSoundingDue(sender, SampleCount);
     }
 
     private NeighbourSounding Neighbour(int number)
@@ -400,19 +597,24 @@ public sealed partial class Station
     /// <summary>Marks a sounding to one neighbour due at <paramref name="at"/> and wakes the scheduler.</summary>
     private void MarkSoundingDue(int number, long at)
     {
-        NeighbourSounding n = Neighbour(number);
-        n.Measures = true;
+        if (!_soundings.TryGetValue(number, out NeighbourSounding? n) || !n.Measures)
+        {
+            return;
+        }
+
         if (at < n.DueAt)
         {
             n.DueAt = at;
         }
 
+        n.MarkedAt = SampleCount;
         ScheduleSoundingCheck();
     }
 
     private void ScheduleSoundingCheck()
     {
         long now = SampleCount;
+        PruneSoundings();
         long at = long.MaxValue;
         foreach (NeighbourSounding n in _soundings.Values)
         {
@@ -461,10 +663,46 @@ public sealed partial class Station
         EnsureSoundingRequest();
     }
 
+    /// <summary>
+    /// Drops the sounding state of neighbours the link has forgotten: ten minutes unheard, as for every other thing the
+    /// station knew of them, so a station does not keep a daily sounding going to someone long gone.
+    /// </summary>
+    private void PruneSoundings()
+    {
+        if (_soundings.Count == 0)
+        {
+            return;
+        }
+
+        double now = ClockSeconds(SampleCount);
+        List<int>? gone = null;
+        foreach (KeyValuePair<int, NeighbourSounding> kv in _soundings)
+        {
+            if (SampleCount - kv.Value.MarkedAt <= 5L * SampleRate)
+            {
+                continue; // just heard and marked; its link record may not have been written yet
+            }
+
+            if (!_link.TryGetNeighbour(kv.Key, out LinkNeighbour? nb) || nb?.LastHeard is not double heard || now - heard > LinkAdaptation.ForgetSeconds)
+            {
+                (gone ??= []).Add(kv.Key);
+            }
+        }
+
+        if (gone is not null)
+        {
+            foreach (int who in gone)
+            {
+                _soundings.Remove(who);
+            }
+        }
+    }
+
     /// <summary>Keeps the one request that stands for the soundings owed, made when one is due and the channel has been clear for 30 s with nothing of the host's queued.</summary>
     private void EnsureSoundingRequest()
     {
         long now = SampleCount;
+        PruneSoundings();
         int target = 0;
         long earliest = long.MaxValue;
         foreach (KeyValuePair<int, NeighbourSounding> kv in _soundings)
@@ -511,7 +749,7 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>The request has been granted and the channel is clear, with nothing queued: build the sounding, six steps the first time and seven once a result has come back.</summary>
+    /// <summary>The request has been granted and the channel is clear, with nothing queued: build the first sounding, five steps to -6 dBFS. The full seven wait for the cap join.</summary>
     private bool PrepareSounding(ChannelAccess.Request request)
     {
         if (_soundingBuilt)
@@ -525,7 +763,9 @@ public sealed partial class Station
             return false;
         }
 
-        int steps = _fullLadder ? 7 : 6;
+        // Five steps, to -6 dBFS: the sixth and seventh wait for the cap join, which is what says full scale fits.
+        int steps = Sounding.FirstSoundingSteps;
+        LastSoundingSteps = steps;
         BurstHeader header = BurstHeader.SoundingBurst(_number, _soundingTarget, steps);
         _renderer ??= NewRenderer();
         int total = _renderer.SoundingSamples(steps);
@@ -545,9 +785,9 @@ public sealed partial class Station
         if (_soundings.TryGetValue(_soundingTarget, out NeighbourSounding? n))
         {
             n.Sounded = true;
+            n.LastSoundingSentAt = SampleCount;
         }
-
-        }
+    }
 
     private void OnSoundingEnded()
     {
@@ -560,7 +800,21 @@ public sealed partial class Station
         _soundingBuilt = false;
         if (_soundings.TryGetValue(_soundingTarget, out NeighbourSounding? n))
         {
-            n.DueAt = Math.Max(SampleCount, _soundingStartedAt) + _soundingInterval;
+            // A sounding that got no Calibration back is tried again sooner, 5, 20 and 60 minutes, then daily. A
+            // station with no figure therefore does not run unverified for a day after one collision.
+            long started = Math.Max(SampleCount, _soundingStartedAt);
+            bool answered = n.LastCalibrationAt >= _soundingStartedAt;
+            if (answered)
+            {
+                n.Attempts = 0;
+                n.DueAt = started + _soundingInterval;
+            }
+            else
+            {
+                n.Attempts++;
+                n.DueAt = started + RetryDelay(n.Attempts);
+            }
+
             n.ReferenceLevel = null;
         }
 
@@ -568,6 +822,15 @@ public sealed partial class Station
         EnsureSoundingRequest();
         ScheduleSoundingCheck();
     }
+
+    /// <summary>How long to wait for a sounding that got no Calibration back: 5, 20 and 60 minutes, then the daily interval.</summary>
+    private static long RetryDelay(int attempts) => attempts switch
+    {
+        <= 1 => 5L * 60L * SampleRate,
+        2 => 20L * 60L * SampleRate,
+        3 => 60L * 60L * SampleRate,
+        _ => SoundingIntervalSamples,
+    };
 
     /// <summary>Takes back a sounding that was built and not put on air (the station's number changed): it is built again when the rules grant it.</summary>
     private void DiscardSounding()

@@ -30,9 +30,10 @@ How far it has been tried:
 
 - The waveform and the rate rules ran between two real radios as a prototype, from a strong signal down to about -124 dBm.
 - The live station has run only in simulation: two and three stations on a simulated FM channel, with a hidden station, interference part-way through a burst, a path cut and restored, and soaks of several minutes. Nothing is delivered twice, nothing is lost without the host being told, and no station gets stuck.
-- Nothing has been measured on air with this library yet, and the simulated channel's model of what an FM receiver does when signals overlap is an assumption, not a measurement.
+- The receiver has been replayed over short captures of real-radio bursts, from a narrow, sloping data port through a flat IQ tap to a transmitter at full drive; the corpus and the baselines it holds are in [docs/real-radio-corpus.md](docs/real-radio-corpus.md).
+- Nothing has been transmitted on air with this library yet, and the simulated channel's model of what an FM receiver does when signals overlap is an assumption, not a measurement.
 
-The design, and what each step found, is in [docs/station-design.md](docs/station-design.md); addressing is in [docs/station-numbers.md](docs/station-numbers.md). What a station did and why, line by line, for diagnosing a flow, is in [docs/trace.md](docs/trace.md). What the simulated channel does between unlike radios (narrow receivers, a cut transmitter, lost key-ups and deafness) is in [docs/unlike-radios.md](docs/unlike-radios.md).
+The design, and what each step found, is in [docs/station-design.md](docs/station-design.md); addressing is in [docs/station-numbers.md](docs/station-numbers.md). What a station did and why, line by line, for diagnosing a flow, is in [docs/trace.md](docs/trace.md). What the simulated channel does between unlike radios (narrow receivers, a cut transmitter, lost key-ups and deafness) is in [docs/unlike-radios.md](docs/unlike-radios.md). The short real-radio captures the tests replay, and how to add one, are in [docs/real-radio-corpus.md](docs/real-radio-corpus.md).
 
 Extracted from [pdn-soundmodem](https://github.com/packet-net/pdn-soundmodem); see [PROVENANCE.md](PROVENANCE.md).
 

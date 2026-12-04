@@ -1,0 +1,110 @@
+using System.Text;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// Replays captures made on real radios through a listening station and holds each to what its send log says went out: one clip per
+/// burst, each a few seconds long, so that the repository carries a handful of megabytes. The clips are in <c>Recordings/real-radio</c>;
+/// <c>docs/real-radio-corpus.md</c> describes what each one is and how to add another.
+/// <para>
+/// The expected text is the part of the sent datagram that follows the sender's own prefix, and its length is the byte count the send
+/// log gives, so the capture and the test stay anonymous: no site, station or callsign is named. A clip recorded as failing today is
+/// held there: when a change decodes it, this test fails and the clip's expectation is moved, which is how an improvement shows.
+/// </para>
+/// </summary>
+public class RealRadioCorpusTests
+{
+    private const int Rate = 48000;
+
+    /// <summary>One burst in one clip: the format its header named, whether the library decoded it, a text fragment of the datagram and its length in bytes, and what the capture is.</summary>
+    private sealed record Capture(string Name, int Format, bool Decoded, string? TextFragment, int DatagramBytes, bool Identified, string What);
+
+    private static readonly Capture[] Captures =
+    [
+        // A narrow FM data port, sloped and filtered above 2.6 kHz, with the receiver's key-up attack: the 2026-11-30 ladder.
+        new("unlike-160", 160, true, "ladder format 160 try 1", 23, false, "narrow rung, 0.35 kbit/s"),
+        new("unlike-174", 174, true, "ladder format 174 try 1", 23, false, "narrow ceiling, 1.98 kbit/s"),
+        new("unlike-175-ok", 175, true, "ladder format 175 try 1", 23, false, "marginal rung, first send"),
+        new("unlike-175-fail", 175, false, "ladder format 175 try 2", 23, false, "marginal rung, second send"),
+        new("unlike-176-fail", 176, false, "ladder format 176 try 1", 23, false, "above the ceiling, 2.54 kbit/s"),
+        new("unlike-180-fail", 180, false, "ladder format 180 try 1", 23, false, "above the ceiling, 4.17 kbit/s"),
+
+        // A flat discriminator on IQ, the same ladder at a much better path: 2026-12-02 08:49.
+        new("flat-160", 160, true, "ladder format 160 try 1", 30, false, "flat discriminator, 0.35 kbit/s"),
+        new("flat-184", 184, true, "ladder format 184 try 1", 30, false, "flat discriminator ceiling, 6.84 kbit/s"),
+        new("flat-188-fail", 188, false, "ladder format 188 try 1", 30, false, "flat discriminator, 11.22 kbit/s"),
+        new("flat-191-fail", 191, false, "ladder format 191 try 1", 30, false, "flat discriminator, 16.28 kbit/s"),
+
+        // The same flat discriminator with the transmitter at full drive, three bands: 2026-12-02 13:54.
+        new("full-188", 188, true, "ladder3 format 188 try 1", 31, false, "full drive, 2 kHz band, 11.22 kbit/s"),
+        new("full-122", 122, true, "ladder3 format 122 try 1", 31, false, "full drive, 4 kHz band, 18.43 kbit/s"),
+        new("full-189-a", 189, false, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
+        new("full-189-b", 189, true, "ladder3 format 189 try 2", 31, false, "full drive, boundary, second send"),
+        new("full-190-fail", 190, false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
+        new("full-90-fail", 90, false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),
+
+        // A one-way run at the first-contact format: an identification and a datagram.
+        new("oneway-ident", 192, false, null, 0, true, "identification, 0.25 kbit/s"),
+        new("oneway-192", 192, true, "one way test 1", 26, false, "one-way datagram, 0.25 kbit/s"),
+    ];
+
+    /// <summary>No clip is replayed by accident or left out: the test's list and the directory agree.</summary>
+    [Fact]
+    public void Every_clip_in_the_corpus_has_an_expectation()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "Recordings", "real-radio");
+        IEnumerable<string> files = Directory.GetFiles(directory, "*.wav")
+            .Select(p => Path.GetFileNameWithoutExtension(p)!)
+            .Order(StringComparer.Ordinal);
+        files.Should().Equal(Captures.Select(c => c.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_capture_is_found_read_and_decoded_as_its_send_log_says()
+    {
+        var failures = new List<string>();
+        foreach (Capture capture in Captures)
+        {
+            try
+            {
+                Replay(capture);
+            }
+            catch (Exception e)
+            {
+                failures.Add($"{capture.Name} ({capture.What}, format {capture.Format}): {e.Message}");
+            }
+        }
+
+        failures.Should().BeEmpty(string.Join("\n", failures));
+    }
+
+    private static void Replay(Capture capture)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Recordings", "real-radio", capture.Name + ".wav");
+        float[] audio = BenchRecording.ReadWav(path);
+        BenchRecording r = BenchRecording.Play(audio);
+
+        IEnumerable<(long Index, FormatOpening Opening, bool Read, long At)> reads = r.Judged.Where(j => j.Read);
+        reads.Should().ContainSingle("the burst is found and its header read");
+        if (capture.Identified)
+        {
+            r.Identified.Should().Be(1, "the identification is decoded");
+            r.Received.Should().Be(0, "an identification carries no datagram");
+            return;
+        }
+
+        if (capture.Decoded)
+        {
+            r.Received.Should().Be(1, "the burst decodes");
+            r.Payloads.Should().ContainSingle("one datagram was sent");
+            string text = r.Payloads[0];
+            text.Should().Contain(capture.TextFragment!);
+            Encoding.UTF8.GetByteCount(text).Should().Be(capture.DatagramBytes, "the datagram is the length the send log gives");
+            return;
+        }
+
+        r.Received.Should().Be(0, "this burst did not decode when the corpus was taken, and the baseline says it still does not");
+        r.Payloads.Should().BeEmpty();
+    }
+}

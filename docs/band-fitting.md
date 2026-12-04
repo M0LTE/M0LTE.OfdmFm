@@ -6,15 +6,28 @@ It generalises packet-net/pdn-soundmodem#886. Packet-net/pdn-soundmodem#887 is n
 
 ## What is learned
 
-Each direction is learned separately, because each is a different path: A's transmit filter then B's receive filter one way, B's then A's the other. The band narrows on a step and may widen by one standard band on proof (see "Widening" below); a later burst that decodes cannot undo a step by itself.
+Each direction is learned separately, because each is a different path: A's transmit filter then B's receive filter one way, B's then A's the other. The band narrows on a step confirmed by two measured bursts and may widen by one standard band on proof (see "Narrowing" and "Widening" below); a later burst that decodes cannot undo a step by itself.
 
 The test is a step, not a tilt. The receiver already holds an estimate for every carrier. The top of each standard band is the median of the upper half of that band's carriers in the burst just measured, and the passband level is the median over 0.5 to 2.5 kHz. The band is the widest standard band whose own top is within 14 dB of the passband, provided the band above it was measured, is at least 3 dB below the passband, and falls away from it by at least 6 dB. The standard bands are less than an octave apart, so a receiver's FM noise tilt of about 6 dB an octave steps 2 or 3 dB a band and never qualifies; a filter's corner does. A weak path is low across every band alike, and the level it is judged against is its own, so a weak signal moves the rate and not the band. A burst that does not reach above a band says nothing about it, so a narrow burst never narrows the band; only one that reaches past the edge can.
 
-The shape comes from the burst just measured, not from the running estimate. The estimate mixes decoded payloads with the coarse openings of failed bursts, and a step between the two is not a property of the path. The failed burst's opening still measures the carriers above the band, and those figures now reach the estimate even on carriers never measured before (#886 used to throw them away), so a wide burst that fails at the top is how the receiver first learns where the band ends.
+The shape comes from the burst just measured, not from the running estimate. The estimate mixes decoded payloads with the coarse openings of failed bursts, and a step between the two is not a property of the path. The failed burst's opening still measures the carriers above the band, and those figures now reach the estimate even on carriers never measured before (#886 used to throw them away), so a wide burst that fails at the top is how the receiver first measures where the band ends. It proposes the edge; a second measured burst has to agree before the band moves (see "Narrowing").
 
 Formats wider than the learned band are then left out of the recommendation altogether, however good the level, because no format above the band can be heard. Formats narrower than it are still compared by rate and margin: the band is a ceiling, not a choice. The rate still rises and falls with the signal within the band, and a path 12 dB weaker keeps the same band (both are pinned in `BandLearningTests`).
 
-A low cut is found the same way at the bottom: the lowest carrier measured, if it is 15 dB below the passband, and the first carrier above it within 12 dB, say where the band starts. On the trial's curves the 129-tap simulator smears Reading's low cut over the bottom 100 Hz, so this fires rarely there; the unit test uses a clean cut.
+A low cut is found the same way at the bottom: the lowest carrier measured, if it is 15 dB below the passband, and the first carrier above it within 12 dB, say where the band starts. It is a candidate like the top edge and needs a second burst within 100 Hz, about four carriers. On the trial's curves the 129-tap simulator smears Reading's low cut over the bottom 100 Hz, so this fires rarely there; the unit test uses a clean cut.
+
+## Narrowing
+
+A band narrower than the learned one, or a low edge above the learned one, is a candidate when one measured burst shows it. It is taken only when a second measured burst, at least 2 s later and no more than a minute later, agrees:
+
+- The two bursts must name bands within one standard band of each other, or low edges within 100 Hz (about four carriers). More than one band away is a different edge and starts the evidence again.
+- Two seconds is the least separation. One fade or one interferer can straddle two bursts that follow each other closely; a second measurement that soon is not independent evidence. In the simulator's traffic the same station is usually heard every 6 s, so this costs one burst, not a wait.
+- A minute is the age. A candidate older than that is stale, because the path has had time to change, so a later burst starts again rather than confirming something from a minute ago.
+- A burst that fits the learned band or a wider one contradicts the candidate and drops it. One bad burst between two good ones therefore cannot add up with a second bad one.
+
+The narrower of two agreeing band proposals is taken, and the lower of two agreeing low edges. In both cases that is the direction the station can still correct: a band learned too wide cannot be recovered in the session, because a format at that band says nothing about the carriers above it, while one learned too narrow can widen by one band on proof; the low edge has no widening rule, so one raised too far would last the session, while one left a carrier or two low can still be raised by a later pair. Committing the wider of a pair of measurements, or the higher low edge, is what let a single bad burst (or a burst pair a second apart) take a session's learning before this change (packet-net/pdn-soundmodem#998, suspicion a).
+
+The second burst is not always soon. A receiver that has just measured a cut tells the sender, and the sender backs off to formats whose payload does not reach above the cut, so nothing measures the edge again until a wide burst goes out. On the trial's Reading curve that gap is about 90 s: the first wide burst proposes 2 kHz, the proposal ages out, and the next wide burst measures 3 kHz, which is what the band becomes on some seeds. The eight-seed delivered total moves by less than a percent (see below), and the rule's own 14 dB test calls 3 kHz the widest band on that later burst. The 2 kHz case is pinned directly in `BandLearningTests` with two bursts 10 s apart.
 
 ## Widening
 
@@ -23,7 +36,7 @@ A band that has been narrowed can widen by one standard band, so that a radio sw
 - The carriers above the learned top, **measured from openings that already reach there**, must come within **8 dB** of the passband on **three decoded bursts running**. A 2 kHz format opens up to 3 kHz and a 4 kHz or wider format opens on the full band, so those openings are the only part of a decoded burst that says anything above its payload.
 - A decoded burst whose opening does not reach the next band up says nothing either way: it neither counts nor breaks the run. A failed burst breaks it, because the run is of decoded bursts.
 - The band widens by one standard band and the run starts again. A burst that reaches the next band and finds it beyond 8 dB clears the run.
-- Narrowing keeps its 14 dB rule with the 3 dB and 6 dB checks. Since 8 is well below 14, a path that sits between them is neither widened nor narrowed, so the band cannot chase it.
+- Narrowing keeps its 14 dB rule with the 3 dB and 6 dB checks, and now needs two measured bursts. Since 8 is well below 14, a path that sits between them is neither widened nor narrowed, so the band cannot chase it; the second-burst guard only makes narrowing slower, never wider.
 
 The passband and the band above are measured the same way the narrowing rule measures them (the median of the upper half of each band's carriers, and the passband from 0.5 to 2.5 kHz), and both are put on the same per-carrier footing: a format's opening uses fewer carriers than its payload, so each opening carrier is individually stronger at the same drive. `ConsiderWidening` in `LinkAdaptation` is the rule; `Station.Receive` passes it the opening's quality, which the payload-only estimate throws away.
 
@@ -35,8 +48,8 @@ The present openings limit how far the rule can climb. A 2 kHz path's opening re
 
 | Case, 8 seeds | Band before 90 s | Band at the end | Rate before to after | Changes recorded |
 |---|---|---|---|---|
-| switched, filtered to flat | 2000 Hz | 3000 Hz | 14.4 to 25.4 kbit/s | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 12 s, **2000 to 3000 Hz at 102 or 103 s** |
-| brick wall at 2.6 kHz | 2000 Hz | 2000 Hz | 16.3 kbit/s, unchanged | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 12 s |
+| switched, filtered to flat | 2000 Hz | 3000 Hz | 14.4 to 25.4 kbit/s | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 20 s, **2000 to 3000 Hz at 102 to 104 s** |
+| brick wall at 2.6 kHz | 2000 Hz | 2000 Hz | 16.3 kbit/s, unchanged | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 20 s |
 | wide control | 8000 Hz | 8000 Hz | 70.4 kbit/s, unchanged | 0 to 8000 Hz at 9 s |
 
 Every seed did the same, and every seed widened on the same burst count:
@@ -49,25 +62,31 @@ Every seed did the same, and every seed widened on the same burst count:
 | 4 | 90 s | 103 s | 14.4 | 25.4 |
 | 5 | 90 s | 102 s | 14.4 | 25.4 |
 | 6 | 90 s | 103 s | 14.4 | 25.4 |
-| 7 | 90 s | 102 s | 14.4 | 25.4 |
+| 7 | 90 s | 104 s | 14.4 | 25.4 |
 | 8 | 90 s | 103 s | 14.4 | 25.4 |
 
-The early 0 to 8000 to 2000 is the first burst being measured before any narrow one has taught the band; it is present behaviour and not a flap. After the switch the widening comes 12 or 13 s later, once three decoded bursts at the 2 kHz format have shown the 3 kHz opening within reach, and the band stays at 3 kHz for the remaining 137 or 138 s. The recommendation follows the band as soon as a 3 kHz format holds. The cliff never widens because its 3 kHz carriers are more than 30 dB down, and its rate stays at 16.3 kbit/s.
+The early 0 to 8000 is the first burst being measured before any narrow one has taught the band; the 8000 to 2000 at 18 to 20 s is the first confirmed narrowing, one confirming burst later than before the guard. After the switch the widening comes 12 to 14 s later, once three decoded bursts at the 2 kHz format have shown the 3 kHz opening within reach, and the band stays at 3 kHz for the remaining 136 to 138 s. The recommendation follows the band as soon as a 3 kHz format holds. The cliff never widens because its 3 kHz carriers are more than 30 dB down, and its rate stays at 16.3 kbit/s.
 
-The 17-scenario loss baseline (no measured curves, so the learned band stays at 8 kHz throughout) is unchanged: every scenario's delivered and overlapped totals are the same as before, 6855 delivered and 591 lost to another station over the 17, and the wide control still delivers 39/39 each way from the first burst. The unlike-radio cases are unchanged too, except one: a transmitter cut at 3 kHz improves by 6.4 percent in the direction towards the cut, from 202 to 215 delivered of 312 over eight seeds. No case falls.
+At the time of the widening change the 17-scenario loss baseline (no measured curves, so the learned band stays at 8 kHz throughout) was unchanged: every scenario's delivered and overlapped totals were the same as before, 6855 delivered and 591 lost to another station over the 17, and the wide control still delivered 39/39 each way from the first burst. The unlike-radio cases were unchanged too, except one: a transmitter cut at 3 kHz improved by 6.4 percent in the direction towards the cut, from 202 to 215 delivered of 312 over eight seeds. No case fell. The narrowing guard's current figures against main are in "The narrowing guard's proof" below; the numbers here are the 0.4.2 record.
 
 ## The unit proof
 
-`BandLearningTests` (fifteen tests, no seeds, no time) pins each part of the rule:
+`BandLearningTests` (twenty-six tests, no seeds, no time) pins each part of the rule:
 
 | Test | What it pins |
 |---|---|
-| a steep drop at the top | the Reading shape, in miniature: flat to 2 kHz, dead above 2.6 kHz, learns the 2 kHz band and recommends no wider |
+| a steep drop at the top | the Reading shape, in miniature: flat to 2 kHz, dead above 2.6 kHz, proposes the 2 kHz band on one burst and learns it on the second, recommending no wider |
 | a clean top keeps its band | flat to 3 kHz and dead above: the 3 kHz band is learned, and its own top is the one that counts |
 | a slope is not an edge | 6 dB an octave, with no knee: the band is not narrowed |
 | a weak signal is not an edge | flat at 25 dB down: the band and the low edge are unchanged |
 | a weaker signal lowers the rate but not the band | the same edge 12 dB weaker: the rate falls, the band stays |
 | a narrow burst says nothing about the bands above it | first contact at 1.5 kHz: the band is not learned from it, so a link cannot lock itself to its first burst |
+| one bad burst on a good path does not narrow the top | a good burst, one bad one, a good one, a bad one: the band stays at 8 kHz |
+| one failed burst on a good path does not narrow the top | the coarse-opening path the suspicion named: a failed burst proposes, and the next good burst drops it |
+| a real cut narrows on the second measured burst | the first burst proposes, the second confirms, and the recommendation stops leaving the band |
+| two bursts closer than two seconds are not independent | a cut measured half a second later does not confirm; the burst two seconds after the first does |
+| a candidate older than a minute is relearned | a burst at 61 s starts again rather than confirming the burst at 0 s |
+| two bursts a band apart take the narrower band | 2 kHz then 1.5 kHz agree within one band, and 1.5 kHz is taken because a band learned too wide cannot recover |
 | a band once narrowed widens by one after three decoded bursts | a narrow path then a flat one: 2 kHz becomes 3 kHz on the third burst, and only on the third |
 | a band above beyond 8 dB does not widen | 10 dB down at 3 kHz leaves the band at 2 kHz |
 | an opening that does not reach the next band says nothing | a 1.5 kHz burst between 2 kHz ones neither counts nor breaks the run |
@@ -75,8 +94,13 @@ The 17-scenario loss baseline (no measured curves, so the learned band stays at 
 | between 8 and 14 dB the band does not flap | a 10 dB step above a 3 kHz band leaves it at 3 kHz over six bursts |
 | a payload alone does not widen | the payload never reaches above its format's band, so without the opening the band stays |
 | each direction learns its own band | one neighbour narrow and one wide: the bands do not mix |
-| a failed wide burst still teaches the top | the #886 change, with the failed burst's figures 3 dB down |
-| a low cut is found at the bottom | a clean 300 Hz cut: the low edge lands on it, and the passband still has a format |
+| a failed wide burst still teaches the top | the #886 change, with the failed burst's figures 3 dB down, on two failed bursts |
+| a failed and a decoded burst agree | the usual shape of a cut: the wide burst fails and proposes, the next burst confirms |
+| a low cut is found at the bottom | a clean 300 Hz cut proposed once and taken on the second burst; the passband still has a format |
+| two low edges within a carrier group take the lower | 350 Hz then 300 Hz agree within 100 Hz, and 300 Hz is taken |
+| a widening clears a narrowing candidate | a 1.5 kHz candidate from before a widening is dropped, and needs two fresh bursts after it |
+| a narrowing clears the widening run | two decoded openings are not carried through a confirmed narrowing; three after it widen by one |
+| one bad burst on a good path does not raise the low edge | a hum under 600 Hz on one burst, then a flat burst, leaves the low edge at 0 |
 
 The vector replay in `LinkAdaptationTests` is unchanged: the prototype's calls, including `twostations_sim`, still give the same reports and estimates, with the one documented exception for the failed burst on unseen carriers. The band rule does not fire on that scenario's path, which is a 12 dB tilt with no step.
 
@@ -113,11 +137,34 @@ Reading is the case the item is for. Its cliff at 2.6 kHz is learned from the fi
 
 Winchester is a slope, not an edge: about 6 dB an octave, with no step of 6 dB across any band boundary once the estimate is smoothed. The band stays at 8 kHz and the margin keeps choosing the rate, which is what it is for. Its delivered count does not move, and the rate still moves with the signal inside the band.
 
-The flat pair is one burst better on the seeds where Reading's 3 kHz opening survives a burst more often, 538 to 543. The shaped pair, where each direction is filtered twice, gains 40: the bands are learned as 2 kHz at both ends, and the wider formats the old code kept choosing were the ones the second filter killed.
+The flat pair is one burst better on the seeds where Reading's 3 kHz opening survives a burst more often, 538 to 543. The shaped pair, where each direction is filtered twice, gains 40: the bands are learned as 2 kHz at both ends, and the wider formats the old code kept choosing were the ones the second filter killed. These are the 0.3.12 figures; the narrowing guard's current comparison against main is in the next section.
+
+## The narrowing guard's proof
+
+The 20-scenario loss baseline (`LossBaselineTests`, seeds 1 to 8) moves by 10 datagrams out of 10448 against main `2ff0ab2`: 8328 delivered and 813 bursts lost to another station on main, 8318 and 813 here. The 17 without the measured-channel cases are 6840 and 6837, with overlap the same. Two scenarios move and the other eighteen are identical: `busy-off-carrier` 558 to 551 (-1.25 percent, the only control that moves) and `impulses-moderate` 487 to 484 (-0.62 percent); neither's overlap changes, and neither falls by 3 percent. The small falls are the guard declining to narrow on one bad burst on a flat path, which costs a burst or two of rate adaptation when the burst was not a bad measurement but a real, brief dip.
+
+The unlike-radio cases over the same seeds, delivered of 624 (both directions):
+
+| Case | Main `2ff0ab2` | This change | Change |
+|---|---:|---:|---:|
+| Reading receive curve, one end | 586 | 583 | -0.5% |
+| Winchester receive curve, one end | 578 | 591 | +2.2% |
+| receive cut at 3 kHz, one end | 624 | 624 | 0 |
+| receive cut at 3 kHz, both ends | 616 | 616 | 0 |
+| narrow measured curve, one end | 608 | 608 | 0 |
+| transmit cut at 3 kHz, far end wide | 505 | 564 | +11.7% |
+| trial pair, receive curves, flat transmitters | 556 | 544 | -2.2% |
+| trial pair, receive and transmit curves | 402 | 410 | +2.0% |
+
+No scenario's eight-seed total falls by more than 3 percent; the worst is the flat trial pair at -2.2 percent, and one of its directions is -7.2 percent while the other gains 3.4 percent. That is the cost of learning Reading's 3 kHz band one burst later: while the band is not yet learned, the other direction cannot read its reports and sends formats the Reading end cannot hear. The other direction catches up after the band is learned.
+
+The transmitter cut gains the most: 193 to 252 delivered in the direction towards the cut (+30.6 percent) and 505 to 564 for the case. The guard waits one confirming burst, so the first datagram is at 27 to 29 s instead of 16 or 17 s, but the band it then learns is 4 or 5 kHz rather than 4 kHz on every seed, and the higher rate more than pays for the wait (14 to 17 lost bursts become 5 to 12). Winchester is the other gain: main's single-burst narrowing to 5 kHz, which its slope did not justify, is declined, the band stays 8 kHz on every seed, and the case goes from 578 to 591.
+
+The widening proof still runs: `WideningSwitchTests` learns the filtered path as 2 kHz at 18 to 20 s (one confirming burst later than before), widens to 3 kHz at 102 to 104 s on every seed with one change and no flap, and the rate goes from 14.4 to 25.4 kbit/s. The brick wall stays at 2 kHz and the wide control at 8 kHz.
 
 ## What it does not fix
 
-The opening. A 2 kHz or 4 kHz format opens on the carriers up to 3 kHz; a 5 kHz format opens on the full band. Where the path is cut inside the opening, the header loses the carriers above the cut, and the occasional burst is lost even though the payload's band is fine. That is the five or six left on Reading, the two on the bench curve, and the eight or nine on the transmitter cut. A narrower opening for the 2, 3 and 4 kHz bands would fix all three, and would let the Reading end use 2 kHz rather than 1.5 kHz worth of payload. That is an on-air format change and is not in this pull request.
+The opening. A 2 kHz or 4 kHz format opens on the carriers up to 3 kHz; a 5 kHz format opens on the full band. Where the path is cut inside the opening, the header loses the carriers above the cut, and the occasional burst is lost even though the payload's band is fine. That is the four to six left on Reading, the two on the bench curve, and the five to twelve on the transmitter cut. A narrower opening for the 2, 3 and 4 kHz bands would fix all three, and would let the Reading end use 2 kHz rather than 1.5 kHz worth of payload. That is an on-air format change and is not in this pull request.
 
 One part of the leftover is measured separately: a receiver that ramps the first symbols of a burst made a failed burst's opening read low, so one failure could collapse the rate on a sloping path. That is packet-net/pdn-soundmodem#995, fixed in [`opening-attack.md`](opening-attack.md).
 

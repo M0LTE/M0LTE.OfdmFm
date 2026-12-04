@@ -4,12 +4,15 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The band a path carries, learned from the per-carrier estimates (packet-net/pdn-soundmodem#886): a steep drop across a band boundary narrows the band, a slope does not,
-/// a failed wide burst still teaches the top, and a low cut is found at the bottom.
+/// The band a path carries, learned from the per-carrier estimates (packet-net/pdn-soundmodem#886): a steep drop across a band boundary narrows the band once two
+/// measured bursts agree, a slope does not, a failed wide burst still teaches the top, and a low cut is found at the bottom.
 /// </summary>
 public class BandLearningTests
 {
     private const int Carriers = StandardFormats.FullBandCarriers;
+
+    /// <summary>The Reading radio's shape in miniature: flat to 2 kHz, dead above 2.6 kHz.</summary>
+    private static double Edge(double hz) => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600;
 
     /// <summary>A full-band quality profile: <paramref name="db"/> at each carrier, from the frequency in Hz.</summary>
     private static double[] Profile(Func<double, double> db)
@@ -51,16 +54,27 @@ public class BandLearningTests
         return station.HeardDataClassified(2, 1, format, decoded: true, payload, now, LinkAdaptation.Footing(format), false, null, null, LossClass.Decoded, opening);
     }
 
+    /// <summary>Two measured bursts of the same profile, the guard's minimum gap apart: what a real edge looks like to the rules.</summary>
+    private static void HeardTwice(LinkAdaptation station, double[] quality, double firstAt = 0.0)
+    {
+        station.HeardData(2, 1, 31, decoded: true, quality, now: firstAt);
+        station.HeardData(2, 1, 31, decoded: true, quality, now: firstAt + 10.0);
+    }
+
     [Fact]
     public void A_steep_drop_at_the_top_narrows_the_band_to_the_band_below_it()
     {
-        // The Reading radio's shape in miniature: flat to 2 kHz, dead above 2.6 kHz.
-        double[] quality = Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600);
+        // The Reading radio's shape in miniature: flat to 2 kHz, dead above 2.6 kHz. One burst could be a fade or an interferer at the top, so the edge is
+        // taken only when a second measured burst agrees.
+        double[] quality = Profile(Edge);
         var station = new LinkAdaptation(1);
 
         station.HeardData(2, 1, 31, decoded: true, quality, now: 0);
+        View(station).BandTop.Should().Be(0, "one measured burst is not proof of an edge");
+
+        station.HeardData(2, 1, 31, decoded: true, quality, now: 10);
         StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000, "the 3 kHz band and wider carry carriers the path does not");
-        View(station).BandTop.Should().Be(5, "the 2 kHz band is the widest that fits");
+        View(station).BandTop.Should().Be(5, "the 2 kHz band is the widest that fits, once two bursts agree");
     }
 
     [Fact]
@@ -70,7 +84,7 @@ public class BandLearningTests
         double[] quality = Profile(hz => hz <= 3000 ? 0 : -40);
         var station = new LinkAdaptation(1);
 
-        station.HeardData(2, 1, 31, decoded: true, quality, now: 0);
+        HeardTwice(station, quality);
 
         View(station).BandTop.Should().Be(4, "both the 3 kHz band and its opening are heard");
         StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000);
@@ -104,16 +118,126 @@ public class BandLearningTests
     public void A_failed_wide_burst_still_teaches_the_top_of_the_band()
     {
         // The first, narrow burst measures only the low carriers. The wide burst that fails at the top carries the news about it, which #886 found was thrown away.
+        // A failed burst is only as trustworthy as any other single measurement, so the second one is what moves the band.
         var station = new LinkAdaptation(1);
         double[] low = Profile(hz => hz <= 1500 ? 0 : double.NaN);
         station.HeardData(2, 1, 192, decoded: true, low, now: 0);
         View(station).BandTop.Should().Be(0, "nothing above 1.5 kHz has been measured yet");
 
-        double[] failed = Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600);
+        double[] failed = Profile(Edge);
         station.HeardData(2, 1, 31, decoded: false, failed, now: 0.1);
+        View(station).BandTop.Should().Be(0, "the failed burst's top carriers propose the edge, and one burst is not proof");
 
-        View(station).BandTop.Should().Be(5, "the failed burst's top carriers narrow the band");
+        station.HeardData(2, 1, 31, decoded: false, failed, now: 10);
+        View(station).BandTop.Should().Be(5, "two failed bursts that agree narrow the band");
         StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000);
+    }
+
+    [Fact]
+    public void A_failed_burst_and_a_decoded_one_that_agree_narrow_together()
+    {
+        // The usual shape of a real cut: the wide burst fails at the top and proposes the edge, and the next measured burst agrees.
+        var station = new LinkAdaptation(1);
+        double[] edge = Profile(Edge);
+
+        station.HeardData(2, 1, 31, decoded: false, edge, now: 0);
+        View(station).BandTop.Should().Be(0, "the failed burst is a candidate only");
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 10);
+        View(station).BandTop.Should().Be(5, "the decoded burst agrees within one band, a failed measurement counts, and the band narrows");
+    }
+
+    [Fact]
+    public void One_bad_burst_on_a_good_path_does_not_narrow_the_top()
+    {
+        // One burst with a fade or an interferer near the top is not a changed radio. Requiring the same edge twice, with a good burst in between, keeps it
+        // out of the session's learning: the good burst contradicts the candidate and drops it.
+        var station = new LinkAdaptation(1);
+        double[] bad = Profile(Edge);
+        double[] good = Profile(_ => 0);
+
+        station.HeardData(2, 1, 31, decoded: true, good, now: 0);
+        station.HeardData(2, 1, 31, decoded: true, bad, now: 10);
+        View(station).BandTop.Should().Be(0, "one bad burst is not proof");
+
+        station.HeardData(2, 1, 31, decoded: true, good, now: 20);
+        station.HeardData(2, 1, 31, decoded: true, bad, now: 30);
+        View(station).BandTop.Should().Be(0, "the good burst contradicted the candidate, so this bad one starts again");
+        station.ReportFor(2).Should().NotBeNull("the band is still the full one; the margin may and should still react to what the bad burst measured");
+    }
+
+    [Fact]
+    public void One_failed_burst_on_a_good_path_does_not_narrow_the_top()
+    {
+        // The suspicion's sharpest case: a failed burst is measured through its coarse opening, and that was enough to narrow the band on its own. It is a
+        // candidate like any other now, and the next good burst drops it.
+        var station = new LinkAdaptation(1);
+
+        station.HeardData(2, 1, 31, decoded: true, Profile(_ => 0), now: 0);
+        station.HeardData(2, 1, 31, decoded: false, Profile(Edge), now: 10);
+        View(station).BandTop.Should().Be(0, "one failed burst is not proof");
+
+        station.HeardData(2, 1, 31, decoded: true, Profile(_ => 0), now: 20);
+        View(station).BandTop.Should().Be(0, "the good burst drops the candidate");
+    }
+
+    [Fact]
+    public void A_real_cut_narrows_on_the_second_measured_burst()
+    {
+        // The stated number: two measured bursts. The first proposes, the second confirms, and the recommendation stops leaving the band.
+        var station = new LinkAdaptation(1);
+        double[] edge = Profile(Edge);
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 0);
+        View(station).BandTop.Should().Be(0, "the first burst of a cut is not yet proof");
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 10);
+        View(station).BandTop.Should().Be(5, "the second agreeing burst narrows the band");
+        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000);
+    }
+
+    [Fact]
+    public void Two_measurements_of_a_cut_closer_than_two_seconds_are_not_independent()
+    {
+        // One fade can straddle two bursts. A second burst less than two seconds after the first is not independent evidence, so it does not confirm;
+        // the next one, far enough from the first, does.
+        var station = new LinkAdaptation(1);
+        double[] edge = Profile(Edge);
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 0);
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 0.5);
+        View(station).BandTop.Should().Be(0, "half a second later can be the same event");
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 2.5);
+        View(station).BandTop.Should().Be(5, "two seconds after the first measurement, the evidence is independent");
+    }
+
+    [Fact]
+    public void A_candidate_edge_older_than_a_minute_is_relearned()
+    {
+        // Ageing: evidence does not sit around for ever. A burst a minute later starts the candidate again rather than confirming something stale.
+        var station = new LinkAdaptation(1);
+        double[] edge = Profile(Edge);
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 0);
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 61);
+        View(station).BandTop.Should().Be(0, "the candidate has aged out; this burst starts a new one");
+
+        station.HeardData(2, 1, 31, decoded: true, edge, now: 71);
+        View(station).BandTop.Should().Be(5, "the fresh candidate is confirmed by the next burst");
+    }
+
+    [Fact]
+    public void Two_bursts_a_band_apart_take_the_narrower_band()
+    {
+        // A measurement smeared across a corner can name a neighbouring band. The two agree within one band; the narrower is taken, because a band learned
+        // too wide cannot be recovered within the session: a narrower format's payload says nothing about the carriers above it, so nothing would ever
+        // measure the error. A band learned too narrow can still widen by one on proof.
+        var station = new LinkAdaptation(1);
+
+        station.HeardData(2, 1, 31, decoded: true, Profile(Edge), now: 0);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 1500 ? 0 : -40), now: 10);
+        View(station).BandTop.Should().Be(6, "2 kHz then 1.5 kHz agree within one band, and the narrower is taken");
     }
 
     [Fact]
@@ -135,18 +259,66 @@ public class BandLearningTests
         // The receiver's path was cut and is now flat. The payload stays inside 2 kHz, but the opening reaches 3 kHz, and three decoded bursts in a row that
         // measure it within reach of the passband widen the band by one: the rule of design section 4.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         View(station).BandTop.Should().Be(5);
 
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
-        HeardDecoded(station, payload, opening, 10);
-        View(station).BandTop.Should().Be(5, "one burst is not proof");
         HeardDecoded(station, payload, opening, 20);
-        View(station).BandTop.Should().Be(5, "two bursts are not proof");
+        View(station).BandTop.Should().Be(5, "one burst is not proof");
         HeardDecoded(station, payload, opening, 30);
+        View(station).BandTop.Should().Be(5, "two bursts are not proof");
+        HeardDecoded(station, payload, opening, 40);
 
         View(station).BandTop.Should().Be(4, "three decoded bursts in a row widen the band by one");
         StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000);
+    }
+
+    [Fact]
+    public void A_widening_clears_a_narrowing_candidate()
+    {
+        // The two rules must not carry evidence across a band change. A candidate from before a widening is stale: the path has just proved the band above it.
+        var station = new LinkAdaptation(1);
+        HeardTwice(station, Profile(Edge));
+        View(station).BandTop.Should().Be(5);
+
+        double[] narrow = Profile(hz => hz <= 1500 ? 0 : -40);
+        station.HeardData(2, 1, 31, decoded: true, narrow, now: 20);
+        View(station).BandTop.Should().Be(5, "one burst is a candidate only");
+
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 30);
+        HeardDecoded(station, payload, opening, 40);
+        HeardDecoded(station, payload, opening, 50);
+        View(station).BandTop.Should().Be(4, "three decoded openings widen it and drop the stale 1.5 kHz candidate");
+
+        station.HeardData(2, 1, 31, decoded: true, narrow, now: 60);
+        View(station).BandTop.Should().Be(4, "the widening dropped the candidate, so this burst starts a new one");
+        station.HeardData(2, 1, 31, decoded: true, narrow, now: 70);
+        View(station).BandTop.Should().Be(6, "the fresh candidate is confirmed");
+    }
+
+    [Fact]
+    public void A_narrowing_clears_the_widening_run()
+    {
+        // The other direction: two decoded openings are not carried through a narrowing, because the path has just proved the band below them.
+        var station = new LinkAdaptation(1);
+        HeardTwice(station, Profile(Edge));
+        (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, payload, opening, 20);
+        HeardDecoded(station, payload, opening, 30);
+        View(station).BandTop.Should().Be(5);
+
+        double[] narrow = Profile(hz => hz <= 1500 ? 0 : -40);
+        station.HeardData(2, 1, 31, decoded: true, narrow, now: 40);
+        station.HeardData(2, 1, 31, decoded: true, narrow, now: 50);
+        View(station).BandTop.Should().Be(6, "two bursts confirm the 1.5 kHz edge and clear the two-burst widening run");
+
+        HeardDecoded(station, payload, opening, 60);
+        View(station).BandTop.Should().Be(6, "one burst is not three");
+        HeardDecoded(station, payload, opening, 70);
+        View(station).BandTop.Should().Be(6, "two bursts are not three");
+        HeardDecoded(station, payload, opening, 80);
+        View(station).BandTop.Should().Be(5, "three decoded openings after the narrowing widen it by one");
     }
 
     [Fact]
@@ -154,12 +326,12 @@ public class BandLearningTests
     {
         // Reading's cliff after a 2 kHz band: the opening reaches 3 kHz but the carriers there are far below the passband. The 8 dB rule leaves the band alone.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
 
         (double[] payload, double[] opening) = TwoKilohertzBurst(hz => hz <= 2000 ? 0 : -10);
         for (int i = 0; i < 6; i++)
         {
-            HeardDecoded(station, payload, opening, 10 + i);
+            HeardDecoded(station, payload, opening, 20 + i);
         }
 
         View(station).BandTop.Should().Be(5, "the band above is not within reach");
@@ -170,15 +342,15 @@ public class BandLearningTests
     {
         // A 1.5 kHz format between the 2 kHz ones cannot see 3 kHz. It neither counts nor breaks the run, because it has nothing to say either way.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
-        HeardDecoded(station, payload, opening, 10);
         HeardDecoded(station, payload, opening, 20);
+        HeardDecoded(station, payload, opening, 30);
 
         double[] low = Profile(hz => hz <= 1500 ? 0 : double.NaN);
-        station.HeardDataClassified(2, 1, 192, decoded: true, low, 30, LinkAdaptation.Footing(192), false, null, null, LossClass.Decoded, low);
+        station.HeardDataClassified(2, 1, 192, decoded: true, low, 40, LinkAdaptation.Footing(192), false, null, null, LossClass.Decoded, low);
 
-        HeardDecoded(station, payload, opening, 40);
+        HeardDecoded(station, payload, opening, 50);
         View(station).BandTop.Should().Be(4, "the 1.5 kHz burst did not break the run of three");
     }
 
@@ -187,18 +359,18 @@ public class BandLearningTests
     {
         // "Three decoded bursts running": a failed burst in between means the path has to prove itself again.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
-        HeardDecoded(station, payload, opening, 10);
         HeardDecoded(station, payload, opening, 20);
+        HeardDecoded(station, payload, opening, 30);
 
-        station.HeardDataClassified(2, 1, 192, decoded: false, opening, 30, LinkAdaptation.Footing(192, opening: true), false, null, null, LossClass.WeakerPath, opening);
-
-        HeardDecoded(station, payload, opening, 40);
-        View(station).BandTop.Should().Be(5, "two decoded bursts then one failed one are not three running");
+        station.HeardDataClassified(2, 1, 192, decoded: false, opening, 40, LinkAdaptation.Footing(192, opening: true), false, null, null, LossClass.WeakerPath, opening);
 
         HeardDecoded(station, payload, opening, 50);
+        View(station).BandTop.Should().Be(5, "two decoded bursts then one failed one are not three running");
+
         HeardDecoded(station, payload, opening, 60);
+        HeardDecoded(station, payload, opening, 70);
         View(station).BandTop.Should().Be(4, "three decoded bursts after the failure widen it");
     }
 
@@ -207,11 +379,11 @@ public class BandLearningTests
     {
         // After the band has widened to 3 kHz, a path that sits 10 dB down at 4 kHz is beyond the 8 dB reach and not yet the 14 dB step that narrows. Six bursts leave it alone.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
-        HeardDecoded(station, payload, opening, 10);
         HeardDecoded(station, payload, opening, 20);
         HeardDecoded(station, payload, opening, 30);
+        HeardDecoded(station, payload, opening, 40);
         View(station).BandTop.Should().Be(4);
 
         // A 4 kHz format's opening is the full band, so it reaches 4 kHz; the path is 10 dB down there.
@@ -220,7 +392,7 @@ public class BandLearningTests
         double[] wideOpening = Raw(hz => hz <= 3000 ? 0 : -10, LinkAdaptation.Footing(fourKilohertz, opening: true));
         for (int i = 0; i < 6; i++)
         {
-            station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, widePayload, 40 + i, LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, wideOpening);
+            station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, widePayload, 50 + i, LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, wideOpening);
         }
 
         View(station).BandTop.Should().Be(4, "10 dB down is outside the 8 dB reach and inside the 14 dB narrowing rule");
@@ -232,12 +404,12 @@ public class BandLearningTests
         // A decoded burst's own payload never reaches above its format's band. The rule reads the opening, which says what is above the payload; without
         // that measurement the burst cannot say the band above is reachable.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         (double[] payload, _) = TwoKilohertzBurst(_ => 0.0);
 
         for (int i = 0; i < 6; i++)
         {
-            station.HeardDataClassified(2, 1, 5 * StandardFormats.Rungs, decoded: true, payload, 10 + i, LinkAdaptation.Footing(5 * StandardFormats.Rungs), false, null, null, LossClass.Decoded);
+            station.HeardDataClassified(2, 1, 5 * StandardFormats.Rungs, decoded: true, payload, 20 + i, LinkAdaptation.Footing(5 * StandardFormats.Rungs), false, null, null, LossClass.Decoded);
         }
 
         View(station).BandTop.Should().Be(5, "the payload says nothing above 2 kHz");
@@ -248,7 +420,7 @@ public class BandLearningTests
     {
         // The path to one neighbour is narrow and the path to another wide: the band belongs to the direction, not to the station.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         station.HeardData(3, 1, 31, decoded: true, Profile(_ => 0), now: 0);
 
         View(station, 2).BandTop.Should().Be(5, "the narrow direction keeps its band");
@@ -260,11 +432,11 @@ public class BandLearningTests
     {
         // The edge stays where it is at any level. Once it is known, a path 12 dB weaker inside the same band must lower the rate and leave the band alone.
         var station = new LinkAdaptation(1);
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600), now: 0);
+        HeardTwice(station, Profile(Edge));
         int strong = station.ReportFor(2)!.Value;
         int band = View(station).BandTop;
 
-        station.HeardData(2, 1, 31, decoded: true, Profile(hz => (hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600) - 12), now: 60);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => Edge(hz) - 12), now: 60);
 
         View(station).BandTop.Should().Be(band, "the edge has not moved");
         StandardFormats.Rate(station.ReportFor(2)!.Value).Should().BeLessThan(StandardFormats.Rate(strong), "the weaker path carries less");
@@ -273,13 +445,44 @@ public class BandLearningTests
     [Fact]
     public void A_low_cut_is_found_at_the_bottom()
     {
-        // A steep low cut at about 300 Hz; the passband above it is flat.
+        // A steep low cut at about 300 Hz; the passband above it is flat. As at the top, two measured bursts are needed.
         double[] quality = Profile(hz => hz < 300 ? -40 : 0);
         var station = new LinkAdaptation(1);
 
         station.HeardData(2, 1, 31, decoded: true, quality, now: 0);
+        View(station).LowEdgeHz.Should().Be(0, "one burst is not proof of a cut");
 
+        station.HeardData(2, 1, 31, decoded: true, quality, now: 10);
         View(station).LowEdgeHz.Should().BeInRange(280, 330);
         station.ReportFor(2).Should().NotBeNull("the passband above the cut still carries a format");
+    }
+
+    [Fact]
+    public void Two_low_edges_within_a_carrier_group_take_the_lower()
+    {
+        // A low edge raised too far has no widening rule and would last the session, so when two bursts name edges a few carriers apart the lower one is taken.
+        var station = new LinkAdaptation(1);
+
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz < 350 ? -40 : 0), now: 0);
+        station.HeardData(2, 1, 31, decoded: true, Profile(hz => hz < 300 ? -40 : 0), now: 10);
+
+        View(station).LowEdgeHz.Should().BeInRange(290, 320, "the 350 Hz and 300 Hz cuts agree within a carrier group, and the lower edge is taken");
+    }
+
+    [Fact]
+    public void One_bad_burst_on_a_good_path_does_not_raise_the_low_edge()
+    {
+        // A tone or hum over the bottom few hundred hertz on one burst is not a cut in the radio. A flat burst between two bad ones drops the candidate.
+        var station = new LinkAdaptation(1);
+        double[] bad = Profile(hz => hz < 600 ? -40 : 0);
+        double[] good = Profile(_ => 0);
+
+        station.HeardData(2, 1, 31, decoded: true, good, now: 0);
+        station.HeardData(2, 1, 31, decoded: true, bad, now: 10);
+        View(station).LowEdgeHz.Should().Be(0, "one bad burst is not proof of a cut");
+
+        station.HeardData(2, 1, 31, decoded: true, good, now: 20);
+        station.HeardData(2, 1, 31, decoded: true, bad, now: 30);
+        View(station).LowEdgeHz.Should().Be(0, "the good burst contradicted the candidate, so this bad one starts again");
     }
 }

@@ -9,19 +9,22 @@ namespace M0LTE.OfdmFm.Tests;
 public class UnlikeRadioReadingOneEndTests
 {
     [Fact]
-    public void Reading_At_One_End_Settles_On_The_2_kHz_Band_And_Loses_Five_Or_Six()
+    public void Reading_At_One_End_Learns_Two_Or_Three_kHz_And_Loses_At_Most_Six()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReadingOneEnd);
 
         foreach (UnlikeRun run in runs)
         {
-            run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
+            // Two measured bursts are needed now. On some seeds the first wide burst proposes 2 kHz, the sender backs off before a second wide burst, and the
+            // next wide measurement, after the proposal has aged out, names 3 kHz; both are within the rule's 14 dB test and the eight-seed total is within a
+            // percent of main's. One burst of the wide direction is lost on one seed while the other direction's band is being confirmed.
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 1, "the wide station's transmission is unharmed but for at most one burst at the top rate");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().Be(2000, "the band is learned from the cliff");
-            run.OneToTwo.Lost.Should().BeInRange(5, 6, "the 2 kHz formats still open on 3 kHz, and the opening meets the cliff; that is the five or six that are left (twelve or thirteen before the band was learned)");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin keeps moving the rate inside 2 kHz, so the last twenty do not settle");
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 2000.0, 3000.0 }, "the cliff is learned as 2 or 3 kHz from the confirming wide burst");
+            run.OneToTwo.Lost.Should().BeInRange(4, 6, "the 2 or 3 kHz formats still open above the cliff, and the opening meets it; that is the four to six that are left");
+            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin keeps moving the rate inside the band, so the last twenty do not settle");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
@@ -31,7 +34,7 @@ public class UnlikeRadioReadingOneEndTests
 public class UnlikeRadioWinchesterOneEndTests
 {
     [Fact]
-    public void Winchester_At_One_End_Is_Not_Narrowed_And_Costs_Six()
+    public void Winchester_At_One_End_Is_Not_Narrowed_And_Costs_At_Most_Six()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.WinchesterOneEnd);
@@ -41,8 +44,8 @@ public class UnlikeRadioWinchesterOneEndTests
             run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge");
-            run.OneToTwo.Lost.Should().Be(6, "the margin's own business; the band is not narrowed");
+            run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge; the one-burst narrowing to 5 kHz that main made is now declined");
+            run.OneToTwo.Lost.Should().BeInRange(4, 6, "the margin's own business; the band is not narrowed");
             run.OneToTwo.SettledFrom.Should().Be(-1, "the rate moves inside the band with the signal");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -53,7 +56,7 @@ public class UnlikeRadioWinchesterOneEndTests
 public class UnlikeRadioTrialPairTests
 {
     [Fact]
-    public void The_Trial_Pair_Carries_At_Least_As_Much_As_Before()
+    public void The_Trial_Pair_Stays_Within_Three_Percent_Over_Eight_Seeds()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TrialReadingWinchester);
@@ -68,8 +71,11 @@ public class UnlikeRadioTrialPairTests
 
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 8000.0 }, "Winchester's tilt is not capped below 5 kHz");
             run.TwoToOne.BandTopHz.Should().Be(3000, "Reading's cliff is learned at 3 kHz in the pair");
-            (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(67, "the pair delivered 67 or 68 of 78 before the change");
+            (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(66, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than that");
         }
+
+        // main 2ff0ab2 delivered 556 of 624 over the eight seeds; 3 percent below that is 539.3, so 540 pins the brief's limit on the scenario as a whole.
+        runs.Sum(r => r.OneToTwo.Delivered + r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(540, "the eight-seed total stays within 3 percent of main's 556");
     }
 }
 

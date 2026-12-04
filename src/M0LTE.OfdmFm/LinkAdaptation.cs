@@ -127,16 +127,28 @@ public sealed class LinkNeighbour
     internal TransmitLimits TransmitLimits { get; set; }
 
     /// <summary>
-    /// The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. It narrows on a step and widens by
-    /// one band after three decoded bursts in a row whose openings measure the band above within reach of the passband.
+    /// The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. It narrows on a step seen on two
+    /// measured bursts that agree, and widens by one band after three decoded bursts in a row whose openings measure the band above within reach of the passband.
     /// </summary>
     internal int BandTop { get; set; }
 
     /// <summary>Decoded bursts in a row whose openings measured the next wider band within reach of the passband.</summary>
     internal int WidenRun { get; set; }
 
+    /// <summary>A band narrower than <see cref="BandTop"/> proposed by one measured burst, waiting for a second burst to agree; 0 when there is none.</summary>
+    internal int NarrowBand { get; set; }
+
+    /// <summary>When the last counted measurement of <see cref="NarrowBand"/> arrived, seconds.</summary>
+    internal double NarrowBandAt { get; set; }
+
     /// <summary>The lowest carrier frequency, Hz, the path from this neighbour has been measured to carry, or 0 before one is known.</summary>
     internal double LowEdgeHz { get; set; }
+
+    /// <summary>A low edge above <see cref="LowEdgeHz"/> proposed by one measured burst, waiting for a second burst to agree; 0 when there is none.</summary>
+    internal double NarrowLowEdgeHz { get; set; }
+
+    /// <summary>When the last counted measurement of <see cref="NarrowLowEdgeHz"/> arrived, seconds.</summary>
+    internal double NarrowLowEdgeAt { get; set; }
 
     internal Span<double> Estimate => db;
 
@@ -169,7 +181,11 @@ public sealed class LinkNeighbour
         TransmitLimits = default;
         BandTop = 0;
         WidenRun = 0;
+        NarrowBand = 0;
+        NarrowBandAt = 0.0;
         LowEdgeHz = 0;
+        NarrowLowEdgeHz = 0.0;
+        NarrowLowEdgeAt = 0.0;
     }
 }
 
@@ -269,6 +285,21 @@ public sealed class LinkAdaptation
     /// <summary>How far below the passband a low cut may take the lowest carrier before it is an edge, dB, and how far below it the first usable carrier is.</summary>
     private const double LowEdgeDropDb = 15.0;
     private const double LowEdgeWithinDb = 12.0;
+
+    /// <summary>
+    /// Seconds a candidate band edge must wait for a second measured burst to agree before it is taken as the path's. Two measurements of one fade or one
+    /// interferer that straddles two bursts are not independent evidence, so a candidate is not confirmed by a burst this soon after the first.
+    /// </summary>
+    private const double NarrowGapSeconds = 2.0;
+
+    /// <summary>
+    /// Seconds a candidate band edge waits for its agreeing burst. A candidate older than this is stale: the path has had time to change, so a later burst
+    /// starts the evidence again rather than confirming something measured a minute ago.
+    /// </summary>
+    private const double NarrowAgeSeconds = 60.0;
+
+    /// <summary>How far apart, in Hz, two bursts' low edges may be and still count as the same edge: about four carriers, or one carrier group.</summary>
+    private const double LowEdgeAgreeHz = 100.0;
 
     /// <summary>The power ratio used for a carrier outside the learned band: low enough that no format needing it can hold.</summary>
     private const double OutsideBand = 1e-12;
@@ -869,7 +900,7 @@ public sealed class LinkAdaptation
                     }
                 }
 
-                LearnBand(nb, quality, footingDb);
+                LearnBand(nb, quality, footingDb, now);
                 return;
             }
         }
@@ -933,16 +964,16 @@ public sealed class LinkAdaptation
 
         nb.Measures++;
         nb.MeasuredAt = now;
-        LearnBand(nb, quality, footingDb);
+        LearnBand(nb, quality, footingDb, now);
     }
 
     /// <summary>
     /// Learns the band the path from this neighbour carries, from the shape of the burst just measured: the widest standard band whose own top is within
     /// <see cref="MaxBandDropDb"/> of the passband, with the band above it measured and further down, is the band; a low cut is found the same way at the bottom. The burst's
     /// own quality is used, not the running estimate, because that mixes decoded payloads with coarse failed openings and a step between the two is not a property of the
-    /// path. The band only ever narrows, because a radio's audio band does not change in a session.
+    /// path. A narrowing is only proposed here: <see cref="ConsiderBandNarrowing"/> and <see cref="ConsiderLowEdgeNarrowing"/> take it only when a second measured burst agrees.
     /// </summary>
-    private void LearnBand(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb)
+    private void LearnBand(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb, double now)
     {
         int count = 0;
         for (int i = 0; i < Carriers; i++)
@@ -988,7 +1019,7 @@ public sealed class LinkAdaptation
 
         // The widest band whose own top is still within reach of the passband, with the band above it measured and fallen away by a step. The burst has to reach above a
         // band to say anything about it, so a narrow burst never narrows the band; only one that reaches past the edge can. A weak signal is low across every band alike and a
-        // tilt steps only a decibel or two a band, so neither leaves a step, and the top stays where it was.
+        // tilt steps only a decibel or two a band, so neither leaves a step. The step is taken as a candidate here; a second burst has to agree before the band moves.
         for (int b = 0; b < BandTops.Length; b++)
         {
             if (double.IsNaN(top[b]))
@@ -1001,15 +1032,19 @@ public sealed class LinkAdaptation
                 continue;
             }
 
-            if (b > 0 && !double.IsNaN(top[b - 1]) && top[b - 1] < level - MinWiderDropDb && top[b - 1] <= top[b] - MinStepDb)
+            // b == 0 says the full band carries; any other b says it only if the band above is measured and falls away, which a burst that stops short cannot say.
+            bool full = b == 0;
+            bool fallsAway = b > 0 && !double.IsNaN(top[b - 1]) && top[b - 1] < level - MinWiderDropDb && top[b - 1] <= top[b] - MinStepDb;
+            if (full || fallsAway)
             {
-                nb.BandTop = Math.Max(nb.BandTop, b);
+                ConsiderBandNarrowing(nb, b, now);
             }
 
             break;
         }
 
-        // The low edge: the lowest carrier measured, if a steep rise follows it, and the first carrier within reach of the passband.
+        // The low edge: the lowest carrier measured, if a steep rise follows it, and the first carrier within reach of the passband. As at the top, that is a
+        // candidate; a second burst has to agree. A burst that measures below a candidate edge and finds it sound contradicts the candidate and drops it.
         int lowest = -1;
         for (int i = 0; i < Carriers; i++)
         {
@@ -1020,21 +1055,88 @@ public sealed class LinkAdaptation
             }
         }
 
-        if (lowest >= 0 && (10 * Math.Log10(Math.Max(quality[lowest], 1e-30))) - footingDb < level - LowEdgeDropDb)
+        if (lowest < 0)
+        {
+            return;
+        }
+
+        if ((10 * Math.Log10(Math.Max(quality[lowest], 1e-30))) - footingDb < level - LowEdgeDropDb)
         {
             for (int i = lowest; i < Carriers; i++)
             {
                 if (!double.IsNaN(quality[i]) && (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb >= level - LowEdgeWithinDb)
                 {
-                    if (nb.LowEdgeHz == 0 || CarrierHz[i] > nb.LowEdgeHz)
-                    {
-                        nb.LowEdgeHz = CarrierHz[i];
-                    }
-
+                    ConsiderLowEdgeNarrowing(nb, CarrierHz[i], now);
                     break;
                 }
             }
         }
+        else if (nb.NarrowLowEdgeHz > 0 && CarrierHz[lowest] <= nb.NarrowLowEdgeHz)
+        {
+            nb.NarrowLowEdgeHz = 0.0;
+        }
+    }
+
+    /// <summary>
+    /// Takes one measured burst's proposal that the band ends at <paramref name="band"/> and narrows the learned band only when a second measured burst agrees within
+    /// one standard band. A step in one burst can be a fade, an interferer or the burst's own noise; requiring the same edge on two bursts at least
+    /// <see cref="NarrowGapSeconds"/> apart keeps one such event out of the session's learning. The narrower of the two is taken: the band cannot be recovered from
+    /// being learned too wide, because a narrower format's payload says nothing above it, so when two bursts disagree by a band the safe one is the narrower. The
+    /// candidate ages out after <see cref="NarrowAgeSeconds"/>; a burst that names a different edge starts the evidence again, and one that fits the learned band or a
+    /// wider one contradicts it and drops it.
+    /// </summary>
+    private static void ConsiderBandNarrowing(LinkNeighbour nb, int band, double now)
+    {
+        if (band <= nb.BandTop)
+        {
+            nb.NarrowBand = 0;
+            return;
+        }
+
+        if (nb.NarrowBand == 0 || now - nb.NarrowBandAt > NarrowAgeSeconds || Math.Abs(band - nb.NarrowBand) > 1)
+        {
+            nb.NarrowBand = band;
+            nb.NarrowBandAt = now;
+            return;
+        }
+
+        if (now - nb.NarrowBandAt < NarrowGapSeconds)
+        {
+            return;
+        }
+
+        nb.BandTop = Math.Max(nb.BandTop, Math.Max(nb.NarrowBand, band));
+        nb.NarrowBand = 0;
+        nb.WidenRun = 0;
+    }
+
+    /// <summary>
+    /// The low edge's counterpart to <see cref="ConsiderBandNarrowing"/>: a candidate edge above the learned one is taken only when a second measured burst puts it within
+    /// <see cref="LowEdgeAgreeHz"/>. The lower of the two is taken: the low edge has no widening rule, so one raised too far would last the session, while one left a
+    /// carrier or two low can still be raised by a later pair. A burst whose lowest carrier is sound at or below the candidate drops it.
+    /// </summary>
+    private static void ConsiderLowEdgeNarrowing(LinkNeighbour nb, double edgeHz, double now)
+    {
+        if (edgeHz <= nb.LowEdgeHz)
+        {
+            nb.NarrowLowEdgeHz = 0.0;
+            return;
+        }
+
+        if (nb.NarrowLowEdgeHz == 0.0 || now - nb.NarrowLowEdgeAt > NarrowAgeSeconds || Math.Abs(edgeHz - nb.NarrowLowEdgeHz) > LowEdgeAgreeHz)
+        {
+            nb.NarrowLowEdgeHz = edgeHz;
+            nb.NarrowLowEdgeAt = now;
+            return;
+        }
+
+        if (now - nb.NarrowLowEdgeAt < NarrowGapSeconds)
+        {
+            return;
+        }
+
+        nb.LowEdgeHz = Math.Max(nb.LowEdgeHz, Math.Min(nb.NarrowLowEdgeHz, edgeHz));
+        nb.NarrowLowEdgeHz = 0.0;
     }
 
     /// <summary>
@@ -1117,6 +1219,7 @@ public sealed class LinkAdaptation
         {
             nb.BandTop = b;
             nb.WidenRun = 0;
+            nb.NarrowBand = 0;
         }
     }
 

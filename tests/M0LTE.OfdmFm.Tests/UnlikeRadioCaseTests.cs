@@ -119,20 +119,22 @@ public class UnlikeRadioNarrowChannelTests
     }
 
     [Fact]
-    public void A_Transmitter_Cut_Above_3_kHz_Learns_The_4_kHz_Band_But_Still_Loses_Bursts()
+    public void A_Transmitter_Cut_Above_3_kHz_Learns_4_Or_5_kHz_And_Delivers_More()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3k);
 
         foreach (UnlikeRun run in runs)
         {
+            // The guard costs one confirming burst before the band moves, so the first datagram comes at 27 to 29 s instead of 16 or 17 s. The wider band it
+            // then learns (4 or 5 kHz rather than 4 on every seed) more than pays for the wait: 252 delivered against main's 193 over the eight seeds.
             run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.TwoToOne.BandTopHz.Should().Be(4000, "the far receiver learns the band from the shape of what reaches it");
+            run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the far receiver learns the band from the shape of what reaches it, on two bursts");
             run.TwoToOne.SettledFrom.Should().Be(-1, "the cut still costs enough at the band edge that the rate does not settle");
-            run.TwoToOne.Lost.Should().BeInRange(8, 9, "the cut costs bursts at the edge, as it did before the band was learned (9 or 10)");
-            run.TwoToOne.FirstHeard.Should().BeLessThan(20, "the band is learned from the first wide burst, so it is heard sooner than the 27.5 s it took");
+            run.TwoToOne.Lost.Should().BeInRange(5, 12, "the cut costs bursts at the edge; the count is lower than main's 14 to 17 because the wider band carries more rate");
+            run.TwoToOne.FirstHeard.Should().BeLessThan(30, "two measured bursts are needed, so the first wide burst is 27 to 29 s in, not 16 or 17 s");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

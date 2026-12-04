@@ -54,7 +54,9 @@ public class ReceiverStagesBenchmark
 
     private static (TestBurst Burst, float[] Capture, int Start, byte[] HeaderBits, byte[] Payload) Make(Case c)
     {
-        TestBurst burst = TestBurst.Data(1, 0, c.Format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(c.Format, c.Symbols) - 4))], symbols: c.Symbols);
+        int room = Math.Min(1200, PayloadCodec.Capacity(c.Format, c.Symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
+        Assert.True(room > 0, $"{c.Name}: no room for a datagram");
+        TestBurst burst = TestBurst.Data(1, 0, c.Format, [TestBurst.Datagram(7, room)], symbols: c.Symbols);
         float[] capture = TrackedReceiverBenchmark.Impair(burst, c.Ppm, c.Drift, c.Snr);
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(burst.Header, headerBits);

@@ -93,7 +93,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | A report for this station was applied and it has traffic for the station that sent it. Its answer goes in the first slot, with no random wait. |
 | Detail | `Going straight on to GB7RDG-1 after its datagram: no random wait` | This station was just sent a datagram and has an answer for the same station ready within a second: it goes in the first slot. |
 | Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows an announcement, goes straight after it. |
-| Detail | `Holding all traffic until 14.62: GB7RDG-1 is sending its callsign after its identification` | An identification burst said its sender goes on sending for a while after it (its callsign in Morse). Nothing goes until then, a lone report included. |
+| Detail | `Holding all traffic until 14.62: GB7RDG-1 announced it goes on sending after its identification` | An older station's identification burst said it goes on sending for a while after the burst. Nothing goes until then, a lone report included. No current station sends the item. |
 
 ### Sending
 
@@ -172,7 +172,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Took station number 23` | The station took its on-air number. |
 | Flow | `Told by the host that the last identification was 180 s ago` | The host said, before the first transmission, how long ago the station last identified. |
 | Flow | `Sent identification as M0LTE, 2.07 s on air` | An identification burst went on air. |
-| Detail | `Identification due: none sent yet` | An identification fell due: the station is about to transmit of its own accord, or has sent a lone report, and has not identified, or last did 10 minutes ago. The reasons are listed under Reasons and kinds. |
+| Detail | `Identification due: none sent yet` | An identification fell due: the station is about to transmit of its own accord, or has sent a lone report, and has not identified, or last did 15 minutes ago (or the interval the host set). The reasons are listed under Reasons and kinds. |
 | Detail | `Sending identification first, before datagrams` | The identification goes ahead of the transmission that made it due. What it goes before is named as in "Asked to send" (the kinds listed under Reasons and kinds). A lone report is not made to wait: the identification follows it, with no line of its own. |
 
 ### Station numbers
@@ -243,7 +243,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Built | `identification` |
 | Built | `notice` |
 | Due | `none sent yet` |
-| Due | `10 minutes since the last` |
+| Due | `15 minutes since the last` |
 | Carrier | `present` |
 | Carrier | `gone` |
 | Carrier | `not available` |

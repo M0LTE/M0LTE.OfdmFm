@@ -302,7 +302,7 @@ public class TraceTextTests
     public void An_identification_is_due()
     {
         TraceText.IdentificationDue(TraceWords.DueFirst).Should().Be("Identification due: none sent yet");
-        TraceText.IdentificationDue(TraceWords.DueInterval).Should().Be("Identification due: 10 minutes since the last");
+        TraceText.IdentificationDue(TraceWords.DueInterval).Should().Be("Identification due: 15 minutes since the last");
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public class TraceTextTests
 
     [Fact]
     public void All_traffic_is_held_off_for_another_stations_callsign() =>
-        TraceText.HoldingForIdentification("GB7RDG-1", 14.62).Should().Be("Holding all traffic until 14.62: GB7RDG-1 is sending its callsign after its identification");
+        TraceText.HoldingForIdentification("GB7RDG-1", 14.62).Should().Be("Holding all traffic until 14.62: GB7RDG-1 announced it goes on sending after its identification");
 
     [Fact]
     public void The_host_said_when_the_station_last_identified() => TraceText.LastIdentificationTold(180).Should().Be("Told by the host that the last identification was 180 s ago");

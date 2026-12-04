@@ -5,9 +5,9 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The open-squelch fault of packet-net/pdn-soundmodem#961 on the simulated channel: two cold stations on unsquelched FM receivers (loud hiss with no carrier, quieting while one is keyed), each identifying with a Morse tail.
+/// The open-squelch fault of packet-net/pdn-soundmodem#961 on the simulated channel: two cold stations on unsquelched FM receivers (loud hiss with no carrier, quieting while one is keyed), each holding the key after its identification for a Morse transmission of its own.
 /// The receiver model is <see cref="OpenReceiverModel"/>; its levels are the bench recordings' (about -21 dBFS rms hiss) and its hiss gives the recordings' false-candidate rate. What the channel reads busy with nothing on the air is measured
-/// against the sim's own record of every transmission (the lead-in and the Morse tail included), so it is ground truth, not what a station decoded.
+/// against the sim's own record of every transmission (the lead-in and the Morse included), so it is ground truth, not what a station decoded.
 /// <para>
 /// The fault: the estimate of the noise was paused over the station's own transmission only for the burst's samples and a short mute, but the host keeps the transmitter keyed after an identification burst for its callsign in Morse, and the
 /// receiver is muted the whole time. That muted Morse (near silence) went into the estimate and pulled the threshold under the hiss, which then gave a storm of candidates; on a processor that cannot judge them as fast as they arrive, the channel
@@ -45,14 +45,12 @@ public class OpenReceiverTests
 
     public static IEnumerable<int> Seeds => [1, 2, 3, 4, 5, 6, 7, 8];
 
-    /// <summary>A ("M0AAA") and B ("M0BBB"), both cold, on open receivers, each with a <paramref name="tail"/> Morse tail. A locates B. <paramref name="inline"/>: jobs run inside Push (false: a worker pump runs them).</summary>
+    /// <summary>A ("M0AAA") and B ("M0BBB"), both cold, on open receivers, each holding the key <paramref name="tail"/> seconds after its identification for a Morse transmission of its own. A locates B. <paramref name="inline"/>: jobs run inside Push (false: a worker pump runs them).</summary>
     private static (SimChannel Channel, SimNode A, SimNode B) Pair(int seed, bool inline, double tail = TailSeconds, bool open = true)
     {
         var channel = new SimChannel(4800, seed);
         var a = new Station(1, new Random((seed * 10) + 1), runJobsInline: inline).WithIdentity("M0AAA");
         var b = new Station(2, new Random((seed * 10) + 2), runJobsInline: inline).WithIdentity("M0BBB");
-        a.SetIdentificationTail(tail);
-        b.SetIdentificationTail(tail);
         SimNode na = channel.Add(a, "A");
         SimNode nb = channel.Add(b, "B");
         na.IdentificationTailSamples = (int)(tail * Second);

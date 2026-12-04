@@ -68,7 +68,7 @@ internal static class TraceWords
 
     // Why an identification is due.
     internal const string DueFirst = "none sent yet";
-    internal const string DueInterval = "10 minutes since the last";
+    internal const string DueInterval = "15 minutes since the last";
 
     // The host's carrier indication.
     internal const string CarrierPresent = "present";
@@ -421,8 +421,8 @@ internal static class TraceText
     /// <summary>The station goes on with its own transmission straight after its identification.</summary>
     internal static string GoingStraightOnAfterIdentification() => "Going straight on after the identification: no random wait";
 
-    /// <summary>Another station's identification announced that it goes on sending for a while.</summary>
-    internal static string HoldingForIdentification(string who, double until) => $"Holding all traffic until {Moment(until)}: {who} is sending its callsign after its identification";
+    /// <summary>An older station's identification announced that it goes on sending for a while after the burst.</summary>
+    internal static string HoldingForIdentification(string who, double until) => $"Holding all traffic until {Moment(until)}: {who} announced it goes on sending after its identification";
 
     /// <summary>The host said when the station last identified.</summary>
     internal static string LastIdentificationTold(double secondsAgo) => $"Told by the host that the last identification was {Seconds(secondsAgo)} s ago";

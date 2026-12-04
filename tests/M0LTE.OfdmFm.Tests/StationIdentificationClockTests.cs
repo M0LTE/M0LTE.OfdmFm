@@ -53,7 +53,7 @@ internal sealed class IdentDriver
 
     public Station Station { get; }
 
-    /// <summary>How long the stand-in keeps the transmitter on after an identification burst, in samples: the host's Morse. The station is told with <see cref="Station.SetIdentificationTail"/>; this only plays it.</summary>
+    /// <summary>How long the stand-in keeps the transmitter on after an identification burst, in samples: the host's Morse. This only plays the host's Morse transmission that follows it.</summary>
     public long TailSamples { get; set; }
 
     public List<(long Clock, string What, long Value)> Log { get; } = [];
@@ -153,9 +153,9 @@ internal sealed class IdentDriver
 }
 
 /// <summary>
-/// The identification rule (step 7, as changed on 28 November 2026): an identification is due when the station is about to transmit of its own accord (data, an announcement, a notice) and either it has never identified or ten minutes have
+/// The identification rule (step 7, as changed on 28 November 2026): an identification is due when the station is about to transmit of its own accord (data, an announcement, a notice) and either it has never identified or fifteen minutes have
 /// passed since its last identification started. The identification goes first and the transmission that made it due follows it without a fresh wait. A lone report goes first and the identification follows it. No timer, so an idle station
-/// never keys to identify. These tests step it with a shorter interval (a seam: <c>Station.IdentificationInterval</c>) so that a run is seconds and not ten minutes of audio through the detector. The seam is sound because the interval is
+/// never keys to identify. These tests step it with a shorter interval (a seam: <c>Station.IdentificationInterval</c>) so that a run is seconds and not fifteen minutes of audio through the detector. The seam is sound because the interval is
 /// read in one place (when a transmission is about to go) and goes into one comparison; the real interval is pinned by a test of its own and run end to end behind <c>SM_MASK_GATE=1</c>.
 /// </summary>
 public class StationIdentificationClockTests
@@ -175,11 +175,11 @@ public class StationIdentificationClockTests
     }
 
     [Fact]
-    public void The_Interval_Is_Ten_Minutes_Of_The_Sample_Clock_Counted_From_When_The_Last_Identification_Started()
+    public void The_Interval_Is_Fifteen_Minutes_Of_The_Sample_Clock_Counted_From_When_The_Last_Identification_Started()
     {
-        Station.IdentificationIntervalSamples.Should().Be(28_800_000);
+        Station.IdentificationIntervalSamples.Should().Be(43_200_000);
         var d = new IdentDriver(0);
-        d.Station.IdentificationInterval.Should().Be(28_800_000);
+        d.Station.IdentificationInterval.Should().Be(43_200_000);
         d.Station.LastIdentificationStart.Should().BeNull();
         d.RunTo(6 * 48000);
         d.SendToEveryone(1);
@@ -437,9 +437,9 @@ public class StationIdentificationClockTests
     }
 
     [Fact]
-    public void The_Whole_Ten_Minutes_Run_Through_The_Detector_An_Idle_Station_Never_Keys_And_The_First_Transmission_About_To_Go_Past_Ten_Minutes_Is_Preceded_By_An_Identification()
+    public void The_Whole_Fifteen_Minutes_Run_Through_The_Detector_An_Idle_Station_Never_Keys_And_The_First_Transmission_About_To_Go_Past_Fifteen_Minutes_Is_Preceded_By_An_Identification()
     {
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: ten minutes of audio goes through the detector");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: fifteen minutes of audio goes through the detector");
         var d = new IdentDriver(0);
         d.RunTo(6 * 48000);
         d.SendToEveryone(1);
@@ -447,16 +447,60 @@ public class StationIdentificationClockTests
         long identStart = d.Air[0].Start;
         d.RunTo(d.Air[1].End + 48000);
         d.SendToEveryone(2);
-        d.RunTo(identStart + 28_800_000 + (60L * 48000));
-        d.Air.Should().HaveCount(3, "identification, datagram, datagram: an idle station never keys, not at ten minutes and not after");
+        d.RunTo(identStart + 43_200_000 + (60L * 48000));
+        d.Air.Should().HaveCount(3, "identification, datagram, datagram: an idle station never keys, not at fifteen minutes and not after");
         d.Clocks("due").Should().HaveCount(1);
 
         d.SendToEveryone(3);
         d.RunTo(d.Station.SampleCount + (30L * 48000));
         d.Air.Should().HaveCount(5);
-        d.Clocks("due").Last().Should().Be(IdentRequests(d).Last(), "when the first transmission past the ten minutes is about to go");
-        d.Air[3].Start.Should().BeGreaterThanOrEqualTo(identStart + 28_800_000);
+        d.Clocks("due").Last().Should().Be(IdentRequests(d).Last(), "when the first transmission past the fifteen minutes is about to go");
+        d.Air[3].Start.Should().BeGreaterThanOrEqualTo(identStart + 43_200_000);
         d.Air[3].Length.Should().Be(IdentLength("M0LTE"));
+    }
+
+    [Fact]
+    public void A_Host_That_Answers_To_A_Licence_With_Ten_Minutes_Sets_The_Interval_And_It_Is_Counted_From_The_Last_Identification()
+    {
+        var d = new IdentDriver(0);
+        d.Station.IdentificationIntervalSeconds.Should().Be(900, "the design's default is fifteen minutes of active operation");
+        d.Station.IdentificationIntervalSeconds = 600;
+        d.Station.IdentificationInterval.Should().Be(28_800_000, "ten minutes on the sample clock");
+
+        d.RunTo(6 * 48000);
+        d.SendToEveryone(1);
+        RunUntilAir(d, 2);
+        long identStart = d.Air[0].Start;
+
+        // Nine minutes later, a transmission is covered by the identification.
+        d.RunTo(identStart + (9 * 60L * 48000));
+        d.SendToEveryone(2);
+        RunUntilAir(d, 3);
+        d.Clocks("due").Should().ContainSingle();
+
+        // Past ten minutes, the next transmission is preceded by an identification.
+        d.RunTo(identStart + (10 * 60L * 48000) + 4800);
+        d.SendToEveryone(3);
+        d.RunTo(identStart + (12 * 60L * 48000));
+        d.Clocks("due").Should().HaveCount(2);
+        d.Air.Should().HaveCount(5);
+        d.Air[3].Length.Should().Be(IdentLength("M0LTE"), "the identification goes first");
+    }
+
+    [Fact]
+    public void An_Interval_Outside_One_Second_To_A_Day_Is_Refused_And_One_After_Transmitting_Is_Refused()
+    {
+        var d = new IdentDriver(0);
+        foreach (double bad in new[] { 0.5, 86401, double.NaN, double.PositiveInfinity })
+        {
+            d.Station.Invoking(s => s.IdentificationIntervalSeconds = bad).Should().Throw<ArgumentOutOfRangeException>();
+        }
+
+        d.Station.IdentificationIntervalSeconds = 600;
+        d.RunTo(6 * 48000);
+        d.SendToEveryone(1);
+        RunUntilAir(d, 2);
+        d.Station.Invoking(s => s.IdentificationIntervalSeconds = 900).Should().Throw<InvalidOperationException>("the station has transmitted");
     }
 
     private static int IdentLength(string callsign)

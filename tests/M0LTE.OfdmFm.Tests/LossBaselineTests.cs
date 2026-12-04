@@ -15,6 +15,11 @@ public abstract class LossBaselineBase
     protected static void Baseline(string id)
     {
         Hostile.Gate();
+        if (Environment.GetEnvironmentVariable("SM_LOSS_ID") is { Length: > 0 } only && only != id)
+        {
+            return;
+        }
+
         LossSpec spec = Specs[id];
         Hostile.Say($"LOSSHEAD id={spec.Id} group={spec.Group} title={spec.Title}");
         foreach (int seed in LossScenarios.Seeds)

@@ -22,8 +22,14 @@ public abstract class LossBaselineBase
 
         LossSpec spec = Specs[id];
         Hostile.Say($"LOSSHEAD id={spec.Id} group={spec.Group} title={spec.Title}");
+        int onlySeed = int.TryParse(Environment.GetEnvironmentVariable("SM_LOSS_SEED"), out int one) ? one : 0;
         foreach (int seed in LossScenarios.Seeds)
         {
+            if (onlySeed != 0 && seed != onlySeed)
+            {
+                continue;
+            }
+
             LossRun r = LossScenarios.Run(spec, seed);
             Hostile.Say(r.Line());
             Hostile.Say(r.TruthLine());

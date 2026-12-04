@@ -4,8 +4,9 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// Identify first (library 0.3.0): the announced tail, the host telling the station when it last identified, and two cold stations on the simulated channel. The rule's order (identification, then the transmission that made it due;
-/// a lone report first, the identification after it) is in <see cref="StationIdentificationClockTests"/>.
+/// Identify first: the payload, the host telling the station when it last identified, and two cold stations on the simulated channel. There is no Morse tail, so the identification burst is the whole
+/// identification and the payload never carries the retired Tail item; a Tail item heard from an older station is still honoured. The rule's order (identification, then the transmission that made it
+/// due; a lone report first, the identification after it) is in <see cref="StationIdentificationClockTests"/>.
 /// </summary>
 public class StationIdentifyFirstTests
 {
@@ -13,15 +14,10 @@ public class StationIdentifyFirstTests
 
     // ---- the item ----
 
-    /// <summary>The identification payload of station 1 (id C0DE0001, callsign M0LTE) as the station builds it, with the tail the host announced.</summary>
-    private static string IdentPayload(double? tail)
+    /// <summary>The identification payload of station 1 (id C0DE0001, callsign M0LTE) as the station builds it.</summary>
+    private static string IdentPayload()
     {
         var d = new IdentDriver(0);
-        if (tail is { } t)
-        {
-            d.Station.SetIdentificationTail(t);
-        }
-
         byte[]? payload = null;
         d.Station.IdentificationPayloadBuilt = p => payload = p;
         d.RunTo(6 * Second);
@@ -32,35 +28,11 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void With_No_Tail_The_Payload_Is_The_Callsign_The_Capability_Word_And_The_Station_Id()
+    public void The_Payload_Is_The_Callsign_The_Capability_Word_And_The_Station_Id_And_Never_A_Tail()
     {
-        // Callsign M0LTE, capability word 1 (revision 0, measures soundings), then the station id item with C0DE0001.
+        // Callsign M0LTE, capability word 1 (revision 0, measures soundings), then the station id item with C0DE0001. No Tail item (tag 3): there is no Morse tail.
         const string Vector = "054D304C544500010104C0DE0001";
-        IdentPayload(null).Should().Be(Vector);
-        IdentPayload(0).Should().Be(Vector, "a tail of zero is no tail");
-    }
-
-    [Theory]
-    [InlineData(5.3, "35")]
-    [InlineData(0.3, "03")]
-    [InlineData(0.01, "01")]
-    [InlineData(10.0, "64")]
-    [InlineData(25.5, "FF")]
-    public void A_Tail_Is_Carried_In_Tenths_Of_A_Second_Rounded_Up_In_One_Item_With_Tag_3_After_The_Station_Id(double seconds, string tenths)
-    {
-        IdentPayload(seconds).Should().Be("054D304C544500010104C0DE0001" + "0301" + tenths);
-    }
-
-    [Theory]
-    [InlineData(-0.1)]
-    [InlineData(25.6)]
-    [InlineData(double.NaN)]
-    [InlineData(double.PositiveInfinity)]
-    [InlineData(double.NegativeInfinity)]
-    public void A_Tail_That_Is_Negative_Or_Over_The_Limit_Is_Rejected(double seconds)
-    {
-        var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0LTE");
-        station.Invoking(s => s.SetIdentificationTail(seconds)).Should().Throw<ArgumentOutOfRangeException>();
+        IdentPayload().Should().Be(Vector);
     }
 
     [Fact]
@@ -237,7 +209,7 @@ public class StationIdentifyFirstTests
             station.Push(stream.AsSpan(at, Math.Min(4800, stream.Length - at)));
         }
 
-        tap.Texts.Should().Contain(t => t.StartsWith("Holding all traffic until ", StringComparison.Ordinal) && t.EndsWith(": station 5 is sending its callsign after its identification", StringComparison.Ordinal));
+        tap.Texts.Should().Contain(t => t.StartsWith("Holding all traffic until ", StringComparison.Ordinal) && t.EndsWith(": station 5 announced it goes on sending after its identification", StringComparison.Ordinal));
     }
 
     // ---- the identifying station: late TransmitEnded ----
@@ -245,8 +217,8 @@ public class StationIdentifyFirstTests
     [Fact]
     public void The_Stations_Own_Data_Waits_For_The_End_Of_A_Late_Ended_Identification_And_Then_Goes_Straight_On()
     {
+        // A host that keys a Morse transmission of its own straight after the burst reports the end when the keyup really ends, not when the burst does.
         var d = new IdentDriver(0) { TailSamples = 8 * Second };
-        d.Station.SetIdentificationTail(8);
         d.RunTo(6 * Second);
         d.SendToEveryone(1);
         d.RunTo(40 * Second);
@@ -365,28 +337,32 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void Real_Figures_Told_3_Minutes_Ago_Nothing_Is_Due_For_7_Minutes_Then_It_Is_And_11_Minutes_Ago_It_Is_Due_At_The_First_Transmission()
+    public void Real_Figures_Told_3_Minutes_Ago_Nothing_Is_Due_For_12_Minutes_Then_It_Is_And_16_Minutes_Ago_It_Is_Due_At_The_First_Transmission()
     {
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: seven minutes of audio goes through the detector");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: twelve minutes of audio goes through the detector");
         var d = Scaled(0);
         d.Station.SetLastIdentification(180);
         d.RunTo(6 * Second);
         d.SendToEveryone(1);
-        d.RunTo(400 * Second);
-        d.Air.Should().ContainSingle("3 minutes ago: nothing due for 7 more minutes");
+        d.RunTo(600 * Second);
+        d.Air.Should().ContainSingle("3 minutes ago: nothing due for 12 more minutes");
         d.SendToEveryone(2);
-        d.RunTo(415 * Second);
+        d.RunTo(615 * Second);
         d.Air.Should().HaveCount(2);
-        d.RunTo(430 * Second);
-        d.Clocks("due").Should().BeEmpty("at 400 s the last identification was 580 s ago: still inside the ten minutes");
-        d.RunTo(430 * Second);
+        d.Clocks("due").Should().BeEmpty("at 600 s the last identification was 780 s ago: still inside the fifteen minutes");
+        d.RunTo(700 * Second);
         d.SendToEveryone(3);
-        d.RunTo(450 * Second);
-        d.Air.Should().HaveCount(4, "at 430 s it was 610 s ago: due, so the identification goes first");
+        d.RunTo(720 * Second);
+        d.Air.Should().HaveCount(2, "at 700 s the last identification was 880 s ago: still inside");
+        d.Clocks("due").Should().BeEmpty();
+        d.RunTo(905 * Second);
+        d.SendToEveryone(4);
+        d.RunTo(930 * Second);
+        d.Air.Should().HaveCount(4, "past 900 s the next transmission is preceded by the identification");
         d.Air[2].Length.Should().Be(IdentLength());
 
         var late = Scaled(0);
-        late.Station.SetLastIdentification(660);
+        late.Station.SetLastIdentification(960);
         late.RunTo(6 * Second);
         late.SendToEveryone(1);
         late.RunTo(20 * Second);
@@ -406,29 +382,19 @@ public class StationIdentifyFirstTests
     /// <summary>The seeds the existing eight-seed comparisons use.</summary>
     public static IEnumerable<int> Seeds => [1, 2, 3, 4, 5, 6, 7, 8];
 
-    private const double TailSeconds = 8;
-
     /// <summary>
-    /// A ("M0AAA") and B ("M0BBB"), both cold, connected. A sends B a datagram that asks for a report. When B's identification has been on the air a second, A's host has another datagram for B. The host's Morse of each station is
-    /// 8 s of keyed tone after its identification burst, inside the same transmission. Returns what each did.
+    /// A ("M0AAA") and B ("M0BBB"), both cold, connected. A sends B a datagram that asks for a report. When B's identification has been on the air a second, A's host has another datagram for B. There is no Morse tail:
+    /// the identification burst is the whole identification. Returns what each did.
     /// </summary>
-    internal static (SimChannel Channel, SimNode A, SimNode B) ColdPair(int seed, bool announceTail)
+    internal static (SimChannel Channel, SimNode A, SimNode B) ColdPair(int seed)
     {
         var channel = new SimChannel(4800, seed);
         var a = new Station(1, new Random((seed * 10) + 1), runJobsInline: true).WithIdentity("M0AAA");
         var b = new Station(2, new Random((seed * 10) + 2), runJobsInline: true).WithIdentity("M0BBB");
         a.SoundingsSuspended = true; // this is about identification order, not calibration
         b.SoundingsSuspended = true;
-        if (announceTail)
-        {
-            a.SetIdentificationTail(TailSeconds);
-            b.SetIdentificationTail(TailSeconds);
-        }
-
         SimNode na = channel.Add(a, "A");
         SimNode nb = channel.Add(b, "B");
-        na.IdentificationTailSamples = (int)(TailSeconds * Second);
-        nb.IdentificationTailSamples = (int)(TailSeconds * Second);
         channel.Connect(na, nb, 1.0, 0.004);
         LinkAddress hostB = LinkAddress.FromAscii("HOSTB");
         a.Locate(hostB, 2);
@@ -462,27 +428,27 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void Two_Cold_Stations_Go_Identification_Data_Report_Identification_And_The_Next_Burst_Waits_For_The_Tail_On_Every_Seed()
+    public void Two_Cold_Stations_Go_Identification_Data_Report_Identification_And_The_Next_Burst_Waits_For_The_Identification_On_Every_Seed()
     {
         var table = new List<string>();
         foreach (int seed in Seeds)
         {
-            (SimChannel channel, SimNode a, SimNode b) = ColdPair(seed, announceTail: true);
+            (SimChannel channel, SimNode a, SimNode b) = ColdPair(seed);
             List<(string Who, SimTransmission T, ModemSentKind? Kind)> air = OnAir(a, b);
             string who = string.Join(" ", air.Select(x => x.Who));
             table.Add($"seed {seed}: {who}");
 
-            // A: identification, datagram, datagram. B: report, identification. In this order on the air for the first four, and A's next after B's identification has ended with its Morse.
+            // A: identification, datagram, datagram. B: report, identification. In this order on the air for the first four, and A's next after B's identification has ended. There is no Morse tail, so the burst is the whole identification.
             who.Should().Be("A A B B A", $"seed {seed}: A's identification, A's datagram, B's report, B's identification, A's next");
             a.ModemSent.Select(m => m.Kind).Should().Equal(ModemSentKind.Identification);
             b.ModemSent.Select(m => m.Kind).Should().Equal(ModemSentKind.Report, ModemSentKind.Identification);
             for (int i = 1; i < air.Count; i++)
             {
                 SimTransmission before = air[i - 1].T;
-                air[i].T.Start.Should().BeGreaterThanOrEqualTo(before.Start + before.Length, $"seed {seed}: no two transmissions overlap, including the Morse that follows an identification (transmission {i})");
+                air[i].T.Start.Should().BeGreaterThanOrEqualTo(before.Start + before.Length, $"seed {seed}: no two transmissions overlap (transmission {i})");
             }
 
-            air[3].T.Length.Should().BeGreaterThan(8 * (int)Second, "B's identification burst and its Morse");
+            air[3].T.Length.Should().BeGreaterThan(0, "B's identification burst, and no Morse after it");
 
             // Nothing was lost: B got both datagrams once, each station heard the other's callsign, and A's host was told each of its datagrams went.
             b.Received.Select(r => r.Data).Should().BeEquivalentTo([TestBurst.Datagram(1, 20), TestBurst.Datagram(2, 20)], o => o.WithStrictOrdering(), $"seed {seed}");
@@ -497,9 +463,9 @@ public class StationIdentifyFirstTests
     }
 
     /// <summary>What a cold-pair run came to, for the record: the order on the air, how many transmissions overlapped the one before them, how many of A's two datagrams B received (counted once each) and how many path reports A took in.</summary>
-    internal static string Summary(int seed, bool announceTail)
+    internal static string Summary(int seed)
     {
-        (SimChannel _, SimNode a, SimNode b) = ColdPair(seed, announceTail);
+        (SimChannel _, SimNode a, SimNode b) = ColdPair(seed);
         List<(string Who, SimTransmission T, ModemSentKind? Kind)> air = OnAir(a, b);
         int overlaps = 0;
         for (int i = 1; i < air.Count; i++)
@@ -522,16 +488,9 @@ public class StationIdentifyFirstTests
     }
 
     [Fact]
-    public void The_Same_Run_With_The_Tail_Not_Announced_Is_Printed_For_The_Record()
+    public void The_Run_Is_Printed_For_The_Record()
     {
-        // Control, for the record and not for a claim: the same scenario with the tail not announced (the host's Morse is still on the air).
-        Hostile.Say("two cold stations, tail not announced: " + string.Join("; ", Seeds.Select(seed => Summary(seed, false))));
-    }
-
-    [Fact]
-    public void The_Same_Run_With_The_Tail_Announced_Is_Printed_For_The_Record()
-    {
-        Hostile.Say("two cold stations, tail announced: " + string.Join("; ", Seeds.Select(seed => Summary(seed, true))));
+        Hostile.Say("two cold stations: " + string.Join("; ", Seeds.Select(Summary)));
     }
 
     [Fact]
@@ -539,7 +498,7 @@ public class StationIdentifyFirstTests
     {
         foreach (int seed in Seeds)
         {
-            (SimChannel _, SimNode a, SimNode b) = ColdPair(seed, announceTail: true);
+            (SimChannel _, SimNode a, SimNode b) = ColdPair(seed);
             b.ModemSent.Select(m => m.Kind).Should().Equal([ModemSentKind.Report, ModemSentKind.Identification], $"seed {seed}");
             SimTransmission report = b.Transmissions[0];
             SimTransmission ident = b.Transmissions[1];

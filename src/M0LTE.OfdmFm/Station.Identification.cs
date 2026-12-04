@@ -3,22 +3,26 @@ namespace M0LTE.OfdmFm;
 // Step 7 of docs/station-design.md: the station identifies itself, and learns the callsigns of the stations that do.
 //
 // The rule (it is the host program's existing Morse ident's rule, with the order turned round so that the answer to a first burst finds a quiet channel): an identification is due when the station is about to make a transmission of its own accord
-// (a data burst, an announcement, a notice about a station number) and either it has never identified or ten minutes have passed since its last identification burst started. Nothing else makes one due: there is no timer, and an idle station never keys
-// to identify.
+// (a data burst, an announcement, a notice about a station number) and either it has never identified or fifteen minutes have passed since its last identification burst started. Nothing else makes one due: there is no timer, and an idle station
+// never keys to identify. The default is the design's "about once per 15 minutes of active operation"; a host that answers to a licence which says otherwise sets IdentificationIntervalSeconds before the first transmission.
 //   - About to transmit of its own accord, and an identification is due: the identification goes first, at once and without a fresh wait, and the transmission that made it due follows it without a random wait (one continuous turn).
-//     IdentificationDue is raised at that moment, once. The host sends its Morse inside the identification's own transmission (see SetIdentificationTail) and ends it when the Morse is over.
+//     IdentificationDue is raised at that moment, once.
 //   - A lone report ends and an identification is due: the report went first, because the other station is waiting for exactly that; the identification follows it in the first slot, ahead of anybody's ordinary traffic. A report never waits for an identification.
-//   - About to transmit and the last identification started within ten minutes: nothing is owed. The transmission is covered by that identification.
+//   - About to transmit and the last identification started within the interval: nothing is owed. The transmission is covered by that identification.
 // "Last identification" is when its burst started on the air (TransmitStarted), not when it fell due, so a long wait for the channel does not shorten the next interval. A host that restarts says how long ago it was (SetLastIdentification).
 // An identification owed stays owed, however long the channel is busy, until its burst starts: IdentificationDue is raised once.
-// The announced tail: while the host's Morse follows the burst, the modem cannot hear it as a busy channel, so the burst carries one item with its length and every station that decodes it holds off for that long (HoldForTail).
+// No Morse tail: the burst is the whole identification. A host whose licence needs audible Morse sends it as a transmission of its own, at most once an hour, where the host's policy says so. The retired Tail item is still honoured if an older station sends one.
 
 public sealed partial class Station
 {
     /// <summary>
-    /// Ten minutes of the sample clock, in samples: the interval of the host program's existing Morse ident, which the project owner chose for the modem's own identification (26 November 2026). Fixed, not a setting.
+    /// Fifteen minutes of the sample clock, in samples: the design's "about once per 15 minutes of active operation". A host answers for its licence with
+    /// <see cref="IdentificationIntervalSeconds"/>; this is the default it starts from.
     /// </summary>
-    internal const long IdentificationIntervalSamples = 600L * SampleRate;
+    internal const long IdentificationIntervalSamples = 900L * SampleRate;
+
+    /// <summary>The longest interval a host may set: a day.</summary>
+    internal const double MaxIdentificationIntervalSeconds = 24 * 3600;
 
     /// <summary>A station number's announced tail is honoured at most once in this long, 60 s in samples.</summary>
     internal const long TailHonourSamples = 60L * SampleRate;
@@ -29,7 +33,6 @@ public sealed partial class Station
     private bool _identFirst;
     private bool _straightOnAfterIdent;
     private bool _transmittedYet;
-    private byte _tailTenths;
     private ChannelAccess.Request? _identRequest;
     private float[]? _identAudio;
     private bool _identBuilt;
@@ -38,8 +41,38 @@ public sealed partial class Station
     private long _identificationInterval = IdentificationIntervalSamples;
 
     /// <summary>
-    /// The interval the identification rule uses, in samples. A test's seam: it is <see cref="IdentificationIntervalSamples"/> and a test sets a shorter one so that a run does not push ten minutes of audio. Sound because the interval is read in one place only
-    /// (when a transmission ends) and enters nothing but one comparison; set it before the station first transmits. Not for a host.
+    /// The interval between in-band identification bursts, seconds, counted on the sample clock from the start of the last one. The default is fifteen minutes, the design's
+    /// "about once per 15 minutes of active operation". A host supplies the policy where its licence requires something else (for example ten minutes); this is identification
+    /// policy, not a tuning knob. Set it before the first transmission: a value given after the station has transmitted is refused.
+    /// <para>
+    /// Nothing keys an idle station. The interval only decides whether a transmission the station was going to make anyway is preceded by an identification.
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a finite number of seconds, or outside 1 s to a day.</exception>
+    /// <exception cref="InvalidOperationException">The station has transmitted or an identification has fallen due, or the call is from inside an event handler or a timer action.</exception>
+    public double IdentificationIntervalSeconds
+    {
+        get => _identificationInterval / (double)SampleRate;
+        set
+        {
+            EnsureNotAdvancing();
+            if (!double.IsFinite(value) || value < 1 || value > MaxIdentificationIntervalSeconds)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The identification interval is 1 second to a day.");
+            }
+
+            if (_transmittedYet || _identificationsDue > 0)
+            {
+                throw new InvalidOperationException("The station has transmitted or an identification has fallen due already: set the interval before the first transmission.");
+            }
+
+            _identificationInterval = (long)Math.Round(value * SampleRate);
+        }
+    }
+
+    /// <summary>
+    /// The interval the identification rule uses, in samples. A test's seam: it is <see cref="IdentificationIntervalSamples"/> and a test sets a shorter one so that a run does not push fifteen minutes of audio. Sound because the interval is read in one place only
+    /// (when a transmission is about to go) and enters nothing but one comparison; set it before the station first transmits. Not for a host, which uses <see cref="IdentificationIntervalSeconds"/>.
     /// </summary>
     internal long IdentificationInterval
     {
@@ -63,35 +96,12 @@ public sealed partial class Station
     /// <summary>The sample the last identification burst started at (a negative one if the host said it was before the clock started), or null if none has.</summary>
     internal long? LastIdentificationStart => _lastIdentStart != long.MinValue ? _lastIdentStart : null;
 
-    /// <summary>The longest tail the host can announce, in seconds: a tenth of a second in one byte.</summary>
-    public const double MaxIdentificationTail = 25.5;
-
     /// <summary>The longest "last identified" age the host can give, in seconds: a year.</summary>
     public const double MaxLastIdentificationAge = 365.0 * 86400.0;
 
     /// <summary>
-    /// Tells the station that after each identification burst the host goes on sending for <paramref name="seconds"/> inside the same transmission (its callsign in Morse), and ends the transmission with <see cref="TransmitEnded"/> only when that is over.
-    /// The station announces it in the identification burst, in an item of one byte (tenths of a second, rounded up), so that every station that decodes the burst stays off the channel until the tail has run out. Zero, the default: no item, and the
-    /// burst is the same bytes as a station that does not know the call sends. The host must keep the promise: the station cannot hear the tail.
-    /// A burst already built keeps the tail it was built with. Not for a station that transmits other than as said: a tail of 0 is right for a host that sends no Morse.
-    /// </summary>
-    /// <param name="seconds">0 to <see cref="MaxIdentificationTail"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Negative, not a number, or over <see cref="MaxIdentificationTail"/>.</exception>
-    /// <exception cref="InvalidOperationException">Called from inside an event handler or a timer action.</exception>
-    public void SetIdentificationTail(double seconds)
-    {
-        EnsureNotAdvancing();
-        if (double.IsNaN(seconds) || seconds < 0 || seconds > MaxIdentificationTail)
-        {
-            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "The tail is 0 to 25.5 seconds.");
-        }
-
-        _tailTenths = (byte)Math.Ceiling((seconds * 10.0) - 1e-6);
-    }
-
-    /// <summary>
     /// Tells the station that it last identified <paramref name="secondsAgo"/> seconds ago, for a host that was stopped and started again (the host keeps the time of each identification; the library keeps no time and does no I/O).
-    /// Within ten minutes nothing is due until ten minutes have run from that moment; longer ago, an identification is due at the first transmission, as for a station that never has. Call it before the first <see cref="Send"/> or transmission (a refusal follows a transmission, or an identification that has fallen due and not gone yet); it
+    /// Within the interval nothing is due until it has run from that moment; longer ago, an identification is due at the first transmission, as for a station that never has. Call it before the first <see cref="Send"/> or transmission (a refusal follows a transmission, or an identification that has fallen due and not gone yet); it
     /// can be called again until then and the last call counts. The host learns when an identification went out from <see cref="ModemSent"/> with kind <see cref="ModemSentKind.Identification"/>, raised as the burst goes on air: that is the moment to write down.
     /// (<see cref="IdentificationDue"/> says only that one is owed.)
     /// </summary>
@@ -235,12 +245,6 @@ public sealed partial class Station
             _identItems[items++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
         }
 
-        if (_tailTenths > 0)
-        {
-            _tailItemValue[0] = _tailTenths;
-            _identItems[items++] = new ExtensionItem(PayloadCodec.TailTag, _tailItemValue);
-        }
-
         int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, items), _payload);
         IdentificationPayloadBuilt?.Invoke(_payload.AsSpan(0, length).ToArray());
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
@@ -324,7 +328,7 @@ public sealed partial class Station
             }
         }
 
-        // A tail is honoured from an identification burst proper, not from a notice about a station number, and from one number at most once in a minute: a station that keeps sending the item cannot keep the channel closed.
+        // A Tail item is no longer sent. One from an older station is still honoured, from an identification burst proper and not from a notice about a station number, and from one number at most once in a minute: a station that keeps sending the item cannot keep the channel closed.
         while (!notice && tail.TryNext(out byte tag, out ReadOnlySpan<byte> value))
         {
             if (tag == PayloadCodec.TailTag && value.Length == PayloadCodec.TailBytes && value[0] != 0)

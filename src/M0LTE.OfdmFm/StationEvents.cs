@@ -125,8 +125,9 @@ public readonly record struct IdentificationDueEvent(double Seconds);
 public readonly record struct TransmitRequestEvent(long Id, ReadOnlyMemory<float> Samples, long EarliestSample)
 {
     /// <summary>
-    /// True when this request is the station's identification burst. A host that follows the burst with its own signal (a callsign in Morse, see <see cref="Station.SetIdentificationTail"/>) appends it to this transmission and no other:
-    /// a report can be asked for after <see cref="Station.IdentificationDue"/> is raised and before the identification, so the order of requests does not say which one it is.
+    /// True when this request is the station's identification burst. A host can tell which request is the identification when it raises an event about one; the request carries only the burst, because
+    /// there is no Morse tail. A host that sends audible Morse under its own licence policy sends it as a transmission of its own, timed from this one.
+    /// A report can be asked for after <see cref="Station.IdentificationDue"/> is raised and before the identification, so the order of requests does not say which one it is.
     /// </summary>
     public bool Identification { get; init; }
 }

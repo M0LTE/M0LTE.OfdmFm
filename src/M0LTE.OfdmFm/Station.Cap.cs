@@ -20,12 +20,14 @@ public sealed partial class Station
 
     /// <summary>
     /// The occupied bandwidth the station's radio signal may not exceed, kHz: the ITU's 99 percent power bandwidth (Radio Regulations 1.153),
-    /// measured over the whole burst with its opening. Absent (the default) is no cap, as the station has always been. It is not a channel
+    /// measured over the whole burst and over its opening, which is the widest window of a burst and is sent on a wider band than the payload for most
+    /// formats. Absent (the default) is no cap, as the station has always been. It is not a channel
     /// spacing: on 12.5 kHz channel spacing an emission is normally 11 kHz wide (11K0), and on 25 kHz spacing 16 kHz (16K0), so an operator on
     /// 12.5 kHz sets 11, not 12.5.
     /// <para>
-    /// The station holds every burst it renders to the limit the cap leaves its band: a band that does not fit even at drive 0 is not used, and a
-    /// band that does is used with the format's own drive clamped to what fits. The limits are announced to neighbours in the Transmit item, so a
+    /// The station holds every burst it renders to the limit the cap leaves its band, and the limit is the lower of what the payload band and the
+    /// opening band fit: a band that does not fit even at drive 0 is not used, and a band that does is used with the format's own drive clamped to what
+    /// fits. The limits are announced to neighbours in the Transmit item, so a
     /// station that knows them judges formats at the drive they leave and leaves out a band they do not use. The figure is unverified until the transmitter's deviation is calibrated: the table is
     /// built for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
     /// </para>

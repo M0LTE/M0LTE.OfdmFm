@@ -123,6 +123,14 @@ public static partial class StandardFormats
         return Table[number];
     }
 
+    /// <summary>The training and header symbols the format's opening uses: the part of the burst before its payload. Internal: the cap's window check.</summary>
+    internal static int OpeningSymbols(int number) => Describe(number).Opening switch
+    {
+        FormatOpening.Full => 2,
+        FormatOpening.UpTo3000Hz => 5,
+        _ => 9,
+    };
+
     /// <summary>The information bits a burst of this format carries in this many payload symbols (the check included): the whole of 8 bits that fit.</summary>
     public static int InfoBits(int number, int payloadSymbols)
     {

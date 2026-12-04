@@ -1,6 +1,6 @@
 # The occupied-bandwidth cap
 
-Status: built (#887, slice 1), with the join to calibration from slice 2 (#54). One optional setting, a table of occupied bandwidth, a clamp on every burst, and a Transmit item that tells neighbours what the station will use. The figure is unverified until the transmitter's deviation is calibrated and verified once a neighbour's sounding supplies it; the trace says which.
+Status: built (#887, slice 1), with the join to calibration from slice 2 (#54) and the opening window of every burst. One optional setting, a table of occupied bandwidth, a clamp on every burst, and a Transmit item that tells neighbours what the station will use. The figure is unverified until the transmitter's deviation is calibrated and verified once a neighbour's sounding supplies it; the trace says which.
 
 ## What it is
 
@@ -12,20 +12,22 @@ It is not a channel spacing and not a mask. A spacing is not a limit until someo
 
 The library holds the 99 percent occupied bandwidth of a burst against its standard band and its root mean square deviation, measured from an FM model over the whole burst with the opening included, plus a 0.7 kHz guard for how far the model read under a bench measurement and 0.35 kHz for the spread between formats at one band and drive. The proof found up to 0.33 kHz of that spread on a pair of radios with measured audio responses. The points are in `OccupiedBandwidth.cs` and the measurement that produced them is `CapTableLabTests` (`SM_CAP_LAB=1`).
 
+The table is a whole-burst figure, and the cap must hold over every window of a burst. The opening is the widest window: the renderer sends it on a wider band than the payload, all 333 carriers up to 8 kHz for the formats above 3 kHz, up to 3 kHz for the 3 and 2 kHz bands and up to 1.5 kHz for the 1 and 1.5 kHz bands. An RF check of a measured narrow FM data port, whose transmitter is linear to full scale, found that the payload row is not an upper bound on the opening: the first 88 ms of a 4 or 5 kHz burst measured 12.6 to 15.3 and 12.8 to 17.2 kHz against payload rows of 9.9 to 12.5 and 10.7 to 15.9, while the 8 kHz band's row at the same drive covered it within 0.2 to 0.95 kHz. The 2 kHz band opens on 3 kHz and measured 0 to 0.2 kHz over its payload row; the 1.5 kHz identification holds. The cap therefore uses the higher of the payload band's figure and the opening band's figure.
+
 The model was checked at 5.85 kHz of full-scale peak deviation. A station with a calibration from a neighbour (slice 2, on main) uses its measured peak deviation, and the cap is then true in measured kHz and its trace says the cap is verified; a station without one assumes 5.85, moves the lookup along the same curve, and its trace says the cap is unverified:
 
 ```
 Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated
 ```
 
-A band's limit is the highest whole total drive whose figure, both margins included, is no more than the cap. A band that does not fit even at drive 0 is not used. The limits are worked out again when a calibration arrives or ages out. With the assumed deviation:
+A band's limit is the highest whole total drive whose figure, both margins included, is no more than the cap over the payload band and over the opening band. A band that does not fit even at drive 0 is not used. The opening is on a wider band than the payload for every band but the 8 and 1.5 kHz ones, so it sets the limit in the 6.5, 5, 4, 2 and 1 kHz bands. The 4 and 5 kHz bands, and the 6.5 kHz one, are not used under an 11 kHz cap because their openings are on the 8 kHz band; a narrower opening (#991) would restore them. The limits are worked out again when a calibration arrives or ages out. With the assumed deviation:
 
 | cap | 8 kHz | 6.5 kHz | 5 kHz | 4 kHz | 3 kHz | 2 kHz | 1.5 kHz | 1 kHz |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 11 kHz | not used | not used | +0 | +1 | +2 | +2 | +2 | +3 |
-| 16 kHz | +3 | +5 | +6 | +7 | +9 | +9 | +9 | +9 |
+| 11 kHz | not used | not used | not used | not used | +2 | +2 | +2 | +2 |
+| 16 kHz | +3 | +3 | +3 | +3 | +9 | +9 | +9 | +9 |
 
-Total drive is a format's own drive plus any advised offset. In this slice there is no offset, so a format whose own drive is above its band's limit is rendered at the limit: the 4 kHz band's +6 dB robust formats go at +1 under an 11 kHz cap, for example. A station that has no report and no offset to apply still sends the most robust format it can use, clamped, rather than choosing nothing.
+Total drive is a format's own drive plus any advised offset. In this slice there is no offset, so a format whose own drive is above its band's limit is rendered at the limit: the 4 kHz band's +6 dB robust formats go at +3 under a 16 kHz cap, for example. A station that has no report and no offset to apply still sends the most robust format it can use, clamped, rather than choosing nothing.
 
 The figures, in kHz with the guard, at the assumed deviation:
 
@@ -50,19 +52,19 @@ An older station shows no item and is treated that way. It may recommend a forma
 
 ## What the cap costs
 
-The cap is a fact about the licence, not a tuning choice, so its cost is recorded rather than optimised away. The proof is the simulator's unlike-radio cases and the 17-scenario loss baseline at no cap, 11 kHz and 16 kHz, seeds 1 to 8: every burst measured with the same FM model against the cap, the delivered count and rate recorded per scenario, and a pair with one end ignoring the item shown to still deliver. `OccupiedBandwidthCapProofTests` (`SM_MASK_GATE=1`) runs it and prints every figure; the results are below.
+The cap is a fact about the licence, not a tuning choice, so its cost is recorded rather than optimised away. The proof is the simulator's unlike-radio cases and the 20-scenario loss baseline at no cap, 11 kHz and 16 kHz, seeds 1 to 8: every burst measured with the same FM model against the cap, over the whole burst and over its opening, the delivered count and rate recorded per scenario, and a pair with one end ignoring the item shown to still deliver. `OccupiedBandwidthCapProofTests` (`SM_MASK_GATE=1`) runs it and prints every figure; the results are below.
 
 ## Results
 
-`SM_MASK_GATE=1 dotnet run --project tests/M0LTE.OfdmFm.Tests -- -class "M0LTE.OfdmFm.Tests.CapProof*"` runs the unlike-radio cases and the 20-scenario loss baseline (the 17 baseline scenarios and the three measured-channel ones) at no cap, 11 kHz and 16 kHz, seeds 1 to 8. Every burst was measured with the same FM model at 5.85 kHz full-scale deviation, on the station's own samples after the host's level and the sound card and before the radio's audio filters. The widest burst in any capped run is the largest figure any station reached.
+`SM_MASK_GATE=1 dotnet run --project tests/M0LTE.OfdmFm.Tests -- -class "M0LTE.OfdmFm.Tests.CapProof*"` runs the unlike-radio cases and the 20-scenario loss baseline (the 17 baseline scenarios and the three measured-channel ones) at no cap, 11 kHz and 16 kHz, seeds 1 to 8. Every burst was measured with the same FM model at 5.85 kHz full-scale deviation, on the station's own samples after the host's level and the sound card and before the radio's audio filters, over the whole burst and over its opening; the widest window in any capped run is the largest figure any station reached.
 
-| cap | unlike delivered | unlike mean settled rate | loss delivered | bursts lost to another station | widest burst |
+| cap | unlike delivered | unlike mean settled rate | loss delivered | bursts lost to another station | widest window |
 |---|---:|---:|---:|---:|---:|
 | none | 6127 of 7488 | 35.0 kbit/s | 8339 of 10448 | 802 | not measured |
-| 11 kHz | 6161 of 7488 | 21.9 kbit/s | 8328 of 10448 | 1013 | 10.78 kHz |
-| 16 kHz | 6260 of 7488 | 33.8 kbit/s | 8275 of 10448 | 801 | 15.56 kHz |
+| 11 kHz | 6848 of 7488 | 11.8 kbit/s | 8272 of 10448 | 1090 | 10.36 kHz |
+| 16 kHz | 6856 of 7488 | 33.6 kbit/s | 8100 of 10448 | 794 | 14.99 kHz |
 
-The 11 kHz cap is the one with a price: a wide path drops from 70.4 to 43.3 kbit/s because the 8 and 6.5 kHz bands do not fit, and bursts lost to another station rise from 802 to 1013 overall, almost all of it in the flutter scenarios, where longer bursts meet the fade more often. Delivered is the same overall. The worst per-scenario falls are impulses-heavy at 343 to 270 (-21.3 percent), the sensitivity with a measured transmit response at each end at 408 to 357 (-12.5 percent), three impulses at 372 to 335 (-9.9 percent) and flutter at 3 Hz, depth 0.9, at 261 to 243 (-6.9 percent); the rest are within 3 percent either way. The 16 kHz cap is nearly free: delivered 8339 to 8275 (-0.8 percent), overlap unchanged, and the worst falls are flutter at 3 Hz, depth 0.9, at 261 to 229 (-12.3 percent) and 20 Hz, depth 0.9, at 265 to 240 (-9.4 percent).
+The 11 kHz cap is the one with a price: the mean settled rate on the unlike cases halves, from 35.0 to 11.8 kbit/s, because the 8, 6.5, 5 and 4 kHz bands do not fit once their openings count. The narrower bands are more robust there, so unlike delivered rises from 6127 to 6848 of 7488, and loss delivered falls only from 8339 to 8272 of 10448. Bursts lost to another station rise from 802 to 1090, almost all in the flutter scenarios, where longer bursts meet the fade more often. The 16 kHz cap is nearly free overall: delivered 8100 of 10448 (-2.9 percent), overlap 794 against 802, the unlike mean rate 33.6 against 35.0, and the widest window 14.99 kHz. The per-scenario falls are larger than the totals: against no cap the worst are three impulses at 372 to 313 (-15.9 percent) and impulses-heavy at 343 to 305 (-11.1) under 11 kHz, and flutter at 3 Hz, depth 0.9, at 261 to 217 (-16.9), step 12 dB at 449 to 377 (-16.0) and flutter sweep, depth 0.9, at 261 to 240 (-8.0) under 16 kHz. The 11 kHz cap improves some of the same impulsive cases that the 16 kHz cap worsens, because the 3 kHz band keeps its +6 dB robust formats where the 4 and 5 kHz bands' are clamped to +3. Several others move by 3 to 8 percent either way; the per-seed page has every figure. #991's narrower opening would remove the clamp and restore the 4 and 5 kHz bands under both caps.
 
 The join itself is proven by `CalibrationCapTests` (seeds 1 to 8; these run ungated): a station at 5.2 kHz per full scale, capped at 11 kHz, sounds a class 1 anchor, takes its 5.20 kHz figure from the answer, works its limits out as `LimitsFor(11, 5.2)`, re-announces them, and every burst it sends stays at or under 11.01 kHz measured at its true 5.2 kHz; its trace says the cap is verified. With soundings suspended it keeps `LimitsFor(11, 5.85)`, sends even lower drives, and says unverified. A station with a figure but no cap announces every band at the highest drive rather than zero.
 

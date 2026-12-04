@@ -98,7 +98,7 @@ internal sealed record UnlikeDirection(
 }
 
 /// <summary>One case over one seed.</summary>
-internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0);
+internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0);
 
 /// <summary>
 /// The cases of packet-net/pdn-soundmodem#978 as they are run, not as they should be. Two stations, one sample clock, a host that offers one 30 byte datagram
@@ -255,7 +255,9 @@ internal static class UnlikeRadioCase
             Direction(rig, 1, 0, offered[1], refused[1]),
             detail ? [.. trace] : [.. trace.Where(l => l.Contains("could not decode", StringComparison.Ordinal) || l.Contains("No answer from", StringComparison.Ordinal) || l.Contains("not decoded", StringComparison.Ordinal)).Take(12)],
             rig.Nodes[0].PeakOccupiedBandwidthKhz,
-            rig.Nodes[1].PeakOccupiedBandwidthKhz);
+            rig.Nodes[1].PeakOccupiedBandwidthKhz,
+            rig.Nodes[0].PeakOccupiedWindowKhz,
+            rig.Nodes[1].PeakOccupiedWindowKhz);
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)

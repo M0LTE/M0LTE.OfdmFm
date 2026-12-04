@@ -41,6 +41,9 @@ internal sealed class BenchRecording
     /// <summary>Datagrams received.</summary>
     public int Received { get; private set; }
 
+    /// <summary>The datagrams received, as text where the host's own protocol is text: in the order the events were raised.</summary>
+    public List<string> Payloads { get; } = [];
+
     /// <summary>Trace lines saying a burst was heard and decoded ("Heard ...").</summary>
     public int HeardLines => Lines.Count(l => l.Text.StartsWith("Heard ", StringComparison.Ordinal));
 
@@ -95,7 +98,11 @@ internal sealed class BenchRecording
         station.CandidateJudged = (index, opening, read, at) => r.Judged.Add((index, opening, read, at));
         station.BurstKnown = (now, until) => r.Holds.Add((now, until));
         station.CandidateFound = (index, opening, peak) => r.Found.Add((index, opening, peak));
-        station.Received += _ => r.Received++;
+        station.Received += e =>
+        {
+            r.Received++;
+            r.Payloads.Add(Encoding.UTF8.GetString(e.Datagram.Span));
+        };
         station.Identified += e =>
         {
             r.Identified++;

@@ -1,0 +1,19 @@
+file,format,rate_kbit,baseline,text_fragment,bytes,what
+unlike-160.wav,160,0.35,decoded,ladder format 160 try 1,23,narrow data port: lowest rung
+unlike-174.wav,174,1.98,decoded,ladder format 174 try 1,23,narrow data port: measured ceiling
+unlike-175-ok.wav,175,2.24,decoded,ladder format 175 try 1,23,narrow data port: marginal rung, first send
+unlike-175-fail.wav,175,2.24,failed,ladder format 175 try 2,23,narrow data port: marginal rung, second send
+unlike-176-fail.wav,176,2.54,failed,ladder format 176 try 1,23,narrow data port: above the ceiling
+unlike-180-fail.wav,180,4.17,failed,ladder format 180 try 1,23,narrow data port: above the ceiling
+flat-160.wav,160,0.35,decoded,ladder format 160 try 1,30,flat discriminator on IQ: lowest rung
+flat-184.wav,184,6.84,decoded,ladder format 184 try 1,30,flat discriminator on IQ: measured ceiling
+flat-188-fail.wav,188,11.22,failed,ladder format 188 try 1,30,flat discriminator on IQ: above the ceiling
+flat-191-fail.wav,191,16.28,failed,ladder format 191 try 1,30,flat discriminator on IQ: above the ceiling
+full-188.wav,188,11.22,decoded,ladder3 format 188 try 1,31,full drive: 2 kHz band
+full-122.wav,122,18.43,decoded,ladder3 format 122 try 1,31,full drive: 4 kHz band, best rate
+full-189-a.wav,189,12.70,failed,ladder3 format 189 try 1,31,full drive: boundary, first send
+full-189-b.wav,189,12.70,decoded,ladder3 format 189 try 2,31,full drive: boundary, second send
+full-190-fail.wav,190,14.38,failed,ladder3 format 190 try 1,31,full drive: above the boundary
+full-90-fail.wav,90,23.33,failed,ladder3 format 90 try 1,30,full drive: 5 kHz band
+oneway-192.wav,192,0.25,decoded,one way test 1,26,one-way run: datagram
+oneway-ident.wav,192,0.25,identified,,0,one-way run: identification

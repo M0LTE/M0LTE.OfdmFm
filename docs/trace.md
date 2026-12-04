@@ -264,5 +264,5 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Flow | `Occupied bandwidth capped at 11 kHz` | The host set the occupied-bandwidth cap. |
 | Flow | `Occupied bandwidth cap removed` | The host took the cap away. |
 | Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from the assumed deviation, not a measured one. Said once for each setting of the cap. |
-| Flow | `Occupied bandwidth cap of 11 kHz now uses 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and announced. Said once for each calibrated figure. |
+| Flow | `Occupied bandwidth cap of 11 kHz is verified: 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and verified, and announced. Said once for each calibrated figure. |
 | Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |

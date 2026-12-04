@@ -107,7 +107,10 @@ public sealed partial class Station
             return false;
         }
 
-        _ownTransmitLimits.WriteBytes(_transmitItemValue.AsSpan(0, TransmitLimits.BandBytes));
+        // A station with a figure but no cap announces every band at the highest drive: the receiver must not read the
+        // item's zero (from an unknown set of limits) as a limit of drive 0.
+        TransmitLimits limits = _ownTransmitLimits.Known ? _ownTransmitLimits : TransmitLimits.AllBands(TransmitLimits.Highest);
+        limits.WriteBytes(_transmitItemValue.AsSpan(0, TransmitLimits.BandBytes));
         Span<byte> tail = _transmitItemValue.AsSpan(TransmitLimits.BandBytes);
         if (OwnDeviationKhz is { } khz)
         {
@@ -215,6 +218,10 @@ public sealed partial class Station
 
         return LinkAdaptation.Footing(format, opening) - (spec.DriveDb - drive);
     }
+
+    /// <summary>What a neighbour last announced in its Transmit item, for tests.</summary>
+    internal TransmitLimits TransmitLimitsOf(int station) =>
+        _link.TryGetNeighbour(station, out LinkNeighbour? nb) && nb is not null ? nb.TransmitLimits : TransmitLimits.Unknown;
 
     /// <summary>A neighbour announced its transmit limits: keep them, and bring the recommendation for it within them.</summary>
     private void HeardTransmitLimits(int sender, ExtensionReader items, double now)

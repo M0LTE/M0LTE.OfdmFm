@@ -1,6 +1,6 @@
 # The occupied-bandwidth cap
 
-Status: built (#887, slice 1). One optional setting, a table of occupied bandwidth, a clamp on every burst, and a Transmit item that tells neighbours what the station will use. The figure is unverified until the transmitter's deviation is calibrated; that is slice 2, and the trace says so.
+Status: built (#887, slice 1), with the join to calibration from slice 2 (#54). One optional setting, a table of occupied bandwidth, a clamp on every burst, and a Transmit item that tells neighbours what the station will use. The figure is unverified until the transmitter's deviation is calibrated and verified once a neighbour's sounding supplies it; the trace says which.
 
 ## What it is
 
@@ -12,7 +12,7 @@ It is not a channel spacing and not a mask. A spacing is not a limit until someo
 
 The library holds the 99 percent occupied bandwidth of a burst against its standard band and its root mean square deviation, measured from an FM model over the whole burst with the opening included, plus a 0.7 kHz guard for how far the model read under a bench measurement and 0.35 kHz for the spread between formats at one band and drive. The proof found up to 0.33 kHz of that spread on a pair of radios with measured audio responses. The points are in `OccupiedBandwidth.cs` and the measurement that produced them is `CapTableLabTests` (`SM_CAP_LAB=1`).
 
-The model was checked at 5.85 kHz of full-scale peak deviation. A station with a calibration from a neighbour (slice 2, on main) uses its measured peak deviation, and the cap is then true in measured kHz; a station without one assumes 5.85, moves the lookup along the same curve, and its trace says the cap is unverified:
+The model was checked at 5.85 kHz of full-scale peak deviation. A station with a calibration from a neighbour (slice 2, on main) uses its measured peak deviation, and the cap is then true in measured kHz and its trace says the cap is verified; a station without one assumes 5.85, moves the lookup along the same curve, and its trace says the cap is unverified:
 
 ```
 Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated
@@ -63,6 +63,8 @@ The cap is a fact about the licence, not a tuning choice, so its cost is recorde
 | 16 kHz | 6260 of 7488 | 33.8 kbit/s | 8275 of 10448 | 801 | 15.56 kHz |
 
 The 11 kHz cap is the one with a price: a wide path drops from 70.4 to 43.3 kbit/s because the 8 and 6.5 kHz bands do not fit, and bursts lost to another station rise from 802 to 1013 overall, almost all of it in the flutter scenarios, where longer bursts meet the fade more often. Delivered is the same overall. The worst per-scenario falls are impulses-heavy at 343 to 270 (-21.3 percent), the sensitivity with a measured transmit response at each end at 408 to 357 (-12.5 percent), three impulses at 372 to 335 (-9.9 percent) and flutter at 3 Hz, depth 0.9, at 261 to 243 (-6.9 percent); the rest are within 3 percent either way. The 16 kHz cap is nearly free: delivered 8339 to 8275 (-0.8 percent), overlap unchanged, and the worst falls are flutter at 3 Hz, depth 0.9, at 261 to 229 (-12.3 percent) and 20 Hz, depth 0.9, at 265 to 240 (-9.4 percent).
+
+The join itself is proven by `CalibrationCapTests` (seeds 1 to 8; these run ungated): a station at 5.2 kHz per full scale, capped at 11 kHz, sounds a class 1 anchor, takes its 5.20 kHz figure from the answer, works its limits out as `LimitsFor(11, 5.2)`, re-announces them, and every burst it sends stays at or under 11.01 kHz measured at its true 5.2 kHz; its trace says the cap is verified. With soundings suspended it keeps `LimitsFor(11, 5.85)`, sends even lower drives, and says unverified. A station with a figure but no cap announces every band at the highest drive rather than zero.
 
 Every seed of every case is in [`occupied-bandwidth-cap-by-seed.md`](occupied-bandwidth-cap-by-seed.md). The cap is off by default, so the no-cap column is today's station and none of these costs is paid unless an operator sets one.
 

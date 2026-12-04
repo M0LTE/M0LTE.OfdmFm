@@ -44,6 +44,11 @@ public class RealRadioCorpusTests
         new("full-190-fail", 190, false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
         new("full-90-fail", 90, false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),
 
+        // A ping reply at the top rung, 62.2 kbit/s, on two Tait radios: 28 to 32 dB of signal and the burst still failed. The
+        // opening measured 5.8 dB of GMI margin, and the last two payload symbols fell 5 to 7 dB below the first two while the
+        // audio level and the clock stayed put: a fast fade inside a short 1024-QAM block, not clipping, timing or the clock.
+        new("toprate-62-fail", 30, false, null, 32, false, "bench ping reply, a fast fade inside the top rung"),
+
         // A one-way run at the first-contact format: an identification and a datagram.
         new("oneway-ident", 192, false, null, 0, true, "identification, 0.25 kbit/s"),
         new("oneway-192", 192, true, "one way test 1", 26, false, "one-way datagram, 0.25 kbit/s"),

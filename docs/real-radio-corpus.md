@@ -2,7 +2,7 @@
 
 The design goals put replayable real-radio captures in acceptance (goal 22), and the eight fixed seeds are a regression gate, not proof of reliability. `RealRadioCorpusTests` replays a corpus of short captures, each cut around one burst from a recording made on real radios, and holds the library to what the sending station's log says went out: the burst found, its header read, the datagram decoded or not, and its length and a fragment of its text. The library at 0.5.5 is the baseline: a burst that decodes today must keep decoding, and a burst that fails today is recorded as failing so that a change which decodes it shows.
 
-The corpus is 18 clips, 3.9 MB in all, at 48 kHz, 16-bit mono, in `tests/M0LTE.OfdmFm.Tests/Recordings/real-radio/`. Each clip has 0.5 s of lead-in before its burst and 0.9 s after it, so the detector has the frame it needs, and no more. The recordings come from a two-station field trial on 6 m and from a public web receiver's IQ tap in the same area. They are described here by their path and their radio behaviour, never by where they were or who was there.
+The corpus is 19 clips, 4.1 MB in all, at 48 kHz, 16-bit mono, in `tests/M0LTE.OfdmFm.Tests/Recordings/real-radio/`. Each clip has 0.5 s of lead-in before its burst and 0.9 s after it, so the detector has the frame it needs, and no more. The recordings come from a two-station field trial on 6 m and from a public web receiver's IQ tap in the same area. They are described here by their path and their radio behaviour, never by where they were or who was there.
 
 ## The recordings these were cut from
 
@@ -38,6 +38,7 @@ The clips are cut by the burst's first sample as the library finds it in the who
 | `full-90-fail` | the same | 90 | 23.33 | failed | the 5 kHz band, the wide failing case |
 | `oneway-192` | one-way run, quiet path | 192 | 0.25 | decoded | a datagram at the first-contact format |
 | `oneway-ident` | the same | 192 | 0.25 | identified | an identification burst, no datagram |
+| `toprate-62-fail` | two Tait radios on the bench, 28 to 32 dB, 1024-QAM | 30 | 62.2 | failed | the top rung with a fast fade inside the burst: the opening measured 5.8 dB of GMI margin, and the last two payload symbols fell 5 to 7 dB below the first two while the audio level and the clock stayed put |
 
 The expected text is a fragment of the sent datagram, enough to identify it, with the sender's own prefix and any callsign left out, and the byte count is the one the send log gives. That is so that the capture, the manifest and the test name no site and no callsign. `manifest.csv` in the same directory has the same fields for a reader adding a clip.
 

@@ -17,3 +17,4 @@ full-190-fail.wav,190,14.38,failed,ladder3 format 190 try 1,31,full drive: above
 full-90-fail.wav,90,23.33,failed,ladder3 format 90 try 1,30,full drive: 5 kHz band
 oneway-192.wav,192,0.25,decoded,one way test 1,26,one-way run: datagram
 oneway-ident.wav,192,0.25,identified,,0,one-way run: identification
+toprate-62-fail.wav,30,62.20,failed,,32,bench ping reply: a fast fade inside the top rung

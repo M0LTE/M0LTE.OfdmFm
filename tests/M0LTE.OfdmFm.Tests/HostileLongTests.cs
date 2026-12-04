@@ -331,7 +331,8 @@ public class HostileLongTests
         HostileScenarios.Cut cut = HostileScenarios.PathCut(HostileScenarios.Default, 1);
         HostileScenarios.Cut control = HostileScenarios.PathCut(HostileScenarios.Default, 1, cutIt: false);
         Hostile.Say("control (no cut): " + HostileScenarios.Describe(control));
-        control.MaxSilencesA.Should().BeLessThan(cut.MaxSilencesA);
+        Hostile.Say($"most queries in a row from A to B: {control.MostQueriesA} without the cut, {cut.MostQueriesA} with it");
+        control.MostQueriesA.Should().BeLessThan(cut.MostQueriesA, "the cut is what makes A query B");
         control.AToBCut.Split(',').Last().Should().NotBe(StandardFormats.FirstContact.ToString());
     }
 }

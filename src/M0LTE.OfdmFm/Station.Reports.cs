@@ -106,6 +106,16 @@ public sealed partial class Station
     private readonly bool[] _queryPending = new bool[64];
 
     /// <summary>
+    /// The most queries sent to a neighbour in a row before the station stops asking and sends its traffic again (packet-net/pdn-soundmodem#998): 6, the query whose wait first reaches the 60 s ceiling (2, 4, 8, 16, 32, then 60 s).
+    /// The design makes the ceiling what keeps a path that has gone from being queried for ever, so the ceiling's wait is the last. A dead path costs six header-only bursts over about two minutes and then nothing until the host sends again;
+    /// an older station that ignores the query bit has its traffic held for those two minutes and not until its address is forgotten.
+    /// </summary>
+    internal const int QueryAttemptsMax = 6;
+
+    /// <summary>For a test: whether a query to station <paramref name="who"/> is in progress, which holds the datagrams for it in the queue.</summary>
+    internal bool QueryOutstanding(int who) => _queryAttempt[who] > 0;
+
+    /// <summary>
     /// A test's seam: while set, a burst that goes unanswered owes no query and counts no silence, so that a test of sending or access is not disturbed by the adaptation. Not for a host, which cannot switch the query off.
     /// </summary>
     internal bool QueriesSuspended { get; set; }
@@ -378,7 +388,7 @@ public sealed partial class Station
         RequestReportCheck();
     }
 
-    /// <summary>A burst from the station was heard: it has answered, so no query is owed and the next one starts from the first wait again.</summary>
+    /// <summary>A report from the station was heard (a lone report, or a prelude that gave a recommendation): it has answered, so no query is owed and the next one starts from the first wait again.</summary>
     private void ClearQuery(int who)
     {
         if (_queryAttempt[who] == 0)
@@ -386,16 +396,8 @@ public sealed partial class Station
             return;
         }
 
-        _queryAttempt[who] = 0;
-        _queryPending[who] = false;
         bool sent = _querySent[who];
-        _querySent[who] = false;
-        if (_owedSlots[who] is { Active: true, Kind: OwedKind.Query })
-        {
-            _owedSlots[who].Active = false;
-            EnsureReportRequest();
-        }
-
+        ResetQuery(who);
         if (sent)
         {
             QueriesAnswered++;
@@ -403,6 +405,41 @@ public sealed partial class Station
             {
                 Flow(TraceText.QueryAnswered(StationName(who)));
             }
+        }
+
+        EnsureDataRequest();
+    }
+
+    /// <summary>
+    /// Ends any query to station <paramref name="who"/>: answered, given up after <see cref="QueryAttemptsMax"/>, or the station forgotten. Nothing more is owed or awaited for it, and the datagrams held for it may go again.
+    /// </summary>
+    private void ResetQuery(int who)
+    {
+        _queryAttempt[who] = 0;
+        _queryPending[who] = false;
+        _querySent[who] = false;
+        for (int i = _answerChecks.Count - 1; i >= 0; i--)
+        {
+            if (_answerChecks[i].Dest == who && _answerChecks[i].Attempt > 0)
+            {
+                _answerChecks.RemoveAt(i);
+            }
+        }
+
+        if (_owedSlots[who] is { Active: true, Kind: OwedKind.Query })
+        {
+            _owedSlots[who].Active = false;
+            EnsureReportRequest();
+        }
+    }
+
+    /// <summary>The query to <paramref name="who"/> went unanswered <see cref="QueryAttemptsMax"/> times: stop asking and let its datagrams go again, at the format the rules choose.</summary>
+    private void GiveUpQuery(int who)
+    {
+        ResetQuery(who);
+        if (WantsFlow())
+        {
+            Flow(TraceText.QueryGaveUp(StationName(who), QueryAttemptsMax));
         }
 
         EnsureDataRequest();
@@ -640,8 +677,9 @@ public sealed partial class Station
                 return false;
             }
 
-            // A query or its answer must go out even when this station has nothing to recommend yet (it has never decoded a burst from the neighbour, or the measurement is stale): it carries the format it would send at, which is the best guess it has.
-            format = choice.Format;
+            // A query or its answer must go out even when this station has nothing to recommend yet (it has never decoded a burst from the neighbour). The receiver takes the format field as a measurement, so it carries the
+            // first-contact format, the most robust: the format this station would send at describes the other direction and nobody has measured this one (packet-net/pdn-soundmodem#998).
+            format = StandardFormats.FirstContact;
         }
 
         RaiseLinkState(dest, now); // what this station has told them may have changed

@@ -171,6 +171,47 @@ public class LinkAdaptationTests
         nb.EffectiveMargin.Should().BeGreaterThan(nb.Margin, "the format choice sees the margin plus the flutter term");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_Format_That_Keeps_Failing_With_Flutter_Or_Isolated_Symbols_Is_Held_Against_The_Path_On_The_Third_Failure(bool isolated)
+    {
+        // packet-net/pdn-soundmodem#998: neither row moves the estimate, the margin or the cap, so without a limit the recommendation never changes and the link keeps failing at it.
+        var station = new LinkAdaptation(1);
+        double[] good = StationVectorFile.Profile(3).ToArray();
+        for (int i = 0; i < 4; i++)
+        {
+            station.HeardDataClassified(2, 1, 20, true, good, i, 0.0, false, null, null, LossClass.Decoded);
+        }
+
+        station.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        int recommended = nb!.Recommended!.Value;
+
+        // Four opening symbols, then twelve payload symbols: either the last third twice as bad as the first (flutter), or one symbol far out of a clean payload (isolated).
+        double[] miss = isolated
+            ? [0.3, 0.3, 0.3, 0.3, 1, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1, 1]
+            : [0.3, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5, 0.5, 1, 1, 1, 1, 2, 2, 2, 2];
+        LossClass expected = isolated ? LossClass.IsolatedSymbols : LossClass.Flutter;
+        var rows = new List<LossClass>();
+        double t = 100.0;
+        for (int i = 0; i < 3; i++)
+        {
+            t += 5;
+            LossClass row = station.Classify(2, recommended, false, good, miss, 4, false, t);
+            rows.Add(row);
+            station.HeardDataClassified(2, 1, recommended, false, good, t, LinkAdaptation.Footing(recommended, opening: true), false, null, null, row);
+        }
+
+        rows.Take(2).Should().Equal(expected, expected);
+        rows[2].Should().BeOneOf([LossClass.WeakerPath, LossClass.TooAmbitious], "the third is put down to the path");
+        nb.Cap.Should().NotBeNull("the third failure is held against the path");
+        StandardFormats.Rate(nb.Recommended!.Value).Should().BeLessThan(StandardFormats.Rate(recommended), "the format steps down");
+
+        // A burst that decodes starts the count again.
+        station.HeardDataClassified(2, 1, nb.Recommended!.Value, true, good, t + 5, 0.0, false, null, null, LossClass.Decoded);
+        station.Classify(2, recommended, false, good, miss, 4, false, t + 10).Should().Be(expected);
+    }
+
     [Fact]
     public void Calls_On_A_Station_That_Is_Known_Do_Not_Allocate()
     {

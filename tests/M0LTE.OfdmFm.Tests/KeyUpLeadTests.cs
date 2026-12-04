@@ -111,4 +111,31 @@ public class KeyUpLeadTests
         lead.MinimumMilliseconds.Should().BeApproximately(-20, 0.1);
         Hostile.Say($"three leads: {Hostile.F(lead.MinimumMilliseconds)} to {Hostile.F(lead.MaximumMilliseconds)} ms, median {Hostile.F(lead.MedianMilliseconds)}");
     }
+
+    [Fact]
+    public void Only_the_latest_256_leads_are_kept_and_recording_more_allocates_nothing()
+    {
+        // packet-net/pdn-soundmodem#998: the leads were a list that grew by one entry per header for ever, on the audio thread.
+        var station = new Station(1, new Random(1), runJobsInline: true);
+        for (int i = 0; i < Station.KeyUpKept; i++)
+        {
+            station.RecordKeyUpLead(5, i * 48);
+        }
+
+        int next = Station.KeyUpKept;
+        Action more = () =>
+        {
+            for (int i = 0; i < 300; i++)
+            {
+                station.RecordKeyUpLead(5, next++ * 48);
+            }
+        };
+        AllocationMeasure.Minimum(more).Should().Be(0, "the ring is fixed once the sender is known");
+
+        SenderKeyUp lead = station.KeyUpLeads.Should().ContainSingle().Subject;
+        lead.Measured.Should().Be(next, "every lead is counted");
+        lead.MaximumMilliseconds.Should().Be(next - 1);
+        lead.MinimumMilliseconds.Should().Be(next - Station.KeyUpKept, "only the latest 256 are kept");
+        lead.MedianMilliseconds.Should().Be(next - (Station.KeyUpKept / 2) - 0.5);
+    }
 }

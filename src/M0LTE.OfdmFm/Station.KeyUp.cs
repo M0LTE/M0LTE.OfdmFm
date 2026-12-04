@@ -63,12 +63,12 @@ public sealed partial class Station
                     continue;
                 }
 
-                int[] sorted = [.. stats.Samples];
+                int[] sorted = stats.Recent.AsSpan(0, Math.Min(stats.Count, KeyUpKept)).ToArray();
                 Array.Sort(sorted);
                 double median = sorted.Length % 2 == 1
                     ? sorted[sorted.Length / 2]
                     : (sorted[(sorted.Length / 2) - 1] + (double)sorted[sorted.Length / 2]) / 2;
-                list.Add(new SenderKeyUp(key, sorted.Length, stats.Unmeasured, sorted[0] / 48.0, median / 48.0, sorted[^1] / 48.0));
+                list.Add(new SenderKeyUp(key, stats.Count, stats.Unmeasured, sorted[0] / 48.0, median / 48.0, sorted[^1] / 48.0));
             }
 
             return list;
@@ -132,13 +132,7 @@ public sealed partial class Station
     /// </summary>
     private void NoteKeyUpLead(long start, int sender)
     {
-        if (!_keyUps.TryGetValue(sender, out KeyUpFor? stats))
-        {
-            stats = new KeyUpFor();
-            _keyUps[sender] = stats;
-            _keyUpOrder.Add(sender);
-        }
-
+        KeyUpFor stats = KeyUpStats(sender);
         long edge = CarrierEdgeFor(start);
         int lead = edge < 0 ? int.MinValue : (int)(start - edge);
         if (lead == int.MinValue || Math.Abs(lead) > KeyUpWindow)
@@ -152,20 +146,60 @@ public sealed partial class Station
             return;
         }
 
-        stats.Samples.Add(lead);
+        stats.Add(lead);
         if (WantsDetail())
         {
             Detail(TraceText.KeyUpLead(StationName(sender), lead / 48.0));
         }
     }
 
-    /// <summary>One sender's measured leads in samples, and how many of its bursts could not be measured.</summary>
+    /// <summary>The leads kept per sender for the smallest, middle and largest: the latest 256. Older ones are counted and no longer kept, so a station heard for weeks holds a fixed amount and the audio thread never grows a list.</summary>
+    internal const int KeyUpKept = 256;
+
+    /// <summary>A station number has changed hands or been forgotten: the leads measured for it were someone else's, or are stale, and go.</summary>
+    private void ForgetKeyUps(int who)
+    {
+        if (_keyUps.Remove(who))
+        {
+            _keyUpOrder.Remove(who);
+        }
+    }
+
+    /// <summary>For a test: records a measured lead of <paramref name="lead"/> samples for <paramref name="sender"/>, as a decoded burst's header does.</summary>
+    internal void RecordKeyUpLead(int sender, int lead) => KeyUpStats(sender).Add(lead);
+
+    /// <summary>The record for <paramref name="sender"/>, made the first time it is heard (the only allocation, as for its neighbour record).</summary>
+    private KeyUpFor KeyUpStats(int sender)
+    {
+        if (!_keyUps.TryGetValue(sender, out KeyUpFor? stats))
+        {
+            stats = new KeyUpFor();
+            _keyUps[sender] = stats;
+            _keyUpOrder.Add(sender);
+        }
+
+        return stats;
+    }
+
+    /// <summary>One sender's measured leads in samples (the latest <see cref="KeyUpKept"/>, in a ring), how many were measured in all, and how many of its bursts could not be measured.</summary>
     private sealed class KeyUpFor
     {
-        public List<int> Samples { get; } = [];
+        public int[] Recent { get; } = new int[KeyUpKept];
 
         public int Unmeasured { get; set; }
 
-        public int Count => Samples.Count;
+        public int Count { get; private set; }
+
+        private int _next;
+
+        public void Add(int lead)
+        {
+            Recent[_next] = lead;
+            _next = (_next + 1) % KeyUpKept;
+            if (Count < int.MaxValue)
+            {
+                Count++;
+            }
+        }
     }
 }

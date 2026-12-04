@@ -492,4 +492,34 @@ public class CarrierSenseTests
         Hostile.Say($"host authority gone: quiet {b.Station.CarrierSenseQuiet}, ready {b.Station.CarrierSenseReady}, band {b.Station.CarrierSenseBandDb:0.0}, floor {b.Station.CarrierSenseFloorDb:0.0}, changes {string.Join(",", b.BusyChanges.Select(x => x.Busy))}");
         b.BusyChanges.Should().Contain(x => x.Busy, "the carrier is still there and the audio now decides");
     }
+
+    [Fact]
+    public void A_sample_that_is_not_a_number_does_not_stop_the_sense_seeing_a_carrier()
+    {
+        // packet-net/pdn-soundmodem#998: one NaN went into the band filter's state and both averages, and the band never read quiet again.
+        var s = new Station(new Random(1), runJobsInline: true);
+        var noise = new Random(5);
+        float[] Audio(double seconds, double rms)
+        {
+            var x = new float[(int)(seconds * Station.SampleRate)];
+            for (int i = 0; i < x.Length; i++)
+            {
+                x[i] = (float)((noise.NextDouble() * 2 - 1) * rms * Math.Sqrt(3));
+            }
+
+            return x;
+        }
+
+        s.Push(Audio(10, Open.HissRms));
+        s.CarrierSenseReady.Should().BeTrue("10 s of hiss is a floor");
+        float[] hit = Audio(0.1, Open.HissRms);
+        hit[100] = float.NaN;
+        hit[200] = float.PositiveInfinity;
+        s.Push(hit);
+        s.Push(Audio(1, Open.HissRms));
+        s.CarrierSenseQuiet.Should().BeFalse();
+        s.Push(Audio(0.5, Open.ResidualRms));
+        double.IsFinite(s.CarrierSenseBandDb).Should().BeTrue();
+        s.CarrierSenseQuiet.Should().BeTrue("the receiver's hiss went quiet: a carrier");
+    }
 }

@@ -748,4 +748,33 @@ public class StationNumbersTests
             datagrams.Should().ContainSingle().Which.Should().Equal(TestBurst.Datagram(1, 20), $"seed {seed}: it went as a burst to everyone");
         }
     }
+
+    [Fact]
+    public void A_Number_That_Changes_Hands_Takes_Its_Query_And_Its_Key_Up_Leads_With_It()
+    {
+        // packet-net/pdn-soundmodem#998: a query in progress to the number held its datagrams for good once the number changed hands, and the new holder inherited the old one's key-up leads.
+        uint key = LinkAddress.FromAscii("ADDR5").Key;
+        TestBurst dataFrom5 = TestBurst.Data(5, 0, StandardFormats.FirstContact, [TestBurst.Datagram(1, 20)], from: [key]);
+        var lone = new Lone(20, 0x22222222u, 1);
+        lone.Run(6);
+        lone.Hear(Ident(5, 0x1111AAAA), 1);
+        lone.Hear(dataFrom5, 1);
+        lone.Station.LocatedNow(LinkAddress.FromAscii("ADDR5")).Should().Be(5);
+        lone.Station.KeyUpLeads.Should().ContainSingle("the number's bursts were timed");
+
+        lone.Station.Send(TestBurst.Datagram(2, 20), LinkAddress.FromAscii("ADDR5"), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), reportWanted: true).Should().Be(SendResult.Accepted);
+        lone.RunUntilRequests(1);
+        lone.Play(0);
+        lone.RunUntilRequests(2);
+        lone.Play(1);
+        lone.Station.QueriesSent.Should().Be(1, "nothing answered the burst, so a query went");
+        lone.Station.QueryOutstanding(5).Should().BeTrue();
+
+        // Past the receiver's mute after its own transmission, the number is heard with another id.
+        lone.Run(1);
+        lone.Hear(Ident(5, 0x2222BBBB), 1);
+        lone.Station.IdHeardOn(5).Should().Be(0x2222BBBBu);
+        lone.Station.QueryOutstanding(5).Should().BeFalse("the station queried is no longer there");
+        lone.Station.KeyUpLeads.Should().BeEmpty("the leads were the old holder's");
+    }
 }

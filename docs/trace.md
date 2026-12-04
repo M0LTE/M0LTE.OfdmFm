@@ -120,7 +120,8 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Sent GB7RDG-1 a query: asking for a report` | The query went on air. |
 | Detail | `Waiting up to 2 s for a query's answer from GB7RDG-1` | The query ended. The wait doubles each time, from 2 s up to a minute. |
 | Flow | `No answer from GB7RDG-1 to the query: asking again, 2` | The query went unanswered within its wait. The next one waits twice as long. |
-| Flow | `Heard from GB7RDG-1: the query was answered` | A header was heard from the station after a query, so the path is there. |
+| Flow | `Heard from GB7RDG-1: the query was answered` | A report was heard from the station after a query (a lone report, or a data burst whose prelude gave a recommendation), so the path is there. |
+| Flow | `No answer from GB7RDG-1 to 6 queries: sending its traffic again` | The query whose wait reached a minute went unanswered too. The station stops asking, and the datagrams held for that station go again. |
 | Detail | `Waiting up to 6.96 s for an answer from GB7RDG-1` | A burst that asked for a report ended. The wait is 3 s plus twice the burst's time on air without its lead-in, so it is shorter than "Sent" suggests. |
 | Detail | `Heard from GB7RDG-1 within the wait: no query needed` | The wait ran out and something had been heard from the station in time. |
 

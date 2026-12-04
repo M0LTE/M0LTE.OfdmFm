@@ -1321,6 +1321,7 @@ public sealed partial class Station
             if (mine && prelude.Recommended is int recommended)
             {
                 RaisePathReport(sender, recommended, prelude.Failed, now);
+                ClearQuery(sender); // a prelude that gives a recommendation is a report, and answers a query
             }
 
             if (valid && (mine || everyone))
@@ -1663,6 +1664,8 @@ public sealed partial class Station
     /// </summary>
     private void ForgetAddressesAt(int who, double now, ForgetWhy why)
     {
+        ResetQuery(who);
+        ForgetKeyUps(who);
         _affected.Clear();
         for (int i = 0; i < _queueList.Count; i++)
         {

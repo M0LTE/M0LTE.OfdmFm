@@ -41,13 +41,13 @@ public class OccupiedBandwidthCapTests
         TransmitLimits limits = OccupiedBandwidth.LimitsFor(11.0, PeakDeviationKhz);
 
         limits.MaxDrive(0).Should().Be(TransmitLimits.NotUsed, "the 8 kHz band does not fit at drive 0");
-        limits.MaxDrive(1).Should().Be(TransmitLimits.NotUsed, "the 6.5 kHz band does not fit at drive 0");
-        limits.MaxDrive(2).Should().Be(0, "the 5 kHz band fits only at its own drive");
-        limits.MaxDrive(3).Should().Be(1, "the 4 kHz band has one decibel");
+        limits.MaxDrive(1).Should().Be(TransmitLimits.NotUsed, "the 6.5 kHz band's opening is on 8 kHz, which does not fit");
+        limits.MaxDrive(2).Should().Be(TransmitLimits.NotUsed, "the 5 kHz band's opening is on 8 kHz, which does not fit");
+        limits.MaxDrive(3).Should().Be(TransmitLimits.NotUsed, "the 4 kHz band's opening is on 8 kHz, which does not fit");
         limits.MaxDrive(4).Should().Be(2, "the 3 kHz band has two");
-        limits.MaxDrive(5).Should().Be(2, "the 2 kHz band has two");
+        limits.MaxDrive(5).Should().Be(2, "the 2 kHz band opens on 3 kHz and has two");
         limits.MaxDrive(6).Should().Be(2, "the 1.5 kHz band has two");
-        limits.MaxDrive(7).Should().Be(3, "the 1 kHz band has three");
+        limits.MaxDrive(7).Should().Be(2, "the 1 kHz band opens on 1.5 kHz and has two");
 
         PinTheLimit(limits, 11.0);
     }
@@ -58,9 +58,9 @@ public class OccupiedBandwidthCapTests
         TransmitLimits limits = OccupiedBandwidth.LimitsFor(16.0, PeakDeviationKhz);
 
         limits.MaxDrive(0).Should().Be(3);
-        limits.MaxDrive(1).Should().Be(5);
-        limits.MaxDrive(2).Should().Be(6);
-        limits.MaxDrive(3).Should().Be(7);
+        limits.MaxDrive(1).Should().Be(3, "the 6.5 kHz band's opening is on 8 kHz");
+        limits.MaxDrive(2).Should().Be(3, "the 5 kHz band's opening is on 8 kHz");
+        limits.MaxDrive(3).Should().Be(3, "the 4 kHz band's opening is on 8 kHz");
         limits.MaxDrive(4).Should().Be(9);
         limits.MaxDrive(5).Should().Be(9);
         limits.MaxDrive(6).Should().Be(9);
@@ -81,14 +81,82 @@ public class OccupiedBandwidthCapTests
             int limit = limits.MaxDrive(band);
             if (limit == TransmitLimits.NotUsed)
             {
-                OccupiedBandwidth.KhzAt(band, OccupiedBandwidth.RmsDeviationKhz(0, PeakDeviationKhz)).Should().BeGreaterThan(capKhz);
+                OccupiedBandwidth.BurstKhzAt(band, 0, PeakDeviationKhz).Should().BeGreaterThan(capKhz, "band {0} fits neither its payload nor its opening at drive 0", band);
                 continue;
             }
 
-            OccupiedBandwidth.KhzAt(band, OccupiedBandwidth.RmsDeviationKhz(limit, PeakDeviationKhz)).Should().BeLessThanOrEqualTo(capKhz + 1e-9);
+            OccupiedBandwidth.BurstKhzAt(band, limit, PeakDeviationKhz).Should().BeLessThanOrEqualTo(capKhz + 1e-9, "band {0} fits both windows at its limit", band);
             if (limit < TransmitLimits.Highest)
             {
-                OccupiedBandwidth.KhzAt(band, OccupiedBandwidth.RmsDeviationKhz(limit + 1, PeakDeviationKhz)).Should().BeGreaterThan(capKhz);
+                OccupiedBandwidth.BurstKhzAt(band, limit + 1, PeakDeviationKhz).Should().BeGreaterThan(capKhz, "band {0} does not fit both windows one decibel higher", band);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_opening_band_is_the_one_the_renderer_uses()
+    {
+        for (int band = 0; band < 8; band++)
+        {
+            int expected = band <= 3 ? 0 : band <= 5 ? 4 : 6;
+            OccupiedBandwidth.OpeningBand(band).Should().Be(expected, "band {0}", band);
+        }
+
+        for (int n = 0; n < StandardFormats.Count; n++)
+        {
+            FormatSpec spec = StandardFormats.Describe(n);
+            int fromOpening = spec.Opening switch
+            {
+                FormatOpening.Full => 0,
+                FormatOpening.UpTo3000Hz => 4,
+                _ => 6,
+            };
+            OccupiedBandwidth.OpeningBand(spec.Band).Should().Be(fromOpening, "format {0}'s opening band", n);
+            StandardFormats.OpeningSymbols(n).Should().Be(spec.Opening switch
+            {
+                FormatOpening.Full => 2,
+                FormatOpening.UpTo3000Hz => 5,
+                _ => 9,
+            }, "format {0}'s training and header symbols", n);
+        }
+    }
+
+    [Fact]
+    public void A_burst_at_its_bands_limit_holds_the_cap_over_its_opening()
+    {
+        foreach (double cap in new[] { 11.0, 16.0 })
+        {
+            TransmitLimits limits = OccupiedBandwidth.LimitsFor(cap, PeakDeviationKhz);
+            for (int band = 0; band < 8; band++)
+            {
+                byte limit = limits.MaxDrive(band);
+                if (limit == TransmitLimits.NotUsed)
+                {
+                    continue;
+                }
+
+                int format = band * StandardFormats.Rungs;
+                var renderer = new BurstRenderer { MaxDriveDb = limit };
+                byte[] datagram = SimRig.Datagram(1, 30);
+                byte[] packed = new byte[200_000];
+                int length = PayloadCodec.Pack(new PayloadPrelude(false, null, false, null), [new ReadOnlyMemory<byte>(datagram)], packed);
+                BurstHeader header = BurstHeader.Data(1, 2, format, 64, 0);
+                float[] audio = new float[renderer.SamplesFor(format, 64)];
+                renderer.RenderData(header, packed.AsSpan(0, length), audio);
+
+                int lead = renderer.LeadSamples;
+                var body = new double[audio.Length - lead];
+                for (int i = 0; i < body.Length; i++)
+                {
+                    body[i] = audio[lead + i];
+                }
+
+                int openingSamples = StandardFormats.OpeningSymbols(format) * BurstRenderer.SymbolSamples;
+                double opening = PeakHandlingLab.FmOccupiedKhz(body, PeakDeviationKhz * 1000.0, 0, openingSamples);
+                double whole = PeakHandlingLab.FmOccupiedKhz(body, PeakDeviationKhz * 1000.0);
+                Hostile.Say($"CAPWINDOW cap={cap:F0} band={band} limit={limit} fmt={format} opening={opening:F2} whole={whole:F2}");
+                opening.Should().BeLessThanOrEqualTo(cap + 0.25, "cap {0} kHz, band {1}: the opening window is inside it", cap, band);
+                whole.Should().BeLessThanOrEqualTo(cap + 0.25, "cap {0} kHz, band {1}: the whole burst is inside it", cap, band);
             }
         }
     }
@@ -198,6 +266,8 @@ public class OccupiedBandwidthCapTests
         rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeGreaterThan(0, "the station transmitted");
         rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeLessThanOrEqualTo(11.0, "no burst may be wider than the cap");
         rig.Nodes[1].PeakOccupiedBandwidthKhz.Should().BeLessThanOrEqualTo(11.0, "a report from a capped station is inside it too");
+        rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.0, "no window of a burst, the opening included, may be wider than the cap");
+        rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.0, "a report's opening is inside the cap too");
     }
 
     [Fact]
@@ -234,7 +304,7 @@ public class OccupiedBandwidthCapTests
         link.HeardReport(2, 31, failed: false, now: 0);
 
         LinkChoice choice = link.Choose(2, 0);
-        StandardFormats.Describe(choice.Format).Band.Should().Be(2, "the 5 kHz band is the widest an 11 kHz cap uses");
+        StandardFormats.Describe(choice.Format).Band.Should().Be(4, "the 3 kHz band is the widest an 11 kHz cap uses");
         StandardFormats.Rate(choice.Format).Should().BeLessThanOrEqualTo(StandardFormats.Rate(31), "never faster than what it was told");
         choice.Format.Should().NotBe(StandardFormats.FirstContact, "the slowest format is not a substitute for a band the cap does not use");
     }
@@ -254,7 +324,7 @@ public class OccupiedBandwidthCapTests
         station.HeardTransmitLimits(2, limits, 25);
         int after = station.ReportFor(2)!.Value;
         limits.BandUsable(StandardFormats.Describe(after).Band).Should().BeTrue("the 8 and 6.5 kHz bands are not used under 11 kHz");
-        StandardFormats.Describe(after).Band.Should().BeGreaterThanOrEqualTo(2, "the 8 and 6.5 kHz bands are not used under 11 kHz");
+        StandardFormats.Describe(after).Band.Should().BeGreaterThanOrEqualTo(4, "the 8, 6.5, 5 and 4 kHz bands are not used under 11 kHz");
         int band = StandardFormats.Describe(after).Band;
         limits.EffectiveDrive(after).Should().BeLessThanOrEqualTo(limits.MaxDrive(band), "the sender will render it at no more than the band's limit");
     }

@@ -53,6 +53,7 @@ public class CalibrationCapTests
         lines.Should().Contain(l => l.Contains("is verified", StringComparison.Ordinal) && l.Contains("5.2", StringComparison.Ordinal), "the trace says the cap is verified in measured kHz");
         rig.Nodes[1].PeakOccupiedBandwidthKhz.Should().BeGreaterThan(0, "B transmitted");
         rig.Nodes[1].PeakOccupiedBandwidthKhz.Should().BeLessThanOrEqualTo(11.01, "every burst is inside the cap at B's true 5.2 kHz peak deviation");
+        rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.01, "every window, the opening included, is inside the cap at B's true 5.2 kHz peak deviation");
     }
 
     [Fact]
@@ -77,6 +78,7 @@ public class CalibrationCapTests
 
         lines.Should().Contain(l => l.Contains("is unverified", StringComparison.Ordinal), "the trace says the cap is unverified");
         rig.Nodes[1].PeakOccupiedBandwidthKhz.Should().BeLessThanOrEqualTo(11.01, "the assumed figure is higher than the true one, so the cap is safely held");
+        rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.01, "the assumed figure covers every window, the opening included");
     }
 
     [Fact]

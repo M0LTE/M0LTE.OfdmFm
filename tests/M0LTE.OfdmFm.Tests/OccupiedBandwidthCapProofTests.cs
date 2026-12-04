@@ -28,9 +28,11 @@ internal static class CapProof
             {
                 run.PeakOccupiedKhzOne.Should().BeLessThanOrEqualTo(c + 0.01, $"{UnlikeRadioCase.Name(kind)}, seed {seed}: station 1's every burst is inside the cap");
                 run.PeakOccupiedKhzTwo.Should().BeLessThanOrEqualTo(c + 0.01, $"{UnlikeRadioCase.Name(kind)}, seed {seed}: station 2's every burst is inside the cap");
+                run.PeakOccupiedWindowKhzOne.Should().BeLessThanOrEqualTo(c + 0.01, $"{UnlikeRadioCase.Name(kind)}, seed {seed}: station 1's every window, the opening included, is inside the cap");
+                run.PeakOccupiedWindowKhzTwo.Should().BeLessThanOrEqualTo(c + 0.01, $"{UnlikeRadioCase.Name(kind)}, seed {seed}: station 2's every window, the opening included, is inside the cap");
             }
 
-            peak = Math.Max(peak, Math.Max(run.PeakOccupiedKhzOne, run.PeakOccupiedKhzTwo));
+            peak = Math.Max(peak, Math.Max(run.PeakOccupiedWindowKhzOne, run.PeakOccupiedWindowKhzTwo));
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
                 delivered += d.Delivered;
@@ -58,15 +60,16 @@ internal static class CapProof
             if (cap is double c)
             {
                 run.PeakOccupiedKhz.Should().BeLessThanOrEqualTo(c + 0.01, $"{spec.Id}, seed {seed}: every burst is inside the cap");
+                run.PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(c + 0.01, $"{spec.Id}, seed {seed}: every window, the opening included, is inside the cap");
             }
 
-            peak = Math.Max(peak, run.PeakOccupiedKhz);
+            peak = Math.Max(peak, run.PeakOccupiedWindowKhz);
             delivered += run.Delivered;
             offered += run.Offered;
             overlap += run.Causes[(int)LossCause.OtherStation];
             run.Duplicates.Should().Be(0, $"{spec.Id}, seed {seed}: no burst's datagram is delivered twice");
             run.DeliveredTwice.Should().Be(0, $"{spec.Id}, seed {seed}: no datagram arrives twice");
-            Hostile.Say($"CAPPROOF loss seed {spec.Id} cap={label} seed={seed} delivered={run.Delivered}/{run.Offered} overlap={run.Causes[(int)LossCause.OtherStation]} peak={run.PeakOccupiedKhz:F2}");
+            Hostile.Say($"CAPPROOF loss seed {spec.Id} cap={label} seed={seed} delivered={run.Delivered}/{run.Offered} overlap={run.Causes[(int)LossCause.OtherStation]} peak={run.PeakOccupiedWindowKhz:F2}");
         }
 
         Hostile.Say($"CAPPROOF loss {spec.Id} cap={label} delivered={delivered}/{offered} overlap={overlap} peak={peak:F2}");

@@ -119,6 +119,12 @@ internal sealed class SimNode
     /// <summary>The largest occupied bandwidth <see cref="CapMeterPeakDeviationKhz"/> measured over the bursts radiated, kHz; 0 before one.</summary>
     public double PeakOccupiedBandwidthKhz { get; internal set; }
 
+    /// <summary>
+    /// The largest occupied bandwidth <see cref="CapMeterPeakDeviationKhz"/> measured over any window of the bursts radiated, kHz: the whole burst and
+    /// its opening, which is the widest part. 0 before one. The cap must hold over every window, not only over the average (packet-net/pdn-soundmodem#887).
+    /// </summary>
+    public double PeakOccupiedWindowKhz { get; internal set; }
+
     /// <summary>Keep a copy of every burst's samples as the radio deviated them, for a test that measures them itself. Off by default.</summary>
     public bool KeepTransmittedAudio { get; set; }
 
@@ -1163,7 +1169,19 @@ internal sealed class SimChannel
                 samples[i] = tx[i];
             }
 
-            n.PeakOccupiedBandwidthKhz = Math.Max(n.PeakOccupiedBandwidthKhz, PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0));
+            double whole = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0);
+            n.PeakOccupiedBandwidthKhz = Math.Max(n.PeakOccupiedBandwidthKhz, whole);
+            n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, whole);
+
+            // The opening is the widest window of a burst: the cap must hold over it too. Its length is the format's opening shape.
+            int format = n.ModemSent.Count > modemSentBefore ? n.ModemSent[^1].Format : StandardFormats.FirstContact;
+            int lead = BurstRenderer.DefaultLeadSamples;
+            int opening = StandardFormats.OpeningSymbols(format) * BurstRenderer.SymbolSamples;
+            if (lead + opening <= samples.Length)
+            {
+                double openingKhz = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0, lead, opening);
+                n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, openingKhz);
+            }
         }
 
         if (n.IdentificationTailSamples > 0 && n.ModemSent.Count > modemSentBefore && n.ModemSent[^1].Kind == ModemSentKind.Identification)

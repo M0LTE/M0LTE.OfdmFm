@@ -596,6 +596,56 @@ internal static class PeakHandlingLab
     }
 
     /// <summary>
+    /// The 99 percent FM occupied bandwidth of one window of the body: <paramref name="length"/> samples from <paramref name="start"/>, with a Hann
+    /// window over those samples and zero padding to a power of two. The opening is a window of this kind: the cap must hold over it as well as over
+    /// the whole burst (packet-net/pdn-soundmodem#887).
+    /// </summary>
+    public static double FmOccupiedKhz(ReadOnlySpan<double> body, double fullScaleDeviationHz, int start, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        if (start + length > body.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(length), "The window runs past the end of the body.");
+        }
+
+        int size = 4096;
+        while (size < length)
+        {
+            size <<= 1;
+        }
+
+        var re = new double[size];
+        var im = new double[size];
+        double phase = 0;
+        for (int i = 0; i < length; i++)
+        {
+            phase += 2 * Math.PI * fullScaleDeviationHz * body[start + i] / BurstRenderer.SampleRate;
+            double window = 0.5 - (0.5 * Math.Cos(2 * Math.PI * i / length));
+            re[i] = Math.Cos(phase) * window;
+            im[i] = Math.Sin(phase) * window;
+        }
+
+        new ComplexFft(size).Forward(re, im);
+        double total = 0;
+        for (int k = 0; k < size; k++)
+        {
+            total += (re[k] * re[k]) + (im[k] * im[k]);
+        }
+
+        double accumulated = (re[0] * re[0]) + (im[0] * im[0]);
+        int half = 1;
+        while (accumulated < 0.99 * total && half < size / 2)
+        {
+            accumulated += (re[half] * re[half]) + (im[half] * im[half]);
+            accumulated += (re[size - half] * re[size - half]) + (im[size - half] * im[size - half]);
+            half++;
+        }
+
+        return 2.0 * (half - 1) * BurstRenderer.SampleRate / size / 1000.0;
+    }
+
+    /// <summary>
     /// Decodes one rendered burst over the simulator's FM-shaped noise, from its known first sample: the header, then the payload. Returns
     /// a line with the verdict and, when it decoded, the measured per-carrier quality in thirds of the format's band and the library's margin.
     /// </summary>

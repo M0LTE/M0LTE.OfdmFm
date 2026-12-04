@@ -76,6 +76,24 @@ internal static class PeakHandlingLab
         return audio;
     }
 
+    /// <summary>The library's adaptive drive rendering at a stated offset: 0 is the old burst, above 0 is the clip and filter.</summary>
+    public static float[] RenderDriven(int format, int symbols, double offsetDb)
+    {
+        byte[] datagram = SimRig.Datagram(1, 30);
+        byte[] packed = new byte[200_000];
+        int length = PayloadCodec.Pack(new PayloadPrelude(false, null, false, null), [new ReadOnlyMemory<byte>(datagram)], packed);
+        if (PayloadCodec.Capacity(format, symbols) < length)
+        {
+            symbols = 64;
+        }
+
+        BurstHeader header = BurstHeader.Data(1, 2, format, symbols, 0);
+        var renderer = new BurstRenderer { DriveOffsetDb = offsetDb };
+        float[] audio = new float[renderer.SamplesFor(format, symbols)];
+        renderer.RenderData(header, packed.AsSpan(0, length), audio);
+        return audio;
+    }
+
     /// <summary>The body samples at the stated extra drive, before any peak handling.</summary>
     public static double[] Driven(float[] audio, double extraDb, out int lead, out int bodyLength)
     {
@@ -649,9 +667,14 @@ internal static class PeakHandlingLab
     /// Decodes one rendered burst over the simulator's FM-shaped noise, from its known first sample: the header, then the payload. Returns
     /// a line with the verdict and, when it decoded, the measured per-carrier quality in thirds of the format's band and the library's margin.
     /// </summary>
-    public static string Decode(float[] audio, int format, double noiseRms, int seed, AudioCurve? curve = null)
+    public static string Decode(float[] audio, int format, double noiseRms, int seed, AudioCurve? curve = null, AudioCurve? transmitCurve = null)
     {
         var noisy = (float[])audio.Clone();
+        if (transmitCurve is not null)
+        {
+            transmitCurve.Build().Process(noisy);
+        }
+
         new FmNoise(unchecked((seed * 7919) + 17), noiseRms).AddTo(noisy);
         if (curve is not null)
         {

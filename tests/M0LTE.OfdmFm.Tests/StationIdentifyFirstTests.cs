@@ -30,7 +30,7 @@ public class StationIdentifyFirstTests
     [Fact]
     public void The_Payload_Is_The_Callsign_The_Capability_Word_And_The_Station_Id_And_Never_A_Tail()
     {
-        // Callsign M0LTE, capability word 1 (revision 0, measures soundings), then the station id item with C0DE0001. No Tail item (tag 3): there is no Morse tail.
+        // Callsign M0LTE, capability word 1 (revision 0, measures soundings; the tuning bit is off in this release), then the station id item with C0DE0001. No Tail item (tag 3): there is no Morse tail.
         const string Vector = "054D304C544500010104C0DE0001";
         IdentPayload().Should().Be(Vector);
     }

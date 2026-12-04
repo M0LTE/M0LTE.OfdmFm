@@ -156,6 +156,21 @@ public sealed partial class Station
     /// <summary>The leads kept per sender for the smallest, middle and largest: the latest 256. Older ones are counted and no longer kept, so a station heard for weeks holds a fixed amount and the audio thread never grows a list.</summary>
     internal const int KeyUpKept = 256;
 
+    /// <summary>The median lead measured for <paramref name="sender"/>, seconds, or null when none was measured. For the drive's opening-failure test.</summary>
+    internal double? KeyUpMedianSeconds(int sender)
+    {
+        if (!_keyUps.TryGetValue(sender, out KeyUpFor? stats) || stats.Count == 0)
+        {
+            return null;
+        }
+
+        int count = Math.Min(stats.Count, KeyUpKept);
+        int[] sorted = stats.Recent.AsSpan(0, count).ToArray();
+        Array.Sort(sorted);
+        double median = count % 2 == 1 ? sorted[count / 2] : (sorted[(count / 2) - 1] + (double)sorted[count / 2]) / 2;
+        return median / 48.0;
+    }
+
     /// <summary>A station number has changed hands or been forgotten: the leads measured for it were someone else's, or are stale, and go.</summary>
     private void ForgetKeyUps(int who)
     {

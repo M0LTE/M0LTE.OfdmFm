@@ -1260,6 +1260,8 @@ public sealed partial class Station
         int? capability = null;
         PayloadPrelude prelude = default;
         bool unpacked = false;
+        int usedDriveOffsetDb = 0;
+        int? advisedDriveOffsetDb = null;
         ReadOnlySpan<byte> payload = job.Payload.AsSpan(0, job.PayloadBytes);
         DatagramReader datagrams = default;
         ExtensionReader items = default;
@@ -1276,27 +1278,63 @@ public sealed partial class Station
             if (unpacked)
             {
                 ReadCalibrationItems(items, sender, r.End, mine);
+                ReadTuneItem(items, sender, now, mine, out usedDriveOffsetDb, out advisedDriveOffsetDb);
                 if (!SoundingsSuspended && prelude.Capability is int word)
                 {
                     NoteCapability(sender, word);
                 }
+
+                // The Transmit item is a fact about the sender, whoever the burst was for: keep it before the level check
+                // and before the recommendation for that sender is worked out.
+                HeardTransmitLimits(sender, items, now);
             }
 
-            NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
+            NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms, usedDriveOffsetDb);
+            _link.NoteDriveOpening(sender, KeyUpMedianSeconds(sender));
         }
 
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
-        if (unpacked)
-        {
-            // The Transmit item is a fact about the sender, whoever the burst was for: keep it before the recommendation for that sender is worked out.
-            HeardTransmitLimits(sender, items, now);
-        }
 
-        double footing = ReceivedFooting(sender, h.Format, opening: !decoded);
+        double footing = ReceivedFooting(sender, h.Format, opening: !decoded, usedDriveOffsetDb);
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
+
+        // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
+        if (mine && ShowsTuning(sender))
+        {
+            int? adviceBefore = _link.DriveAdviceFor(sender);
+            double openingMean = decoded && job.HasOpeningQuality
+                ? MeanQualityDb(job.OpeningQuality, BurstRenderer.Carriers)
+                : !decoded && job.HasQuality ? MeanQualityDb(job.Quality, BurstRenderer.Carriers) : double.NaN;
+            LinkAdaptation.DriveUpdate drive = _link.NoteDriveBurst(sender, h.Format, decoded, usedDriveOffsetDb, openingMean, now);
+            int? adviceAfter = _link.DriveAdviceFor(sender);
+            if (Trace is not null)
+            {
+                if (drive.Finished && WantsDetail())
+                {
+                    Detail(TraceText.DriveTrial(StationName(sender), drive.OffsetDb, drive.GainDb));
+                }
+
+                if (drive.Raised && adviceAfter is int raised)
+                {
+                    Flow(TraceText.DriveRaised(StationName(sender), raised, drive.GainDb));
+                }
+                else if (drive.Lowered && adviceAfter is int lowered)
+                {
+                    Flow(TraceText.DriveLowered(StationName(sender), lowered));
+                }
+                else if (drive.Barred && WantsDetail())
+                {
+                    Detail(TraceText.DriveBarred(StationName(sender), drive.OffsetDb, drive.GainDb));
+                }
+                else if (adviceBefore != adviceAfter && adviceAfter is int held && WantsDetail())
+                {
+                    Detail(TraceText.DriveAdvice(StationName(sender), held));
+                }
+            }
+        }
         bool valid = false;
         uint? forKey = null;
         ReadOnlySpan<byte> runs = default;
@@ -1520,6 +1558,7 @@ public sealed partial class Station
         {
             extra += AnnouncesTransmit ? TransmitItemBytes : 0;
             extra += OwesCalibration(who) ? 2 + CalibrationCodec.CalibrationBytes : 0;
+            extra += ShowsTuning(who) ? TuneItemBytes : 0;
         }
 
         return Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead - extra);

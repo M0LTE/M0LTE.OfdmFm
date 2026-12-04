@@ -266,3 +266,15 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from the assumed deviation, not a measured one. Said once for each setting of the cap. |
 | Flow | `Occupied bandwidth cap of 11 kHz is verified: 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and verified, and announced. Said once for each calibrated figure. |
 | Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |
+
+### Adaptive drive
+
+| Level | Line | When |
+|---|---|---|
+| Detail | `Drove the burst to GB7RDG-1 2 dB over its format as a trial` | A trial burst went out one decibel over the advice. |
+| Detail | `Drove the burst to GB7RDG-1 1 dB over its format on the advice of its station` | A burst used the drive the far station advised. |
+| Detail | `Drive trial from GB7RDG-1 at 1 dB: it measured 0.9 dB against the bursts either side` | A trial burst was compared with the decoded bursts before and after it. |
+| Flow | `Told GB7RDG-1 to use 2 dB more drive: two trials gained at least 0.9 dB` | Two trials each gained, so the advice rose. |
+| Flow | `Told GB7RDG-1 to use 0 dB more drive: a failure held against the path took one decibel back` | A failure held against the path took one decibel of advice back. |
+| Detail | `Stopped asking GB7RDG-1 for 2 dB more drive: two trials gained only -0.1 dB` | Two trials did not gain, so that drive is barred for a while. |
+| Detail | `Advise GB7RDG-1 to use 1 dB more drive` | The advice for a neighbour's drive changed. |

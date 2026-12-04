@@ -111,8 +111,18 @@ public sealed class BurstRenderer
     /// </summary>
     internal double ExtraDriveDb { get; set; }
 
+    /// <summary>
+    /// The drive offset of this burst over its format's own drive, in decibels: the Tune item's advice or a trial. Above zero the
+    /// burst is rendered with <see cref="TransmitPeakHandling.ClipFilterAll"/>, the peak lab's method, on its opening and payload
+    /// alike; zero is the rendering every burst had before the adaptive drive work. Negative values are not used.
+    /// </summary>
+    internal double DriveOffsetDb { get; set; }
+
     /// <summary>How the station holds the peaks of a burst rendered above its nominal level. None is the prototype's rendering.</summary>
     internal TransmitPeakHandling PeakHandling { get; set; }
+
+    /// <summary>The extra drive <see cref="PeakHandling"/> adds by itself, for the crest-factor experiments: 2 dB, the lab's method. A station using the adaptive drive sets it to 0 and gives the offset in <see cref="DriveOffsetDb"/>.</summary>
+    internal double PeakHandlingExtraDb { get; set; } = PeakHandlingDriveDb;
 
     /// <summary>
     /// The most the total drive of a burst may be, in decibels over full drive, or null for no limit: the occupied-bandwidth cap's per-band
@@ -272,7 +282,18 @@ public sealed class BurstRenderer
 
         _gridSymbols = known + symbols;
         Span<double> body = Transform();
-        double extra = ExtraDriveDb + (PeakHandling == TransmitPeakHandling.None ? 0 : PeakHandlingDriveDb);
+        double adaptive = header.Kind == BurstKind.Data ? DriveOffsetDb : 0;
+        double extra = ExtraDriveDb + adaptive;
+        TransmitPeakHandling handling = PeakHandling;
+        if (handling != TransmitPeakHandling.None)
+        {
+            extra += PeakHandlingExtraDb;
+        }
+        else if (adaptive > 0)
+        {
+            handling = TransmitPeakHandling.ClipFilterAll;
+        }
+
         double drive = spec.DriveDb + extra;
         if (MaxDriveDb is double maxDrive)
         {
@@ -286,7 +307,7 @@ public sealed class BurstRenderer
             body[i] *= scale;
         }
 
-        if (PeakHandling == TransmitPeakHandling.None)
+        if (handling == TransmitPeakHandling.None)
         {
             return Finish(body, samples);
         }

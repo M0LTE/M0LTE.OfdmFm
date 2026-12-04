@@ -47,6 +47,7 @@ public sealed partial class Station
     private double? _ownDeviationKhz;
     private int _ownAnchorClass = CalibrationCodec.AnchorNone;
     private int _ownAnchorHops;
+    private double? _ownOnsetDbfs;
     private long _ownDeviationAt = long.MinValue;
     private long _calibrationMaxAge = CalibrationMaxAgeSamples;
     private long _soundingInterval = SoundingIntervalSamples;
@@ -99,7 +100,7 @@ public sealed partial class Station
 
     }
 
-    private sealed record OwnDeviation(int Station, double Khz, int AnchorClass, int Hops, long At);
+    private sealed record OwnDeviation(int Station, double Khz, int AnchorClass, int Hops, double? OnsetDbfs, long At);
 
     /// <summary>A Calibration item waiting for the next burst to its sender, or for a burst of its own if none goes.</summary>
     private sealed class OwedCalibration
@@ -159,8 +160,8 @@ public sealed partial class Station
     internal double? ReceiveUnitsForTest => _receiveUnitsPerKhz;
 
     /// <summary>Gives this station a measured figure for its own deviation, as a Calibration item would, for a test.</summary>
-    internal void TellOwnDeviationForTest(int measurer, double khz, int anchorClass = CalibrationCodec.AnchorDemodulator, int hops = 0) =>
-        NoteOwnDeviation(measurer, khz, anchorClass, hops, SampleCount);
+    internal void TellOwnDeviationForTest(int measurer, double khz, int anchorClass = CalibrationCodec.AnchorDemodulator, int hops = 0, double? onsetDbfs = null) =>
+        NoteOwnDeviation(measurer, khz, anchorClass, hops, onsetDbfs, SampleCount);
 
     /// <summary>Gives this station a neighbour's advertised deviation, as its Transmit item would, for a test.</summary>
     internal void TellNeighbourDeviationForTest(int station, double khz, int anchorClass = CalibrationCodec.AnchorDemodulator, int hops = 0)
@@ -253,7 +254,7 @@ public sealed partial class Station
         _receiveAnchorHops = 0;
         }
 
-    /// <summary>The capability word's flags this station advertises: it measures soundings.</summary>
+    /// <summary>The capability word's flags this station advertises by default: it measures soundings. The tuning flag is added by <c>CapabilitySent</c> while the drive is on.</summary>
     internal const int CapabilityFlags = CalibrationCodec.FeatureMeasuresSoundings;
 
     // ---- reading the two items from a burst ----
@@ -287,7 +288,7 @@ public sealed partial class Station
             }
             else if (tag == CalibrationCodec.CalibrationTag && addressedToUs)
             {
-                if (CalibrationCodec.TryReadCalibration(value, out double khz, out int anchorClass, out int hops, out _, out _, out _))
+                if (CalibrationCodec.TryReadCalibration(value, out double khz, out int anchorClass, out int hops, out double? onsetDbfs, out _, out _))
                 {
                     _calibrationsReceived++;
                     NeighbourSounding n = Neighbour(sender);
@@ -295,7 +296,7 @@ public sealed partial class Station
                     if (invited && khz > 0 && anchorClass is CalibrationCodec.AnchorDemodulator or CalibrationCodec.AnchorTransmitter)
                     {
                         n.LastCalibrationAt = burstEnd;
-                        NoteOwnDeviation(sender, khz, anchorClass, hops, burstEnd);
+                        NoteOwnDeviation(sender, khz, anchorClass, hops, onsetDbfs, burstEnd);
                     }
                 }
             }
@@ -303,7 +304,7 @@ public sealed partial class Station
     }
 
     /// <summary>Records a measurer's figure for this station's own deviation, keeping at most two and preferring the highest (which the design says wins).</summary>
-    private void NoteOwnDeviation(int measurer, double khz, int anchorClass, int hops, long at)
+    private void NoteOwnDeviation(int measurer, double khz, int anchorClass, int hops, double? onsetDbfs, long at)
     {
         for (int i = _ownDeviations.Count - 1; i >= 0; i--)
         {
@@ -313,12 +314,13 @@ public sealed partial class Station
             }
         }
 
-        _ownDeviations.Add(new OwnDeviation(measurer, khz, anchorClass, hops, at));
+        _ownDeviations.Add(new OwnDeviation(measurer, khz, anchorClass, hops, onsetDbfs, at));
         PruneOwnDeviations(at);
         OwnDeviation best = _ownDeviations[0];
         _ownDeviationKhz = best.Khz;
         _ownAnchorClass = best.AnchorClass;
         _ownAnchorHops = best.Hops;
+        _ownOnsetDbfs = BestOnset();
         _ownDeviationAt = best.At;
         if (_soundings.TryGetValue(measurer, out NeighbourSounding? n))
         {
@@ -344,6 +346,7 @@ public sealed partial class Station
             _ownDeviationKhz = null;
             _ownAnchorClass = CalibrationCodec.AnchorNone;
             _ownAnchorHops = 0;
+            _ownOnsetDbfs = null;
             _ownDeviationAt = long.MinValue;
             AfterCalibration();
             return;
@@ -359,8 +362,24 @@ public sealed partial class Station
         _ownDeviationKhz = best.Khz;
         _ownAnchorClass = best.AnchorClass;
         _ownAnchorHops = best.Hops;
+        _ownOnsetDbfs = BestOnset();
         _ownDeviationAt = best.At;
         AfterCalibration();
+    }
+
+    /// <summary>The onset of limiting the figures in hand measured: the most limiting one, so a single limiter is not overlooked. Null when none measured one.</summary>
+    private double? BestOnset()
+    {
+        double? best = null;
+        foreach (OwnDeviation own in _ownDeviations)
+        {
+            if (own.OnsetDbfs is double onset && (best is null || onset < best.Value))
+            {
+                best = onset;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>True when this station owes <paramref name="station"/> a Calibration item, whether it may ride on a burst yet or not.</summary>
@@ -420,6 +439,7 @@ public sealed partial class Station
         }
 
         n.ReferenceLevel = null;
+        _link.NoteDriveOnset(sender, measurement.OnsetDbfs);
         CalibrationCodec.WriteCalibration(_calibrationValue, measurement, _receiveAnchorClass, _receiveAnchorHops);
         _calibrationOwed[sender] = new OwedCalibration { Value = [.. _calibrationValue], Due = r.End + AskedReportWaitSamples };
         _calibrationsMeasured++;
@@ -436,7 +456,7 @@ public sealed partial class Station
     /// advertised deviation and our own scale say it should have: a shift of more than 1 dB asks for a new sounding.
     /// Also anchors this receiver from that neighbour when it has a deviation but we have no scale.
     /// </summary>
-    private void NoteBurstLevel(int sender, BurstKind kind, int format, double openingRms)
+    private void NoteBurstLevel(int sender, BurstKind kind, int format, double openingRms, int driveOffsetDb = 0)
     {
         if (sender == 0 || sender == _number || openingRms <= 0 || !_soundings.TryGetValue(sender, out NeighbourSounding? n))
         {
@@ -450,7 +470,17 @@ public sealed partial class Station
             return;
         }
 
-        double drive = Math.Pow(10, StandardFormats.Describe(format).DriveDb / 20.0);
+        double driveDb = StandardFormats.Describe(format).DriveDb + driveOffsetDb;
+        if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
+        {
+            byte limit = nb.TransmitLimits.MaxDrive(StandardFormats.Describe(format).Band);
+            if (limit != TransmitLimits.NotUsed && limit < driveDb)
+            {
+                driveDb = limit;
+            }
+        }
+
+        double drive = Math.Pow(10, driveDb / 20.0);
         double expectedDeviation = theirKhz * BurstRenderer.RmsFull * drive;
         if (_receiveUnitsPerKhz is null)
         {
@@ -966,7 +996,12 @@ public sealed partial class Station
         }
 
         _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, owed.Value.AsMemory());
-        var prelude = new PayloadPrelude(false, _link.ReportFor(_calibrationDest), false, CapabilityWord);
+        if (TryWriteTune(_calibrationDest, 0, out _))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
+        }
+
+        var prelude = new PayloadPrelude(false, _link.ReportFor(_calibrationDest), false, CapabilitySent);
         int length = PayloadCodec.Pack(prelude, _addressItems.AsSpan(0, itemCount), default, _payload);
         int symbols = PayloadCodec.SymbolsFor(choice.Format, length)!.Value;
         int number = _burstNumber;
@@ -974,6 +1009,8 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         int total = _renderer.SamplesFor(choice.Format, symbols);
         float[] audio = RentAudio(total);
+        _renderer.DriveOffsetDb = 0;
+        ClampRenderer(choice.Format);
         _renderer.RenderData(BurstHeader.Data(_number, _calibrationDest, choice.Format, symbols, number), _payload.AsSpan(0, length), audio);
         _calibrationAudio = audio;
         _calibrationBuilt = true;

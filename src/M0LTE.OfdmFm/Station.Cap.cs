@@ -205,10 +205,10 @@ public sealed partial class Station
     /// announcement measures against the lower drive rather than reading the clamp as a worse path. A receiver that has not heard it reads the burst as
     /// worse by up to the reduction, which is the safe side and is all an older station can do.
     /// </summary>
-    private double ReceivedFooting(int sender, int format, bool opening)
+    private double ReceivedFooting(int sender, int format, bool opening, int usedOffsetDb = 0)
     {
         FormatSpec spec = StandardFormats.Describe(format);
-        double drive = spec.DriveDb;
+        double drive = spec.DriveDb + usedOffsetDb;
         if (!TransmitLimitsIgnored && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
             byte limit = nb.TransmitLimits.MaxDrive(spec.Band);

@@ -18,7 +18,7 @@ internal static class CalibrationCodec
     /// <summary>The capability word's flag for "measures soundings".</summary>
     public const int FeatureMeasuresSoundings = 0x0001;
 
-    /// <summary>The capability word's flag for "tuning" (slice 3; never set by this version).</summary>
+    /// <summary>The capability word's flag for "tuning": the station sends the Tune item and may use an advised drive offset. Bit 1.</summary>
     public const int FeatureTuning = 0x0002;
 
     /// <summary>Anchor class: no anchor, so any figure is only a ratio.</summary>

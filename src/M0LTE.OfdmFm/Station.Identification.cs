@@ -245,7 +245,7 @@ public sealed partial class Station
             _identItems[items++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
         }
 
-        int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilityWord, _identItems.AsSpan(0, items), _payload);
+        int length = PayloadCodec.PackIdentification(System.Text.Encoding.ASCII.GetBytes(Callsign!), CapabilitySent, _identItems.AsSpan(0, items), _payload);
         IdentificationPayloadBuilt?.Invoke(_payload.AsSpan(0, length).ToArray());
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
@@ -253,6 +253,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         ClampRenderer(format);
+        _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio);
         _identAudio = audio;
         _identBuilt = true;

@@ -1,0 +1,236 @@
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The receiver's side of the adaptive drive: two trials that each gain raise the advice, two that do not bar that drive for
+/// ten minutes and double on a repeat, and any failure held against the path takes one decibel back. No
+/// audio and no clock: the rules take seconds from the test, as the rest of <see cref="LinkAdaptation"/> does.
+/// </summary>
+public class DriveAdaptationTests
+{
+    private const int Peer = 2;
+    private const int Format = 124;
+    private const double Now = 100.0;
+
+    private static LinkAdaptation NewRules() => new(1);
+
+    private static void Normal(LinkAdaptation rules, double mean = 20, double at = Now, int offset = 0) =>
+        rules.NoteDriveBurst(Peer, Format, true, offset, mean, at);
+
+    private static void Trial(LinkAdaptation rules, double mean, double at = Now, int offset = 1) =>
+        rules.NoteDriveBurst(Peer, Format, true, offset, mean, at);
+
+    private static void Raise(LinkAdaptation rules)
+    {
+        Normal(rules);
+        for (int i = 0; i < 2; i++)
+        {
+            Trial(rules, 21);
+            Normal(rules, 20);
+        }
+    }
+
+    [Fact]
+    public void Two_Trials_That_Each_Gain_Raise_The_Advice_By_One_Decibel()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Trial(rules, 21);
+        Normal(rules, 20);
+        rules.DriveAdviceFor(Peer).Should().Be(0, "one trial is not proof");
+
+        Trial(rules, 21);
+        Normal(rules, 20);
+        rules.DriveAdviceFor(Peer).Should().Be(1);
+    }
+
+    [Fact]
+    public void One_Trial_That_Gains_And_One_That_Does_Not_Moves_Nothing()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Trial(rules, 21);
+        Normal(rules, 20);
+        Trial(rules, 20.2);
+        Normal(rules, 20);
+        rules.DriveAdviceFor(Peer).Should().Be(0);
+    }
+
+    [Fact]
+    public void Two_Gains_With_A_Miss_Between_Them_Still_Raise_The_Advice()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Trial(rules, 21);
+        Normal(rules, 20);
+        Trial(rules, 20.2);
+        Normal(rules, 20);
+        Trial(rules, 21);
+        Normal(rules, 20);
+        rules.DriveAdviceFor(Peer).Should().Be(1, "a miss between two gains is not a bar");
+    }
+
+    [Fact]
+    public void Two_Trials_That_Do_Not_Gain_Bar_That_Drive_For_Ten_Minutes_And_Double_On_A_Repeat()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        for (int i = 0; i < 2; i++)
+        {
+            Trial(rules, 20.2);
+            Normal(rules, 20);
+        }
+
+        rules.DriveAdviceFor(Peer).Should().Be(0, "the trials did not gain");
+        LinkNeighbour nb = Neighbour(rules);
+        nb.DriveBarUntil[StandardFormats.Describe(Format).Band].Should().BeApproximately(Now + 600, 0.001);
+        nb.DriveBarCount[StandardFormats.Describe(Format).Band].Should().Be(1);
+
+        // After the bar runs out, two more misses double it.
+        double later = Now + 601;
+        Normal(rules, at: later);
+        for (int i = 0; i < 2; i++)
+        {
+            Trial(rules, 20.2, later + i);
+            Normal(rules, 20, later + i + 0.1);
+        }
+
+        nb.DriveBarUntil[StandardFormats.Describe(Format).Band].Should().BeApproximately(later + 1.1 + 1200, 0.001);
+        nb.DriveBarCount[StandardFormats.Describe(Format).Band].Should().Be(2);
+    }
+
+    [Fact]
+    public void A_Failure_Held_Against_The_Path_Drops_The_Advice_To_Zero()
+    {
+        LinkAdaptation rules = NewRules();
+        Raise(rules);
+        rules.DriveAdviceFor(Peer).Should().Be(1);
+
+        Normal(rules);
+        rules.NoteDriveHeldFailure(Peer, Format, Now);
+        rules.DriveAdviceFor(Peer).Should().Be(0, "one step back from +1 is no extra drive");
+    }
+
+    [Fact]
+    public void A_Failure_Long_After_A_Rise_Does_Not_Move_The_Drive()
+    {
+        LinkAdaptation rules = NewRules();
+        Raise(rules);
+        for (int i = 0; i < 20; i++)
+        {
+            Normal(rules);
+        }
+
+        rules.NoteDriveHeldFailure(Peer, Format, Now);
+        rules.DriveAdviceFor(Peer).Should().Be(1, "a level step long after the rise is not the rise's business");
+    }
+
+    [Fact]
+    public void A_Failure_Takes_One_Step_From_A_Higher_Advice()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).DriveAdvice = 2;
+        rules.NoteDriveHeldFailure(Peer, Format, Now);
+        rules.DriveAdviceFor(Peer).Should().Be(1, "one decibel at a time, not all of it at once");
+    }
+
+    [Fact]
+    public void The_Advice_Is_Not_Raised_Past_What_The_Senders_Limits_Leave()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).TransmitLimits = TransmitLimits.AllBands(6);
+        int robust = (4 * StandardFormats.Rungs) + 0; // the 3 kHz band's bottom rung, driven 6 dB
+        StandardFormats.Describe(robust).DriveDb.Should().Be(6);
+        rules.NoteDriveBurst(Peer, robust, true, 0, 20, Now);
+        for (int i = 0; i < 2; i++)
+        {
+            rules.NoteDriveBurst(Peer, robust, true, 1, 21, Now + i);
+            rules.NoteDriveBurst(Peer, robust, true, 0, 20, Now + i + 0.1);
+        }
+
+        rules.DriveAdviceFor(Peer).Should().Be(0, "the band is at its format's drive already");
+    }
+
+    [Fact]
+    public void The_Advice_Is_Not_Raised_Past_A_Measured_Onset_Of_Limiting()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).MeasuredOnsetDbfs = -3;
+        Normal(rules);
+        for (int i = 0; i < 2; i++)
+        {
+            Trial(rules, 21, Now + i);
+            Normal(rules, 20, Now + i + 0.1);
+        }
+
+        rules.DriveAdviceFor(Peer).Should().Be(0, "a transmitter that limits below full scale gets no extra drive");
+    }
+
+    [Fact]
+    public void No_Trial_Is_Sent_Before_The_Neighbour_Has_Advised_Anything()
+    {
+        LinkAdaptation rules = NewRules();
+        for (int i = 0; i < 40; i++)
+        {
+            rules.NoteSent(Peer, Format, 0, false, Now + i);
+        }
+
+        rules.DriveFor(Peer, Format, Now + 40, 3).Trial.Should().BeFalse("a station that has told us nothing is not probed");
+        rules.AdvisedDriveFor(Peer).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_Trial_Is_Not_Started_Until_The_Format_Has_Held_Ten_Bursts()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).AdvisedDriveOffset = 0;
+        for (int i = 0; i < 9; i++)
+        {
+            rules.NoteSent(Peer, Format, 0, false, Now + i);
+            rules.DriveFor(Peer, Format, Now + i, 3).Trial.Should().BeFalse();
+        }
+
+        rules.NoteSent(Peer, Format, 0, false, Now + 9);
+        rules.DriveFor(Peer, Format, Now + 9, 3).Trial.Should().BeFalse("the tenth burst starts the settling window");
+        for (int i = 10; i < 13; i++)
+        {
+            rules.NoteSent(Peer, Format, 0, false, Now + i);
+        }
+
+        rules.DriveFor(Peer, Format, Now + 13, 3).Trial.Should().BeTrue("the fourth burst after settling is a trial");
+    }
+
+    [Fact]
+    public void A_Format_Change_Starts_The_Ten_Bursts_Again()
+    {
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).AdvisedDriveOffset = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            rules.NoteSent(Peer, Format, 0, false, Now + i);
+        }
+
+        rules.NoteSent(Peer, 123, 0, false, Now + 12);
+        rules.DriveFor(Peer, 123, Now + 12, 3).Trial.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_New_Neighbour_Gets_No_Advice_And_No_Trial_At_First_Contact()
+    {
+        LinkAdaptation rules = NewRules();
+        rules.DriveAdviceFor(Peer).Should().BeNull();
+        rules.DriveFor(Peer, StandardFormats.FirstContact, Now, 3).Should().Be(new LinkAdaptation.DriveDecision(0, false));
+    }
+
+    private static LinkNeighbour Neighbour(LinkAdaptation rules)
+    {
+        rules.TryGetNeighbour(Peer, out LinkNeighbour? nb).Should().BeTrue();
+        return nb!;
+    }
+}

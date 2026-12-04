@@ -439,7 +439,7 @@ internal static class TraceText
 
     /// <summary>The cap's figure is now measured at full scale (Flow).</summary>
     internal static string CapMeasured(double khz, double peakDeviationKhz) =>
-        $"Occupied bandwidth cap of {KhzText(khz)} kHz now uses {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
+        $"Occupied bandwidth cap of {KhzText(khz)} kHz is verified: {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
 
     /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
     internal static string DriveClamped(double formatDb, double toDb, int band, double capKhz) =>

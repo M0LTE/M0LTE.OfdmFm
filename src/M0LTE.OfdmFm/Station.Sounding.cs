@@ -996,7 +996,7 @@ public sealed partial class Station
         }
 
         _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.CalibrationTag, owed.Value.AsMemory());
-        if (TryWriteTune(_calibrationDest, 0, out _))
+        if (TryWriteTune(_calibrationDest, 0, choice.Format, out _))
         {
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }

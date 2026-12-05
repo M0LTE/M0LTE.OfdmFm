@@ -87,6 +87,15 @@ public sealed partial class Station
     /// </summary>
     private int CapabilitySent => CapabilityWordOverride ?? (CapabilityWord | (DriveEnabled ? CalibrationCodec.FeatureTuning : 0));
 
+    /// <summary>
+    /// The capability word a data prelude carries. It never advertises tuning: the Tune item
+    /// announces itself when the lower station number starts the exchange, and a prelude whose bits differ from a station
+    /// without tuning changed the codeword of every report-requesting burst on a marginal path, which cost delivered data
+    /// for no gain. Identification and calibration still carry the station's own word, with the flag, because they are not
+    /// per path and are what tells a listener that this station can tune at all.
+    /// </summary>
+    private int CapabilityForPrelude => CapabilityWordOverride ?? CapabilityWord;
+
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
 
@@ -361,7 +370,7 @@ public sealed partial class Station
             {
                 extra += AnnouncesTransmit ? TransmitItemBytes : 0;
                 extra += OwesCalibration(number) ? 2 + CalibrationCodec.CalibrationBytes : 0;
-                extra += ShowsTuning(number) ? TuneItemBytes : 0;
+                extra += CanTune(number) ? TuneItemBytes : 0;
             }
 
             int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone) - extra;
@@ -881,7 +890,7 @@ public sealed partial class Station
         bool wanted = !everyone && (choice.ReportWanted || q.Expedited.Any(p => p.ReportWanted) || q.Ordinary.Any(p => p.ReportWanted));
         bool includeTransmit = !everyone && AnnouncesTransmit;
         bool includeCalibration = !everyone && OwesCalibration(dest);
-        bool canTune = !everyone && ShowsTuning(dest);
+        bool canTune = !everyone && CanTune(dest);
         int overhead = everyone ? 0 : PreludeBytes;
         int extraItems = (includeTransmit ? TransmitItemBytes : 0)
             + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0)
@@ -1057,7 +1066,7 @@ public sealed partial class Station
             _burst.CalibrationStation = dest;
         }
 
-        if (canTune && TryWriteTune(dest, actualOffset, out _))
+        if (canTune && TryWriteTune(dest, actualOffset, format, out _))
         {
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }
@@ -1068,7 +1077,7 @@ public sealed partial class Station
             toldBefore = toldNeighbour.Told;
         }
 
-        PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilitySent : null);
+        PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
         if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
@@ -1148,12 +1157,12 @@ public sealed partial class Station
         PayloadCodec.WriteRun(q.Key, 0, 0, _fromValue);
         int itemCount = 0;
         _addressItems[itemCount++] = new ExtensionItem(PayloadCodec.FromTag, _fromValue.AsMemory(0, PayloadCodec.RunBytes));
-        if (TryWriteTune(dest, actualOffset, out _))
+        if (TryWriteTune(dest, actualOffset, format, out _))
         {
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }
 
-        var prelude = new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilitySent : null);
+        var prelude = new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
         int length = PayloadCodec.Pack(prelude, _addressItems.AsSpan(0, itemCount), default, _payload);
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;

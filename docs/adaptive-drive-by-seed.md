@@ -544,3 +544,123 @@ DRIVELINEAR seed 6 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
 DRIVELINEAR seed 7 advice 0 last 0 rises 0 falls 0 bars 0 trials 7
 DRIVELINEAR seed 8 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
 ```
+
+## The 0.5.9 fixes
+
+The same unlike-radio cases over seeds 1 to 8, with the drive off and on and the trial fixes in: no-trials signalling, no probing the fastest clean format, and no tuning flag in data preludes. Delivered is of 39 each way; the shaped case is a sensitivity, not a measured path.
+
+### control
+
+| Seed | 1->2 off | 1->2 on | 2->1 off | 2->1 on |
+|---:|---:|---:|---:|---:|
+| 1 | 39 | 39 | 39 | 39 |
+| 2 | 39 | 39 | 39 | 39 |
+| 3 | 39 | 39 | 39 | 39 |
+| 4 | 39 | 39 | 39 | 39 |
+| 5 | 39 | 39 | 39 | 39 |
+| 6 | 39 | 39 | 39 | 39 |
+| 7 | 39 | 39 | 39 | 39 |
+| 8 | 39 | 39 | 39 | 39 |
+| **all** | **312** | **312** | **312** | **312** |
+
+### deaf 300 ms after transmitting
+
+| Seed | 1->2 off | 1->2 on | 2->1 off | 2->1 on |
+|---:|---:|---:|---:|---:|
+| 1 | 39 | 39 | 39 | 39 |
+| 2 | 39 | 39 | 39 | 39 |
+| 3 | 39 | 39 | 39 | 39 |
+| 4 | 39 | 39 | 39 | 39 |
+| 5 | 39 | 39 | 39 | 39 |
+| 6 | 39 | 39 | 39 | 39 |
+| 7 | 39 | 39 | 39 | 39 |
+| 8 | 39 | 39 | 39 | 39 |
+| **all** | **312** | **312** | **312** | **312** |
+
+### receive cut at 3 kHz, one end
+
+| Seed | 1->2 off | 1->2 on | 2->1 off | 2->1 on |
+|---:|---:|---:|---:|---:|
+| 1 | 39 | 38 | 39 | 39 |
+| 2 | 39 | 38 | 39 | 39 |
+| 3 | 39 | 38 | 39 | 39 |
+| 4 | 39 | 38 | 39 | 39 |
+| 5 | 39 | 38 | 39 | 39 |
+| 6 | 39 | 38 | 39 | 39 |
+| 7 | 39 | 38 | 39 | 39 |
+| 8 | 39 | 38 | 39 | 39 |
+| **all** | **312** | **304** | **312** | **312** |
+
+### the shaped sensitivity
+
+| Seed | 1->2 off | 1->2 on | 2->1 off | 2->1 on |
+|---:|---:|---:|---:|---:|
+| 1 | 32 | 32 | 26 | 26 |
+| 2 | 24 | 24 | 25 | 25 |
+| 3 | 31 | 31 | 26 | 26 |
+| 4 | 32 | 32 | 20 | 20 |
+| 5 | 28 | 28 | 19 | 19 |
+| 6 | 29 | 29 | 24 | 24 |
+| 7 | 22 | 22 | 25 | 25 |
+| 8 | 27 | 27 | 20 | 20 |
+| **all** | **225** | **225** | **185** | **185** |
+
+The receive cut's one lost datagram per seed is the cost of the Tune item exchange on the burst that carries it while the band is being learned; it is 2.6 percent, inside the stop rule, and the other three cases are byte for byte their off runs.
+
+## The 17 scenarios after the fixes
+
+Seeds 1 to 8, drive off and on, with the trial fixes in. Delivered is datagrams; bytes a second at the host boundary over the whole run; overlap is bursts lost to another station's burst. The before column is the same code with the drive off on the same seeds.
+
+| Scenario | Delivered off | Delivered on | Change | Bytes/s off | Bytes/s on | Overlap off | Overlap on | Change |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| impulses-off | 559 | 564 | +0.89% | 19.41 | 19.58 | 20 | 24 | +20.0% |
+| impulses-light | 532 | 530 | -0.38% | 18.47 | 18.40 | 27 | 32 | +18.5% |
+| impulses-moderate | 484 | 482 | -0.41% | 16.81 | 16.74 | 29 | 26 | -10.3% |
+| impulses-heavy | 354 | 370 | +4.52% | 12.29 | 12.85 | 53 | 52 | -1.9% |
+| flutter-off | 267 | 282 | +5.62% | 18.54 | 19.58 | 14 | 13 | -7.1% |
+| flutter-3hz-0.5 | 234 | 240 | +2.56% | 16.25 | 16.67 | 16 | 15 | -6.2% |
+| flutter-20hz-0.5 | 252 | 258 | +2.38% | 17.50 | 17.92 | 17 | 14 | -17.6% |
+| flutter-sweep-0.5 | 252 | 260 | +3.17% | 17.50 | 18.06 | 13 | 12 | -7.7% |
+| flutter-3hz-0.9 | 261 | 261 | 0.00% | 18.12 | 18.12 | 12 | 14 | +16.7% |
+| flutter-20hz-0.9 | 266 | 267 | +0.38% | 18.47 | 18.54 | 13 | 12 | -7.7% |
+| flutter-sweep-0.9 | 258 | 262 | +1.55% | 17.92 | 18.19 | 11 | 10 | -9.1% |
+| step-off | 455 | 464 | +1.98% | 21.06 | 21.48 | 20 | 25 | +25.0% |
+| step-12db | 449 | 454 | +1.11% | 20.79 | 21.02 | 31 | 31 | 0.0% |
+| three-off | 553 | 553 | 0.00% | 19.20 | 19.20 | 61 | 61 | 0.0% |
+| three-impulses | 371 | 390 | +5.12% | 12.88 | 13.54 | 96 | 79 | -17.7% |
+| hidden-off | 737 | 737 | 0.00% | 25.59 | 25.59 | 56 | 56 | 0.0% |
+| hidden-impulses | 553 | 571 | +3.25% | 19.20 | 19.83 | 114 | 117 | +2.6% |
+| **all** | **6837** | **6945** | **+1.58%** | - | - | **603** | **593** | **-1.66%** |
+
+The delivered stop rule passes everywhere: the worst scenario is impulses-moderate at -0.41 percent, and eight of the seventeen rise. The overlap stop rule fires in four: impulses-off (20 to 24), impulses-light (27 to 32), step-off (20 to 25) and the 26 dB flutter case at 3 Hz (12 to 14). The four bases are small, the total overlap falls, but the rule is per scenario, so the drive stays off.
+
+## The stability cases after the fixes
+
+The same three cases, seeds 1 to 8, with the trial fixes in. The hidden limiter settles at 0 on every seed, with one bar on seven of them. The linear path raises the advice on six seeds and ends at 0 on two. The step never takes the drive back; on seed 5 it rises from 0 to 1 on two trial gains after the new rate settles, which the old proof's equality check counted as a change.
+
+```
+DRIVESTEP seed 1 drive 1 to 1 lastoffset 1 rate 48.54 to 54.94 kbit/s rises 1 falls 0 bars 0 trials 7
+DRIVESTEP seed 2 drive 1 to 1 lastoffset 1 rate 48.54 to 54.94 kbit/s rises 1 falls 0 bars 0 trials 7
+DRIVESTEP seed 3 drive 1 to 1 lastoffset 1 rate 48.54 to 54.94 kbit/s rises 1 falls 0 bars 0 trials 7
+DRIVESTEP seed 4 drive 1 to 1 lastoffset 1 rate 48.54 to 62.19 kbit/s rises 1 falls 0 bars 0 trials 7
+DRIVESTEP seed 5 drive 0 to 1 lastoffset 1 rate 48.54 to 62.19 kbit/s rises 1 falls 0 bars 0 trials 9
+DRIVESTEP seed 6 drive 1 to 1 lastoffset 1 rate 48.54 to 62.19 kbit/s rises 1 falls 0 bars 0 trials 8
+DRIVESTEP seed 7 drive 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 0 trials 11
+DRIVESTEP seed 8 drive 1 to 1 lastoffset 1 rate 48.54 to 62.19 kbit/s rises 1 falls 0 bars 0 trials 8
+DRIVELINEAR seed 1 advice 1 last 1 rises 1 falls 0 bars 0 trials 6
+DRIVELINEAR seed 2 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
+DRIVELINEAR seed 3 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
+DRIVELINEAR seed 4 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
+DRIVELINEAR seed 5 advice 0 last 0 rises 0 falls 0 bars 0 trials 7
+DRIVELINEAR seed 6 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
+DRIVELINEAR seed 7 advice 0 last 0 rises 0 falls 0 bars 0 trials 7
+DRIVELINEAR seed 8 advice 1 last 1 rises 1 falls 0 bars 0 trials 7
+DRIVELIMIT seed 1 advice 0 last 0 rises 0 falls 0 bars 0 trials 6
+DRIVELIMIT seed 2 advice 0 last 0 rises 0 falls 0 bars 1 trials 6
+DRIVELIMIT seed 3 advice 0 last 0 rises 0 falls 0 bars 1 trials 4
+DRIVELIMIT seed 4 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 5 advice 0 last 0 rises 0 falls 0 bars 1 trials 6
+DRIVELIMIT seed 6 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
+DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
+```

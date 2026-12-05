@@ -743,7 +743,7 @@ public sealed partial class Station
             _report.CalibrationStation = a.Station;
         }
 
-        if (TryWriteTune(a.Station, 0, out _))
+        if (TryWriteTune(a.Station, 0, format, out _))
         {
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }

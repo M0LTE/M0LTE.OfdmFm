@@ -16,8 +16,8 @@ internal static class UnlikeRadioTable
     {
         var run = UnlikeRadioCase.Run(kind, seed);
         Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}");
-        Row(run.OneToTwo, "1->2");
-        Row(run.TwoToOne, "2->1");
+        Row(run.OneToTwo, $"1->2", kind, seed);
+        Row(run.TwoToOne, "2->1", kind, seed);
         if (seed == 1)
         {
             int lines = Environment.GetEnvironmentVariable("SM_UNLIKE_DETAIL") == "1" ? 200 : 6;
@@ -30,10 +30,10 @@ internal static class UnlikeRadioTable
         return run;
     }
 
-    private static void Row(UnlikeDirection d, string way) =>
+    private static void Row(UnlikeDirection d, string way, UnlikeCase kind, int seed) =>
         Hostile.Say(string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"#   {way} offered {d.Offered} refused {d.Refused} sent {d.Sent} delivered {d.Delivered} ({d.Delivered * 30 / UnlikeRadioCase.TrafficSeconds:F1} app bytes/s) lost {d.Lost} queued {d.NeverSent} | bursts {d.Bursts} lost {d.LostBursts} [{d.LostIndices}] before settling {d.LostBeforeSettling} | {(d.SettledFormat < 0 ? "never settled" : $"settled {d.SettledRate:F1} kbit/s fmt {d.SettledFormat} from burst {d.SettledFrom}")} stayed {d.StayedSettled}; last 20 {d.TailLowRate:F1} to {d.TailHighRate:F1} kbit/s | first heard {d.FirstHeard:F2} s | recommended {d.RecommendRate:F1} kbit/s, estimate at 2k {d.EstimateLowDb:F0} dB 6.3k {d.EstimateHighDb:F0} dB | band to {d.BandTopHz:F0} Hz from {d.LowEdgeHz:F0} Hz"));
+            $"#UR {UnlikeRadioCase.Name(kind)} | seed {seed} | {way} offered {d.Offered} refused {d.Refused} sent {d.Sent} delivered {d.Delivered} ({d.Delivered * 30 / UnlikeRadioCase.TrafficSeconds:F1} app bytes/s) lost {d.Lost} queued {d.NeverSent} | bursts {d.Bursts} lost {d.LostBursts} [{d.LostIndices}] before settling {d.LostBeforeSettling} | {(d.SettledFormat < 0 ? "never settled" : $"settled {d.SettledRate:F1} kbit/s fmt {d.SettledFormat} from burst {d.SettledFrom}")} stayed {d.StayedSettled}; last 20 {d.TailLowRate:F1} to {d.TailHighRate:F1} kbit/s | first heard {d.FirstHeard:F2} s | recommended {d.RecommendRate:F1} kbit/s, estimate at 2k {d.EstimateLowDb:F0} dB 6.3k {d.EstimateHighDb:F0} dB | band to {d.BandTopHz:F0} Hz from {d.LowEdgeHz:F0} Hz"));
 
     /// <summary>The runs of one case over the eight seeds.</summary>
     public static List<UnlikeRun> Over_Seeds(UnlikeCase kind)

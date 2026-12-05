@@ -50,13 +50,22 @@ public class OpeningRuleTests
     }
 
     [Fact]
+    public void A_path_cut_in_both_directions_sends_the_older_opening_as_the_once_a_minute_widening_probe()
+    {
+        Station station = Heard(measuredBand: 5, toldFormat: TwoKilohertz);
+
+        station.OpeningFor(TwoKilohertz, Neighbour, Now + 1).Should().Be(FormatOpening.UpTo3000Hz, "the first burst of the minute is the widening probe");
+        station.OpeningFor(TwoKilohertz, Neighbour, Now + 2).Should().Be(FormatOpening.UpTo2000Hz, "the next is not");
+    }
+
+    [Fact]
     public void A_path_cut_in_both_directions_uses_the_2_and_1_kHz_openings()
     {
         Station two = Heard(measuredBand: 5, toldFormat: TwoKilohertz);
-        two.OpeningFor(TwoKilohertz, Neighbour, Now + 1).Should().Be(FormatOpening.UpTo2000Hz, "both directions are cut at 2 kHz");
+        two.OpeningFor(TwoKilohertz, Neighbour, Now + 1, allowProbe: false).Should().Be(FormatOpening.UpTo2000Hz, "both directions are cut at 2 kHz");
 
         Station one = Heard(measuredBand: 7, toldFormat: OneKilohertz);
-        one.OpeningFor(OneKilohertz, Neighbour, Now + 1).Should().Be(FormatOpening.UpTo1000Hz, "both directions are cut at 1 kHz");
+        one.OpeningFor(OneKilohertz, Neighbour, Now + 1, allowProbe: false).Should().Be(FormatOpening.UpTo1000Hz, "both directions are cut at 1 kHz");
     }
 
     [Fact]

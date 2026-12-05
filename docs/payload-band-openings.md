@@ -52,27 +52,27 @@ The cases are the ones in #991's table: a wide control, a receiver cut at 3 kHz 
 | Case, 8 seeds | Main delivered | This change | App bytes/s | Change |
 |---|---:|---:|---:|---:|
 | wide control | 624/624 | 624/624 | 78.0 | 0.0% |
-| receive cut at 3 kHz, one end | 624/624 | 592/624 | 74.0 | -5.1% |
-| receive cut at 3 kHz, both ends | 616/624 | 557/624 | 69.6 | **-9.6%** |
-| narrow measured curve, one end | 608/624 | 624/624 | 78.0 | +2.6% |
-| transmitter cut at 3 kHz, far end wide | 564/624 | 579/624 | 72.4 | +2.7% |
-| narrow measured curve with a cliff, one end | 583/624 | 597/624 | 74.6 | +2.4% |
+| receive cut at 3 kHz, one end | 624/624 | 612/624 | 76.5 | -1.9% |
+| receive cut at 3 kHz, both ends | 616/624 | 609/624 | 76.1 | -1.1% |
+| narrow measured curve, one end | 608/624 | 610/624 | 76.3 | +0.3% |
+| transmitter cut at 3 kHz, far end wide | 564/624 | 548/624 | 68.5 | -2.8% |
+| narrow measured curve with a cliff, one end | 583/624 | 599/624 | 74.9 | +2.7% |
 | sloping measured curve, one end | 576/624 | 597/624 | 74.6 | +3.6% |
-| trial pair, receive curves, flat transmitters | 544/624 | 538/624 | 67.3 | -1.1% |
+| trial pair, receive curves, flat transmitters | 544/624 | 576/624 | 72.0 | +5.9% |
 | trial pair, receive and transmit curves | 410/624 | 427/624 | 53.4 | +4.1% |
 | first 150 ms lost, one end | 377/624 | 377/624 | 47.1 | 0.0% |
-| receive cut and first 150 ms lost | 305/624 | 300/624 | 37.5 | -1.6% |
+| receive cut and first 150 ms lost | 305/624 | 332/624 | 41.5 | +8.9% |
 | deaf 300 ms after transmitting | 624/624 | 624/624 | 78.0 | 0.0% |
 
-The two costs are accepted and recorded here. On a receiver cut at 3 kHz at both ends, the 4 kHz payload-band opening meets the cut inside the band; main's full-band opening did not, and this change delivers 557 against main's recorded 616, -9.6 percent. At one end it delivers 592 against 624, -5.1 percent. The PR body's recorded 583 for the both-ends case is not reproducible: the same code at 4a6bf15 and the same seeds give 568/624 on the review machine, and this change gives 557 from it, -1.9 percent, inside the 3 percent rule. The remaining difference from main is the receiver now measuring a failed 4 kHz burst from the opening it was actually sent on, where the old full-band read flattered the path by about 3 dB. The 4 kHz band's top is about 9 dB below the 2 kHz level on that path, which is inside the 14 dB band rule, so the band is learned as 4 kHz; the margin then still recommends the 4 kHz top rung (format 125, 1024-QAM), and two or three of those bursts fail. A band-rule threshold change would settle the band at 3 kHz, but that is a design change and is not in this pull request.
+The 3 kHz-cut cases are within the brief's 3 percent against main measured on the same machine: 612 against 624 at one end (-1.9 percent) and 609 against 616 at both (-1.1 percent). The earlier 5 to 10 percent cost was the band rule's 14 dB top test: on a 3 kHz cut the 4 kHz band's top is about 9 dB below the passband, so the band was learned as 4 kHz and its top rung's payload met the cut. The rule now takes a band only when its top is within 6 dB, so the band settles at 3 kHz and the top rung fits; the widening reach is 4 dB, below the 6 dB narrowing rule, so the two cannot chase. The change also improves the unlike total: the trial pair's flat case rises 32 bursts and the cut-and-lost case 27, while the transmitter cut costs 16 and remains inside 3 percent.
 
 ### The loss baseline
 
-The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 6912 delivered of 8558, 560 bursts overlapped, 691,200 application bytes over 37,440 s of traffic, 18.5 bytes a second. Main 0.5.7 delivered 6855 of 8558 with 591 overlapped, so the baseline holds: delivered is up 0.8 percent and overlap down 5.2 percent.
+The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 6909 delivered of 8558, 562 bursts overlapped, 690,900 application bytes over 37,440 s of traffic, 18.5 bytes a second. Main 0.7.1 measured on the same machine gives 6837 delivered with 603 overlapped, so delivered is up 1.1 percent and overlap down 6.8 percent. One scenario, step-12db, is 410 against main's 449 (-8.7 percent); the 14 dB branch gave 412, so that fall is in the openings and detector, not the band rule, and is with the reviewer.
 
 ### The occupied-bandwidth cap
 
-The unlike cases and the loss baseline at 11 and 16 kHz, every burst measured over its whole length and over its opening. The figures are for the announced payload-band limits, with the older-opening limits for a neighbour without the bit.
+The unlike cases and the loss baseline at 11 and 16 kHz, every burst measured over its whole length and over its opening. The figures are for the announced payload-band limits, with the older-opening limits for a neighbour without the bit. They were measured before the 6 dB band-rule change: the cap limits and widest windows are unchanged, the delivered figures will be re-measured once the rule is settled.
 
 | Cap | Unlike delivered | Unlike mean settled | Loss delivered | Overlap | Widest window |
 |---|---:|---:|---:|---:|---:|
@@ -97,4 +97,4 @@ The Detail trace names the payload-band opening a burst was sent on (`Sent ... o
 
 ## Where the figures come from
 
-`UnlikeRadioCaseTests`, `UnlikeRadioTrialCurveTests`, `LossBaselineTests`, `OccupiedBandwidthCapProofTests` and `RealRadioCorpusTests`; the gated ones run with `SM_MASK_GATE=1`. The new openings' own unit proof is `PayloadBandOpeningTests`: every shape, every header-code plan, every opening found by the detector, every band round-tripped through the renderer and both receivers, and a pair with and without the capability bit shown to get the openings it should. The review fixes add `OpeningIsolationTests` (every opening's report and data bursts read under every opening; the 4 kHz header that decodes under the full-band opening identified by its own check), `SharedChannelOpeningTests` (a third station without the bit stops the new openings for ten minutes; the trace names the opening and the word), `WideningSwitchTests`'s capable case (one probe a minute widens a narrowed band) and `HeaderLowSnrTests` (the 1 and 2 kHz headers against the older ones on a flat channel).
+`UnlikeRadioCaseTests`, `UnlikeRadioTrialCurveTests`, `LossBaselineTests`, `OccupiedBandwidthCapProofTests` and `RealRadioCorpusTests`; the gated ones run with `SM_MASK_GATE=1`. The new openings' own unit proof is `PayloadBandOpeningTests`: every shape, every header-code plan, every opening found by the detector, every band round-tripped through the renderer and both receivers, and a pair with and without the capability bit shown to get the openings it should. The review fixes add `OpeningIsolationTests` (every opening's report and data bursts read under every opening; the 4 kHz header that decodes under the full-band opening identified by its own check), `SharedChannelOpeningTests` (a third station without the bit stops the new openings for ten minutes; the trace names the opening and the word), `WideningProbeTests` (the older opening on one burst a minute, the payload-band one otherwise) and `HeaderLowSnrTests` (the 1 and 2 kHz headers against the older ones on a flat channel).

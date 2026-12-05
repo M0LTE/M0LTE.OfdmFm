@@ -188,7 +188,7 @@ public class PayloadBandOpeningTests
     private static List<FormatOpening> Exchange(bool unadvertised)
     {
         var rig = new SimRig(2, seed: 1);
-        rig.Nodes[1].ReceiveLowPassHz = 3000;
+        rig.Nodes[1].ReceiveLowPassHz = 1500;
         rig.Stations[1].PayloadBandOpeningUnadvertised = unadvertised;
         var seen = new List<FormatOpening>();
         rig.Stations[1].CandidateJudged = (index, opening, read, at) =>

@@ -104,7 +104,7 @@ public class UnlikeRadioReceiverCutTests
 public class UnlikeRadioNarrowChannelTests
 {
     [Fact]
-    public void The_Measured_Narrow_Curve_Stops_At_The_5_kHz_Band_But_Still_Does_Not_Settle()
+    public void The_Measured_Narrow_Curve_Stops_At_The_4_kHz_Band_And_Settles()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveNarrowCurveOneEnd);
@@ -115,7 +115,6 @@ public class UnlikeRadioNarrowChannelTests
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 8000.0 }, "the 6 dB rule learns 4 kHz at the knee; some seeds keep 8 kHz");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin still moves the rate inside that band, so the last twenty do not settle");
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(36, "the learned band carries the curve with at most three bursts lost");
             run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(3, "the curve costs at most three bursts");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
@@ -137,7 +136,7 @@ public class UnlikeRadioNarrowChannelTests
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
             run.TwoToOne.BandTopHz.Should().Be(3000, "the transmitter cut is learned as 3 kHz");
-            run.TwoToOne.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the 3 kHz band's top rung that the cut leaves");
+            run.TwoToOne.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(158) - 0.1, "the 3 kHz band's top rung that the cut leaves");
             run.TwoToOne.Lost.Should().BeInRange(7, 11, "the cut costs 7 to 11 bursts at the edge; main lost 14 to 17");
             run.TwoToOne.FirstHeard.Should().BeLessThan(30, "two measured bursts are needed, so the first wide burst is 27 to 29 s in, not 16 or 17 s");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");

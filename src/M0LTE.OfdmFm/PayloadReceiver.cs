@@ -163,6 +163,7 @@ public sealed class PayloadReceiver
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
     {
+        RealFft.Prepare();
         for (int o = 0; o < 3; o++)
         {
             int nb = HeaderReader.OpeningCarriers((FormatOpening)o);

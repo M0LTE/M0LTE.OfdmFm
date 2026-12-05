@@ -24,6 +24,15 @@ internal static class RealFft
     private static readonly Tables? Fixed1024Forward = new(1024, inverse: false);
     private static readonly Tables? Fixed1024Inverse = new(1024, inverse: true);
 
+    /// <summary>Makes the fixed sizes' tables, so that a receiver's constructor can put their one allocation off the receive path.</summary>
+    internal static void Prepare()
+    {
+        _ = Fixed1024Forward;
+        _ = Fixed1024Inverse;
+        _ = Fixed2048Forward;
+        _ = Fixed2048Inverse;
+    }
+
     /// <summary>In-place forward transform.</summary>
     public static void Forward(double[] re, double[] im) => Transform(re, im, inverse: false);
 

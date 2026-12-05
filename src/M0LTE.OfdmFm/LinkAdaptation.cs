@@ -63,6 +63,43 @@ public sealed class LinkNeighbour
     /// <summary>When they were last heard: a data burst of theirs to anyone, or a report to this station (seconds).</summary>
     public double? LastHeard { get; internal set; }
 
+    /// <summary>How many recent turn-rounds are held for the median and the high: the latest sixteen, then the oldest is replaced.</summary>
+    internal const int TurnWindow = 16;
+
+    private readonly double[] _turns = new double[TurnWindow];
+    private int _turnNext;
+
+    /// <summary>How many of the window's places hold a measured turn-round, 0 to <see cref="TurnWindow"/>.</summary>
+    internal int TurnCount { get; private set; }
+
+    /// <summary>The median of the recent measured turn-rounds, seconds, or null before one.</summary>
+    internal double? TurnMedianSeconds { get; private set; }
+
+    /// <summary>The high of the recent measured turn-rounds, seconds, or null before one.</summary>
+    internal double? TurnHighSeconds { get; private set; }
+
+    /// <summary>Adds one measured turn-round, seconds from the end of this station's burst to the first sample of the neighbour's reply with other stations' busy time taken out, to the window and recomputes the median and the high.</summary>
+    internal void AddTurn(double seconds)
+    {
+        if (!(seconds >= 0) || double.IsInfinity(seconds))
+        {
+            return;
+        }
+
+        _turns[_turnNext] = seconds;
+        _turnNext = (_turnNext + 1) % TurnWindow;
+        if (TurnCount < TurnWindow)
+        {
+            TurnCount++;
+        }
+
+        Span<double> sorted = stackalloc double[TurnCount];
+        _turns.AsSpan(0, TurnCount).CopyTo(sorted);
+        sorted.Sort();
+        TurnMedianSeconds = (TurnCount & 1) == 1 ? sorted[TurnCount / 2] : (sorted[(TurnCount / 2) - 1] + sorted[TurnCount / 2]) / 2.0;
+        TurnHighSeconds = sorted[^1];
+    }
+
     /// <summary>The recommendation they were last sent, in a prelude or a report.</summary>
     public int? Told { get; internal set; }
 
@@ -308,6 +345,11 @@ public sealed class LinkNeighbour
         Recommended = null;
         Pending = null;
         LastHeard = null;
+        Array.Clear(_turns);
+        _turnNext = 0;
+        TurnCount = 0;
+        TurnMedianSeconds = null;
+        TurnHighSeconds = null;
         Told = null;
         Cap = null;
         Good = 0;
@@ -566,6 +608,15 @@ public sealed class LinkAdaptation
         }
 
         return (10 * Math.Log10((double)Carriers / carriers)) + s.DriveDb;
+    }
+
+    /// <summary>
+    /// Records a measured turn-round for <paramref name="who"/>: seconds from the end of this station's burst to the first sample of the neighbour's reply, with time other stations held the channel taken out.
+    /// Kept with the neighbour in a window of recent turns; the median and the high are what the reply waits use.
+    /// </summary>
+    internal void NoteTurnRound(int who, double seconds)
+    {
+        Neighbour(who, null).AddTurn(seconds);
     }
 
     /// <summary>What is held about a neighbour, or false when nothing is.</summary>

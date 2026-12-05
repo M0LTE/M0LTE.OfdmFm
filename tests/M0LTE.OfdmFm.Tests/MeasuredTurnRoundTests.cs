@@ -1,0 +1,433 @@
+using System.Globalization;
+using AwesomeAssertions;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// Story 2.2 of the link-tuneables design (packet-net/pdn-soundmodem#1036): the reply wait becomes the measured gap per neighbour, median and high over recent turns, never below the fixed constants, with time other
+/// stations held the channel taken out.
+/// <para>
+/// The simulated peer models itself: when its host has decoded a datagram it answers at the origin burst's end plus the T2 the test names plus a decode time from the measured Pi 4 table of M0LTE.OfdmFm#71, and it
+/// never reads the library's reply-wait figure. The figure under test is the one the origin burst carried, so the test would fail if the figure were still the worst-case decode estimate or ignored the peer's delay.
+/// </para>
+/// </summary>
+public class MeasuredTurnRoundTests
+{
+    private const double Rate = 48000;
+    private const int WarmUpSends = 8;
+    private const int CountedSends = 40;
+
+    /// <summary>The grid's seeds (30 unless SM_TURN_SEEDS says otherwise, for a smoke run) and its counted sends per seed (40 unless SM_TURN_SENDS says otherwise).</summary>
+    private static int GridSeeds => int.TryParse(Environment.GetEnvironmentVariable("SM_TURN_SEEDS"), out int n) && n > 0 ? n : 30;
+
+    private static int GridSends => int.TryParse(Environment.GetEnvironmentVariable("SM_TURN_SENDS"), out int n) && n > 0 ? n : CountedSends;
+
+    /// <summary>The measured Pi 4 receive time from a burst's end, per second of airtime, for the formats M0LTE.OfdmFm#71 measured; the two measured extremes for a format it did not. Never the library's own figure.</summary>
+    private static double MeasuredDecode(int format)
+    {
+        if (format == StandardFormats.FirstContact)
+        {
+            return 0.088;
+        }
+
+        return format switch
+        {
+            20 => 0.654,
+            27 => 1.126,
+            31 => 1.339,
+            _ => StandardFormats.Rate(format) < 5.0 ? 0.267 : 1.339,
+        };
+    }
+
+    private sealed record PeerReply(double WaitSeconds, double RawSeconds, double UpperSeconds, double TypicalSeconds, double ConstantSeconds, bool Counted);
+
+    /// <summary>
+    /// A case of the grid: a peer host that waits <paramref name="t2"/> after its own decode, plus a seeded jitter of up to 0.2 s so the seeds really differ, before it answers, at the named priority, with or without a third station holding the channel. Gated; every seed is printed.
+    /// The warm-up sends learn the peer; the counted send's replies are the grid.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, true, false)]
+    [InlineData(1.0, true, false)]
+    [InlineData(3.0, true, false)]
+    [InlineData(0.0, false, false)]
+    [InlineData(1.0, false, false)]
+    [InlineData(3.0, false, false)]
+    [InlineData(0.0, true, true)]
+    [InlineData(1.0, true, true)]
+    [InlineData(3.0, true, true)]
+    [InlineData(0.0, false, true)]
+    [InlineData(1.0, false, true)]
+    [InlineData(3.0, false, true)]
+    public void A_peer_answering_with_a_known_delay_stays_inside_the_measured_upper_figure(double t2, bool expedited, bool third)
+    {
+        Hostile.Gate();
+        SendPriority priority = expedited ? SendPriority.Expedited : SendPriority.Ordinary;
+        int all = 0;
+        int inside = 0;
+        int coldAll = 0;
+        int coldInside = 0;
+        double highest = 0;
+        bool learnedAny = false;
+        var distinct = new HashSet<string>(StringComparer.Ordinal);
+        for (int seed = 1; seed <= GridSeeds; seed++)
+        {
+            // A real host's response varies by a fraction of a second; the seeded jitter makes every seed's turn-rounds really differ (the grid asserts that they do).
+            var jitter = new Random((seed * 7919) + 31);
+            List<PeerReply> replies = Run(seed, _ => t2 + (jitter.NextDouble() * 0.2), priority, third, length: 275, sends: GridSends, warmUp: WarmUpSends);
+            List<PeerReply> counted = replies.Where(r => r.Counted).ToList();
+            int good = counted.Count(r => r.WaitSeconds <= r.UpperSeconds + 1e-9);
+            List<PeerReply> cold = replies.Where(r => !r.Counted).ToList();
+            int coldGood = cold.Count(r => r.WaitSeconds <= r.UpperSeconds + 1e-9);
+            all += counted.Count;
+            inside += good;
+            coldAll += cold.Count;
+            coldInside += coldGood;
+            highest = Math.Max(highest, counted.Select(r => r.UpperSeconds).DefaultIfEmpty(0).Max());
+            learnedAny |= counted.Any(r => Math.Abs(r.UpperSeconds - r.ConstantSeconds) > 0.1);
+            double percent = counted.Count == 0 ? 100 : 100.0 * good / counted.Count;
+            double coldPercent = cold.Count == 0 ? 100 : 100.0 * coldGood / cold.Count;
+            if (Environment.GetEnvironmentVariable("SM_TURN_TRACE") == "1")
+            {
+                foreach (PeerReply r in counted)
+                {
+                    Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNTRACE t2={t2:F0} prio={priority} third={third} seed={seed} wait={r.WaitSeconds:F3} upper={r.UpperSeconds:F3} constant={r.ConstantSeconds:F3} inside={r.WaitSeconds <= r.UpperSeconds + 1e-9}"));
+                }
+            }
+            distinct.Add(string.Create(CultureInfo.InvariantCulture, $"{counted.Count}:{good}:{counted.Sum(r => r.WaitSeconds):F9}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNROUND t2={t2:F0} prio={priority} third={third} seed={seed} inside={good} replies={counted.Count} percent={percent:F2} cold_inside={coldGood} all={replies.Count} cold_percent={coldPercent:F2} upper_high={highest:F3}"));
+        }
+
+        double total = all == 0 ? 0 : 100.0 * inside / all;
+        double coldTotal = coldAll == 0 ? 0 : 100.0 * coldInside / coldAll;
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNROUND t2={t2:F0} prio={priority} third={third} total inside={inside} replies={all} percent={total:F2} cold_inside={coldInside} cold_all={coldAll} cold_percent={coldTotal:F2}"));
+        all.Should().BeGreaterThan(0);
+        if (GridSeeds > 1)
+        {
+            distinct.Count.Should().BeGreaterThan(1, "the seeds must really differ, or the grid proves nothing about chance");
+        }
+        total.Should().BeGreaterThanOrEqualTo(99.0, "at least 99 percent of replies that came start inside the upper figure, the agreed target");
+        if (t2 >= 3.0)
+        {
+            learnedAny.Should().BeTrue("the figure must have been replaced by the measurement: at least one reply's upper differs from the constant for its burst");
+        }
+    }
+
+    /// <summary>A peer that answers 8 s after the burst raises the next burst's upper figure above the constant that covered only the 1 s T2: the measurement is used, and the test could fail without it.</summary>
+    [Fact]
+    public void A_peer_taking_eight_seconds_raises_the_next_figure()
+    {
+        List<PeerReply> replies = Run(seed: 3, _ => 8.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 0);
+        replies.Should().HaveCountGreaterThanOrEqualTo(3);
+        replies[0].UpperSeconds.Should().BeApproximately(replies[0].ConstantSeconds, 1e-9, "the first burst carried the constant, which covers the 1 s T2 and not this peer");
+        replies[1].UpperSeconds.Should().BeGreaterThan(7.5, "the second burst carried the upper figure raised by the measured 8 s turn-round");
+        replies[1].UpperSeconds.Should().BeGreaterThan(replies[1].ConstantSeconds, "the figure is no longer the constant for the burst");
+        replies[1].UpperSeconds.Should().BeGreaterThan(replies[0].UpperSeconds, "a slow peer must raise the figure");
+        replies[1].TypicalSeconds.Should().BeGreaterThanOrEqualTo(7.5, "the median of one 8 s turn is 8 s, and it is the typical figure too");
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNRISES first_upper={replies[0].UpperSeconds:F3} next_upper={replies[1].UpperSeconds:F3} next_typical={replies[1].TypicalSeconds:F3}"));
+    }
+
+    /// <summary>Three fast turns, one late answer, then fast again: the high holds the late answer, so adding it never drives the figure down, and later fast turns keep it until sixteen newer turns have arrived.</summary>
+    [Fact]
+    public void A_late_answering_peer_never_drives_the_figure_down()
+    {
+        List<PeerReply> replies = Run(seed: 11, turn => turn == 3 ? 8.0 : 0.3, SendPriority.Expedited, third: false, length: 15, sends: 22, warmUp: 0);
+        replies.Should().HaveCountGreaterThanOrEqualTo(21);
+        double before = replies[3].UpperSeconds;
+        replies[4].UpperSeconds.Should().BeGreaterThanOrEqualTo(before, "the late answer may only raise the high");
+        replies[4].TypicalSeconds.Should().BeGreaterThanOrEqualTo(replies[3].TypicalSeconds, "the late answer may only raise the median");
+        replies[5].UpperSeconds.Should().BeGreaterThanOrEqualTo(replies[4].UpperSeconds, "a fast answer after a late one keeps the late one in the recent window");
+        replies[20].UpperSeconds.Should().BeLessThan(replies[4].UpperSeconds, "after sixteen further turns the late answer has left the window and the high falls back");
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNLATE before={before:F3} late={replies[4].UpperSeconds:F3} after_fast={replies[5].UpperSeconds:F3} aged={replies[20].UpperSeconds:F3}"));
+    }
+
+    /// <summary>A third party's eight seconds on the channel between the burst and the reply are not part of the turn-round: the measured figure is the fixed floor, not the raw 8 s gap.</summary>
+    [Fact]
+    public void Busy_time_is_not_counted_in_the_turn_round()
+    {
+        List<PeerReply> replies = Run(seed: 5, _ => 1.0, SendPriority.Expedited, third: false, length: 15, sends: 2, warmUp: 0, busyFor: 8.0);
+        replies.Should().HaveCountGreaterThanOrEqualTo(2);
+        replies[0].RawSeconds.Should().BeGreaterThan(7.5, "the reply itself was held by eight seconds of busy channel");
+        replies[0].WaitSeconds.Should().BeLessThan(1.5, "with the busy time taken out the turn-round is a second or so");
+        replies[1].UpperSeconds.Should().BeLessThan(4.5, "so the next upper figure is the fixed floor, not 8 s plus the constant");
+        replies[1].UpperSeconds.Should().BeGreaterThanOrEqualTo(3.9, "and never below the fixed constants");
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNBUSY raw={replies[0].RawSeconds:F3} clear={replies[0].WaitSeconds:F3} next_upper={replies[1].UpperSeconds:F3}"));
+    }
+
+    /// <summary>The window keeps the latest sixteen turns; the median is their median and the high their largest. Adding a late turn cannot lower either, and a turn ages out only when sixteen newer ones have arrived.</summary>
+    [Fact]
+    public void The_window_is_sixteen_turns_and_its_median_and_high_are_what_the_figures_use()
+    {
+        var neighbour = new LinkNeighbour();
+        foreach (double turn in new[] { 1.0, 2.0, 3.0, 4.0 })
+        {
+            neighbour.AddTurn(turn);
+        }
+
+        neighbour.TurnMedianSeconds.Should().Be(2.5);
+        neighbour.TurnHighSeconds.Should().Be(4.0);
+        neighbour.AddTurn(9.0);
+        neighbour.TurnMedianSeconds.Should().Be(3.0);
+        neighbour.TurnHighSeconds.Should().Be(9.0);
+        for (int i = 0; i < 44; i++)
+        {
+            neighbour.AddTurn(1.0);
+        }
+
+        neighbour.TurnMedianSeconds.Should().Be(1.0, "after sixteen newer turns the old ones are gone");
+        neighbour.TurnHighSeconds.Should().Be(1.0);
+        neighbour.TurnCount.Should().Be(16);
+    }
+
+    /// <summary>
+    /// The upper figure at first contact and after a fast peer has been learned, at the fastest format and the slowest, for a 275-byte burst: the constants of 0.7.0 at first contact, the measured turn-round
+    /// afterwards. The peer's decode in this report is the measured slow-burst figure 0.267 per second of airtime (M0LTE.OfdmFm#71's 252-symbol low-rate case) and the dense-format 1.339 at format 31.
+    /// </summary>
+    [Fact]
+    public void The_upper_figure_at_first_contact_and_after_a_fast_peer_at_the_fastest_and_slowest_format()
+    {
+        foreach ((int format, double decodeFactor) in new[] { (31, 1.339), (StandardFormats.FirstContact, 0.267) })
+        {
+            (double first, double learned, double firstLink, double learnedLink) = FastPeerReport(format, decodeFactor);
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNFIG format={format} first_upper={first:F3} learned_upper={learned:F3} first_link={firstLink:F3} learned_link={learnedLink:F3}"));
+            learned.Should().BeGreaterThanOrEqualTo(3.905 - 1e-9, "the measured figure is never below the fixed upper constant");
+            if (format != 31)
+            {
+                learned.Should().BeLessThan(first, "at the slow format the measured turn-round replaces the worst-case decode estimate");
+            }
+        }
+    }
+
+    private static (double First, double Learned, double FirstLink, double LearnedLink) FastPeerReport(int format, double decodeFactor)
+    {
+        var rig = new SimRig(2, seed: 7, gain: 1.0, queries: false);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.Channel.Link(a, b).Gain = 1.0;
+        rig.Channel.Link(b, a).Gain = 1.0;
+        var transmitted = new List<TransmittedEvent>();
+        var links = new List<LinkStateEvent>();
+        var answered = new List<long>();
+        long nextTag = 20000;
+        a.Station.Transmitted += e => transmitted.Add(e);
+        a.Station.LinkState += e =>
+        {
+            if (e.Address == SimRig.Address(2))
+            {
+                links.Add(e);
+            }
+        };
+        b.Station.Received += e =>
+        {
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key)
+            {
+                return;
+            }
+
+            TransmittedEvent origin = a.Transmitted.Last(t => t.Event.Address == SimRig.Address(2)).Event;
+            long tag = nextTag++;
+            long at = (long)((origin.TimeOutSeconds + (decodeFactor * origin.AirtimeSeconds)) * Rate);
+            rig.Channel.ScheduleAt(Math.Max(at, b.Station.SampleCount), () => b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, SendPriority.Ordinary));
+            answered.Add(tag);
+        };
+
+        rig.RunTo(6);
+        for (int i = 0; i < 2; i++)
+        {
+            a.Station.Adaptation.HeardReport(2, format, failed: false, now: a.Station.Seconds);
+            int before = transmitted.Count;
+            a.Station.Send(SimRig.Datagram(300 + i, 275), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(300 + i), reportWanted: false).Should().Be(SendResult.Accepted);
+            double deadline = a.Station.Seconds + 40;
+            while (transmitted.Count == before && a.Station.Seconds < deadline)
+            {
+                rig.Run(1);
+            }
+
+            if (i == 0)
+            {
+                // Wait for the peer's answer to the first burst before the second, so the second figure is the learned one.
+                double replyDeadline = a.Station.Seconds + 30;
+                while (!b.Transmitted.Any(t => answered.Contains(t.Event.Tag.Value)) && a.Station.Seconds < replyDeadline)
+                {
+                    rig.Run(1);
+                }
+            }
+        }
+
+        transmitted.Should().HaveCountGreaterThanOrEqualTo(2);
+        links.Should().NotBeEmpty();
+        TransmittedEvent firstBurst = transmitted[0];
+        TransmittedEvent secondBurst = transmitted[1];
+        LinkStateEvent firstState = links.First();
+        LinkStateEvent lastState = links.Last();
+        return (firstBurst.ReplyWaitUpperSeconds, secondBurst.ReplyWaitUpperSeconds,
+            firstState.ReplyWaitUpperSeconds!.Value, lastState.ReplyWaitUpperSeconds!.Value);
+    }
+
+    /// <summary>
+    /// One run of <paramref name="warmUp"/> sends to learn the peer and <paramref name="sends"/> counted sends of <paramref name="length"/> bytes away from station 1 at <paramref name="priority"/>, one at a time
+    /// (so no turn is superseded by the next burst). The peer answers each decoded datagram at the origin burst's end plus <paramref name="delayForTurn"/> plus its own measured decode. <paramref name="third"/> adds
+    /// a third party holding the channel for 2 s after each of station 1's bursts (the host's carrier indication), so the peer loses its straight-on turn and pays the clear wait; collisions are not modelled. <paramref name="busyFor"/> holds the channel with the host's carrier indication for that many seconds after
+    /// the first burst instead (a third party the test controls exactly).
+    /// </summary>
+    private static List<PeerReply> Run(int seed, Func<int, double> delayForTurn, SendPriority priority, bool third, int length, int sends, int warmUp, double busyFor = 0)
+    {
+        var rig = new SimRig(2, seed: seed, gain: 1.0, queries: false);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.Channel.Link(a, b).Gain = 1.0;
+        rig.Channel.Link(b, a).Gain = 1.0;
+        var sentBursts = new Dictionary<long, TransmittedEvent>();
+        var deferred = new Dictionary<long, (long Tag, double Delay, bool Counted)>();
+        var origins = new Dictionary<long, (TransmittedEvent Event, bool Counted)>();
+        var replies = new List<PeerReply>();
+        var busyLog = new List<(double At, bool Busy)>();
+        a.Station.ChannelBusy += e => busyLog.Add((a.Station.SampleCount / Rate, e.Busy));
+        long nextTag = 10000;
+        int turn = 0;
+        bool busySet = false;
+
+        void ScheduleReply(TransmittedEvent origin, long tag, double delay, bool counted)
+        {
+            origins[tag] = (origin, counted);
+            double due = origin.TimeOutSeconds + delay + (MeasuredDecode(origin.Format) * origin.AirtimeSeconds);
+            long at = Math.Max(b.Station.SampleCount, (long)(due * Rate));
+            rig.Channel.ScheduleAt(at, () => b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, priority));
+            if (busyFor > 0 && !busySet)
+            {
+                busySet = true;
+                long busyAt = Math.Max(b.Station.SampleCount, (long)(origin.TimeOutSeconds * Rate));
+                rig.Channel.ScheduleAt(busyAt, () =>
+                {
+                    a.Station.SetExternalBusy(true);
+                    b.Station.SetExternalBusy(true);
+                });
+                rig.Channel.ScheduleAt(busyAt + (long)(busyFor * Rate), () =>
+                {
+                    a.Station.SetExternalBusy(false);
+                    b.Station.SetExternalBusy(false);
+                });
+            }
+
+            if (third)
+            {
+                // A third party holds the channel for about 2 s after this burst (a seeded variation so the seeds differ): the peer loses its straight-on turn and pays the clear wait and a slot again, the case the note on #1002 describes.
+                double hold = 2.0 + (((turn * 7919) + (seed * 104729)) % 1000 / 1000.0 * 0.3);
+                long busyAt = Math.Max(b.Station.SampleCount, (long)(origin.TimeOutSeconds * Rate));
+                rig.Channel.ScheduleAt(busyAt, () =>
+                {
+                    a.Station.SetExternalBusy(true);
+                    b.Station.SetExternalBusy(true);
+                });
+                rig.Channel.ScheduleAt(busyAt + (long)(hold * Rate), () =>
+                {
+                    a.Station.SetExternalBusy(false);
+                    b.Station.SetExternalBusy(false);
+                });
+            }
+        }
+
+        a.Station.Transmitted += e =>
+        {
+            sentBursts[e.Tag.Value] = e;
+            if (deferred.Remove(e.Tag.Value, out (long Tag, double Delay, bool Counted) d))
+            {
+                ScheduleReply(e, d.Tag, d.Delay, d.Counted);
+            }
+        };
+
+        b.Station.Received += e =>
+        {
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key || e.Datagram.Length == 0)
+            {
+                return;
+            }
+
+            // The datagram from station 1 carries its tag; the origin is the burst that tag was sent in, which the audio may report after this handed the payload up.
+            int low = ((e.Datagram.Span[0] - 5) * 241) & 0xFF;
+            long tag = 100 + ((low - 100 + 256) % 256);
+            bool counted = (tag - 100) >= warmUp;
+            double delay = delayForTurn(turn++);
+            long replyTag = nextTag++;
+            if (sentBursts.TryGetValue(tag, out TransmittedEvent origin))
+            {
+                ScheduleReply(origin, replyTag, delay, counted);
+            }
+            else
+            {
+                deferred[tag] = (replyTag, delay, counted);
+            }
+        };
+
+        b.Station.Transmitted += e =>
+        {
+            if (!origins.Remove(e.Tag.Value, out (TransmittedEvent Event, bool Counted) origin))
+            {
+                return;
+            }
+
+            double start = e.TimeOutSeconds - e.AirtimeSeconds;
+            double raw = start - origin.Event.TimeOutSeconds;
+            double busy = BusySeconds(busyLog, origin.Event.TimeOutSeconds + (Station.MuteAfterOwnTransmission / Rate), start);
+            replies.Add(new PeerReply(raw - busy, raw, origin.Event.ReplyWaitUpperSeconds, origin.Event.ReplyWaitTypicalSeconds, ReplyWait.Upper(origin.Event.AirtimeSeconds), origin.Counted));
+        };
+
+        rig.RunTo(6);
+        for (int cycle = 0; cycle < warmUp + sends; cycle++)
+        {
+            int before = replies.Count;
+            int attempts = 0;
+            while (a.Station.Send(SimRig.Datagram(100 + cycle, length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(100 + cycle), reportWanted: false) != SendResult.Accepted)
+            {
+                rig.Run(1);
+                attempts++;
+                if (attempts > 30)
+                {
+                    break;
+                }
+            }
+
+            if (attempts > 30)
+            {
+                break;
+            }
+
+            double deadline = a.Station.Seconds + 45;
+            while (replies.Count == before && a.Station.Seconds < deadline)
+            {
+                rig.Run(0.25);
+            }
+        }
+
+        return replies;
+    }
+
+    /// <summary>The busy time of <paramref name="log"/>'s intervals within [from, to], seconds. The intervals are the station's own ChannelBusy events, the same source the measurement uses.</summary>
+    private static double BusySeconds(List<(double At, bool Busy)> log, double from, double to)
+    {
+        double total = 0;
+        double? open = null;
+        foreach ((double at, bool busy) in log)
+        {
+            if (busy)
+            {
+                if (open is null && at < to)
+                {
+                    open = at;
+                }
+            }
+            else if (open is double began)
+            {
+                total += Math.Max(0, Math.Min(to, at) - Math.Max(from, began));
+                open = null;
+            }
+        }
+
+        if (open is double stillOpen)
+        {
+            total += Math.Max(0, to - Math.Max(from, stillOpen));
+        }
+
+        return total;
+    }
+}

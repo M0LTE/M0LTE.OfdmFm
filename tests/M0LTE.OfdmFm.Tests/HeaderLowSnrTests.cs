@@ -11,7 +11,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// </summary>
 public class HeaderLowSnrTests
 {
-    private static readonly double[] SnrDb = [-8, -6, -4, -2, 0, 2, 4];
+    private static readonly double[] SnrDb = [-24, -22, -20, -18, -16, -14, -12, -10];
 
     private const int Trials = 200;
 
@@ -48,8 +48,13 @@ public class HeaderLowSnrTests
                     }
                 }
 
-                Hostile.Say($"HEADERSNR band={band * 1000}kHz snr={snr} older={older} oldRead={oldRead}/{Trials} newer={newer} newRead={newRead}/{Trials}");
-                oldRead.Should().BeGreaterThan(0, "band {0}, {1} dB: the older header reads at the top of the sweep", band, snr);
+                Hostile.Say($"HEADERSNR band={(band == 7 ? 1 : 2)}kHz snr={snr} older={older} oldRead={oldRead}/{Trials} newer={newer} newRead={newRead}/{Trials}");
+                if (snr == SnrDb[^1])
+                {
+                    // The top of the sweep is where every one of the trials reads, old and new; below it the count is evidence, not a gate.
+                    oldRead.Should().Be(Trials, "band {0}, {1} dB: every trial of the older header reads at the top of the sweep", band, snr);
+                    newRead.Should().Be(Trials, "band {0}, {1} dB: every trial of the new header reads at the top of the sweep", band, snr);
+                }
             }
         }
     }

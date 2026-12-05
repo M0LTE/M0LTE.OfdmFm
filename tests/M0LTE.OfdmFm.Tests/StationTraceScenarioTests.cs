@@ -335,8 +335,11 @@ public class StationTraceScenarioTests
         station.TakeInHeader(2000, FormatOpening.UpTo3000Hz, new BurstHeader(0, (BurstKind)6, 3, 0, 192, 12, 0), bits);
         station.TakeInHeader(4000, FormatOpening.Full, BurstHeader.Data(0, 1, 12, 12, 0), bits);
         tap.Events.Where(e => e.Text.StartsWith("Header", StringComparison.Ordinal)).Select(e => e.Text).Should().Equal(
+            "Header read on the opening the full band",
             "Header read but not used: a version this station does not know",
+            "Header read on the opening up to 3 kHz",
             "Header read but not used: a kind of burst this station does not receive",
+            "Header read on the opening the full band",
             "Header read but not used: it describes no burst");
     }
 

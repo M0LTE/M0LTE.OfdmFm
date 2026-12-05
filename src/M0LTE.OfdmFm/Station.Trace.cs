@@ -376,7 +376,7 @@ public sealed partial class Station
     }
 
     /// <summary>The lines for a data burst that was heard: what it was, then what the receiver put a failure down to, then what the burst did to the estimate and the path.</summary>
-    private void TraceHeardData(BurstHeader h, BurstJob job, bool decoded, bool usable, int count, uint? forKey, NeighbourBefore before, LossClass loss)
+    private void TraceHeardData(BurstHeader h, BurstJob job, bool decoded, bool usable, int count, uint? forKey, NeighbourBefore before, LossClass loss, FormatOpening opening)
     {
         int sender = h.Sender;
         double signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers) : double.NaN;
@@ -416,7 +416,7 @@ public sealed partial class Station
             Detail(TraceText.Classified(StationName(sender), loss, flutter));
         }
 
-        TraceMeasured(sender, h.Format, decoded, signal, before);
+        TraceMeasured(sender, h.Format, decoded, signal, before, opening);
     }
 
     /// <summary>An address was learned: a line for it, at Flow when the host has sent to it and at Detail when not.</summary>
@@ -446,13 +446,24 @@ public sealed partial class Station
     }
 
     /// <summary>What was held about a neighbour before a burst from it was given to the rules, for the lines that say what the burst changed.</summary>
-    private readonly record struct NeighbourBefore(int? Recommended, int Measures, int? ReportFormat);
+    private readonly record struct NeighbourBefore(int? Recommended, int Measures, int? ReportFormat, int? Capability);
 
     private NeighbourBefore CaptureNeighbour(int who) =>
-        _link.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is not null ? new NeighbourBefore(nb.Recommended, nb.Measures, nb.ReportFormat) : new NeighbourBefore(null, 0, null);
+        _link.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is not null ? new NeighbourBefore(nb.Recommended, nb.Measures, nb.ReportFormat, nb.Capability) : new NeighbourBefore(null, 0, null, null);
+
+    /// <summary>A line when a neighbour's capability word has changed, at Detail: the word and whether the payload-band opening is in it.</summary>
+    private void TraceCapability(int sender, NeighbourBefore before)
+    {
+        if (!WantsDetail() || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb?.Capability is not int word || word == before.Capability)
+        {
+            return;
+        }
+
+        Detail(TraceText.Capability(StationName(sender), word));
+    }
 
     /// <summary>The lines for what a burst heard from <paramref name="sender"/> did to the estimate and to the rate its path is good for. Called after the line that says the burst was heard.</summary>
-    private void TraceMeasured(int sender, int heardFormat, bool decoded, double signalDb, NeighbourBefore before)
+    private void TraceMeasured(int sender, int heardFormat, bool decoded, double signalDb, NeighbourBefore before, FormatOpening opening)
     {
         if (!_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
         {
@@ -461,7 +472,8 @@ public sealed partial class Station
 
         if (WantsDetail() && nb.Measures != before.Measures && nb.Recommended is int recommended)
         {
-            Detail(TraceText.Measured(StationName(sender), signalDb, MeanEstimateDb(nb), nb.Margin, StandardFormats.Rate(recommended), recommended, nb.Measures, !decoded, nb.Pending, nb.Cap));
+            string? openingName = OpeningShapes.IsPayloadBand(opening) ? TraceText.OpeningName(opening) : null;
+            Detail(TraceText.Measured(StationName(sender), signalDb, MeanEstimateDb(nb), nb.Margin, StandardFormats.Rate(recommended), recommended, nb.Measures, !decoded, nb.Pending, nb.Cap, openingName));
         }
 
         if (nb.Recommended is int now && now != before.Recommended && WantsFlow())

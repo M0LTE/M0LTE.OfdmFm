@@ -284,6 +284,8 @@ public sealed class LinkNeighbour
     internal readonly int[] SentBarCount = new int[8];
 
     internal readonly int[] SentBarOffset = NewOffsets();
+    /// <summary>When the last burst that carried the older, wider opening as a widening probe went to them, seconds; null when none has.</summary>
+    internal double? LastWidenProbeAt { get; set; }
 
     internal Span<double> Estimate => db;
 
@@ -383,6 +385,7 @@ public sealed class LinkNeighbour
         Array.Fill(SentBarUntil, double.NegativeInfinity);
         Array.Fill(SentBarOffset, -1);
         Array.Clear(SentBarCount);
+        LastWidenProbeAt = null;
     }
 }
 
@@ -432,6 +435,9 @@ public sealed class LinkAdaptation
 
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
+
+    /// <summary>Seconds between widening probes with the older, wider opening while the learned band is below 8 kHz.</summary>
+    internal const double WidenProbeSeconds = 60.0;
 
     /// <summary>Decibels taken off what a failed burst's opening measures, which is coarse and tends to flatter.</summary>
     public const double CoarseDb = 3.0;
@@ -1014,6 +1020,60 @@ public sealed class LinkAdaptation
         // A caller that sets only the announced limits (a unit test, or a host that has no cap) has no separate older-opening
         // set: the announced one is the safe one there too.
         return OwnLegacyTransmitLimits.Known ? OwnLegacyTransmitLimits : OwnTransmitLimits;
+    }
+
+    /// <summary>
+    /// Whether a burst to <paramref name="dest"/> may use a payload-band opening: that neighbour has advertised the capability,
+    /// and so has every station heard from in the last <see cref="ForgetSeconds"/>. An older third station on the channel cannot
+    /// read the header of such a burst (its check is masked for the opening it was sent with), so it cannot tell how long the
+    /// burst is and may start sending over the end of it; while one is about, the older opening is used instead.
+    /// </summary>
+    internal bool PayloadBandUsable(int dest, double now)
+    {
+        if (dest is < 1 or > 63 || near[dest] is not LinkNeighbour target
+            || target.Capability is not int cap || (cap & CapabilityFlags.PayloadBandOpening) == 0)
+        {
+            return false;
+        }
+
+        for (int who = 1; who < Neighbours; who++)
+        {
+            LinkNeighbour? nb = near[who];
+            if (who == dest || nb is null || nb.LastHeard is not double heard || now - heard > ForgetSeconds)
+            {
+                continue;
+            }
+
+            if (nb.Capability is not int other || (other & CapabilityFlags.PayloadBandOpening) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the next burst to <paramref name="dest"/> should carry the older, wider opening as a widening probe, and if so
+    /// records it. A payload-band opening stops at the payload's top, so a pair using one gives the widening rule nothing above
+    /// the learned band and the band can never recover. While the learned band is below 8 kHz, one burst a minute therefore goes
+    /// out on the older opening: the rule needs three decoded openings that reach above the band, so a path that has become wider
+    /// widens within about three minutes, and a path that is genuinely narrow loses one burst a minute to the probe.
+    /// </summary>
+    internal bool TakeWidenProbe(int dest, double now)
+    {
+        if (near[dest] is not LinkNeighbour nb || nb.BandTop == 0)
+        {
+            return false;
+        }
+
+        if (nb.LastWidenProbeAt is double last && now - last < WidenProbeSeconds)
+        {
+            return false;
+        }
+
+        nb.LastWidenProbeAt = now;
+        return true;
     }
 
     /// <summary>Whether the next burst to <paramref name="dest"/> goes at a lower rate than it would with no silences counted against it: what the station's "sending slower" can truthfully say (for the trace).</summary>

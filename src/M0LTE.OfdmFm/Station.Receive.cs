@@ -655,6 +655,12 @@ public sealed partial class Station
     private void HandleHeader(Candidate c, HeaderStatus status, BurstHeader header)
     {
         CandidateJudged?.Invoke(c.Index, c.Opening, status == HeaderStatus.Read, SampleCount);
+        if (WantsDetail())
+        {
+            string opening = TraceText.OpeningName(c.Opening);
+            Detail(status == HeaderStatus.Read ? TraceText.HeaderRead(opening) : TraceText.HeaderCouldNotRead(opening));
+        }
+
         if (status == HeaderStatus.Read)
         {
             CarrierSenseBurstOrCandidate(c.Index);
@@ -1084,6 +1090,7 @@ public sealed partial class Station
         int n = HeaderReader.OpeningSamples(c.Opening);
         HeaderStatus status;
         BurstHeader read = default;
+        FormatOpening effective = c.Opening;
         if (!TryRingCopy(c.Index, context.Scratch.AsSpan(0, n)))
         {
             status = HeaderStatus.Lost;
@@ -1092,6 +1099,21 @@ public sealed partial class Station
         {
             Interlocked.Increment(ref _headerReads);
             status = context.Reader.TryRead(context.Scratch, 0, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            if (status != HeaderStatus.Read && context.Reader.HasResult)
+            {
+                // A header sent on the format's other opening can decode under this one, because a payload-band opening reuses the
+                // wider opening's training rows and carrier order. Its check says which opening it belongs to; when the other
+                // valid opening for the decoded format's band passes instead, the burst was sent on that one and the rest of it
+                // must be read there. This keeps the wider opening's reach on a path cut inside the band without ever using it
+                // for a payload that was not sent on it.
+                FormatOpening other = StandardFormats.OtherOpening(BurstHeaderCodec.PeekFormat(context.Reader.Bits), c.Opening);
+                if (other != c.Opening && (_detector.PayloadBandOpenings || !OpeningShapes.IsPayloadBand(other))
+                    && BurstHeaderCodec.TryRead(context.Reader.Bits, other, out read))
+                {
+                    status = HeaderStatus.Read;
+                    effective = other;
+                }
+            }
         }
 
         lock (_gate)
@@ -1101,6 +1123,10 @@ public sealed partial class Station
             if (status == HeaderStatus.Read)
             {
                 context.Reader.Bits[..HeaderBitCount].CopyTo(_headerBits);
+                if (effective != c.Opening)
+                {
+                    _headerCandidate = c with { Opening = effective };
+                }
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -1351,10 +1377,14 @@ public sealed partial class Station
         {
             // Every data burst is unpacked, whoever it is for: its From says where its sender's addresses live.
             unpacked = PayloadCodec.TryUnpack(payload, everyone, out prelude, out items, out datagrams);
+
+            // The capability word is a fact about the sender, whoever the burst was for: a third station overhearing it needs
+            // it to know whether a payload-band opening may be used on this channel (review of #991, finding 3). The
+            // recommendation in the prelude stays private to the station it was sent to.
+            capability = prelude.Capability;
             if (unpacked && mine)
             {
                 their = new LinkReport(prelude.Recommended, prelude.Failed);
-                capability = prelude.Capability;
             }
 
             if (unpacked)
@@ -1381,6 +1411,11 @@ public sealed partial class Station
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now, r.Opening);
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality, r.Opening);
+        if (Trace is not null)
+        {
+            TraceCapability(sender, before);
+        }
+
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
 
         // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
@@ -1429,7 +1464,7 @@ public sealed partial class Station
 
         if (Trace is not null)
         {
-            TraceHeardData(h, job, decoded, unpacked && valid, datagramCount, forKey, before, loss);
+            TraceHeardData(h, job, decoded, unpacked && valid, datagramCount, forKey, before, loss, r.Opening);
             if (unpacked && mine && prelude.Recommended is int toldFormat && (toldFormat != before.ReportFormat || prelude.Failed) && WantsFlow())
             {
                 Flow(TraceText.ToldBy(StationName(sender), StandardFormats.Rate(toldFormat), prelude.Failed));

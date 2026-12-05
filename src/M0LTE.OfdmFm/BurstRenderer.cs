@@ -188,8 +188,8 @@ public sealed class BurstRenderer
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
         }
 
-        BurstHeaderCodec.Write(header, _headerBits);
         FormatSpec spec = StandardFormats.Describe(header.Format);
+        BurstHeaderCodec.Write(header, _headerBits, spec.Opening);
         OpeningShape shape = ShapeOf(spec.Opening);
         BuildOpening(spec.Opening, 1.0);
         _gridSymbols = shape.Training + shape.HeaderSymbols;
@@ -264,7 +264,7 @@ public sealed class BurstRenderer
             throw new ArgumentException("The payload does not fit the burst.", nameof(payload));
         }
 
-        BurstHeaderCodec.Write(header, _headerBits);
+        BurstHeaderCodec.Write(header, _headerBits, shapeOpening);
         OpeningShape shape = ShapeOf(shapeOpening);
         int known = shape.Training + shape.HeaderSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / shape.BandCarriers);
@@ -348,7 +348,7 @@ public sealed class BurstRenderer
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
         }
 
-        BurstHeaderCodec.Write(report, _headerBits);
+        BurstHeaderCodec.Write(report, _headerBits, opening);
         BuildOpening(opening, 1.0);
         OpeningShape reportShape = ShapeOf(opening);
         _gridSymbols = reportShape.Training + reportShape.HeaderSymbols;

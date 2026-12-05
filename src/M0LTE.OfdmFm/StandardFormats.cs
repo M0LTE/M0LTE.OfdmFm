@@ -147,6 +147,24 @@ public static partial class StandardFormats
     /// </summary>
     internal static FormatOpening PayloadBandOpening(int number) => OpeningShapes.PayloadBand(Describe(number).Band);
 
+    /// <summary>
+    /// The other opening a format's band can be sent on: its older one or its payload-band one, whichever is not
+    /// <paramref name="opening"/>; <paramref name="opening"/> itself when the two are the same or it is neither. A header that
+    /// decodes under the wrong one of the pair is identified by the check under the other.
+    /// </summary>
+    internal static FormatOpening OtherOpening(int number, FormatOpening opening)
+    {
+        FormatSpec spec = Describe(number);
+        FormatOpening legacy = spec.Opening;
+        FormatOpening payloadBand = OpeningShapes.PayloadBand(spec.Band);
+        if (opening == legacy && payloadBand != legacy)
+        {
+            return payloadBand;
+        }
+
+        return opening == payloadBand && legacy != payloadBand ? legacy : opening;
+    }
+
     /// <summary>The opening a format's band keeps for an older neighbour: the prototype's three shapes.</summary>
     internal static FormatOpening LegacyOpening(int number) => Describe(number).Opening;
 

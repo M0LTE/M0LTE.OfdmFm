@@ -394,7 +394,8 @@ public sealed partial class Station
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, 0, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, null, word, owed));
         if (Trace is not null)
         {
-            TraceMeasured(sender, h.Format, decoded, signal, before);
+            TraceCapability(sender, before);
+            TraceMeasured(sender, h.Format, decoded, signal, before, r.Opening);
         }
 
         if (!read)

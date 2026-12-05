@@ -4,6 +4,11 @@ namespace M0LTE.OfdmFm;
 /// The 51-bit burst header: version 2, burst type 3, sender 6, destination 6, format 8, payload symbols in fours 6,
 /// burst number 4, then a CRC-16 over those 35 bits. Bits are held one to a byte (0 or 1), the first bit sent first.
 /// </summary>
+/// <remarks>
+/// The five payload-band openings XOR a fixed nonzero mask into the check, distinct for each, so a header reads only on
+/// the opening it was sent with; the three older openings use mask 0 and are unchanged on air. The public writer and
+/// reader are the full-band (mask 0) form; the renderer, the reader and the station use the opening-aware forms.
+/// </remarks>
 public static class BurstHeaderCodec
 {
     /// <summary>Bits in a header.</summary>
@@ -17,7 +22,9 @@ public static class BurstHeaderCodec
     /// 255 and the payload symbols a multiple of four, 0 to 252; anything else throws. The burst number is reduced
     /// to its low four bits.
     /// </remarks>
-    public static void Write(in BurstHeader header, Span<byte> bits)
+    public static void Write(in BurstHeader header, Span<byte> bits) => Write(header, bits, (ushort)0);
+
+    private static void Write(in BurstHeader header, Span<byte> bits, ushort mask)
     {
         if (bits.Length < HeaderBits)
         {
@@ -39,9 +46,36 @@ public static class BurstHeaderCodec
         Put(bits, ref p, header.Format, 8);
         Put(bits, ref p, header.PayloadSymbols / 4, 6);
         Put(bits, ref p, header.BurstNumber & 15, 4);
-        uint crc = BitCrc.Crc16(bits[..CheckedBits]);
+        uint crc = BitCrc.Crc16(bits[..CheckedBits]) ^ mask;
         Put(bits, ref p, (int)crc, 16);
     }
+
+    // The check mask each opening's headers carry, by FormatOpening. The three older openings keep 0, so their headers are
+    // bit-identical to every station built before the payload-band openings. The five new openings have distinct nonzero
+    // masks: one opening's header cannot satisfy another opening's check, whatever the header code makes of the soft values.
+    private static readonly ushort[] Masks = [0x0000, 0x0000, 0x0000, 0xC3A5, 0x5A96, 0x96C3, 0xA53C, 0x3C69];
+
+    /// <summary>Writes a header whose check is masked for <paramref name="opening"/>, so that it reads only on that opening.</summary>
+    internal static void Write(in BurstHeader header, Span<byte> bits, FormatOpening opening) =>
+        Write(header, bits, CrcMask(opening));
+
+    /// <summary>The check mask an opening's headers carry: zero for the three older openings, distinct nonzero values for the five new ones.</summary>
+    internal static ushort CrcMask(FormatOpening opening)
+    {
+        if ((uint)opening >= (uint)Masks.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(opening));
+        }
+
+        return Masks[(int)opening];
+    }
+
+    /// <summary>Reads a header whose check is masked for <paramref name="opening"/>.</summary>
+    internal static bool TryRead(ReadOnlySpan<byte> bits, FormatOpening opening, out BurstHeader header) =>
+        TryRead(bits, CrcMask(opening), out header);
+
+    /// <summary>The format field of 51 decoded bits, whether or not their check passed: 0 when there are too few bits.</summary>
+    internal static int PeekFormat(ReadOnlySpan<byte> bits) => bits.Length >= 25 ? Take(bits, 17, 8) : 0;
 
     /// <summary>Reads a header from its 51 bits.</summary>
     /// <remarks>
@@ -51,7 +85,9 @@ public static class BurstHeaderCodec
     /// version 0 every field is returned as sent, and a burst type the code does not know (3 to 7) is returned as that
     /// number, with the sender and destination readable, as the prototype does.
     /// </remarks>
-    public static bool TryRead(ReadOnlySpan<byte> bits, out BurstHeader header)
+    public static bool TryRead(ReadOnlySpan<byte> bits, out BurstHeader header) => TryRead(bits, (ushort)0, out header);
+
+    private static bool TryRead(ReadOnlySpan<byte> bits, ushort mask, out BurstHeader header)
     {
         header = default;
         if (bits.Length < HeaderBits)
@@ -59,7 +95,7 @@ public static class BurstHeaderCodec
             return false;
         }
 
-        if (BitCrc.Crc16(bits[..CheckedBits]) != (uint)Take(bits, CheckedBits, 16))
+        if (BitCrc.Crc16(bits[..CheckedBits]) != ((uint)Take(bits, CheckedBits, 16) ^ mask))
         {
             return false;
         }

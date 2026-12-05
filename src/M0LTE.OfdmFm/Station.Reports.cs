@@ -696,7 +696,7 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
         FormatSpec spec = StandardFormats.Describe(choice.Format);
-        FormatOpening opening = OpeningFor(choice.Format, dest);
+        FormatOpening opening = OpeningFor(choice.Format, dest, now, allowProbe: false);
         _renderer ??= NewRenderer();
         NoteCapOnce();
         int total = _renderer.ReportSamples(opening);
@@ -767,7 +767,7 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        FormatOpening opening = OpeningFor(format, a.Station);
+        FormatOpening opening = OpeningFor(format, a.Station, now);
         int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
         ClampRenderer(format, opening);

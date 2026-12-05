@@ -245,6 +245,7 @@ public sealed partial class Station
         /// <summary>The address the datagrams are for.</summary>
         public AddressQueue? Queue;
         public int Format;
+        public FormatOpening Opening;
         public int BurstNumber;
         public bool AskedReport;
         public bool Started;
@@ -1159,7 +1160,7 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
-        FormatOpening opening = OpeningFor(format, dest);
+        FormatOpening opening = OpeningFor(format, dest, now);
         int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
@@ -1179,6 +1180,7 @@ public sealed partial class Station
         _burst.Dest = dest;
         _burst.Queue = q;
         _burst.Format = format;
+        _burst.Opening = opening;
         _burst.BurstNumber = number;
         _burst.AskedReport = !everyone && wanted;
         _burst.Started = false;
@@ -1241,18 +1243,26 @@ public sealed partial class Station
 
     /// <summary>
     /// The opening a burst of <paramref name="format"/> to <paramref name="dest"/> uses: the payload-band one when the
-    /// neighbour has said it has it, otherwise the format's older one. A burst to everyone keeps the older opening, as
-    /// first contact and identification always do.
+    /// neighbour has said it has it and every station heard in the last ten minutes has too, otherwise the format's older
+    /// one. A burst to everyone keeps the older opening, as first contact and identification always do. While the learned
+    /// band is below 8 kHz a data burst a minute carries the older, wider opening instead, as a widening probe: a
+    /// payload-band opening never reaches above the payload, so without it the band could never widen back.
     /// </summary>
-    private FormatOpening OpeningFor(int format, int dest)
+    private FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true)
     {
-        if (dest != 0 && _link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null
-            && nb.Capability is int cap && (cap & CapabilityFlags.PayloadBandOpening) != 0)
+        FormatOpening legacy = StandardFormats.Describe(format).Opening;
+        if (dest == 0 || _payloadBandOpeningUnadvertised || TransmitLimitsIgnored || !_link.PayloadBandUsable(dest, now))
         {
-            return StandardFormats.PayloadBandOpening(format);
+            return legacy;
         }
 
-        return StandardFormats.Describe(format).Opening;
+        FormatOpening payloadBand = StandardFormats.PayloadBandOpening(format);
+        if (allowProbe && payloadBand != legacy && _link.TakeWidenProbe(dest, now))
+        {
+            return legacy;
+        }
+
+        return payloadBand;
     }
 
     private float[] RentAudio(int samples)
@@ -1301,7 +1311,8 @@ public sealed partial class Station
         {
             AddressQueue sentTo = _burst.Queue!;
             string where = _burst.Dest != 0 ? StationName(_burst.Dest) : sentTo.Address.IsEveryone ? "everyone" : TraceText.EveryoneFor(DestText(sentTo.Address));
-            Flow(TraceText.Sent(_burst.Items.Count, where, StandardFormats.Rate(_burst.Format), _burst.Length / (double)SampleRate, _burst.AskedReport));
+            string? opening = OpeningShapes.IsPayloadBand(_burst.Opening) ? TraceText.OpeningName(_burst.Opening) : null;
+            Flow(TraceText.Sent(_burst.Items.Count, where, StandardFormats.Rate(_burst.Format), _burst.Length / (double)SampleRate, _burst.AskedReport, opening));
         }
 
         if (_burst.Dest != 0)

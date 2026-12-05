@@ -133,6 +133,10 @@ public class TraceTextTests
     public void Sent_to_everyone() => TraceText.Sent(2, "everyone", 0.25, 2.07, false).Should().Be("Sent 2 datagrams to everyone at 0.25 kbit/s, 2.07 s on air");
 
     [Fact]
+    public void Sent_on_a_payload_band_opening() =>
+        TraceText.Sent(1, "GB7RDG-1", 12.5, 0.35, false, "up to 2 kHz").Should().Be("Sent 1 datagram to GB7RDG-1 at 12.5 kbit/s, 0.35 s on air, opening up to 2 kHz");
+
+    [Fact]
     public void A_query_is_owed() => TraceText.OwingQuery("GB7RDG-1", 1).Should().Be("Owing GB7RDG-1 a query: ask 1");
 
     [Fact]
@@ -320,6 +324,28 @@ public class TraceTextTests
 
     [Fact]
     public void A_header_was_read_and_not_used() => TraceText.HeaderNotUsed("a version this station does not know").Should().Be("Header read but not used: a version this station does not know");
+
+    [Fact]
+    public void A_header_was_read_on_a_payload_band_opening() =>
+        TraceText.HeaderRead("up to 2 kHz").Should().Be("Header read on the opening up to 2 kHz");
+
+    [Fact]
+    public void A_header_would_not_read_on_an_opening() =>
+        TraceText.HeaderCouldNotRead("the full band").Should().Be("Header could not be read on the opening the full band");
+
+    [Fact]
+    public void A_neighbours_capability_word_names_the_flags_this_version_knows() =>
+        TraceText.Capability("GB7RDG-1", 5).Should().Be("GB7RDG-1 has capability word 0x0005: measures soundings, payload-band opening");
+
+    [Fact]
+    public void A_neighbours_capability_word_with_no_flags_is_just_the_word() =>
+        TraceText.Capability("GB7RDG-1", 0).Should().Be("GB7RDG-1 has capability word 0x0000");
+
+    [Fact]
+    public void Every_opening_has_a_name() =>
+        new[] { FormatOpening.Full, FormatOpening.UpTo3000Hz, FormatOpening.UpTo1500Hz, FormatOpening.UpTo1000Hz, FormatOpening.UpTo2000Hz, FormatOpening.UpTo4000Hz, FormatOpening.UpTo5000Hz, FormatOpening.UpTo6500Hz }
+            .Select(TraceText.OpeningName)
+            .Should().OnlyHaveUniqueItems();
 
     [Fact]
     public void A_queue_became_full() => TraceText.QueueFull("G4ABC-1", 30.2).Should().Be("Queue for G4ABC-1 is full: 30.2 s on air waiting");

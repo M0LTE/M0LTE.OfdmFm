@@ -19,7 +19,7 @@ public enum BurstKind
 /// <summary>
 /// The fields of a burst header, version 0 of <c>docs/adaptation-protocol.md</c>.
 /// </summary>
-/// <param name="Version">0 for this protocol. Anything else is read back with this field and the others zero (see <see cref="BurstHeaderCodec.TryRead"/>).</param>
+/// <param name="Version">0 for this protocol. Anything else is read back with this field and the others zero (see <see cref="BurstHeaderCodec.TryRead(ReadOnlySpan{byte}, out BurstHeader)"/>).</param>
 /// <param name="Kind">The burst type.</param>
 /// <param name="Sender">The sending station, 0 to 63.</param>
 /// <param name="Destination">The station it is for, 0 to 63; 0 means everyone.</param>

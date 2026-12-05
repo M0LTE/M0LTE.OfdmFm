@@ -34,7 +34,7 @@ public abstract class ReplyWaitGridBase
         for (int seed = 1; seed <= SeedCount; seed++)
         {
             List<Reply> replies = Run(Case, seed);
-            int good = replies.Count(r => r.WaitSeconds <= Station.ReplyWaits.Upper);
+            int good = replies.Count(r => r.WaitSeconds <= ReplyWait.HeaderUpper);
             all += replies.Count;
             inside += good;
             double percent = replies.Count == 0 ? 100 : 100.0 * good / replies.Count;

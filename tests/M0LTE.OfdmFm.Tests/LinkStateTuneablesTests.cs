@@ -104,8 +104,8 @@ public class LinkStateTuneablesTests
         located.Located.Should().BeTrue();
         located.Format.Should().NotBeNull();
         located.BurstRoom.Should().Be(Station.BurstRoomFor(located.Format!.Value, located: true, withFor: false));
-        located.ReplyWaitTypicalSeconds.Should().Be(Station.ReplyWaits.Typical);
-        located.ReplyWaitUpperSeconds.Should().Be(Station.ReplyWaits.Upper);
+        located.ReplyWaitTypicalSeconds.Should().Be(ReplyWait.Typical(Station.FullBurstAirtimeSeconds(located.Format!.Value)));
+        located.ReplyWaitUpperSeconds.Should().Be(ReplyWait.Upper(Station.FullBurstAirtimeSeconds(located.Format!.Value)));
         located.ReplyWaitTypicalSeconds!.Value.Should().BeLessThan(located.ReplyWaitUpperSeconds!.Value);
         located.PathState.Should().Be(LinkPathState.Up);
 
@@ -128,6 +128,40 @@ public class LinkStateTuneablesTests
         LinkStateEvent withCap = capped.Nodes[0].LinkStates.First(l => l.Address == S(2));
         withCap.BurstRoom.Should().Be(44, "the Transmit item is dropped rather than carried in place of a frame");
         withCap.DatagramRoom.Should().Be(333, "the Transmit, Calibration and Tune items never make a datagram too large");
+    }
+
+    [Fact]
+    public void A_short_then_a_long_burst_at_one_format_leave_the_link_state_on_the_full_burst_and_the_transmitted_figures_on_what_was_sent()
+    {
+        var rig = new SimRig(2);
+        rig.RunTo(6);
+        for (int i = 0; i < 4; i++)
+        {
+            rig.Send(1, 2, 1000 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig.Run(8);
+        }
+
+        rig.Send(1, 2, 1, length: 20).Should().Be(SendResult.Accepted);
+        rig.Run(8);
+        LinkStateEvent afterShort = StateFor(rig, 1, 2);
+        TransmittedEvent shortBurst = rig.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 1).Event;
+
+        // Eight datagrams queued before the audio runs: one long burst at the same format.
+        for (int i = 0; i < 8; i++)
+        {
+            rig.Send(1, 2, 2 + i, length: 300).Should().Be(SendResult.Accepted);
+        }
+
+        rig.Run(8);
+        LinkStateEvent afterLong = StateFor(rig, 1, 2);
+        TransmittedEvent longBurst = rig.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 2).Event;
+
+        afterLong.Format.Should().Be(afterShort.Format, "the path did not change");
+        afterLong.ReplyWaitTypicalSeconds.Should().Be(afterShort.ReplyWaitTypicalSeconds, "the link state is the full burst at the format, not the last burst sent");
+        afterLong.ReplyWaitUpperSeconds.Should().Be(afterShort.ReplyWaitUpperSeconds);
+        afterLong.ReplyWaitUpperSeconds.Should().Be(ReplyWait.Upper(Station.FullBurstAirtimeSeconds(afterLong.Format!.Value)));
+        longBurst.AirtimeSeconds.Should().BeGreaterThan(shortBurst.AirtimeSeconds, "the second burst was the long one");
+        longBurst.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortBurst.ReplyWaitUpperSeconds, "the transmitted figure is the one for the burst that actually went");
     }
 
     [Fact]

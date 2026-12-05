@@ -418,6 +418,14 @@ namespace M0LTE.OfdmFm
         public byte Protocol { get; init; }
         public double QualityDb { get; init; }
     }
+    public static class ReplyWait
+    {
+        public const double PeerDecodeFactor = 1.339D;
+        public static double HeaderTypical { get; }
+        public static double HeaderUpper { get; }
+        public static double Typical(double burstAirtimeSeconds) { }
+        public static double Upper(double burstAirtimeSeconds) { }
+    }
     public enum SendPriority
     {
         Ordinary = 0,
@@ -574,12 +582,14 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct TransmittedEvent : System.IEquatable<M0LTE.OfdmFm.TransmittedEvent>
     {
-        public TransmittedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds) { }
+        public TransmittedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds, double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds) { }
         public M0LTE.OfdmFm.LinkAddress Address { get; init; }
         public double AirtimeSeconds { get; init; }
         public int Burst { get; init; }
         public int Format { get; init; }
         public double RateBitsPerSecond { get; init; }
+        public double ReplyWaitTypicalSeconds { get; init; }
+        public double ReplyWaitUpperSeconds { get; init; }
         public M0LTE.OfdmFm.HostTag Tag { get; init; }
         public double TimeOutSeconds { get; init; }
     }

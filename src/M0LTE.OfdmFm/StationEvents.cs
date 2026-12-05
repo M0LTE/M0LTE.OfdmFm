@@ -11,7 +11,10 @@ namespace M0LTE.OfdmFm;
 /// <param name="RateBitsPerSecond">That format's rate, bit/s.</param>
 /// <param name="AirtimeSeconds">How long the burst was on air.</param>
 /// <param name="TimeOutSeconds">When the burst left the audio device, on the sample clock.</param>
-public readonly record struct TransmittedEvent(HostTag Tag, LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds);
+/// <param name="ReplyWaitTypicalSeconds">The typical reply wait for this burst: from <paramref name="TimeOutSeconds"/> to the first sample of a prompt reply with a carrier indication, including the neighbour's decode of this burst.</param>
+/// <param name="ReplyWaitUpperSeconds">The upper reply wait for this burst: the same with the longer notice time used when no carrier indication is supplied and the ordinary access wait a reply that misses the first slot pays. Never below <paramref name="ReplyWaitTypicalSeconds"/>.</param>
+public readonly record struct TransmittedEvent(HostTag Tag, LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds,
+    double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds);
 
 /// <summary>A datagram that will not go out.</summary>
 /// <param name="Tag">The host's tag on the datagram.</param>
@@ -65,9 +68,10 @@ public readonly record struct BurstNotDecodedEvent(LinkAddress Address, IReadOnl
 /// <param name="BurstRoom">The bytes one burst to the address carries within the station's airtime ceiling, at the format now used, less the prelude and the block of items the burst needs; a datagram takes its own two-byte length as well.
 /// The Transmit, Calibration and Tune items are not counted, as <see cref="Station.Send"/> leaves them out when a datagram would not otherwise fit. For an address not located, the burst is one to everyone for the address, at
 /// the first-contact format. It is the figure a link layer divides by its frame size to get frames per burst.</param>
-/// <param name="ReplyWaitTypicalSeconds">The typical reply wait for the path: seconds from <see cref="TransmittedEvent.TimeOutSeconds"/> to the first sample of a first-slot reply, built from the station's fixed constants (answer turn,
-/// notice time with a carrier indication, lead-in and decode). Null for an address not located, where no path is known.</param>
-/// <param name="ReplyWaitUpperSeconds">The upper reply wait: the same constants with the longer notice time used when no carrier indication is supplied. It is never below <see cref="ReplyWaitTypicalSeconds"/>. Null for an address not located.</param>
+/// <param name="ReplyWaitTypicalSeconds">The typical reply wait for the path, for a full burst at the current format (the burst room's burst): seconds from <see cref="TransmittedEvent.TimeOutSeconds"/> to the first sample of a prompt reply with a carrier indication,
+/// from the station's constants (answer turn, notice time, lead-in and detector frame) plus the neighbour's decode of that full burst (<see cref="ReplyWait.PeerDecodeFactor"/> times its airtime). It changes only when the format does. Null for an address not located, where no path is known.</param>
+/// <param name="ReplyWaitUpperSeconds">The upper reply wait for the same full burst: the same with the longer notice time used when no carrier indication is supplied and the ordinary access wait a reply that misses the first slot pays. It is never below <see cref="LinkStateEvent.ReplyWaitTypicalSeconds"/>. Null for an address not located.
+/// A retry timer started at a burst's end takes <see cref="TransmittedEvent.ReplyWaitUpperSeconds"/> for that burst, not this full-burst figure.</param>
 /// <param name="PathState">The path's state: up, being queried, or gone from a query given up until the station is heard again. Null for an address that has never been located, where there is no path to describe.</param>
 public readonly record struct LinkStateEvent(LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, LinkKnowledge Knowledge, double AgeSeconds, bool Gone,
     int BurstRoom, double? ReplyWaitTypicalSeconds, double? ReplyWaitUpperSeconds, LinkPathState? PathState);

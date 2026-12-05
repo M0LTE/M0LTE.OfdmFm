@@ -1569,8 +1569,12 @@ public sealed partial class Station
         return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
 
-    /// <summary>The reply waits, in seconds, on this station's sample clock: the typical and upper figures, the same for every path in this slice.</summary>
-    internal static (double Typical, double Upper) ReplyWaits => (ReplyWaitTypicalSamples / (double)SampleRate, ReplyWaitUpperSamples / (double)SampleRate);
+    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/>: the typical and upper figures, including the neighbour's decode of that burst. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
+    internal static (double Typical, double Upper) ReplyWaitsFor(int format)
+    {
+        double airtime = FullBurstAirtimeSeconds(format);
+        return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
+    }
 
     /// <summary>The path state of a located station: gone after a query gave up until the station is heard again, being queried while one is in progress, otherwise up.</summary>
     private LinkPathState PathStateOf(int who) => _pathGone[who] ? LinkPathState.Gone : _queryAttempt[who] > 0 ? LinkPathState.BeingQueried : LinkPathState.Up;
@@ -1623,7 +1627,6 @@ public sealed partial class Station
     private LinkStateEvent DescribeAddress(AddressQueue q, double now, out int chosen)
     {
         int who = LocatedAt(q.Key, now);
-        (double Typical, double Upper) waits = ReplyWaits;
         if (who == 0)
         {
             chosen = -1;
@@ -1635,9 +1638,12 @@ public sealed partial class Station
         if (!DescribeStation(who, now, out chosen, out LinkKnowledge knowledge, out double age, out int told))
         {
             chosen = -1;
+            (double Typical, double Upper) first = ReplyWaitsFor(StandardFormats.FirstContact);
             return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact), LinkKnowledge.FirstContact, 0, false,
-                BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), waits.Typical, waits.Upper, path);
+                BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), first.Typical, first.Upper, path);
         }
+
+        (double Typical, double Upper) waits = ReplyWaitsFor(chosen);
 
         bool known = knowledge != LinkKnowledge.FirstContact;
         return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,

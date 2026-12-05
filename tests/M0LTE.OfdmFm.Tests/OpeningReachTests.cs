@@ -4,14 +4,15 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// How far down a path the header of each opening still reads (packet-net/pdn-soundmodem#991, the step-12db fall): a path that has just lost some dB, a burst at a fixed format in one band,
+/// How far down a path the header of each opening still reads (packet-net/pdn-soundmodem#991, the step-12db fall): a path that has just lost some dB, a burst at a fixed format (three rungs of each of the 6.5, 5 and 4 kHz bands),
 /// sent on the band's payload-band opening and, with the neighbour not advertising the bit, on the older one, over the same four seeds and three bursts each. Counts the bursts whose
 /// header the far station read. Gated: <c>SM_MASK_GATE=1</c>; prints, and asserts only that the undropped path reads every burst.
 /// </summary>
 public class OpeningReachTests
 {
-    private static readonly int[] Bands = [1, 2, 3, 5];
-    private static readonly double[] Drops = [0, 9, 12, 15, 18, 21];
+    private static readonly int[] Bands = [1, 2, 3];
+    private static readonly int[] Rungs = [10, 20, 31];
+    private static readonly double[] Drops = [0, 9, 12, 15];
 
     [Fact]
     public void Each_opening_reads_as_far_down_as_the_older_one_it_replaces()
@@ -19,9 +20,10 @@ public class OpeningReachTests
         Hostile.Gate();
         foreach (int band in Bands)
         {
-            int format = (band * StandardFormats.Rungs) + 10;
+            foreach (int rung in Rungs)
             foreach (double drop in Drops)
             {
+                int format = (band * StandardFormats.Rungs) + rung;
                 int[] read = new int[2];
                 for (int variant = 0; variant < 2; variant++)
                 {

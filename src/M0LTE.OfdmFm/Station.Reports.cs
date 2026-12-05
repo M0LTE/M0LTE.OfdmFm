@@ -696,16 +696,17 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
         FormatSpec spec = StandardFormats.Describe(choice.Format);
+        FormatOpening opening = OpeningFor(choice.Format, dest);
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        int total = _renderer.ReportSamples(spec.Opening);
+        int total = _renderer.ReportSamples(opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
-        ClampRenderer(choice.Format);
+        ClampRenderer(choice.Format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
+        _renderer.RenderReport(header, opening, spec.DriveDb, audio);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = false;
@@ -766,11 +767,12 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = OpeningFor(format, a.Station);
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);
+        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio, opening);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = true;

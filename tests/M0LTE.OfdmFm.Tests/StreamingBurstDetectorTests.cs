@@ -316,8 +316,9 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void The_Running_Threshold_On_The_Captures_Pushed_Whole_Finds_What_The_Offline_Finder_Finds()
     {
-        // Each capture is 3 s, so the estimate has not started (5 s): the floor of 0.1 applies. The offline rule's own threshold is also 0.1 on every
-        // capture (7 times the median is under it), so the candidates are the vectors' own, peaks and all.
+        // Each capture is 3 s, so the estimate has not started (5 s): the floor applies, 0.1 for the prototype's openings and 0.2
+        // for the payload-band ones. The offline rule's own threshold is the same on every capture (7 times the median is under it),
+        // so the candidates are the vectors' own, peaks and all.
         (JsonElement root, float[] all) = Vectors.Value;
         int searches = 0;
         int found = 0;
@@ -338,7 +339,7 @@ public class StreamingBurstDetectorTests
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
                 d.EstimateWarm(o).Should().BeFalse();
-                d.ThresholdOf(o).Should().Be(BurstFinder.DefaultLeast);
+                d.ThresholdOf(o).Should().Be(OpeningShapes.IsPayloadBand(o) ? 0.2 : BurstFinder.DefaultLeast);
             }
 
             foreach (JsonElement r in c.GetProperty("results").EnumerateArray())
@@ -382,8 +383,9 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void The_Running_Threshold_Over_The_Captures_End_To_End_Finds_Every_Offline_Candidate_And_One_More()
     {
-        // 21 s, so the estimate is in use for the last 16 s. On every capture the median is so low that 7 times it is under the 0.1 floor, so the
-        // running threshold stays at 0.1 and what is found is what the offline finder finds capture by capture. The one extra is a burst the first capture
+        // 21 s, so the estimate is in use for the last 16 s. On every capture the median is so low that 7 times it is under the floor, so the
+        // running threshold stays at that floor (0.1 for the prototype's openings, 0.2 for the payload-band ones) and what is found is what the
+        // offline finder finds capture by capture at the same floor. The one extra is a burst the first capture
         // set cuts off at its end (the 6-symbol reference does not fit there, so the offline finder cannot see it) that the next capture's audio completes.
         var expected = new HashSet<(FormatOpening, long)>();
         long offset = 0;
@@ -391,7 +393,8 @@ public class StreamingBurstDetectorTests
         {
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
-                foreach (BurstCandidate c in BurstFinder.Find(capture, o))
+                double least = OpeningShapes.IsPayloadBand(o) ? 0.2 : BurstFinder.DefaultLeast;
+                foreach (BurstCandidate c in BurstFinder.Find(capture, o, out _, least: least))
                 {
                     expected.Add((o, offset + c.Index));
                 }
@@ -408,7 +411,7 @@ public class StreamingBurstDetectorTests
         foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
         {
             d.EstimateWarm(o).Should().BeTrue();
-            d.ThresholdOf(o).Should().Be(BurstFinder.DefaultLeast);
+            d.ThresholdOf(o).Should().Be(OpeningShapes.IsPayloadBand(o) ? 0.2 : BurstFinder.DefaultLeast);
         }
     }
 

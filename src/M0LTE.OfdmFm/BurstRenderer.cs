@@ -54,9 +54,8 @@ public sealed class BurstRenderer
     /// <summary>Samples are held to plus or minus this.</summary>
     internal const double PeakLimit = 0.95;
 
-    private const int MaxOpeningSymbols = 9;
+    private const int MaxOpeningSymbols = OpeningShapes.MaxSymbols;
 
-    private static readonly OpeningShape[] Shapes = BuildShapes();
 
     private readonly int _lead;
     private readonly double[] _gridRe;
@@ -140,9 +139,15 @@ public sealed class BurstRenderer
     private const int PeakHandlingIterations = 4;
 
     /// <summary>The samples a data burst of this format and length takes, lead-in included.</summary>
-    public int SamplesFor(int format, int payloadSymbols)
+    public int SamplesFor(int format, int payloadSymbols) => SamplesFor(format, payloadSymbols, null);
+
+    /// <summary>
+    /// As <c>SamplesFor</c> for a burst that opens with <paramref name="opening"/>: a payload-band opening is shorter than
+    /// the format's older one for most bands. Null means the format's older opening.
+    /// </summary>
+    internal int SamplesFor(int format, int payloadSymbols, FormatOpening? opening)
     {
-        OpeningShape shape = ShapeOf(StandardFormats.Describe(format).Opening);
+        OpeningShape shape = ShapeOf(opening ?? StandardFormats.Describe(format).Opening);
         return _lead + ((shape.Training + shape.HeaderSymbols + payloadSymbols) * SymbolSamples);
     }
 
@@ -224,8 +229,15 @@ public sealed class BurstRenderer
     /// number; <paramref name="payload"/> is the packed payload (see <see cref="PayloadCodec.Pack(PayloadPrelude?, ReadOnlySpan{ReadOnlyMemory{byte}}, Span{byte})"/>), at most
     /// <see cref="PayloadCodec.Capacity(int, int)"/> bytes. The drive is the format's.
     /// </summary>
-    /// <returns>The samples written: <see cref="SamplesFor"/>.</returns>
-    public int RenderData(in BurstHeader header, ReadOnlySpan<byte> payload, Span<float> samples)
+    /// <returns>The samples written: <c>SamplesFor</c>.</returns>
+    public int RenderData(in BurstHeader header, ReadOnlySpan<byte> payload, Span<float> samples) =>
+        RenderData(header, payload, samples, null);
+
+    /// <summary>
+    /// As <c>RenderData</c> for a burst that opens with <paramref name="opening"/>: a payload-band opening is trained and
+    /// headed on the payload's own carriers and nothing above. Null means the format's older opening.
+    /// </summary>
+    internal int RenderData(in BurstHeader header, ReadOnlySpan<byte> payload, Span<float> samples, FormatOpening? opening)
     {
         if (header.Kind is not (BurstKind.Data or BurstKind.Identification) || header.Version != 0 || header.PayloadSymbols <= 0)
         {
@@ -239,7 +251,8 @@ public sealed class BurstRenderer
 
         int symbols = header.PayloadSymbols;
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        int total = SamplesFor(header.Format, symbols);
+        FormatOpening shapeOpening = opening ?? spec.Opening;
+        int total = SamplesFor(header.Format, symbols, shapeOpening);
         if (samples.Length < total)
         {
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
@@ -252,10 +265,10 @@ public sealed class BurstRenderer
         }
 
         BurstHeaderCodec.Write(header, _headerBits);
-        OpeningShape shape = ShapeOf(spec.Opening);
+        OpeningShape shape = ShapeOf(shapeOpening);
         int known = shape.Training + shape.HeaderSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / shape.BandCarriers);
-        BuildOpening(spec.Opening, gain);
+        BuildOpening(shapeOpening, gain);
 
         int perSymbol = spec.Carriers * spec.ConstellationBits;
         int codedBits = symbols * perSymbol;
@@ -357,17 +370,8 @@ public sealed class BurstRenderer
         return Finish(body, samples);
     }
 
-    private static OpeningShape ShapeOf(FormatOpening opening)
-    {
-        // Shapes is built in this order: full band, up to 3 kHz, up to 1.5 kHz.
-        return opening switch
-        {
-            FormatOpening.Full => Shapes[0],
-            FormatOpening.UpTo3000Hz => Shapes[1],
-            FormatOpening.UpTo1500Hz => Shapes[2],
-            _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-        };
-    }
+    private static OpeningShape ShapeOf(FormatOpening opening) =>
+        new(OpeningShapes.TrainingSymbolCount(opening), OpeningShapes.HeaderSymbolCount(opening), OpeningShapes.Carriers(opening));
 
     // The opening's grid, from the header's bits, times gain (see BurstGrid).
     private void BuildOpening(FormatOpening opening, double gain) =>
@@ -483,28 +487,6 @@ public sealed class BurstRenderer
 
         LimitedSamples = limited;
         return Write(body, samples);
-    }
-
-    private static OpeningShape[] BuildShapes()
-    {
-        // (training symbols, header symbols, top of the band in Hz): full, up to 3000 Hz, up to 1500 Hz.
-        (int Training, int Header, double Top)[] spec = [(1, 1, 8000.0), (3, 2, 3000.0), (6, 3, 1500.0)];
-        var shapes = new OpeningShape[spec.Length];
-        for (int i = 0; i < spec.Length; i++)
-        {
-            int band = 0;
-            for (int k = 0; k < Carriers; k++)
-            {
-                if (((FirstBin + k) * (double)SampleRate / FftSize) <= spec[i].Top)
-                {
-                    band++;
-                }
-            }
-
-            shapes[i] = new OpeningShape(spec[i].Training, spec[i].Header, band);
-        }
-
-        return shapes;
     }
 
     private readonly record struct OpeningShape(int Training, int HeaderSymbols, int BandCarriers);

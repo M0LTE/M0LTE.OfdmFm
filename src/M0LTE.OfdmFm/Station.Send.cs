@@ -76,7 +76,27 @@ public sealed partial class Station
     }
 
     /// <summary>The capability word this station advertises: revision 0 of the format list in the top four bits, and the "measures soundings" flag. Sent in the prelude whenever "report wanted" is, and in every identification burst.</summary>
-    internal const int CapabilityWord = CapabilityFlags;
+    internal const int CapabilityWord = AdvertisedCapabilityFlags;
+
+    private bool _payloadBandOpeningUnadvertised;
+
+    /// <summary>
+    /// A test's seam that makes the station behave as one built before the payload-band opening: it does not set that bit
+    /// and does not search for the new openings, so a neighbour sends it the older ones and the widening rule can be
+    /// exercised on them. Not for a host.
+    /// </summary>
+    internal bool PayloadBandOpeningUnadvertised
+    {
+        get => _payloadBandOpeningUnadvertised;
+        set
+        {
+            _payloadBandOpeningUnadvertised = value;
+            UpdatePayloadBandOpeningSearch();
+        }
+    }
+
+    private void UpdatePayloadBandOpeningSearch() =>
+        _detector.PayloadBandOpenings = !(_payloadBandOpeningUnadvertised || TransmitLimitsIgnored);
 
     /// <summary>A test's seam: the word to send instead of <see cref="CapabilityWord"/>, for a station built before a flag existed. Null by default.</summary>
     internal int? CapabilityWordOverride { get; set; }
@@ -85,7 +105,24 @@ public sealed partial class Station
     /// The capability word actually sent: the override a test gave, or this station's own, with the tuning flag only while the
     /// drive is on. Off, the word is exactly the one 0.5.7 sent, so the air is unchanged.
     /// </summary>
-    private int CapabilitySent => CapabilityWordOverride ?? (CapabilityWord | (DriveEnabled ? CalibrationCodec.FeatureTuning : 0));
+    private int CapabilitySent
+    {
+        get
+        {
+            int word = CapabilityWordOverride ?? CapabilityWord;
+            if (DriveEnabled)
+            {
+                word |= CalibrationCodec.FeatureTuning;
+            }
+
+            if (PayloadBandOpeningUnadvertised || TransmitLimitsIgnored)
+            {
+                word &= ~CapabilityFlags.PayloadBandOpening;
+            }
+
+            return word;
+        }
+    }
 
     /// <summary>
     /// The capability word a data prelude carries. It never advertises tuning: the Tune item
@@ -1081,6 +1118,11 @@ public sealed partial class Station
         }
 
         PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
+        if (includeTransmit && TryWriteTransmit(out _))
+        {
+            // Beside the capability word: this station's own limits and calibrated deviation, so that the far end recommends nothing this station will not use.
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
+        }
         if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
@@ -1117,11 +1159,12 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = OpeningFor(format, dest);
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
-        _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
+        ClampRenderer(format, opening);
+        _renderer.RenderData(header, _payload.AsSpan(0, length), audio, opening);
         Array.Clear(_pack, 0, _burst.Items.Count);
         if (dest != 0)
         {
@@ -1195,6 +1238,22 @@ public sealed partial class Station
         return true;
     }
 
+
+    /// <summary>
+    /// The opening a burst of <paramref name="format"/> to <paramref name="dest"/> uses: the payload-band one when the
+    /// neighbour has said it has it, otherwise the format's older one. A burst to everyone keeps the older opening, as
+    /// first contact and identification always do.
+    /// </summary>
+    private FormatOpening OpeningFor(int format, int dest)
+    {
+        if (dest != 0 && _link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null
+            && nb.Capability is int cap && (cap & CapabilityFlags.PayloadBandOpening) != 0)
+        {
+            return StandardFormats.PayloadBandOpening(format);
+        }
+
+        return StandardFormats.Describe(format).Opening;
+    }
 
     private float[] RentAudio(int samples)
     {

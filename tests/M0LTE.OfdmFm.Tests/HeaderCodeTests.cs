@@ -10,8 +10,9 @@ public class HeaderCodeTests
     private static readonly Lazy<JsonDocument> Doc = new(() =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Vectors", "header_code_vectors.json"))));
 
+    /// <summary>The three openings the prototype's vectors cover. #991's five are this code's own and are proved by round trip.</summary>
     public static IEnumerable<object[]> Openings() =>
-        Enum.GetValues<FormatOpening>().Select(o => new object[] { o });
+        new[] { FormatOpening.Full, FormatOpening.UpTo3000Hz, FormatOpening.UpTo1500Hz }.Select(o => new object[] { o });
 
     private static JsonElement Entry(FormatOpening opening) =>
         Doc.Value.RootElement.GetProperty("openings").EnumerateArray().First(e => e.GetProperty("opening").GetString() == opening.ToString());
@@ -92,6 +93,6 @@ public class HeaderCodeTests
         ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[52], coded))).Should().Throw<ArgumentException>();
         ((Action)(() => HeaderCode.Encode(FormatOpening.Full, ok, new byte[665]))).Should().Throw<ArgumentException>();
         ((Action)(() => HeaderCode.Encode(FormatOpening.UpTo1500Hz, ok, coded))).Should().Throw<ArgumentException>();
-        ((Action)(() => HeaderCode.CodedBits((FormatOpening)7))).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => HeaderCode.CodedBits((FormatOpening)8))).Should().Throw<ArgumentOutOfRangeException>();
     }
 }

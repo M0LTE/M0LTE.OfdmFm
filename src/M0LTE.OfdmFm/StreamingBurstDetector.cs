@@ -7,7 +7,7 @@ namespace M0LTE.OfdmFm;
 internal readonly record struct DetectedBurst(FormatOpening Opening, long Index, double Peak);
 
 /// <summary>
-/// <see cref="BurstFinder"/> for a stream: audio is pushed in blocks of any size and the burst starts of the three openings
+/// <see cref="BurstFinder"/> for a stream: audio is pushed in blocks of any size and the burst starts of every opening
 /// come out, each confirmed a symbol or more after it happened (a peak is only known to be the largest within a symbol
 /// either side once a symbol more has been seen), plus up to one block of transform delay.
 /// </summary>
@@ -29,7 +29,7 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// index per opening.</para>
 /// <para><b>Threshold.</b> A fixed one, or per opening <see cref="RunningThreshold"/>. A peak is judged against the threshold
 /// as it stands when the peak is first seen. The estimate can be paused and resumed from a sample index.</para>
-/// <para>Memory is fixed at construction (about 4 MB), nothing allocates per push, and there are no threads, clocks or statics.
+/// <para>Memory is fixed at construction (about 6 MB for the eight openings), nothing allocates per push, and there are no threads, clocks or statics.
 /// Not thread-safe. If the candidate queue is full the newest is dropped and counted in <see cref="Lost"/>.</para>
 /// </remarks>
 internal sealed class StreamingBurstDetector
@@ -41,10 +41,17 @@ internal sealed class StreamingBurstDetector
     public const int Hop = TransformSize - (6 * BurstRenderer.SymbolSamples) + 1;
 
     private const int Sym = BurstRenderer.SymbolSamples;
-    private const int Openings = 3;
+    private const int Openings = OpeningShapes.Count;
     private const int PendingCapacity = 4096;
     private const int QueueCapacity = 1024;
     private const int MarkCapacity = 64;
+
+    /// <summary>
+    /// The floor for the payload-band openings: receiver-shaped noise and a steady tone make more false peaks in these narrow
+    /// references than in the prototype's three, so they start above the 0.1 the older openings keep. A real burst's opening is
+    /// on its own carriers and stands well above this.
+    /// </summary>
+    private const double PayloadBandLeast = 0.2;
 
     private const byte Undecided = 0;
     private const byte Kept = 1;
@@ -86,6 +93,15 @@ internal sealed class StreamingBurstDetector
     /// <summary>Samples pushed so far; the clock of every index here.</summary>
     public long SamplesPushed => _pushed;
 
+    /// <summary>
+    /// Whether the payload-band openings are searched. True by default; a station that does not advertise the capability
+    /// sets it false and behaves as one built before #991, which would not find such a burst at all. The other openings are
+    /// always searched.
+    /// </summary>
+    internal bool PayloadBandOpenings { get; set; } = true;
+
+    private bool Searches(Channel c) => PayloadBandOpenings || !OpeningShapes.IsPayloadBand(c.Opening);
+
     /// <summary>Samples that complete the frame being filled: pushing exactly this many runs one correlation frame, so a caller that pushes in pieces of at most this size sees every frame's candidates before it feeds the next.</summary>
     public int SamplesToNextFrame => TransformSize - _fill;
 
@@ -103,7 +119,10 @@ internal sealed class StreamingBurstDetector
             long floor = long.MaxValue;
             foreach (Channel c in _channels)
             {
-                floor = Math.Min(floor, c.Floor());
+                if (Searches(c))
+                {
+                    floor = Math.Min(floor, c.Floor());
+                }
             }
 
             return floor;
@@ -118,7 +137,10 @@ internal sealed class StreamingBurstDetector
             long oldest = long.MaxValue;
             foreach (Channel c in _channels)
             {
-                oldest = Math.Min(oldest, c.MarksRead);
+                if (Searches(c))
+                {
+                    oldest = Math.Min(oldest, c.MarksRead);
+                }
             }
 
             return (int)(MarkCapacity - (_marksWritten - oldest));
@@ -157,7 +179,10 @@ internal sealed class StreamingBurstDetector
         long oldest = long.MaxValue;
         foreach (Channel c in _channels)
         {
-            oldest = Math.Min(oldest, c.MarksRead);
+            if (Searches(c))
+            {
+                oldest = Math.Min(oldest, c.MarksRead);
+            }
         }
 
         if (_marksWritten - oldest >= MarkCapacity)
@@ -236,7 +261,10 @@ internal sealed class StreamingBurstDetector
         _finished = true;
         foreach (Channel c in _channels)
         {
-            c.Settle(long.MaxValue);
+            if (Searches(c))
+            {
+                c.Settle(long.MaxValue);
+            }
         }
     }
 
@@ -253,6 +281,11 @@ internal sealed class StreamingBurstDetector
         bool any = false;
         foreach (Channel c in _channels)
         {
+            if (!Searches(c))
+            {
+                continue;
+            }
+
             c.LastStart = final ? total - c.Length : _frameStart + TransformSize - c.Length;
             any |= c.Next <= c.LastStart;
         }
@@ -283,14 +316,51 @@ internal sealed class StreamingBurstDetector
         Array.Clear(sim);
         _fft.Forward(sre, sim);
 
-        Channel a = _channels[0];
-        Channel b = _channels[1];
-        Channel c3 = _channels[2];
         double[] wre = _workRe;
         double[] wim = _workIm;
-        if (a.Next <= a.LastStart || b.Next <= b.LastStart)
+
+        // Two openings share one inverse transform: Z = P_a + i P_b with P = C * conj(R), whose inverse has corr_a in its
+        // real part and corr_b in its imaginary part. A lone last opening is packed into the real part alone. Eight
+        // openings therefore cost four inverse transforms a frame against the three openings' two.
+        for (int i = 0; i < Openings; i += 2)
         {
-            // Z = P_a + i P_b with P = C * conj(R): the inverse has corr_a in its real part and corr_b in its imaginary part.
+            Channel? a = Searches(_channels[i]) ? _channels[i] : null;
+            Channel? b = i + 1 < Openings && Searches(_channels[i + 1]) ? _channels[i + 1] : null;
+            if (a is null)
+            {
+                a = b;
+                b = null;
+            }
+
+            if (a is null)
+            {
+                continue;
+            }
+
+            bool needA = a.Next <= a.LastStart;
+            bool needB = b is not null && b.Next <= b.LastStart;
+            if (!needA && !needB)
+            {
+                continue;
+            }
+
+            if (b is null)
+            {
+                double[] rr = a.RefRe;
+                double[] ri = a.RefIm;
+                for (int k = 0; k < TransformSize; k++)
+                {
+                    double cr = sre[k];
+                    double ci = sim[k];
+                    wre[k] = (cr * rr[k]) + (ci * ri[k]);
+                    wim[k] = (ci * rr[k]) - (cr * ri[k]);
+                }
+
+                _fft.InverseUnscaled(wre, wim);
+                a.Consume(wre, cum, _frameStart);
+                continue;
+            }
+
             double[] ar = a.RefRe, ai = a.RefIm, br = b.RefRe, bi = b.RefIm;
             for (int k = 0; k < TransformSize; k++)
             {
@@ -309,24 +379,12 @@ internal sealed class StreamingBurstDetector
             b.Consume(wim, cum, _frameStart);
         }
 
-        if (c3.Next <= c3.LastStart)
-        {
-            double[] rr = c3.RefRe, ri = c3.RefIm;
-            for (int k = 0; k < TransformSize; k++)
-            {
-                double cr = sre[k];
-                double ci = sim[k];
-                wre[k] = (cr * rr[k]) + (ci * ri[k]);
-                wim[k] = (ci * rr[k]) - (cr * ri[k]);
-            }
-
-            _fft.InverseUnscaled(wre, wim);
-            c3.Consume(wre, cum, _frameStart);
-        }
-
         foreach (Channel c in _channels)
         {
-            c.Settle(null);
+            if (Searches(c))
+            {
+                c.Settle(null);
+            }
         }
     }
 
@@ -368,6 +426,7 @@ internal sealed class StreamingBurstDetector
         {
             _owner = owner;
             _opening = opening;
+            Estimator = new RunningThreshold(OpeningShapes.IsPayloadBand(opening) ? PayloadBandLeast : BurstFinder.DefaultLeast);
             double[] reference = BurstFinder.Reference(opening);
             Length = reference.Length;
             double energy = 0;
@@ -383,13 +442,15 @@ internal sealed class StreamingBurstDetector
             owner._fft.Forward(RefRe, RefIm);
         }
 
+        public FormatOpening Opening => _opening;
+
         public int Length { get; }
 
         public double[] RefRe { get; }
 
         public double[] RefIm { get; }
 
-        public RunningThreshold Estimator { get; } = new();
+        public RunningThreshold Estimator { get; }
 
         public long MarksRead { get; private set; }
 

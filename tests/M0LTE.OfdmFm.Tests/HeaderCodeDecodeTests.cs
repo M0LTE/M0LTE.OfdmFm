@@ -7,7 +7,12 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>The header code's decoder against the prototype's, on the same soft values (Vectors/decode_vectors.json).</summary>
 public class HeaderCodeDecodeTests
 {
+    /// <summary>The three openings the prototype's vectors cover. #991's five are this code's own and are proved by round trip.</summary>
     public static IEnumerable<object[]> Openings() =>
+        new[] { FormatOpening.Full, FormatOpening.UpTo3000Hz, FormatOpening.UpTo1500Hz }.Select(o => new object[] { o });
+
+    /// <summary>Every opening this code knows, for the checks that need no prototype vector.</summary>
+    public static IEnumerable<object[]> AllOpenings() =>
         Enum.GetValues<FormatOpening>().Select(o => new object[] { o });
 
     [Theory]
@@ -77,7 +82,7 @@ public class HeaderCodeDecodeTests
     }
 
     [Theory]
-    [MemberData(nameof(Openings))]
+    [MemberData(nameof(AllOpenings))]
     public void Wrong_Lengths_Are_Refused(FormatOpening opening)
     {
         int n = HeaderCode.CodedBits(opening);

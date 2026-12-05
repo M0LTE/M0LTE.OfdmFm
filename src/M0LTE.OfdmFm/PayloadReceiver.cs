@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace M0LTE.OfdmFm;
 
-/// <summary>What a call to <see cref="PayloadReceiver.Receive"/> came to. The rest of what it found stays readable on the receiver until its next call.</summary>
+/// <summary>What a call to <c>PayloadReceiver.Receive</c> came to. The rest of what it found stays readable on the receiver until its next call.</summary>
 public readonly struct PayloadReceiveResult
 {
     internal PayloadReceiveResult(bool accepted, bool allBlocksSatisfied, bool checkPassed, int payloadBytes, int guardedCarriers)
@@ -87,9 +87,9 @@ public sealed class PayloadReceiver
     private static readonly double[] Doubts = [0.5e-6, 0.15e-6, 0.15e-6];
 
     private readonly OpeningTransform _transform = new(MaxSymbols);
-    private readonly OpeningTransform _openingTransform = new(9);
-    private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[3];
-    private readonly QuadraticSmoother[] _smooth3 = new QuadraticSmoother[3];
+    private readonly OpeningTransform _openingTransform = new(OpeningShapes.MaxSymbols);
+    private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[OpeningShapes.Count];
+    private readonly QuadraticSmoother[] _smooth3 = new QuadraticSmoother[OpeningShapes.Count];
     private readonly RunningMedian _median12 = new(12);
     private readonly RunningMedian _median8 = new(8);
     private readonly RunningMedian _median6 = new(6);
@@ -159,12 +159,14 @@ public sealed class PayloadReceiver
     private int _known;
     private int _payloadSymbols;
     private int _guarded;
+    private FormatOpening _opening;
 
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
     {
         RealFft.Prepare();
         for (int o = 0; o < 3; o++)
+        for (int o = 0; o < OpeningShapes.Count; o++)
         {
             int nb = HeaderReader.OpeningCarriers((FormatOpening)o);
             _smooth5[o] = new QuadraticSmoother(nb, 5);
@@ -194,21 +196,28 @@ public sealed class PayloadReceiver
 
     /// <summary>
     /// The samples a burst with this header needs, counted from its first training sample (the start index of
-    /// <see cref="Receive"/>): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
+    /// <c>Receive</c>): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
     /// receiver reads (a data or identification burst of version 0 with payload symbols, 4 to 252).
     /// </summary>
-    public static int SamplesNeeded(in BurstHeader header)
+    public static int SamplesNeeded(in BurstHeader header) => SamplesNeeded(header, null);
+
+    /// <summary>
+    /// As <c>SamplesNeeded</c> for a burst whose opening was heard: <paramref name="opening"/> is
+    /// the one the detector found, which may be a payload-band opening rather than the format's older one. Null means
+    /// the format's older opening, as before.
+    /// </summary>
+    internal static int SamplesNeeded(in BurstHeader header, FormatOpening? opening)
     {
         if (!Readable(header))
         {
             return -1;
         }
 
-        FormatOpening opening = StandardFormats.Describe(header.Format).Opening;
-        return (HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening) + header.PayloadSymbols) * SymbolSamples;
+        FormatOpening shape = opening ?? StandardFormats.Describe(header.Format).Opening;
+        return (HeaderReader.TrainingSymbolCount(shape) + HeaderReader.HeaderSymbolCount(shape) + header.PayloadSymbols) * SymbolSamples;
     }
 
-    /// <summary>The bytes of payload room a burst with this header has (what <see cref="Receive"/> needs a payload span of); -1 when the header is not one this receiver reads.</summary>
+    /// <summary>The bytes of payload room a burst with this header has (what <c>Receive</c> needs a payload span of); -1 when the header is not one this receiver reads.</summary>
     public static int PayloadRoom(in BurstHeader header) =>
         Readable(header) ? PayloadCodec.Capacity(header.Format, header.PayloadSymbols) : -1;
 
@@ -221,7 +230,7 @@ public sealed class PayloadReceiver
     /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: the accumulated delay after that symbol's ladder search and refinements, the next symbol starts from it plus the running drift. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
     internal ReadOnlySpan<double> Delays => _valid ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
-    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once <see cref="Prepare"/> has run (before <see cref="Finish"/>, and after it).</summary>
+    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once <c>Prepare</c> has run (before <see cref="Finish"/>, and after it).</summary>
     internal ReadOnlySpan<double> FollowedDelays => _followed ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
     /// <summary>Each symbol's mean squared miss from its constellation points (the opening's from the known symbols), in units of the noise expected, over the carriers whose noise rarely moves a point across a boundary: the prototype's <c>follow.last_miss</c>.</summary>
@@ -296,12 +305,19 @@ public sealed class PayloadReceiver
     /// symbol is rebuilt from them). The unscrambled payload bytes are written to <paramref name="payload"/> when the check
     /// passes (see <see cref="PayloadRoom"/>; <see cref="PayloadCodec.TryUnpack(ReadOnlySpan{byte}, bool, out PayloadPrelude, out DatagramReader)"/> reads them). The result's
     /// <see cref="PayloadReceiveResult.Accepted"/> is false, and nothing is computed, when the header is not a data burst of
-    /// version 0 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
+    /// version 0 with payload symbols or the capture does not hold <c>SamplesNeeded</c> samples from the start.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
-    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
+    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
+        Receive(capture, start, header, headerBits, payload, null);
+
+    /// <summary>
+    /// As <c>Receive</c> for a burst whose opening the detector found: <paramref name="opening"/> may be a payload-band
+    /// opening rather than the format's older one. Null means the format's older opening.
+    /// </summary>
+    internal PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, FormatOpening? opening)
     {
-        if (!Prepare(capture, start, header, headerBits, payload.Length))
+        if (!Prepare(capture, start, header, headerBits, payload.Length, opening))
         {
             return default;
         }
@@ -310,11 +326,15 @@ public sealed class PayloadReceiver
     }
 
     /// <summary>
-    /// The first half of <see cref="Receive"/>: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
+    /// The first half of <c>Receive</c>: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
     /// (<see cref="FollowedDelays"/>, readable until the next call). Everything <see cref="Finish"/> needs stays on the receiver. False when the call was refused
-    /// as <see cref="Receive"/> refuses it.
+    /// as <c>Receive</c> refuses it.
     /// </summary>
-    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
+    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom) =>
+        Prepare(capture, start, header, headerBits, payloadRoom, null);
+
+    /// <summary>As <c>Prepare</c> for a burst whose opening the detector found; null means the format's older opening.</summary>
+    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom, FormatOpening? opening)
     {
         _valid = false;
         _followed = false;
@@ -337,10 +357,11 @@ public sealed class PayloadReceiver
         }
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        FormatOpening opening = spec.Opening;
-        int training = HeaderReader.TrainingSymbolCount(opening);
-        int nb = HeaderReader.OpeningCarriers(opening);
-        int known = training + HeaderReader.HeaderSymbolCount(opening);
+        FormatOpening shape = opening ?? spec.Opening;
+        _opening = shape;
+        int training = HeaderReader.TrainingSymbolCount(shape);
+        int nb = HeaderReader.OpeningCarriers(shape);
+        int known = training + HeaderReader.HeaderSymbolCount(shape);
         int symbols = header.PayloadSymbols;
         int n = known + symbols;
         if (start < 0 || capture.Length - start < n * SymbolSamples)
@@ -353,7 +374,7 @@ public sealed class PayloadReceiver
 
         // The opening as known symbols, at the format's level gain, and the format's loading.
         double gain = Math.Sqrt((double)spec.Carriers / nb);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        BurstGrid.BuildOpening(shape, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         _loading.AsSpan().Clear();
         _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
 
@@ -362,7 +383,7 @@ public sealed class PayloadReceiver
         ReadOnlySpan<double> rawIm = _transform.Imaginary;
 
         // The channel and the noise from the known symbols (every one of them, header included).
-        Channel(rawRe, rawIm, _knownRe, _knownIm, known, nb, _smooth5[(int)opening], _hRe, _hIm);
+        Channel(rawRe, rawIm, _knownRe, _knownIm, known, nb, _smooth5[(int)shape], _hRe, _hIm);
         Noise(rawRe, rawIm, _knownRe, _knownIm, known, nb, _hRe, _hIm, _median12, _var);
         for (int c = 0; c < Carriers; c++)
         {
@@ -378,11 +399,11 @@ public sealed class PayloadReceiver
         return true;
     }
 
-    /// <summary>The second half of <see cref="Receive"/>, for the burst <see cref="Prepare"/> last took in: the payload read, decoded and checked, and the path measured.</summary>
+    /// <summary>The second half of <c>Receive</c>, for the burst <c>Prepare</c> last took in: the payload read, decoded and checked, and the path measured.</summary>
     internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload)
     {
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        int nb = HeaderReader.OpeningCarriers(spec.Opening);
+        int nb = HeaderReader.OpeningCarriers(_opening);
         int known = _known;
         int symbols = _payloadSymbols;
         int n = known + symbols;
@@ -1079,7 +1100,7 @@ public sealed class PayloadReceiver
         }
 
         Limit(_refRe, _refIm, n, spec.DriveDb);
-        FormatOpening opening = spec.Opening;
+        FormatOpening opening = _opening;
         ReadOnlySpan<double> corrRe = _corrRe.AsSpan(0, n * Carriers);
         ReadOnlySpan<double> corrIm = _corrIm.AsSpan(0, n * Carriers);
 

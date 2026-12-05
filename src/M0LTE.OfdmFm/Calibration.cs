@@ -16,10 +16,10 @@ internal static class CalibrationCodec
     public const byte CalibrationTag = 5;
 
     /// <summary>The capability word's flag for "measures soundings".</summary>
-    public const int FeatureMeasuresSoundings = 0x0001;
+    public const int FeatureMeasuresSoundings = CapabilityFlags.MeasuresSoundings;
 
     /// <summary>The capability word's flag for "tuning": the station sends the Tune item and may use an advised drive offset. Bit 1.</summary>
-    public const int FeatureTuning = 0x0002;
+    public const int FeatureTuning = CapabilityFlags.Tuning;
 
     /// <summary>Anchor class: no anchor, so any figure is only a ratio.</summary>
     public const int AnchorNone = 0;

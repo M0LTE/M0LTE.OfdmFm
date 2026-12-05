@@ -23,11 +23,19 @@ internal sealed class RunningThreshold
 
     private readonly uint[] _counts = new uint[Bins];
     private readonly ushort[] _ring = new ushort[WindowValues];
+    private readonly double _floor;
     private int _head;
     private int _count;
     private int _medianBin;
     private int _below;
-    private double _threshold = BurstFinder.DefaultLeast;
+    private double _threshold;
+
+    /// <summary>Makes an estimator whose threshold never goes below <paramref name="floor"/>.</summary>
+    public RunningThreshold(double floor = BurstFinder.DefaultLeast)
+    {
+        _floor = floor;
+        _threshold = floor;
+    }
 
     /// <summary>The threshold now.</summary>
     public double Threshold => _threshold;
@@ -91,7 +99,7 @@ internal sealed class RunningThreshold
         {
             Warm = true;
             double median = (_medianBin + 0.5) / Bins;
-            _threshold = Math.Max(BurstFinder.DefaultLeast, BurstFinder.DefaultFactor * median);
+            _threshold = Math.Max(_floor, BurstFinder.DefaultFactor * median);
         }
     }
 }

@@ -26,16 +26,15 @@ public sealed class HeaderReader
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
-    private const int MaxOpeningSymbols = 9;
+    private const int MaxOpeningSymbols = OpeningShapes.MaxSymbols;
     private const int MaxHeaderSymbols = 3;
     private const int MaxCodedBits = 666;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();
-    private static readonly OpeningShape[] Shapes = BuildShapes();
 
     private readonly OpeningTransform _transform = new(MaxOpeningSymbols);
-    private readonly QuadraticSmoother[] _smoothers = new QuadraticSmoother[3];
+    private readonly QuadraticSmoother[] _smoothers = new QuadraticSmoother[OpeningShapes.Count];
     private readonly RunningMedian _median = new(MedianHalf);
     private readonly double[] _rawRe = new double[BurstRenderer.Carriers];
     private readonly double[] _rawIm = new double[BurstRenderer.Carriers];
@@ -63,9 +62,9 @@ public sealed class HeaderReader
     /// <summary>Makes a reader with every buffer it needs.</summary>
     public HeaderReader()
     {
-        for (int i = 0; i < Shapes.Length; i++)
+        for (int i = 0; i < OpeningShapes.Count; i++)
         {
-            _smoothers[i] = new QuadraticSmoother(Shapes[i].Carriers, SmoothHalf);
+            _smoothers[i] = new QuadraticSmoother(OpeningShapes.Carriers((FormatOpening)i), SmoothHalf);
         }
     }
 
@@ -167,15 +166,8 @@ public sealed class HeaderReader
     /// <summary>The soft values handed to the header code (positive meaning 0), all header symbols, two per carrier, in-phase first.</summary>
     internal ReadOnlySpan<float> SoftValues => _valid ? _soft.AsSpan(0, ShapeOf(_opening).HeaderSymbols * 2 * ShapeOf(_opening).Carriers) : default;
 
-    private static OpeningShape ShapeOf(FormatOpening opening)
-    {
-        if ((uint)opening >= (uint)Shapes.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(opening));
-        }
-
-        return Shapes[(int)opening];
-    }
+    private static OpeningShape ShapeOf(FormatOpening opening) =>
+        new(OpeningShapes.TrainingSymbolCount(opening), OpeningShapes.HeaderSymbolCount(opening), OpeningShapes.Carriers(opening));
 
     // The channel from the training symbols alone, and the noise from what they leave over.
     private void EstimateChannel(OpeningShape s)
@@ -348,29 +340,6 @@ public sealed class HeaderReader
         }
 
         return ladder;
-    }
-
-    private static OpeningShape[] BuildShapes()
-    {
-        var shapes = new OpeningShape[3];
-        double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
-        int[] training = [1, 3, 6];
-        int[] headerSymbols = [1, 2, 3];
-        for (int o = 0; o < shapes.Length; o++)
-        {
-            int carriers = 0;
-            for (int k = 0; k < BurstRenderer.Carriers; k++)
-            {
-                if ((BurstRenderer.FirstBin + k) * 48000.0 / BurstRenderer.FftSize <= tops[o])
-                {
-                    carriers++;
-                }
-            }
-
-            shapes[o] = new OpeningShape(training[o], headerSymbols[o], carriers);
-        }
-
-        return shapes;
     }
 
     private readonly record struct OpeningShape(int Training, int HeaderSymbols, int Carriers);

@@ -135,8 +135,7 @@ public class RealRadioCorpusTests
             }
         }
 
-        IEnumerable<(long Index, FormatOpening Opening, bool Read, long At)> reads = r.Judged.Where(j => j.Read);
-        reads.Should().ContainSingle("the burst is found and its header read");
+        r.Bursts().Should().ContainSingle("the burst is found, its header read and the station acts on it");
         if (capture.Identified)
         {
             r.Identified.Should().Be(1, "the identification is decoded");

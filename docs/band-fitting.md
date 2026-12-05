@@ -33,14 +33,14 @@ The second burst is not always soon. A receiver that has just measured a cut tel
 
 A band that has been narrowed can widen by one standard band, so that a radio swapped or reconnected mid-session is found in a few bursts rather than after ten minutes of silence. The rule is the design's section 4:
 
-- The carriers above the learned top, **measured from openings that already reach there**, must come within **8 dB** of the passband on **three decoded bursts running**. A 2 kHz format opens up to 3 kHz and a 4 kHz or wider format opens on the full band, so those openings are the only part of a decoded burst that says anything above its payload.
+- The carriers above the learned top, **measured from openings that already reach there**, must come within **8 dB** of the passband on **three decoded bursts running**. An older 2 kHz format opens up to 3 kHz and an older 4 kHz or wider format opens on the full band, so those openings are the only part of a decoded burst that says anything above its payload. A payload-band opening does not reach above the payload at all and says nothing either way.
 - A decoded burst whose opening does not reach the next band up says nothing either way: it neither counts nor breaks the run. A failed burst breaks it, because the run is of decoded bursts.
 - The band widens by one standard band and the run starts again. A burst that reaches the next band and finds it beyond 8 dB clears the run.
 - Narrowing keeps its 14 dB rule with the 3 dB and 6 dB checks, and now needs two measured bursts. Since 8 is well below 14, a path that sits between them is neither widened nor narrowed, so the band cannot chase it; the second-burst guard only makes narrowing slower, never wider.
 
 The passband and the band above are measured the same way the narrowing rule measures them (the median of the upper half of each band's carriers, and the passband from 0.5 to 2.5 kHz), and both are put on the same per-carrier footing: a format's opening uses fewer carriers than its payload, so each opening carrier is individually stronger at the same drive. `ConsiderWidening` in `LinkAdaptation` is the rule; `Station.Receive` passes it the opening's quality, which the payload-only estimate throws away.
 
-The present openings limit how far the rule can climb. A 2 kHz path's opening reaches 3 kHz, but a 3 kHz format's opening also stops at 3 kHz, so a path at 3 kHz has nothing that measures 4 kHz and the rule stops there. That is one band of recovery, not a return to 8 kHz. Going further needs a probe that reaches the whole band: the calibration sounding's multitone of design section 3, or the opening work of #991. Until one of those exists, the rule is what the design asks for and no more.
+The present openings limit how far the rule can climb. A 2 kHz path's opening reaches 3 kHz, but a 3 kHz format's opening also stops at 3 kHz, so a path at 3 kHz has nothing that measures 4 kHz and the rule stops there. That is one band of recovery, not a return to 8 kHz. Going further needs a probe that reaches the whole band: the calibration sounding's multitone of design section 3. The payload-band openings of #991 make this sharper: a pair using them has no opening that reaches above the payload at all, so the rule cannot widen from one. The rule still applies to the older openings, which is what a neighbour without the capability bit is sent, and the design says the sounding's multitone takes over for the rest. Until the sounding measures the whole band, the rule is what the design asks for and no more.
 
 ### The simulator proof
 
@@ -133,7 +133,7 @@ The trial's two receiver sweeps are cases in the same harness: each curve at one
 | trial pair, flat transmitters | 538 | 543 |
 | trial pair, shaped transmitters | 436 | 476 |
 
-Reading is the case the item is for. Its cliff at 2.6 kHz is learned from the first wide bursts that fail above it, and the band is 2 kHz. The direction's deliveries go from 26 or 27 of 39 to 33 or 34, and the rate moves between 12.7 and 14.4 kbit/s inside the 2 kHz band instead of sitting at 15.5 kbit/s in the 8 kHz band. Five or six bursts are still lost: a 2 kHz format opens on the carriers up to 3 kHz, and that opening meets the cliff. The band is right; the opening is not.
+Reading is the case the item is for. Its cliff at 2.6 kHz is learned from the first wide bursts that fail above it, and the band is 2 kHz. The direction's deliveries go from 26 or 27 of 39 to 33 or 34, and the rate moves between 12.7 and 14.4 kbit/s inside the 2 kHz band instead of sitting at 15.5 kbit/s in the 8 kHz band. Five or six bursts were still lost at 0.3.12: a 2 kHz format opened on the carriers up to 3 kHz, and that opening met the cliff. The band was right; the opening was not. #991's payload-band opening is now built (see below), and the current figures are in [`payload-band-openings.md`](payload-band-openings.md).
 
 Winchester is a slope, not an edge: about 6 dB an octave, with no step of 6 dB across any band boundary once the estimate is smoothed. The band stays at 8 kHz and the margin keeps choosing the rate, which is what it is for. Its delivered count does not move, and the rate still moves with the signal inside the band.
 
@@ -162,15 +162,17 @@ The transmitter cut gains the most: 193 to 252 delivered in the direction toward
 
 The widening proof still runs: `WideningSwitchTests` learns the filtered path as 2 kHz at 18 to 20 s (one confirming burst later than before), widens to 3 kHz at 102 to 104 s on every seed with one change and no flap, and the rate goes from 14.4 to 25.4 kbit/s. The brick wall stays at 2 kHz and the wide control at 8 kHz.
 
-## What it does not fix
+## The opening, now built
 
-The opening. A 2 kHz or 4 kHz format opens on the carriers up to 3 kHz; a 5 kHz format opens on the full band. Where the path is cut inside the opening, the header loses the carriers above the cut, and the occasional burst is lost even though the payload's band is fine. That is the four to six left on Reading, the two on the bench curve, and the five to twelve on the transmitter cut. A narrower opening for the 2, 3 and 4 kHz bands would fix all three, and would let the Reading end use 2 kHz rather than 1.5 kHz worth of payload. That is an on-air format change and is not in this pull request.
+#991's payload-band openings are built. A 2 kHz or 4 kHz format used to open on the carriers up to 3 kHz, and a 5 or 6.5 kHz format on the full band; where the path was cut inside the opening, the header lost the carriers above the cut and the occasional burst was lost even though the payload's band was fine. That was the four to six left on the narrow measured curve, the two on the bench curve, and the five to twelve on the transmitter cut. A burst towards a neighbour with the payload-band opening capability now trains and heads on the payload's own band, from the bottom carrier to the format's top and nothing above, for the 1, 2, 4, 5 and 6.5 kHz bands. The 3, 1.5 and 8 kHz bands keep the openings they had, because theirs already end on their own top. Every other neighbour, first contact, identification and a burst to everyone keep the older opening, so a station built before the change still works.
+
+The figures are in [`payload-band-openings.md`](payload-band-openings.md).
 
 One part of the leftover is measured separately: a receiver that ramps the first symbols of a burst made a failed burst's opening read low, so one failure could collapse the rate on a sloping path. That is packet-net/pdn-soundmodem#995, fixed in [`opening-attack.md`](opening-attack.md).
 
 ## Does this make #887 less needed?
 
-For the payload band, yes. A receiver that has learned the band tells the sender what rate it may use, and the sender's formats are then no wider than the band; the far end does not have to declare its transmit width for the data to fit. What is still missing is the opening, which no rate in the report can constrain. A declared width, or a narrower opening chosen from the learned band, would cover it. The first-contact and identification bursts are already format 192, the 1.5 kHz band at 0.25 kbit/s, so they occupy 0 to 1.5 kHz and about 0.4 s for the opening: as narrow as anything the modem has.
+For the payload band and the opening, yes. A receiver that has learned the band tells the sender what rate it may use, the sender's formats are then no wider than the band, and the payload-band opening is no wider than the payload either. The far end does not have to declare its transmit width for the data or its header to fit. The cap remains for the licence: the occupied bandwidth in kHz is still a fact the modem cannot learn from audio. The first-contact and identification bursts are already format 192, the 1.5 kHz band at 0.25 kbit/s, so they occupy 0 to 1.5 kHz and about 0.4 s for the opening: as narrow as anything the modem has.
 
 ## Where the figures come from
 

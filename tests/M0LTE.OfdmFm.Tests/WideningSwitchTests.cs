@@ -38,6 +38,14 @@ public class WideningSwitchTests
     private static Run Play(Case kind, int seed)
     {
         var rig = new SimRig(2, seed: seed);
+
+        // The widening rule reads the carriers above the payload from an opening that reaches there. A payload-band opening
+        // does not (it stops at the payload's own top), so a pair using one cannot widen from it; the design says the daily
+        // sounding's multitone does that job instead (docs/self-tuning-design.md section 4). This test exercises the rule on
+        // the older openings, which is what a neighbour without the capability bit is sent.
+        rig.Stations[0].PayloadBandOpeningUnadvertised = true;
+        rig.Stations[1].PayloadBandOpeningUnadvertised = true;
+
         if (kind == Case.Switched)
         {
             rig.Nodes[1].SetReceiveLowPass(FilteredLowPassHz);

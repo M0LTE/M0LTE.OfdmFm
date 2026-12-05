@@ -14,21 +14,24 @@ public sealed partial class Station
 {
     private double? _occupiedBandwidthKhz;
     private TransmitLimits _ownTransmitLimits = TransmitLimits.Unknown;
+    private TransmitLimits _ownLegacyTransmitLimits = TransmitLimits.Unknown;
     private bool _capLineSaid;
     private readonly byte[] _transmitItemValue = new byte[TransmitLimits.BandBytes + CalibrationCodec.DeviationBytes];
     private double? _capPeakDeviationKhz;
 
     /// <summary>
     /// The occupied bandwidth the station's radio signal may not exceed, kHz: the ITU's 99 percent power bandwidth (Radio Regulations 1.153),
-    /// measured over the whole burst and over its opening, which is the widest window of a burst and is sent on a wider band than the payload for most
-    /// formats. Absent (the default) is no cap, as the station has always been. It is not a channel
+    /// measured over the whole burst and over its opening, which is the widest window of a burst. An older opening is sent on a wider band than the payload for most
+    /// formats; a payload-band opening (#991) is on the payload's own band. Absent (the default) is no cap, as the station has always been. It is not a channel
     /// spacing: on 12.5 kHz channel spacing an emission is normally 11 kHz wide (11K0), and on 25 kHz spacing 16 kHz (16K0), so an operator on
     /// 12.5 kHz sets 11, not 12.5.
     /// <para>
     /// The station holds every burst it renders to the limit the cap leaves its band, and the limit is the lower of what the payload band and the
     /// opening band fit: a band that does not fit even at drive 0 is not used, and a band that does is used with the format's own drive clamped to what
-    /// fits. The limits are announced to neighbours in the Transmit item, so a
-    /// station that knows them judges formats at the drive they leave and leaves out a band they do not use. The figure is unverified until the transmitter's deviation is calibrated: the table is
+    /// fits. The announced limits are worked out with the payload-band openings; a burst to a neighbour that has not shown that capability is held to the
+    /// older openings' limits instead, which can leave a band the announcement says is usable unused towards it. The limits are announced to neighbours in
+    /// the Transmit item, so a station that knows them judges formats at the drive they leave and leaves out a band they do not use. The figure is
+    /// unverified until the transmitter's deviation is calibrated: the table is
     /// built for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
     /// </para>
     /// Set it before the first transmission; a burst already built keeps the audio and the drive it was built with. Audio thread, serialised with
@@ -58,13 +61,21 @@ public sealed partial class Station
                         $"A cap of {least.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} kHz or more is needed: the narrowest burst occupies that much at drive 0.");
                 }
 
-                limits = OccupiedBandwidth.LimitsFor(khz, OwnDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz);
-                _capPeakDeviationKhz = OwnDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz;
+                double peak = OwnDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz;
+                limits = OccupiedBandwidth.LimitsFor(khz, peak, payloadBand: true);
+                _ownLegacyTransmitLimits = OccupiedBandwidth.LimitsFor(khz, peak);
+                _capPeakDeviationKhz = peak;
             }
 
             _occupiedBandwidthKhz = value;
             _ownTransmitLimits = limits;
+            if (!limits.Known)
+            {
+                _ownLegacyTransmitLimits = TransmitLimits.Unknown;
+            }
+
             _link.OwnTransmitLimits = limits;
+            _link.OwnLegacyTransmitLimits = _ownLegacyTransmitLimits;
             _capLineSaid = false;
             if (WantsFlow())
             {
@@ -85,11 +96,22 @@ public sealed partial class Station
     /// <summary>The limits the station's own cap leaves, for tests and the trace.</summary>
     internal TransmitLimits OwnTransmitLimits => _ownTransmitLimits;
 
+    private bool _transmitLimitsIgnored;
+
     /// <summary>
     /// A test's seam that makes the station behave as one built before the Transmit item: it neither sends nor reads the item, so it neither
-    /// announces its limits nor honours a neighbour's. Such a station is the "older station" the design says must still interoperate. Not for a host.
+    /// announces its limits nor honours a neighbour's. Such a station is the "older station" the design says must still interoperate. It does not
+    /// advertise or search the payload-band opening either, as a station of its age would not. Not for a host.
     /// </summary>
-    internal bool TransmitLimitsIgnored { get; set; }
+    internal bool TransmitLimitsIgnored
+    {
+        get => _transmitLimitsIgnored;
+        set
+        {
+            _transmitLimitsIgnored = value;
+            UpdatePayloadBandOpeningSearch();
+        }
+    }
 
     /// <summary>
     /// True when this station says anything in the Transmit item: a cap it must hold to, or a calibrated deviation for neighbours to anchor on. An
@@ -132,17 +154,20 @@ public sealed partial class Station
     /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one, and a host
     /// that names a format does so as a bench override.
     /// </summary>
-    private void ClampRenderer(int format)
+    private void ClampRenderer(int format) => ClampRenderer(format, StandardFormats.Describe(format).Opening);
+
+    private void ClampRenderer(int format, FormatOpening opening)
     {
         _renderer ??= NewRenderer();
-        if (!_ownTransmitLimits.Known || TransmitLimitsIgnored)
+        TransmitLimits limits = OpeningShapes.IsPayloadBand(opening) ? _ownTransmitLimits : _ownLegacyTransmitLimits;
+        if (!limits.Known || TransmitLimitsIgnored)
         {
             _renderer.MaxDriveDb = null;
             return;
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        double? drive = _ownTransmitLimits.DriveFor(format);
+        double? drive = limits.DriveFor(format);
         _renderer.MaxDriveDb = drive ?? 0.0;
         if (drive is double to && to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
         {
@@ -183,8 +208,10 @@ public sealed partial class Station
         }
 
         _capPeakDeviationKhz = peak;
-        _ownTransmitLimits = OccupiedBandwidth.LimitsFor(cap, peak);
+        _ownTransmitLimits = OccupiedBandwidth.LimitsFor(cap, peak, payloadBand: true);
+        _ownLegacyTransmitLimits = OccupiedBandwidth.LimitsFor(cap, peak);
         _link.OwnTransmitLimits = _ownTransmitLimits;
+        _link.OwnLegacyTransmitLimits = _ownLegacyTransmitLimits;
         if (_ownDeviationKhz is not null)
         {
             _capLineSaid = true;
@@ -205,7 +232,7 @@ public sealed partial class Station
     /// announcement measures against the lower drive rather than reading the clamp as a worse path. A receiver that has not heard it reads the burst as
     /// worse by up to the reduction, which is the safe side and is all an older station can do.
     /// </summary>
-    private double ReceivedFooting(int sender, int format, bool opening, int usedOffsetDb = 0)
+    private double ReceivedFooting(int sender, int format, FormatOpening? opening, int usedOffsetDb = 0)
     {
         FormatSpec spec = StandardFormats.Describe(format);
         double drive = spec.DriveDb + usedOffsetDb;

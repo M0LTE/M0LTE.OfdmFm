@@ -183,26 +183,28 @@ internal static class OccupiedBandwidth
     }
 
     /// <summary>
-    /// The band a burst's opening is sent on: the opening shape's own carriers, which are wider than the payload's for every band but the 8 and 1.5 kHz ones.
-    /// The renderer's shapes are the source of this mapping (one training and one header symbol up to 8 kHz, three and two up to 3 kHz, six and three up
-    /// to 1.5 kHz); the RF check found the opening of a 4 or 5 kHz burst measures the 8 kHz band's figure, not the payload band's.
+    /// The band a burst's opening is sent on. With <paramref name="payloadBand"/> false it is the older opening's band, which is wider than
+    /// the payload's for every band but the 8 and 1.5 kHz ones (one training and one header symbol up to 8 kHz, three and two up to 3 kHz,
+    /// six and three up to 1.5 kHz); the RF check found the opening of a 4 or 5 kHz burst measures the 8 kHz band's figure, not the payload
+    /// band's. With it true the opening is #991's, on the payload's own carriers, so the band is the payload's.
     /// </summary>
-    public static int OpeningBand(int band) => band switch
-    {
-        <= 3 => 0,
-        <= 5 => 4,
-        _ => 6,
-    };
+    public static int OpeningBand(int band, bool payloadBand = false) =>
+        payloadBand ? band : band switch
+        {
+            <= 3 => 0,
+            <= 5 => 4,
+            _ => 6,
+        };
 
     /// <summary>
     /// The 99 percent occupied bandwidth of a burst in <paramref name="band"/> at a total drive, guard included, kHz: the larger of the payload band's
     /// figure and the figure for the band its opening is sent on. The cap must hold over every window of a burst, and the opening is the widest one;
     /// the whole-burst figure alone lets a full-band opening through under a narrower payload band.
     /// </summary>
-    public static double BurstKhzAt(int band, double driveDb, double peakDeviationKhz)
+    public static double BurstKhzAt(int band, double driveDb, double peakDeviationKhz, bool payloadBand = false)
     {
         double rms = RmsDeviationKhz(driveDb, peakDeviationKhz);
-        return Math.Max(KhzAt(band, rms), KhzAt(OpeningBand(band), rms));
+        return Math.Max(KhzAt(band, rms), KhzAt(OpeningBand(band, payloadBand), rms));
     }
 
     /// <summary>The 99 percent occupied bandwidth of a burst in <paramref name="band"/> at a root mean square deviation, with the guard, kHz.</summary>
@@ -242,7 +244,7 @@ internal static class OccupiedBandwidth
     /// is no more than the cap, measured over the whole burst and over its opening, or <see cref="TransmitLimits.NotUsed"/> when even drive 0 does
     /// not fit. The opening is on a wider band than the payload for most bands, so it sets the limit there.
     /// </summary>
-    public static TransmitLimits LimitsFor(double capKhz, double peakDeviationKhz)
+    public static TransmitLimits LimitsFor(double capKhz, double peakDeviationKhz, bool payloadBand = false)
     {
         uint packed = 0;
         for (int band = 0; band < 8; band++)
@@ -250,7 +252,7 @@ internal static class OccupiedBandwidth
             int limit = -1;
             for (int drive = TransmitLimits.Highest; drive >= 0; drive--)
             {
-                if (BurstKhzAt(band, drive, peakDeviationKhz) <= capKhz)
+                if (BurstKhzAt(band, drive, peakDeviationKhz, payloadBand) <= capKhz)
                 {
                     limit = drive;
                     break;

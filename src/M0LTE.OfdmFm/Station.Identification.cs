@@ -250,11 +250,12 @@ public sealed partial class Station
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = StandardFormats.Describe(format).Opening;
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio);
+        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio, opening);
         _identAudio = audio;
         _identBuilt = true;
         request.Samples = audio.AsMemory(0, total);
@@ -384,12 +385,12 @@ public sealed partial class Station
             NoteBurstLevel(sender, h.Kind, h.Format, job.OpeningRms);
         }
 
-        double footing = ReceivedFooting(sender, h.Format, opening: !decoded);
+        double footing = ReceivedFooting(sender, h.Format, decoded ? null : r.Opening);
 
         // A burst to everyone, measured like any other from that station; nothing is owed for it.
         int? word = read ? capability : null;
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
-        LinkReport? owed = _link.HeardData(sender, 0, h.Format, decoded, quality, now, footing, job.Sudden, null, word);
+        LinkReport? owed = _link.HeardData(sender, 0, h.Format, decoded, quality, now, footing, job.Sudden, null, word, r.Opening);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, 0, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, null, word, owed));
         if (Trace is not null)
         {

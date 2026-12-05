@@ -194,7 +194,7 @@ internal sealed class BenchRecording
         return longest;
     }
 
-    /// <summary>The bursts whose header read: the first sample and the sample the station held the channel to for it (the latest hold taken as the header was taken in or later from its decode, such as an identification's tail).</summary>
+    /// <summary>The bursts whose header read and that the station acted on (a header noted as nothing a burst can be is left out): the first sample and the sample the station held the channel to for it (the latest hold taken as the header was taken in or later from its decode, such as an identification's tail).</summary>
     public List<(long Start, long End)> Bursts()
     {
         var bursts = new List<(long, long)>();
@@ -206,15 +206,21 @@ internal sealed class BenchRecording
             }
 
             long end = j.Index;
+            bool held = false;
             foreach ((long now, long until) in Holds)
             {
                 if (now == j.At)
                 {
                     end = Math.Max(end, until);
+                    held = true;
                 }
             }
 
-            bursts.Add((j.Index, end));
+            // A header read that the station noted as nothing a burst can be does not hold the channel and is not a burst.
+            if (held)
+            {
+                bursts.Add((j.Index, end));
+            }
         }
 
         // An identification's tail is taken when its decode is applied, up to a frame after the burst's end: it extends the burst it follows.

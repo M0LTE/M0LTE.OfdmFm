@@ -1550,19 +1550,30 @@ public sealed partial class Station
 
     // ---- what the station knows of each address the host has sent to ----
 
-    /// <summary>The largest datagram one burst to a station carries at this format: the longest burst's payload less the largest prelude, the block of items with one From key, the datagram's length, and the calibration items this station would add.</summary>
-    private int DatagramRoomFor(int format, int who)
-    {
-        int extra = 0;
-        if (who != 0)
-        {
-            extra += AnnouncesTransmit ? TransmitItemBytes : 0;
-            extra += OwesCalibration(who) ? 2 + CalibrationCodec.CalibrationBytes : 0;
-            extra += CanTune(who) ? TuneItemBytes : 0;
-        }
+    /// <summary>
+    /// The largest datagram one burst to a station carries at this format: the longest burst's payload less the largest prelude, the block of items with one From key and the datagram's length. The Transmit, Calibration and Tune items are
+    /// not counted: <see cref="Station.Send"/> leaves them out of a burst when a datagram would not otherwise fit, so they never make a datagram too large.
+    /// </summary>
+    private static int DatagramRoomFor(int format) => Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead);
 
-        return Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead - extra);
+    /// <summary>
+    /// The bytes one burst to an address carries within <see cref="BurstCeilingSamples"/>, at <paramref name="format"/>: the payload's room at the ceiling symbols, less the prelude when the burst is to a station and the block of items with
+    /// one From run (and a For key when it goes to everyone for an address not located). Each datagram's two-byte length is part of the room. A burst of more than 255 datagrams from one address needs a further From run, which takes
+    /// <see cref="PayloadCodec.RunBytes"/> more; the figure leaves that out, as the number of frames, and so the number of runs, is the host's.
+    /// The Transmit, Calibration and Tune items are not counted: <see cref="Station.Send"/> leaves them out when a datagram would not otherwise fit.
+    /// </summary>
+    internal static int BurstRoomFor(int format, bool located, bool withFor)
+    {
+        int overhead = located ? PreludeBytes : 0;
+        int block = PayloadCodec.AddressBlockSize(1, !located && withFor);
+        return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
+
+    /// <summary>The reply waits, in seconds, on this station's sample clock: the typical and upper figures, the same for every path in this slice.</summary>
+    internal static (double Typical, double Upper) ReplyWaits => (ReplyWaitTypicalSamples / (double)SampleRate, ReplyWaitUpperSamples / (double)SampleRate);
+
+    /// <summary>The path state of a located station: gone after a query gave up until the station is heard again, being queried while one is in progress, otherwise up.</summary>
+    private LinkPathState PathStateOf(int who) => _pathGone[who] ? LinkPathState.Gone : _queryAttempt[who] > 0 ? LinkPathState.BeingQueried : LinkPathState.Up;
 
     /// <summary>What the station knows of neighbour <paramref name="who"/>, with the format <c>Choose</c> gives now. False when the rules hold nothing about it.</summary>
     private bool DescribeStation(int who, double now, out int chosen, out LinkKnowledge knowledge, out double age, out int told)
@@ -1612,20 +1623,25 @@ public sealed partial class Station
     private LinkStateEvent DescribeAddress(AddressQueue q, double now, out int chosen)
     {
         int who = LocatedAt(q.Key, now);
+        (double Typical, double Upper) waits = ReplyWaits;
         if (who == 0)
         {
             chosen = -1;
-            return new LinkStateEvent(q.Address, false, null, null, null, RoomFor(StandardFormats.FirstContact, false, true), LinkKnowledge.FirstContact, 0, q.Forgotten);
+            return new LinkStateEvent(q.Address, false, null, null, null, RoomFor(StandardFormats.FirstContact, false, true), LinkKnowledge.FirstContact, 0, q.Forgotten,
+                BurstRoomFor(StandardFormats.FirstContact, located: false, withFor: true), null, null, q.Forgotten ? LinkPathState.Gone : null);
         }
 
+        LinkPathState path = PathStateOf(who);
         if (!DescribeStation(who, now, out chosen, out LinkKnowledge knowledge, out double age, out int told))
         {
             chosen = -1;
-            return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact, who), LinkKnowledge.FirstContact, 0, false);
+            return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact), LinkKnowledge.FirstContact, 0, false,
+                BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), waits.Typical, waits.Upper, path);
         }
 
         bool known = knowledge != LinkKnowledge.FirstContact;
-        return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen, who), knowledge, Math.Max(0, age), false);
+        return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,
+            BurstRoomFor(chosen, located: true, withFor: false), waits.Typical, waits.Upper, path);
     }
 
     /// <summary>Raises <see cref="LinkState"/> for an address the host has sent to if what it would say differs from what it said last.</summary>
@@ -1637,7 +1653,8 @@ public sealed partial class Station
             q.Forgotten = false;
         }
 
-        if (q.Shown && q.ShownLocated == link.Located && q.ShownGone == link.Gone && q.ShownFormat == chosen && q.ShownRoom == link.DatagramRoom && q.ShownKnowledge == link.Knowledge && q.ShownTold == link.RecommendedRateBitsPerSecond)
+        if (q.Shown && q.ShownLocated == link.Located && q.ShownGone == link.Gone && q.ShownFormat == chosen && q.ShownRoom == link.DatagramRoom && q.ShownBurstRoom == link.BurstRoom
+            && q.ShownPathState == link.PathState && q.ShownKnowledge == link.Knowledge && q.ShownTold == link.RecommendedRateBitsPerSecond)
         {
             return;
         }
@@ -1647,6 +1664,8 @@ public sealed partial class Station
         q.ShownGone = link.Gone;
         q.ShownFormat = chosen;
         q.ShownRoom = link.DatagramRoom;
+        q.ShownBurstRoom = link.BurstRoom;
+        q.ShownPathState = link.PathState;
         q.ShownTold = link.RecommendedRateBitsPerSecond;
         q.ShownKnowledge = link.Knowledge;
         LinkState?.Invoke(link);

@@ -61,8 +61,30 @@ public readonly record struct BurstNotDecodedEvent(LinkAddress Address, IReadOnl
 /// <param name="DatagramRoom">The largest datagram, in bytes, one burst to it now carries.</param>
 /// <param name="Knowledge">Where the format came from.</param>
 /// <param name="AgeSeconds">How old that knowledge is.</param>
-/// <param name="Gone">True when the address was located and the station forgot it: the station it lived at went unheard for ten minutes, or three bursts running to it met silence. It is then not located.</param>
-public readonly record struct LinkStateEvent(LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, LinkKnowledge Knowledge, double AgeSeconds, bool Gone);
+/// <param name="Gone">True when the address was located and the station forgot it: the station it lived at went unheard for ten minutes, its number changed hands, or a Clash moved it. It is then not located.</param>
+/// <param name="BurstRoom">The bytes one burst to the address carries within the station's airtime ceiling, at the format now used, less the prelude and the block of items the burst needs; a datagram takes its own two-byte length as well.
+/// The Transmit, Calibration and Tune items are not counted, as <see cref="Station.Send"/> leaves them out when a datagram would not otherwise fit. For an address not located, the burst is one to everyone for the address, at
+/// the first-contact format. It is the figure a link layer divides by its frame size to get frames per burst.</param>
+/// <param name="ReplyWaitTypicalSeconds">The typical reply wait for the path: seconds from <see cref="TransmittedEvent.TimeOutSeconds"/> to the first sample of a first-slot reply, built from the station's fixed constants (answer turn,
+/// notice time with a carrier indication, lead-in and decode). Null for an address not located, where no path is known.</param>
+/// <param name="ReplyWaitUpperSeconds">The upper reply wait: the same constants with the longer notice time used when no carrier indication is supplied. It is never below <see cref="ReplyWaitTypicalSeconds"/>. Null for an address not located.</param>
+/// <param name="PathState">The path's state: up, being queried, or gone from a query given up until the station is heard again. Null for an address that has never been located, where there is no path to describe.</param>
+public readonly record struct LinkStateEvent(LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, LinkKnowledge Knowledge, double AgeSeconds, bool Gone,
+    int BurstRoom, double? ReplyWaitTypicalSeconds, double? ReplyWaitUpperSeconds, LinkPathState? PathState);
+
+/// <summary>What the station knows of the path to a link address.</summary>
+public enum LinkPathState
+{
+    /// <summary>The station knows where the address lives and is not asking whether the path is still there.</summary>
+    Up = 0,
+
+    /// <summary>A burst that asked for a report went unanswered, and the station is asking with a query until it hears a report or gives up.</summary>
+    BeingQueried = 1,
+
+    /// <summary>A query gave up after its six attempts and nothing has been heard since, or the address was located and the station has forgotten it: the station it lived at went unheard for ten minutes, its number changed hands,
+    /// or a Clash moved it. It is not located in the forgetful case; after a give-up the address stays located and its traffic goes again, but the path is not called up until the station is heard.</summary>
+    Gone = 2,
+}
 
 /// <summary>The share of a window the channel was busy, split by what held it. Each share is 0 to 1; <see cref="Busy"/> is their sum.</summary>
 /// <param name="Busy">The share of the window the channel was busy.</param>

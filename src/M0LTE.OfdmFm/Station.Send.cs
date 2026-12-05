@@ -32,6 +32,18 @@ public sealed partial class Station
     /// </summary>
     internal static int AnswerWaitSamples(int audioSamples) => AnswerWaitBaseSamples + (2 * Math.Max(0, audioSamples - BurstRenderer.DefaultLeadSamples));
 
+    /// <summary>
+    /// The typical reply wait, in samples: the answer turn (<see cref="ChannelAccess.AnswerWindow"/>), the shorter notice time a carrier indication gives (<see cref="ChannelAccess.ExternalNotice"/>), the renderer's lead-in
+    /// (<see cref="BurstRenderer.DefaultLeadSamples"/>) and the longest wait for a burst's result to be applied (one detector frame, <see cref="StreamingBurstDetector.Hop"/>). The sum bounds a first-slot reply with an indication.
+    /// </summary>
+    internal static readonly int ReplyWaitTypicalSamples = ChannelAccess.AnswerWindow + ChannelAccess.ExternalNotice + BurstRenderer.DefaultLeadSamples + StreamingBurstDetector.Hop;
+
+    /// <summary>
+    /// The upper reply wait, in samples: the answer turn and the reply turn's notice time when no carrier indication is supplied (the host's maximum lead plus the slowest opening's detection latency, <see cref="ChannelAccess"/>'s
+    /// reply-turn figure). <see cref="ChannelAccess.DetectionLatency"/> already includes the renderer's lead-in and one detector frame, so they are not added again. It is never below <see cref="ReplyWaitTypicalSamples"/>.
+    /// </summary>
+    internal static readonly int ReplyWaitUpperSamples = ChannelAccess.AnswerWindow + ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency;
+
     /// <summary>The first query's wait, in samples (2 s): the design's "a query is repeated after 2, 4, 8 seconds and so on".</summary>
     internal const int QueryWaitBaseSamples = 2 * SampleRate;
 
@@ -165,6 +177,8 @@ public sealed partial class Station
         public bool ShownGone;
         public int ShownFormat;
         public int ShownRoom;
+        public int ShownBurstRoom;
+        public LinkPathState? ShownPathState;
         public LinkKnowledge ShownKnowledge;
         public double? ShownTold;
 
@@ -365,15 +379,7 @@ public sealed partial class Station
             uint toKey = to.IsEveryone ? 0 : to.Key;
             int number = to.IsEveryone ? 0 : LocatedAt(toKey, now);
             int chosenFormat = format ?? FormatFor(number, now);
-            int extra = 0;
-            if (number != 0)
-            {
-                extra += AnnouncesTransmit ? TransmitItemBytes : 0;
-                extra += OwesCalibration(number) ? 2 + CalibrationCodec.CalibrationBytes : 0;
-                extra += CanTune(number) ? TuneItemBytes : 0;
-            }
-
-            int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone) - extra;
+            int room = RoomFor(chosenFormat, number != 0, number == 0 && !to.IsEveryone);
             if (datagram.Length > room)
             {
                 if (WantsFlow())
@@ -863,12 +869,16 @@ public sealed partial class Station
     }
 
     /// <summary>The most payload symbols a burst of several datagrams may have at this format: the airtime ceiling, at least 4.</summary>
-    private int CeilingSymbols(int format)
+    private int CeilingSymbols(int format) => CeilingSymbolsFor(format);
+
+    /// <summary>The most payload symbols a burst of several datagrams may have at this format, computed without a renderer so that <see cref="LinkStateEvent.BurstRoom"/> can be given when nothing is being sent: the airtime ceiling, at least 4.</summary>
+    internal static int CeilingSymbolsFor(int format)
     {
+        int opening = StandardFormats.OpeningSymbols(format);
         int symbols = 4;
         for (int s = 8; s <= StandardFormats.MaxSymbols; s += 4)
         {
-            if (_renderer!.SamplesFor(format, s) > BurstCeilingSamples)
+            if (BurstRenderer.DefaultLeadSamples + ((opening + s) * BurstRenderer.SymbolSamples) > BurstCeilingSamples)
             {
                 break;
             }
@@ -1315,6 +1325,13 @@ public sealed partial class Station
     /// </summary>
     private void NoteHeardFrom(int sender, BurstKind kind, int destination, int airtime)
     {
+        // Any header from the station is word from it: a path reported gone after its last query gave up is up again from this moment.
+        if (_pathGone[sender])
+        {
+            _pathGone[sender] = false;
+            RaiseLinkState(sender, ClockSeconds(SampleCount));
+        }
+
         if (destination == _number && kind is BurstKind.Data or BurstKind.Report)
         {
             _answeredAt[sender] = SampleCount;

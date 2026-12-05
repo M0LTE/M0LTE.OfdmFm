@@ -125,6 +125,7 @@ public class StationQueryTests
         rig.Send(1, 2, 702, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
         rig.Run(10);
         rig.Stations[0].QueryOutstanding(2).Should().BeTrue("the answer wait ran out");
+        rig.Stations[0].Snapshot().Single(l => l.Address == SimRig.Address(2)).PathState.Should().Be(LinkPathState.BeingQueried, "a query owed behind the drop report still says the path is being queried");
 
         long covered = rig.Stations[0].ReportsCovered;
         long queries = rig.Stations[0].QueriesSent;

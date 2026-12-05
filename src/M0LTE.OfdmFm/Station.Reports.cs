@@ -105,6 +105,9 @@ public sealed partial class Station
     /// <summary>Per neighbour: a query is owed as soon as the failed or drop report already owed to it has gone, so that neither is lost.</summary>
     private readonly bool[] _queryPending = new bool[64];
 
+    /// <summary>Per neighbour: the last query gave up unanswered, so the path is reported gone until the station is heard again. Cleared when a header from it is read and when what is known of it is forgotten.</summary>
+    private readonly bool[] _pathGone = new bool[64];
+
     /// <summary>
     /// The most queries sent to a neighbour in a row before the station stops asking and sends its traffic again (packet-net/pdn-soundmodem#998): 6, the query whose wait first reaches the 60 s ceiling (2, 4, 8, 16, 32, then 60 s).
     /// The design makes the ceiling what keeps a path that has gone from being queried for ever, so the ceiling's wait is the last. A dead path costs six header-only bursts over about two minutes and then nothing until the host sends again;
@@ -132,6 +135,9 @@ public sealed partial class Station
 
     /// <summary>The on-air number of the station the burst whose <see cref="ModemSent"/> is being raised is for (0 for everyone). For tests: no host sees it.</summary>
     internal int ModemSentTo { get; private set; }
+
+    /// <summary>For a report, the end of the burst it answers, in samples read from that burst's header; 0 for any other burst. For tests: no host sees it.</summary>
+    internal long ModemSentSince { get; private set; }
 
     private void InitialiseReports() => _onAskedTimer = OnAskedTimer;
 
@@ -349,6 +355,7 @@ public sealed partial class Station
         if (_owedSlots[who] is { Active: true, Kind: OwedKind.Failed or OwedKind.Drop })
         {
             _queryPending[who] = true;
+            RaiseLinkState(who, ClockSeconds(SampleCount));
             return;
         }
 
@@ -364,6 +371,7 @@ public sealed partial class Station
         }
 
         RequestReportCheck();
+        RaiseLinkState(who, ClockSeconds(SampleCount));
     }
 
     /// <summary>A query was received and addressed to this station: owe the sender a report in the first slot, as for any burst that asks for one.</summary>
@@ -408,6 +416,7 @@ public sealed partial class Station
         }
 
         EnsureDataRequest();
+        RaiseLinkState(who, ClockSeconds(SampleCount));
     }
 
     /// <summary>
@@ -418,6 +427,7 @@ public sealed partial class Station
         _queryAttempt[who] = 0;
         _queryPending[who] = false;
         _querySent[who] = false;
+        _pathGone[who] = false;
         for (int i = _answerChecks.Count - 1; i >= 0; i--)
         {
             if (_answerChecks[i].Dest == who && _answerChecks[i].Attempt > 0)
@@ -437,12 +447,14 @@ public sealed partial class Station
     private void GiveUpQuery(int who)
     {
         ResetQuery(who);
+        _pathGone[who] = true;
         if (WantsFlow())
         {
             Flow(TraceText.QueryGaveUp(StationName(who), QueryAttemptsMax));
         }
 
         EnsureDataRequest();
+        RaiseLinkState(who, ClockSeconds(SampleCount));
     }
 
     private bool _applyingResults;

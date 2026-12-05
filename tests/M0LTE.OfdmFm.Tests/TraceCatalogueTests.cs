@@ -111,6 +111,13 @@ public class TraceCatalogueTests
             (nameof(TraceText.CapUnverified), TraceLevel.Flow, TraceText.CapUnverified(11, 5.85)),
             (nameof(TraceText.CapMeasured), TraceLevel.Flow, TraceText.CapMeasured(11, 5.2)),
             (nameof(TraceText.DriveClamped), TraceLevel.Detail, TraceText.DriveClamped(6, 3, 6, 11)),
+            (nameof(TraceText.Driving), TraceLevel.Detail, TraceText.Driving(2, "GB7RDG-1", true)),
+            (nameof(TraceText.Driving), TraceLevel.Detail, TraceText.Driving(1, "GB7RDG-1", false)),
+            (nameof(TraceText.DriveTrial), TraceLevel.Detail, TraceText.DriveTrial("GB7RDG-1", 1, 0.9)),
+            (nameof(TraceText.DriveRaised), TraceLevel.Flow, TraceText.DriveRaised("GB7RDG-1", 2, 0.9)),
+            (nameof(TraceText.DriveLowered), TraceLevel.Flow, TraceText.DriveLowered("GB7RDG-1", 0)),
+            (nameof(TraceText.DriveBarred), TraceLevel.Detail, TraceText.DriveBarred("GB7RDG-1", 2, -0.1)),
+            (nameof(TraceText.DriveAdvice), TraceLevel.Detail, TraceText.DriveAdvice("GB7RDG-1", 1)),
         ];
 
     private static string[][] Rows() => [.. Doc().Split('\n').Select(line => line.Split('|').Select(c => c.Trim()).ToArray())];

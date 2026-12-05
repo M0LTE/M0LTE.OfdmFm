@@ -27,7 +27,7 @@ A band's limit is the highest whole total drive whose figure, both margins inclu
 | 11 kHz | not used | not used | not used | not used | +2 | +2 | +2 | +2 |
 | 16 kHz | +3 | +3 | +3 | +3 | +9 | +9 | +9 | +9 |
 
-Total drive is a format's own drive plus any advised offset. In this slice there is no offset, so a format whose own drive is above its band's limit is rendered at the limit: the 4 kHz band's +6 dB robust formats go at +3 under a 16 kHz cap, for example. A station that has no report and no offset to apply still sends the most robust format it can use, clamped, rather than choosing nothing.
+Total drive is a format's own drive plus any advised offset. The advised offset is slice 3 (0.5.8, `docs/adaptive-drive.md`); the limit is a total-drive ceiling, so an offset that would pass it is clamped, and a format whose own drive is above its band's limit is rendered at the limit: the 4 kHz band's +6 dB robust formats go at +3 under a 16 kHz cap, for example. A station that has no report and no offset to apply still sends the most robust format it can use, clamped, rather than choosing nothing.
 
 The figures, in kHz with the guard, at the assumed deviation:
 
@@ -72,7 +72,6 @@ Every seed of every case is in [`occupied-bandwidth-cap-by-seed.md`](occupied-ba
 
 ## Not in this slice
 
-- The sounding burst and the Calibration item are slice 2 and are on main (#54); this slice uses the figure a station already has, and sounds nothing of its own.
-- The advised drive offset and its clip and filter (slice 3); the limit is already a total-drive ceiling, so an offset is clamped by it.
+- The sounding burst and the Calibration item are slice 2 and are on main (#54); this slice uses the figure a station already has, and sounds nothing of its own. The advised drive offset and its clip and filter are slice 3 (0.5.8); the limit here is already a total-drive ceiling, so an offset is clamped by it.
 - Widening and the tilt lab (slice 4).
 - A daemon configuration key: the daemon does not configure this modem yet, so the setting reaches the library through the host program and `pdn-ofdm`.

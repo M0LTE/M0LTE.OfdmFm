@@ -379,6 +379,30 @@ internal static class TraceText
     /// <summary>The rate and its reason, when a burst was built.</summary>
     internal static string Chose(double kbit, string dest, int format, string reason) => $"Chose {Rate(kbit)} kbit/s for {dest} [format {format.ToString(Inv)}]: {reason}";
 
+    /// <summary>A data burst goes out with extra drive.</summary>
+    internal static string Driving(int db, string dest, bool trial) => trial
+        ? $"Drove the burst to {dest} {db.ToString(Inv)} dB over its format as a trial"
+        : $"Drove the burst to {dest} {db.ToString(Inv)} dB over its format on the advice of its station";
+
+    /// <summary>Two trials gained: the advice to them rises.</summary>
+    internal static string DriveRaised(string who, int db, double gain) =>
+        $"Told {who} to use {db.ToString(Inv)} dB more drive: two trials gained at least {DbTenth(gain)} dB";
+
+    /// <summary>One trial was compared with the decoded bursts either side.</summary>
+    internal static string DriveTrial(string who, int db, double gain) =>
+        $"Drive trial from {who} at {db.ToString(Inv)} dB: it measured {DbTenth(gain)} dB against the bursts either side";
+
+    /// <summary>A failure held against the path takes one decibel of advice back.</summary>
+    internal static string DriveLowered(string who, int db) =>
+        $"Told {who} to use {db.ToString(Inv)} dB more drive: a failure held against the path took one decibel back";
+
+    /// <summary>Two trials did not gain: that drive is barred for a while.</summary>
+    internal static string DriveBarred(string who, int db, double gain) =>
+        $"Stopped asking {who} for {db.ToString(Inv)} dB more drive: two trials gained only {DbTenth(gain)} dB";
+
+    /// <summary>The advice for a neighbour's drive changed.</summary>
+    internal static string DriveAdvice(string who, int db) => $"Advise {who} to use {db.ToString(Inv)} dB more drive";
+
     /// <summary>A report this station owes.</summary>
     internal static string OwingReport(string who, string reason) => $"Owing {who} a report: {reason}";
 

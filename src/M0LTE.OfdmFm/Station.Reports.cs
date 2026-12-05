@@ -692,6 +692,7 @@ public sealed partial class Station
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
         ClampRenderer(choice.Format);
+        _renderer.DriveOffsetDb = 0;
         _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         _report.Built = true;
         _report.Started = false;
@@ -742,6 +743,11 @@ public sealed partial class Station
             _report.CalibrationStation = a.Station;
         }
 
+        if (TryWriteTune(a.Station, 0, out _))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
+        }
+
         int length = PayloadCodec.Pack(new PayloadPrelude(false, recommended, false, null), _addressItems.AsSpan(0, itemCount), default, _payload);
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int number = _burstNumber;
@@ -751,6 +757,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         ClampRenderer(format);
+        _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);
         _report.Built = true;
         _report.Started = false;

@@ -258,7 +258,7 @@ public class StationNumbersTests
         rig.Run(20);
 
         built.Should().ContainSingle("one transmission, one identification");
-        // The callsign M0S1 (a length byte and four characters), the capability word 0, then item 1, four bytes: the id.
+        // The callsign M0S1 (a length byte and four characters), the capability word 3, then item 1, four bytes: the id.
         Convert.ToHexString(built[0]).Should().Be("044D305331" + "0001" + "0104DEADBEEF");
         rig.Stations[1].IdHeardOn(5).Should().Be(0xDEADBEEFu, "read back by the station that heard it");
         rig.Stations[1].IdHeardOn(9).Should().BeNull();

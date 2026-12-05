@@ -150,7 +150,141 @@ public sealed class LinkNeighbour
     /// <summary>When the last counted measurement of <see cref="NarrowLowEdgeHz"/> arrived, seconds.</summary>
     internal double NarrowLowEdgeAt { get; set; }
 
+    /// <summary>
+    /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
+    /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
+    /// </summary>
+    internal int? DriveAdvice { get; set; }
+
+    /// <summary>As a sender: the offset the neighbour advised this station to use, 0 to 3 dB, or null when it has advised none.</summary>
+    internal int? AdvisedDriveOffset { get; set; }
+
+    /// <summary>As a sender: the neighbour says its failures are at the opening, so no trial is sent toward it.</summary>
+    internal bool TrialsBarred { get; set; }
+
+    /// <summary>True once a Tune item has been heard from the neighbour: the tuning exchange has started.</summary>
+    internal bool TuneHeard { get; set; }
+
+    /// <summary>As a receiver: failures at the opening in a row from this neighbour's bursts. Two make the advice say no trials.</summary>
+    internal int OpeningFailures { get; set; }
+
+    /// <summary>The advice this station last wrote in a Tune item for the neighbour, -2 before one and -1 for none. A repeat carries no item.</summary>
+    internal int TuneSentAdvice { get; set; } = -2;
+
+    /// <summary>Data bursts since a Tune item went to the neighbour, so a lost one is repeated within eight bursts.</summary>
+    internal int TuneBurstsSinceSent { get; set; }
+
+    /// <summary>Failed reports since a successful one: two stop trials, because a station that keeps failing should not be probed.</summary>
+    internal int FailedReports { get; set; }
+
+    /// <summary>The onset of limiting this receiver measured on the neighbour's sounding, dB below full scale, or null when it measured none.</summary>
+    internal double? MeasuredOnsetDbfs { get; set; }
+
+    /// <summary>Decoded data bursts from the neighbour, counted for the five-burst undo window after a rise in the advice.</summary>
+    internal int DriveBursts { get; set; }
+
+    /// <summary>The value of <see cref="DriveBursts"/> when the advice last rose.</summary>
+    internal int DriveAdviceBursts { get; set; }
+
+    /// <summary>The format of the last decoded data burst this station used for a drive comparison, or -1.</summary>
+    internal int DriveFormat { get; set; } = -1;
+
+    /// <summary>The drive offset of that burst.</summary>
+    internal int DriveOffset { get; set; }
+
+    /// <summary>Its mean opening quality, dB.</summary>
+    internal double DriveMeanDb { get; set; }
+
+    /// <summary>A trial burst waiting for the decoded burst after it, so that a steady drift in the path cancels from the comparison.</summary>
+    internal bool DriveTrialPending { get; set; }
+
+    internal int DriveTrialOffset { get; set; }
+
+    internal int DriveTrialFormat { get; set; }
+
+    internal double DriveTrialMeanDb { get; set; }
+
+    internal double DriveTrialBeforeDb { get; set; }
+
+    /// <summary>Trials in each band that gained at least the threshold, and misses in a row, by band.</summary>
+    internal readonly int[] DriveBandGains = new int[8];
+
+    internal readonly int[] DriveBandMisses = new int[8];
+
+    /// <summary>Rises and falls of the advice and bars on a trial, for the proof's count of drive changes after settling.</summary>
+    internal int DriveRises { get; set; }
+
+    internal int DriveFalls { get; set; }
+
+    internal int DriveBars { get; set; }
+
+    /// <summary>The last trial's measured gain, dB, and how many trials have been finished. For the trace and the tests.</summary>
+    internal double DriveLastGainDb { get; set; }
+
+    internal int DriveTrialsFinished { get; set; }
+
+    /// <summary>Trials recognised from the offset the sender used. For tests.</summary>
+    internal int DriveTrialsSeen { get; set; }
+
+    /// <summary>The trial's mean opening quality and the two bursts it was compared with, for the trace and the tests.</summary>
+    internal double DriveLastTrialMeanDb { get; set; }
+
+    internal double DriveLastBeforeDb { get; set; }
+
+    internal double DriveLastAfterDb { get; set; }
+
+    /// <summary>Trials recognised but not paired with a decoded burst at the advised offset before them. For tests.</summary>
+    internal int DriveTrialsUnpaired { get; set; }
+
+    /// <summary>Trials whose next burst came at another format or was itself a trial, so no clean pair was measured.</summary>
+    internal int DriveTrialsDiscarded { get; set; }
+
+    /// <summary>When a barred trial may be tried again, and how many times that drive has been barred, by band.</summary>
+    internal readonly double[] DriveBarUntil = NewBars();
+
+    internal readonly int[] DriveBarCount = new int[8];
+
+    /// <summary>The trial offset each band's bar is for, or -1.</summary>
+    internal readonly int[] DriveBarOffset = NewOffsets();
+
+    /// <summary>
+    /// As a sender: the format the last data burst to this neighbour used, how many in a row have used it, and how many
+    /// data bursts have gone since the format first held long enough for drive to be tried.
+    /// </summary>
+    internal int SentDriveFormat { get; set; } = -1;
+
+    internal int SentFormatHeld { get; set; }
+
+    internal int SentSinceSettled { get; set; }
+
+    /// <summary>Trials at the current advised offset sent since the advice last changed.</summary>
+    internal int SentTrials { get; set; }
+
+    /// <summary>Trials sent in all, for the proof's count of drive trials.</summary>
+    internal int SentTrialsTotal { get; set; }
+
+    /// <summary>When a bar this sender put on trying an offset runs out, and how many times it has barred it, by band.</summary>
+    internal readonly double[] SentBarUntil = NewBars();
+
+    internal readonly int[] SentBarCount = new int[8];
+
+    internal readonly int[] SentBarOffset = NewOffsets();
+
     internal Span<double> Estimate => db;
+
+    private static double[] NewBars()
+    {
+        var bars = new double[8];
+        Array.Fill(bars, double.NegativeInfinity);
+        return bars;
+    }
+
+    private static int[] NewOffsets()
+    {
+        var offsets = new int[8];
+        Array.Fill(offsets, -1);
+        return offsets;
+    }
 
     internal void Reset()
     {
@@ -186,6 +320,49 @@ public sealed class LinkNeighbour
         LowEdgeHz = 0;
         NarrowLowEdgeHz = 0.0;
         NarrowLowEdgeAt = 0.0;
+        DriveAdvice = null;
+        AdvisedDriveOffset = null;
+        TrialsBarred = false;
+        TuneHeard = false;
+        OpeningFailures = 0;
+        TuneSentAdvice = -2;
+        TuneBurstsSinceSent = 0;
+        FailedReports = 0;
+        MeasuredOnsetDbfs = null;
+        DriveBursts = 0;
+        DriveAdviceBursts = 0;
+        DriveFormat = -1;
+        DriveOffset = 0;
+        DriveMeanDb = 0;
+        DriveTrialPending = false;
+        DriveTrialOffset = 0;
+        DriveTrialFormat = -1;
+        DriveTrialMeanDb = 0;
+        DriveTrialBeforeDb = 0;
+        Array.Clear(DriveBandGains);
+        Array.Clear(DriveBandMisses);
+        DriveRises = 0;
+        DriveFalls = 0;
+        DriveBars = 0;
+        DriveLastGainDb = 0;
+        DriveTrialsFinished = 0;
+        DriveTrialsDiscarded = 0;
+        DriveTrialsSeen = 0;
+        DriveTrialsUnpaired = 0;
+        DriveLastTrialMeanDb = 0;
+        DriveLastBeforeDb = 0;
+        DriveLastAfterDb = 0;
+        Array.Fill(DriveBarUntil, double.NegativeInfinity);
+        Array.Fill(DriveBarOffset, -1);
+        Array.Clear(DriveBarCount);
+        SentDriveFormat = -1;
+        SentFormatHeld = 0;
+        SentSinceSettled = 0;
+        SentTrials = 0;
+        SentTrialsTotal = 0;
+        Array.Fill(SentBarUntil, double.NegativeInfinity);
+        Array.Fill(SentBarOffset, -1);
+        Array.Clear(SentBarCount);
     }
 }
 
@@ -624,6 +801,7 @@ public sealed class LinkAdaptation
 
         if (decoded)
         {
+            nb.OpeningFailures = 0;
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
             nb.Good++;
             nb.LastDecodedFormat = heardFormat;
@@ -643,7 +821,15 @@ public sealed class LinkAdaptation
                 HeardReport(sender, report.Format, report.Failed, now);
             }
         }
-        else if (penalise)
+        else
+        {
+            if (mine && loss is LossClass.HitAtStart)
+            {
+                nb.OpeningFailures++;
+            }
+        }
+
+        if (penalise)
         {
             nb.Good = 0;
             if (nb.Recommended is not int recommended || StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(recommended))
@@ -655,6 +841,13 @@ public sealed class LinkAdaptation
             if (nb.Cap is not int cap || StandardFormats.Rate(down) < StandardFormats.Rate(cap))
             {
                 nb.Cap = down;
+            }
+
+            if (mine && loss is LossClass.TooAmbitious)
+            {
+                // A weaker path is a level change and leaves the drive alone, as the design says; a format that fails
+                // with a healthy opening is where the extra drive is being punished.
+                NoteDriveHeldFailure(sender, heardFormat, now);
             }
         }
 
@@ -718,8 +911,16 @@ public sealed class LinkAdaptation
     /// </summary>
     public void HeardReport(int sender, int? recommended, bool failed, double now, bool notHeld = false)
     {
-        _ = failed;
         LinkNeighbour nb = Neighbour(sender, now);
+        if (failed)
+        {
+            nb.FailedReports++;
+        }
+        else
+        {
+            nb.FailedReports = 0;
+        }
+
         if (recommended is int format)
         {
             nb.ReportFormat = format;
@@ -818,6 +1019,405 @@ public sealed class LinkAdaptation
 
     /// <summary>A burst that asked for a report was met with silence.</summary>
     public void NoAnswer(int dest) => Neighbour(dest, null).Silences++;
+
+    // ---- adaptive drive (docs/self-tuning-design.md sections 2 and 4) ----
+
+    /// <summary>Bursts at one format before drive may be tried: the design's ten.</summary>
+    internal const int DriveHoldBursts = 10;
+
+    /// <summary>One trial in this many bursts for the first <see cref="DriveEarlyWindow"/> after a link settles.</summary>
+    internal const int DriveEarlyPace = 4;
+
+    /// <summary>How many bursts after a link settles are paced at <see cref="DriveEarlyPace"/>.</summary>
+    internal const int DriveEarlyWindow = 20;
+
+    /// <summary>One trial in this many bursts after that.</summary>
+    internal const int DriveLatePace = 20;
+
+    /// <summary>A trial gains when the burst is at least this much better than the decoded bursts either side, dB.</summary>
+    internal const double DriveGainDb = 0.5;
+
+    /// <summary>Bursts after a rise within which a failure held as too ambitious takes one decibel back.</summary>
+    internal const int DriveUndoBursts = 5;
+
+    /// <summary>Trials at one advice before the sender stops probing it: sixteen, because a trial lost to a collision is not a trial that did not gain.</summary>
+    internal const int SenderTrialsToBar = 16;
+
+    /// <summary>Failed reports in a row with the not-held bit before trials stop: two, the same count as a bar.</summary>
+    internal const int DriveFailureReportsToStop = 2;
+
+    /// <summary>The first bar on a drive that did not gain: ten minutes, doubling on each repeat.</summary>
+    internal const double DriveBarSeconds = 600.0;
+
+    /// <summary>The longest a bar may grow to: a day.</summary>
+    internal const double DriveBarMaxSeconds = 24.0 * 60.0 * 60.0;
+
+    /// <summary>What the sender should do with the drive of one burst.</summary>
+    internal readonly record struct DriveDecision(int OffsetDb, bool Trial);
+
+    /// <summary>What a trial or a failure did to the advice, for the trace and the tests.</summary>
+    internal readonly record struct DriveUpdate(bool Raised, bool Lowered, bool Barred, int? From, int? To, double GainDb, int OffsetDb = 0, bool Finished = false);
+
+    /// <summary>The drive offset advised for <paramref name="dest"/>'s transmitter, or null when there is no advice.</summary>
+    internal int? DriveAdviceFor(int dest) => Neighbour(dest, null).DriveAdvice;
+
+    /// <summary>The drive offset <paramref name="dest"/> advised this station to use, or null.</summary>
+    internal int? AdvisedDriveFor(int dest) => Neighbour(dest, null).AdvisedDriveOffset;
+
+    /// <summary>The onset of limiting this receiver measured on <paramref name="sender"/>'s sounding, dB below full scale, or null.</summary>
+    internal double? DriveOnsetFor(int sender) => Neighbour(sender, null).MeasuredOnsetDbfs;
+
+    /// <summary>Keeps the onset a sounding measured, so the advice this receiver gives never asks for drive past it.</summary>
+    internal void NoteDriveOnset(int sender, double? onsetDbfs) => Neighbour(sender, null).MeasuredOnsetDbfs = onsetDbfs;
+
+    /// <summary>Keeps the receiver's key-up measurement: a lead over 0.12 s means the sender's opening is being lost, and two in a row stop trials.</summary>
+    internal void NoteDriveOpening(int sender, double? medianSeconds)
+    {
+        LinkNeighbour nb = Neighbour(sender, null);
+        if (medianSeconds is not double seconds)
+        {
+            return;
+        }
+
+        if (seconds > 0.12)
+        {
+            nb.OpeningFailures++;
+        }
+        else if (seconds < 0.10)
+        {
+            nb.OpeningFailures = 0;
+        }
+    }
+
+
+    /// <summary>How many decoded data bursts have been counted for the undo window. For tests.</summary>
+    internal int DriveBurstsFor(int who) => Neighbour(who, null).DriveBursts;
+
+    /// <summary>How many trials have been sent at the current advice. For tests.</summary>
+    internal int SentTrialsFor(int who) => Neighbour(who, null).SentTrials;
+
+    /// <summary>How many trials have been sent in all. For the proof.</summary>
+    internal int SentTrialsTotalFor(int who) => Neighbour(who, null).SentTrialsTotal;
+
+    /// <summary>Rises, falls and bars of the advice for <paramref name="who"/>, and the advice now. For the proof.</summary>
+    internal (int Rises, int Falls, int Bars, int? Advice) DriveHistoryFor(int who)
+    {
+        LinkNeighbour nb = Neighbour(who, null);
+        return (nb.DriveRises, nb.DriveFalls, nb.DriveBars, nb.DriveAdvice);
+    }
+
+    /// <summary>
+    /// What drive the next burst to <paramref name="dest"/> should use. <paramref name="maxOffsetDb"/> is the most this
+    /// station's own cap and measured onset allow for the format's band. The advice is used as it stands; a trial adds one
+    /// decibel while the format has held for ten bursts and the trial pace says so. One thing moves at a time: a format
+    /// that has just changed resets the held count, so the rate and the drive do not move together.
+    /// </summary>
+    internal DriveDecision DriveFor(int dest, int format, double now, int maxOffsetDb)
+    {
+        LinkNeighbour nb = Neighbour(dest, now);
+        int limit = Math.Clamp(maxOffsetDb, 0, DriveTuningCodec.MaxOffsetDb);
+        if (nb.AdvisedDriveOffset is not int receivedAdvice)
+        {
+            // No advice has arrived: do not probe a station that has not told us anything.
+            return new DriveDecision(0, false);
+        }
+
+        int advice = Math.Clamp(receivedAdvice, 0, limit);
+        if (limit == 0 || nb.FailedReports >= DriveFailureReportsToStop)
+        {
+            // A neighbour whose failures are at the opening gets no drive and no trial at all.
+            return new DriveDecision(0, false);
+        }
+
+        if (nb.TrialsBarred)
+        {
+            // The neighbour sees its failures at the opening: keep the advice but do not probe.
+            return new DriveDecision(advice, false);
+        }
+
+        int band = StandardFormats.Describe(format).Band;
+        int target = advice + 1;
+        bool trial = target <= limit
+            && nb.FailedReports < DriveFailureReportsToStop
+            && nb.SentDriveFormat == format
+            && nb.SentFormatHeld >= DriveHoldBursts
+            && nb.SentSinceSettled > 0
+            && nb.SentSinceSettled % (nb.SentSinceSettled <= DriveEarlyWindow ? DriveEarlyPace : DriveLatePace) == 0
+            && !(now < nb.SentBarUntil[band] && nb.SentBarOffset[band] == target);
+        return trial ? new DriveDecision(target, true) : new DriveDecision(advice, false);
+    }
+
+    /// <summary>
+    /// A data burst to <paramref name="dest"/> was built: count the format's run, the bursts since the link settled and
+    /// the trials sent. Called once per burst built, not again when a withdrawn burst is handed over.
+    /// </summary>
+    internal void NoteSent(int dest, int format, int offsetDb, bool trial, double now)
+    {
+        LinkNeighbour nb = Neighbour(dest, now);
+        if (nb.SentDriveFormat == format)
+        {
+            nb.SentFormatHeld++;
+        }
+        else
+        {
+            nb.SentDriveFormat = format;
+            nb.SentFormatHeld = 1;
+            nb.SentSinceSettled = 0;
+        }
+
+        if (nb.SentFormatHeld >= DriveHoldBursts)
+        {
+            nb.SentSinceSettled++;
+        }
+
+        if (trial)
+        {
+            nb.SentTrials++;
+            nb.SentTrialsTotal++;
+        }
+
+        nb.TuneBurstsSinceSent++;
+    }
+
+    /// <summary>
+    /// The neighbour's Tune item said what drive it advises this station to use. A rise is the proof a trial gained; two
+    /// trials at one advice with no rise bar that drive here for ten minutes, doubling each time it is barred again.
+    /// </summary>
+    internal void HeardDriveAdvice(int sender, int? advice, bool trialsBarred, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        int? before = nb.AdvisedDriveOffset;
+        if (advice is int given)
+        {
+            int old = before ?? 0;
+            if (given > old)
+            {
+                nb.SentTrials = 0;
+                if (nb.SentDriveFormat >= 0)
+                {
+                    ClearSentBar(nb, StandardFormats.Describe(nb.SentDriveFormat).Band);
+                }
+            }
+            else if (given <= old && nb.SentTrials >= SenderTrialsToBar && nb.SentDriveFormat >= 0)
+            {
+                BarSent(nb, StandardFormats.Describe(nb.SentDriveFormat).Band, old + 1, now);
+                nb.SentTrials = 0;
+            }
+
+            nb.AdvisedDriveOffset = given;
+            nb.TrialsBarred = trialsBarred;
+        }
+        else
+        {
+            // 15 means the neighbour has no advice yet. Keep the last one it did give: a Tune item built before it
+            // worked the advice out must not undo what a later one said, and no advice means no extra drive either way.
+            nb.TrialsBarred = trialsBarred;
+        }
+    }
+
+    /// <summary>
+    /// A data burst from <paramref name="sender"/> has been judged. A decoded one may be the trial, or the burst after it;
+    /// the opening's mean quality is the figure compared, because it is measured the same way for every burst of a format
+    /// and survives a failed payload. An undecoded one breaks a comparison: the receiver's failure rows already have it.
+    /// </summary>
+    internal DriveUpdate NoteDriveBurst(int sender, int format, bool decoded, int usedOffsetDb, double openingMeanDb, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.DriveBursts++;
+        if (decoded)
+        {
+            // A decoded burst is the first advice: use no extra drive until a trial proves more helps. That is the
+            // explicit 0 the sender needs before it may probe; a station it cannot hear gets no trials at all.
+            if (nb.BandTop != 0)
+            {
+                // A path with a learned edge is not a clean path: the drive does not pay there, and the measurements
+                // on the unlike cases say it can cost. Use the format's own drive.
+                nb.DriveAdvice = 0;
+            }
+            else
+            {
+                nb.DriveAdvice ??= 0;
+            }
+        }
+
+        if (!decoded || double.IsNaN(openingMeanDb))
+        {
+            nb.DriveTrialPending = false;
+            return default;
+        }
+
+        int advice = nb.DriveAdvice ?? 0;
+        int band = StandardFormats.Describe(format).Band;
+        int max = MaxDriveOffset(nb, format);
+        bool trial = usedOffsetDb == advice + 1
+            && usedOffsetDb <= max
+            && !(now < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == usedOffsetDb);
+        if (trial)
+        {
+            nb.DriveTrialsSeen++;
+        }
+
+        DriveUpdate update = default;
+        if (nb.DriveTrialPending)
+        {
+            if (format == nb.DriveTrialFormat && !trial)
+            {
+                double baseline = (nb.DriveTrialBeforeDb + openingMeanDb) / 2;
+                double gain = nb.DriveTrialMeanDb - baseline;
+                nb.DriveLastTrialMeanDb = nb.DriveTrialMeanDb;
+                nb.DriveLastBeforeDb = nb.DriveTrialBeforeDb;
+                nb.DriveLastAfterDb = openingMeanDb;
+                update = FinishTrial(nb, band, gain, now);
+            }
+            else
+            {
+                // Another trial, or a different format: the first trial has no clean pair to compare with.
+                nb.DriveTrialPending = false;
+                nb.DriveTrialsDiscarded++;
+            }
+        }
+
+        if (trial && nb.DriveFormat == format && nb.DriveOffset == advice)
+        {
+            nb.DriveTrialPending = true;
+            nb.DriveTrialOffset = usedOffsetDb;
+            nb.DriveTrialFormat = format;
+            nb.DriveTrialMeanDb = openingMeanDb;
+            nb.DriveTrialBeforeDb = nb.DriveMeanDb;
+        }
+        else if (trial)
+        {
+            nb.DriveTrialsUnpaired++;
+        }
+
+        nb.DriveFormat = format;
+        nb.DriveOffset = usedOffsetDb;
+        nb.DriveMeanDb = openingMeanDb;
+        return update;
+    }
+
+    /// <summary>
+    /// A failure held as too ambitious takes one decibel of advice back, at any time after a rise: an impaired transmitter
+    /// must not keep drive the impairment punishes. A weaker path is a level change and leaves the drive alone. The drive
+    /// is learned again from trials on a path that can take it.
+    /// </summary>
+    internal DriveUpdate NoteDriveHeldFailure(int sender, int format, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        if (nb.DriveAdvice is not int advice || advice <= 0 || nb.DriveBursts - nb.DriveAdviceBursts >= DriveUndoBursts)
+        {
+            return default;
+        }
+
+        nb.DriveAdvice = advice - 1;
+        Array.Clear(nb.DriveBandGains);
+        Array.Clear(nb.DriveBandMisses);
+        nb.DriveFalls++;
+        nb.DriveTrialPending = false;
+        ClearReceiverBar(nb, StandardFormats.Describe(format).Band);
+        return new DriveUpdate(false, true, false, advice, advice - 1, 0);
+    }
+
+    private DriveUpdate FinishTrial(LinkNeighbour nb, int band, double gain, double now)
+    {
+        nb.DriveTrialPending = false;
+        nb.DriveLastGainDb = gain;
+        nb.DriveTrialsFinished++;
+        if (gain >= DriveGainDb)
+        {
+            nb.DriveBandGains[band]++;
+            nb.DriveBandMisses[band] = 0;
+            if (nb.DriveBandGains[band] < 2)
+            {
+                return new DriveUpdate(false, false, false, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
+            }
+
+            int from = nb.DriveAdvice ?? 0;
+            int to = nb.BandTop == 0 ? Math.Min(nb.DriveTrialOffset, MaxDriveOffset(nb, nb.DriveTrialFormat)) : 0;
+            nb.DriveAdvice = to;
+            nb.DriveAdviceBursts = nb.DriveBursts;
+            nb.DriveBandGains[band] = 0;
+            nb.DriveBandMisses[band] = 0;
+            nb.DriveRises++;
+            ClearReceiverBar(nb, band);
+            return new DriveUpdate(to > from, false, false, from, to, gain, nb.DriveTrialOffset, true);
+        }
+
+        nb.DriveBandMisses[band]++;
+        if (nb.DriveBandMisses[band] < 2)
+        {
+            return new DriveUpdate(false, false, false, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
+        }
+
+        nb.DriveBandMisses[band] = 0;
+        nb.DriveAdvice ??= 0;
+        int count = nb.DriveBarCount[band];
+        nb.DriveBarOffset[band] = nb.DriveTrialOffset;
+        nb.DriveBarUntil[band] = now + BarSeconds(count);
+        nb.DriveBarCount[band] = count + 1;
+        nb.DriveBars++;
+        return new DriveUpdate(false, false, true, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
+    }
+
+    private static double BarSeconds(int count)
+    {
+        double seconds = DriveBarSeconds;
+        for (int i = 0; i < count && seconds < DriveBarMaxSeconds; i++)
+        {
+            seconds *= 2;
+        }
+
+        return Math.Min(seconds, DriveBarMaxSeconds);
+    }
+
+    private static void BarSent(LinkNeighbour nb, int band, int offset, double now)
+    {
+        int count = nb.SentBarCount[band];
+        nb.SentBarOffset[band] = offset;
+        nb.SentBarUntil[band] = now + BarSeconds(count);
+        nb.SentBarCount[band] = count + 1;
+    }
+
+    private static void ClearSentBar(LinkNeighbour nb, int band)
+    {
+        if ((uint)band < 8)
+        {
+            nb.SentBarUntil[band] = double.NegativeInfinity;
+            nb.SentBarOffset[band] = -1;
+            nb.SentBarCount[band] = 0;
+        }
+    }
+
+    private static void ClearReceiverBar(LinkNeighbour nb, int band)
+    {
+        nb.DriveBarUntil[band] = double.NegativeInfinity;
+        nb.DriveBarOffset[band] = -1;
+        nb.DriveBarCount[band] = 0;
+    }
+
+    /// <summary>The most extra drive this receiver will advise for a format: what the sender's announced limits and its measured onset leave.</summary>
+    private static int MaxDriveOffset(LinkNeighbour nb, int format)
+    {
+        int max = DriveTuningCodec.MaxOffsetDb;
+        FormatSpec spec = StandardFormats.Describe(format);
+        if (nb.TransmitLimits.Known)
+        {
+            double? drive = nb.TransmitLimits.EffectiveDrive(format);
+            if (drive is null)
+            {
+                return 0;
+            }
+
+            max = Math.Min(max, (int)Math.Floor(drive.Value - spec.DriveDb + 1e-9));
+        }
+
+        if (nb.MeasuredOnsetDbfs is < 0)
+        {
+            return 0;
+        }
+
+        return Math.Clamp(max, 0, DriveTuningCodec.MaxOffsetDb);
+    }
 
     // ---- the prototype's private methods ----
 

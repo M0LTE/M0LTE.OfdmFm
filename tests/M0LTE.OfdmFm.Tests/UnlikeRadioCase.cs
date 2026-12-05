@@ -189,6 +189,14 @@ internal static class UnlikeRadioCase
     {
         var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits);
         Configure(rig, kind);
+        if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")
+        {
+            foreach (Station s in rig.Stations)
+            {
+                s.DriveIgnored = true;
+            }
+        }
+
         if (ignoresTransmitLimits is not null)
         {
             // An older station has no cap either: it is a station built before the setting existed, not a capped one that keeps quiet about it.
@@ -247,6 +255,15 @@ internal static class UnlikeRadioCase
         }
 
         rig.RunTo(TrafficSeconds + DrainSeconds);
+        if (Environment.GetEnvironmentVariable("SM_DRIVE_DIAG") == "1")
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                Station st = rig.Stations[i];
+                int other = i == 0 ? 2 : 1;
+                Console.WriteLine($"DIAG {kind} seed {seed} S{i + 1} tune {st.TuneItemsSent} advised {st.AdvisedDriveFor(other)} advice {st.DriveAdviceFor(other)} trials {st.DriveTrialsTotalTo(other)} last {st.LastDriveOffsetTo(other)} opening {st.DriveOpeningFor(other)}");
+            }
+        }
 
         return new UnlikeRun(
             kind,

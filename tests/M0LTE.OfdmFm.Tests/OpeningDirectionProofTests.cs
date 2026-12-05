@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// packet-net/pdn-soundmodem#991, the direction of the 2 kHz and 1 kHz opening rule. One receiver is cut at 2 kHz and the other is wide. The cut station measures the path from the wide
 /// one as cut, which says nothing about its own transmissions: those go to a wide receiver, and the wide station tells it to send fast formats. After the cut is learned, the cut station is
-/// handed two low-rate 2 kHz-band bursts for the wide station, and the wide station two for it; all four must go on the older 3 kHz opening, not on the 2 kHz one. Run with the cut at
+/// handed three low-rate 2 kHz-band bursts for the wide station, and the wide station three for it (one a minute may be the widening probe); all six must go on the older 3 kHz opening, not on the 2 kHz one. Run with the cut at
 /// station 2 the old rule sent the cut station's bursts on the 2 kHz opening on every seed. With the cut at station 1 the proof only shows no regression: in the simulation that station
 /// never has the neighbour's payload-band capability usable, so it sent the older opening under either rule.
 /// Gated like the other simulated-traffic proofs: <c>SM_MASK_GATE=1</c>.
@@ -55,7 +55,7 @@ public class OpeningDirectionProofTests
 
             double start = 125;
             int[] before = [openings[0].Count, openings[1].Count];
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
             {
                 for (int from = 0; from < 2; from++)
                 {

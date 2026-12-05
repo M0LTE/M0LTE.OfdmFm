@@ -220,6 +220,17 @@ internal static class LossScenarios
         }
         spec.Paths(rig);
         spec.Impair?.Invoke(rig, seed);
+        if (Environment.GetEnvironmentVariable("SM_LOSS_TRACE") == "1")
+        {
+            // Every station's Detail trace, one line each, for finding what a scenario does burst by burst (run one scenario and seed with SM_LOSS_ID and SM_LOSS_SEED).
+            for (int i = 0; i < rig.Stations.Count; i++)
+            {
+                string name = $"S{i + 1}";
+                rig.Stations[i].TraceLevel = TraceLevel.Detail;
+                rig.Stations[i].Trace += e => Hostile.Say($"TR {spec.Id} seed {seed} {name} {e}");
+            }
+        }
+
         var ledger = new Ledger(rig, seed) { MaxAttempts = 1 };
         var rng = new Random(unchecked((seed * 4001) + 13));
         var plan = new List<Ledger.Plan>();

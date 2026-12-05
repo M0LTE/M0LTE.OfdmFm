@@ -1,6 +1,6 @@
 # A burst opening that fits the payload band
 
-Status: built for packet-net/pdn-soundmodem#991, version 0.6.0. It is an on-air addition: a new capability bit, five new openings, and the older openings kept for every neighbour that has not shown the bit. The figures below are from seeds 1 to 8 against main 0.5.7.
+Status: built for packet-net/pdn-soundmodem#991, version 0.8.0. It is an on-air addition: a new capability bit, five new openings, and the older openings kept for every neighbour that has not shown the bit. The figures below are from seeds 1 to 8; main is recorded at 0.5.7, and 0.6.2 and 0.7.0 behave as 0.5.7 with adaptive drive off.
 
 ## What changed
 

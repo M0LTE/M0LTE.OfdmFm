@@ -68,7 +68,8 @@ public sealed partial class Station
             && _number < who
             && nb.LastDecodedAt is not null
             && nb.BandTop == 0
-            && nb.OpeningFailures < LinkAdaptation.DriveFailureReportsToStop;
+            && nb.OpeningFailures < LinkAdaptation.DriveFailureReportsToStop
+            && !_link.TuneGivenUp(who, Seconds);
     }
 
     /// <summary>A test's seam: the station behaves as one built before the tuning flag, so a proof can separate the drive's cost from the rest. Not for a host.</summary>
@@ -79,9 +80,9 @@ public sealed partial class Station
     /// this station, or the "no trials" state it carries differs. A data burst at offset 0 with the same advice carries no
     /// item and its three bytes stay free.
     /// </summary>
-    private bool ShouldSendTune(int dest, int usedOffsetDb, int format)
+    private bool ShouldSendTune(int dest, int usedOffsetDb, int format, bool shutdown)
     {
-        if (!CanTune(dest))
+        if (!CanTune(dest) && !shutdown)
         {
             return false;
         }
@@ -104,7 +105,7 @@ public sealed partial class Station
         }
 
         int? advised = _link.DriveAdviceFor(dest);
-        bool barred = TrialsBarredFor(nb, format);
+        bool barred = shutdown || TrialsBarredFor(nb, format);
         if (advised is null && !barred)
         {
             // No advice yet and nothing barred: nothing to say. A trial carries its own offset and the receiver
@@ -135,11 +136,30 @@ public sealed partial class Station
 
         if (nb.DriveAdvice is int advice)
         {
-            int band = StandardFormats.Describe(format).Band;
+            // The bar was recorded in the band of the neighbour's trial, which is not necessarily the band of our own
+            // outgoing burst when the two directions use different bands. The advice is about its transmitter, so ask
+            // the band it last used, and fall back to ours only before it has sent anything.
+            int band = nb.DriveFormat >= 0
+                ? StandardFormats.Describe(nb.DriveFormat).Band
+                : StandardFormats.Describe(format).Band;
             return Seconds < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == advice + 1;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// True when this station has offered the exchange but can no longer tune with <paramref name="dest"/> and has not told it so.
+    /// One last item with the no-trials form stops the other side probing a station that has stopped listening.
+    /// </summary>
+    private bool TuneShutdownDue(int dest)
+    {
+        if (!DriveEnabled || DriveIgnored || !_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null)
+        {
+            return false;
+        }
+
+        return nb.TuneStarted && !nb.TuneStoppedTold && !CanTune(dest);
     }
 
     /// <summary>The Tune item's high nibble: advice 0 to 3, plus 4 when trials are barred (opening failures, a narrow learned band or a bar), or 15 for none.</summary>
@@ -150,7 +170,8 @@ public sealed partial class Station
     private bool TryWriteTune(int dest, int usedOffsetDb, int format, out ReadOnlySpan<byte> value)
     {
         value = default;
-        if (dest == 0 || !ShouldSendTune(dest, usedOffsetDb, format))
+        bool shutdown = TuneShutdownDue(dest);
+        if (dest == 0 || !ShouldSendTune(dest, usedOffsetDb, format, shutdown))
         {
             return false;
         }
@@ -159,7 +180,7 @@ public sealed partial class Station
         int high = 15;
         if (_link.TryGetNeighbour(dest, out LinkNeighbour? sent) && sent is not null)
         {
-            high = TuneHigh(advised, TrialsBarredFor(sent, format));
+            high = TuneHigh(advised, shutdown || TrialsBarredFor(sent, format));
         }
 
         _tuneItemValue[0] = DriveTuningCodec.Encode(usedOffsetDb, advised is not null ? high & 3 : -1, high is >= 4 and <= 7);
@@ -167,6 +188,7 @@ public sealed partial class Station
         TuneItemsSent++;
         LastTuneAdvisedDb = advised ?? -1;
         LastTuneAt = Seconds;
+        _link.NoteTuneSent(dest, shutdown, Seconds);
         if (sent is not null)
         {
             sent.TuneSentAdvice = high;
@@ -185,6 +207,13 @@ public sealed partial class Station
     {
         usedOffsetDb = 0;
         advisedOffsetDb = null;
+        if (!DriveEnabled || DriveIgnored)
+        {
+            // A station with the drive off, or one built before it, skips the tag as it skips any tag: it neither reads
+            // an offset nor answers the exchange.
+            return;
+        }
+
         bool present = false;
         bool trialsBarred = false;
         while (items.TryNext(out byte tag, out ReadOnlySpan<byte> value))
@@ -209,11 +238,7 @@ public sealed partial class Station
         LastTuneHeardAt = Seconds;
 
         // The item itself shows the feature, even if the capability word that carried the flag was lost.
-        if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
-        {
-            nb.Capability |= CalibrationCodec.FeatureTuning;
-            nb.TuneHeard = true;
-        }
+        _link.NoteTuneHeard(sender, now);
 
         if (addressedToUs)
         {
@@ -283,6 +308,16 @@ public sealed partial class Station
 
     /// <summary>The drive offset <paramref name="who"/> advised this station to use, or null. For tests.</summary>
     internal int? AdvisedDriveFor(int who) => _link.AdvisedDriveFor(who);
+
+    /// <summary>Whether one last no-trials item is due because this station stopped tuning after offering the exchange. For tests.</summary>
+    internal bool TuneShutdownDueForTest(int who) => TuneShutdownDue(who);
+
+    /// <summary>Whether a burst at <paramref name="format"/> would be told no trials for <paramref name="who"/>, for the asymmetric-band proof.</summary>
+    internal bool TrialsBarredForTest(int who, int format)
+    {
+        _link.TryGetNeighbour(who, out LinkNeighbour? nb);
+        return nb is not null && TrialsBarredFor(nb, format);
+    }
 
     /// <summary>Whether the neighbour says its failures are at the opening, and how many opening failures this receiver has seen from it. For tests.</summary>
     internal (bool Barred, int OpeningFailures) DriveOpeningFor(int who)

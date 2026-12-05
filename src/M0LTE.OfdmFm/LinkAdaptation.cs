@@ -174,6 +174,21 @@ public sealed class LinkNeighbour
     /// <summary>Data bursts since a Tune item went to the neighbour, so a lost one is repeated within eight bursts.</summary>
     internal int TuneBurstsSinceSent { get; set; }
 
+    /// <summary>Tune items written to the neighbour since one was heard from it; a few unanswered ones back the exchange off.</summary>
+    internal int TuneSentSinceHeard { get; set; }
+
+    /// <summary>The next time this station starts an unanswered exchange again, seconds; negative infinity when it may start now.</summary>
+    internal double TuneGiveUpUntil { get; set; } = double.NegativeInfinity;
+
+    /// <summary>How many times the unanswered exchange has been backed off: the wait doubles each time.</summary>
+    internal int TuneBackoffCount { get; set; }
+
+    /// <summary>True once a Tune item has been written to the neighbour: the exchange has been offered to it.</summary>
+    internal bool TuneStarted { get; set; }
+
+    /// <summary>True once the station has told the neighbour it is no longer tuning, so the shutdown item is sent once.</summary>
+    internal bool TuneStoppedTold { get; set; }
+
     /// <summary>Failed reports since a successful one: two stop trials, because a station that keeps failing should not be probed.</summary>
     internal int FailedReports { get; set; }
 
@@ -327,6 +342,11 @@ public sealed class LinkNeighbour
         OpeningFailures = 0;
         TuneSentAdvice = -2;
         TuneBurstsSinceSent = 0;
+        TuneSentSinceHeard = 0;
+        TuneGiveUpUntil = double.NegativeInfinity;
+        TuneBackoffCount = 0;
+        TuneStarted = false;
+        TuneStoppedTold = false;
         FailedReports = 0;
         MeasuredOnsetDbfs = null;
         DriveBursts = 0;
@@ -1049,6 +1069,15 @@ public sealed class LinkAdaptation
     /// <summary>The first bar on a drive that did not gain: ten minutes, doubling on each repeat.</summary>
     internal const double DriveBarSeconds = 600.0;
 
+    /// <summary>Unanswered Tune items before the exchange backs off: three, like the other probes.</summary>
+    internal const int TuneItemsBeforeBackoff = 3;
+
+    /// <summary>The first wait after unanswered Tune items: one minute, doubling on each repeat.</summary>
+    internal const double TuneBackoffSeconds = 60.0;
+
+    /// <summary>The longest wait between unanswered Tune items: an hour.</summary>
+    internal const double TuneBackoffMaxSeconds = 3600.0;
+
     /// <summary>The longest a bar may grow to: a day.</summary>
     internal const double DriveBarMaxSeconds = 24.0 * 60.0 * 60.0;
 
@@ -1110,9 +1139,10 @@ public sealed class LinkAdaptation
     /// What drive the next burst to <paramref name="dest"/> should use. <paramref name="maxOffsetDb"/> is the most this
     /// station's own cap and measured onset allow for the format's band. The advice is used as it stands; a trial adds one
     /// decibel while the format has held for ten bursts and the trial pace says so. One thing moves at a time: a format
-    /// that has just changed resets the held count, so the rate and the drive do not move together.
+    /// that has just changed resets the held count, so the rate and the drive do not move together. <paramref name="inTurn"/>
+    /// is whether the channel is still clear since this station was given the first slot; a trial is sent only then.
     /// </summary>
-    internal DriveDecision DriveFor(int dest, int format, double now, int maxOffsetDb)
+    internal DriveDecision DriveFor(int dest, int format, double now, int maxOffsetDb, bool inTurn = true)
     {
         LinkNeighbour nb = Neighbour(dest, now);
         int limit = Math.Clamp(maxOffsetDb, 0, DriveTuningCodec.MaxOffsetDb);
@@ -1139,10 +1169,13 @@ public sealed class LinkAdaptation
         int band = spec.Band;
         int target = advice + 1;
 
-        // At the fastest format a clean link has no faster rung to reach: every such trial measured a loss and cost a
-        // collision, so do not probe until a burst to the neighbour has failed. A failing top-rate link still probes.
-        bool topClean = spec.Band == 0 && spec.Rung == StandardFormats.Rungs - 1 && nb.FailedReports == 0;
-        bool trial = !topClean
+        // At the top rung of its band a clean link has no faster rung in that band to reach: every such trial measured a
+        // loss and cost a collision, so do not probe until a burst to the neighbour has failed. A failing link still probes.
+        bool topClean = spec.Rung == StandardFormats.Rungs - 1 && nb.FailedReports == 0;
+        // A trial is sent only in a turn this station already owns, not after a random draw: a trial that collided with
+        // another station's burst cost a delivered datagram without measuring the drive it was meant to measure.
+        bool trial = inTurn
+            && !topClean
             && target <= limit
             && nb.FailedReports < DriveFailureReportsToStop
             && nb.SentDriveFormat == format
@@ -1220,6 +1253,42 @@ public sealed class LinkAdaptation
             nb.TrialsBarred = trialsBarred;
         }
     }
+
+    /// <summary>A Tune item was written to <paramref name="sender"/>: count it, and after a few unanswered ones back the exchange off.</summary>
+    internal void NoteTuneSent(int sender, bool shutdown, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.TuneStarted = true;
+        nb.TuneStoppedTold = shutdown;
+        nb.TuneSentSinceHeard++;
+        if (nb.TuneSentSinceHeard >= TuneItemsBeforeBackoff)
+        {
+            nb.TuneSentSinceHeard = 0;
+            double wait = TuneBackoffSeconds;
+            for (int i = 0; i < nb.TuneBackoffCount && wait < TuneBackoffMaxSeconds; i++)
+            {
+                wait *= 2.0;
+            }
+
+            nb.TuneGiveUpUntil = now + Math.Min(wait, TuneBackoffMaxSeconds);
+            nb.TuneBackoffCount++;
+        }
+    }
+
+    /// <summary>A Tune item was heard from <paramref name="sender"/>: the exchange is answered, so clear the backoff and the shutdown.</summary>
+    internal void NoteTuneHeard(int sender, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.Capability |= CalibrationCodec.FeatureTuning;
+        nb.TuneHeard = true;
+        nb.TuneSentSinceHeard = 0;
+        nb.TuneGiveUpUntil = double.NegativeInfinity;
+        nb.TuneBackoffCount = 0;
+        nb.TuneStoppedTold = false;
+    }
+
+    /// <summary>True when the unanswered exchange is in its backoff, so the station should not offer another Tune item yet.</summary>
+    internal bool TuneGivenUp(int sender, double now) => Neighbour(sender, now).TuneGiveUpUntil > now;
 
     /// <summary>
     /// A data burst from <paramref name="sender"/> has been judged. A decoded one may be the trial, or the burst after it;

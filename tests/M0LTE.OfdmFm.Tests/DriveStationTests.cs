@@ -24,9 +24,7 @@ public class DriveStationTests
     [Fact]
     public void On_A_Linear_Path_The_Advice_Rises_And_The_Sender_Obeys()
     {
-        // 0.08 leaves the rate below the fastest format, where a trial can still reach a faster rung; a clean link at the
-        // fastest format is deliberately not probed.
-        var rig = new SimRig(2, seed: 1, noise: 0.08, drive: true);
+        var rig = new SimRig(2, seed: 1, noise: 0.04, drive: true);
         Traffic(rig, 600, 3.0);
 
         int advice = rig.Stations[1].DriveAdviceFor(1) ?? 0;
@@ -37,6 +35,18 @@ public class DriveStationTests
         trialEnds.Should().Be((int)rig.Stations[0].TrialBursts, "a trial carries no datagram, so no Transmitted event");
 
         // Remove the diagnostic later if it is not wanted.
+    }
+
+    [Fact]
+    public void A_Clean_Link_At_The_Fastest_Format_Is_Not_Probed()
+    {
+        var rig = new SimRig(2, seed: 1, noise: 0.004, drive: true);
+        Traffic(rig, 240);
+
+        rig.Nodes[0].Transmitted[^1].Event.Format.Should().Be(31, "the control path settles at the fastest format");
+        rig.Stations[0].TrialBursts.Should().Be(0, "a clean link at the fastest format has no faster rung and is not probed");
+        rig.Stations[1].TrialBursts.Should().Be(0);
+        rig.Stations[0].DriveAdviceFor(2).Should().Be(0);
     }
 
     [Fact]
@@ -81,16 +91,48 @@ public class DriveStationTests
     }
 
     [Fact]
-    public void An_Older_Station_Is_Neither_Driven_Nor_Asked_To_Drive()
+    public void A_Station_That_Stops_Tuning_Tells_The_Neighbour_Once()
+    {
+        var station = new Station(1, new Random(1), runJobsInline: true) { DriveEnabled = true };
+        station.WithIdentity("M0S1");
+        station.Adaptation.NoteTuneSent(2, shutdown: false, 0);
+        station.Adaptation.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.BandTop = 1; // a learned edge now says this station cannot tune, before it has heard an answer
+
+        station.TuneShutdownDueForTest(2).Should().BeTrue("the station offered the exchange and then stopped, so it owes a no-trials item");
+        station.Adaptation.NoteTuneSent(2, shutdown: true, 1);
+        station.TuneShutdownDueForTest(2).Should().BeFalse("the shutdown is sent once");
+    }
+
+    [Fact]
+    public void A_Bar_Is_Read_In_The_Neighbours_Band_Not_Our_Outgoing_One()
+    {
+        var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0S1");
+        LinkAdaptation rules = station.Adaptation;
+        rules.NoteDriveBurst(2, 127, true, 0, 20, 0);
+        for (int i = 0; i < 2; i++)
+        {
+            rules.NoteDriveBurst(2, 127, true, 1, 20, 1 + (i * 2));
+            rules.NoteDriveBurst(2, 127, true, 0, 20, 2 + (i * 2));
+        }
+
+        // The two directions are in different bands, as when one side is capped narrower: the neighbour's trial is at
+        // 4 kHz and our own outgoing burst is at 8 kHz. The bar must be read in the neighbour's band, not ours.
+        rules.DriveHistoryFor(2).Bars.Should().BeGreaterThan(0, "two misses at 4 kHz bar that drive in the neighbour's band");
+        station.TrialsBarredForTest(2, 31).Should().BeTrue("our burst is 8 kHz, but the bar was recorded in the neighbour's 4 kHz band");
+    }
+
+    [Fact]
+    public void A_Newer_Lower_Station_Gives_Up_On_An_Older_Higher_One()
     {
         var rig = new SimRig(2, seed: 1, noise: 0.04, drive: true);
-        rig.Stations[0].CapabilityWordOverride = 0x0001; // measures soundings, no tuning
-        rig.Stations[0].DriveIgnored = true;             // and never tunes, as a station built before the feature does
+        rig.Stations[1].CapabilityWordOverride = 0x0001; // measures soundings, no tuning
+        rig.Stations[1].DriveIgnored = true;             // and never tunes, as a station built before the feature does
         Traffic(rig, 120);
 
-        rig.Stations[0].LastDriveOffsetTo(2).Should().Be(0, "an older station never uses extra drive");
-        rig.Stations[0].AdvisedDriveFor(2).Should().BeNull("the older station sends no Tune item, so the exchange never starts");
+        rig.Stations[1].LastDriveOffsetTo(1).Should().Be(0, "an older station never uses extra drive");
         rig.Stations[1].AdvisedDriveFor(1).Should().BeNull("the older station sends no Tune item, so there is no advice from it");
-        rig.Stations[1].LastDriveOffsetTo(1).Should().Be(0, "and the newer station does not probe a neighbour that has not advised it");
+        rig.Stations[0].AdvisedDriveFor(2).Should().BeNull("and the newer station does not probe a neighbour that has not advised it");
+        rig.Stations[0].TuneItemsSent.Should().BeLessThanOrEqualTo(9, "the newer lower station stops offering Tune items after a few unanswered ones, with the backoff");
     }
 }

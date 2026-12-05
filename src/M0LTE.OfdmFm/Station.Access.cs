@@ -270,6 +270,7 @@ public sealed partial class Station
 
     private void OnChannelBusy(bool busy)
     {
+        TurnBusyChanged(busy);
         ChannelBusy?.Invoke(new ChannelBusyEvent(busy));
         TraceChannel(busy);
         if (!busy)
@@ -301,6 +302,7 @@ public sealed partial class Station
         }
 
         _transmittedYet = true;
+        DisarmTurns();
         if (!ReferenceEquals(request, _identRequest) && !ReferenceEquals(request, _reportRequest))
         {
             _straightOnAfterIdent = false; // it was for the transmission that has now gone

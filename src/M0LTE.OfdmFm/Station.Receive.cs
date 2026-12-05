@@ -733,6 +733,7 @@ public sealed partial class Station
         if (header.Sender != _number)
         {
             // A report for this station or a burst addressed to it answers the wait for a report and clears any query owed; other bursts from it extend the wait.
+            NoteTurnReply(header.Sender, header.Kind, header.Destination, c.Index);
             NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
         }
 
@@ -1646,11 +1647,38 @@ public sealed partial class Station
         return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
 
-    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/>: the typical and upper figures, including the neighbour's decode of that burst. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
+    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/>: the typical and upper figures, including the neighbour's decode of that burst, before anything has been measured of that neighbour. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
     internal static (double Typical, double Upper) ReplyWaitsFor(int format)
     {
         double airtime = FullBurstAirtimeSeconds(format);
         return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
+    }
+
+    /// <summary>
+    /// The reply waits for a full burst at <paramref name="format"/> to station <paramref name="who"/>: the measured turn-round's median and high when one has been measured (never below the fixed part, <see cref="ReplyWait.HeaderTypical"/>
+    /// and <see cref="ReplyWait.HeaderUpper"/>), otherwise the constants of the full burst at that format.
+    /// </summary>
+    private (double Typical, double Upper) ReplyWaitsForFullBurst(int who, int format) =>
+        MeasuredReplyWaits(who) ?? ReplyWaitsFor(format);
+
+    /// <summary>
+    /// The reply waits for a burst of <paramref name="airtimeSeconds"/> to station <paramref name="who"/>: the measured turn-round's median and high when one has been measured (never below the fixed part), otherwise the constants
+    /// for this burst. The measured gap already contains the neighbour's decode of the burst it answered; the constants are used only until the first reply has been measured.
+    /// </summary>
+    private (double Typical, double Upper) ReplyWaitsForBurst(int who, double airtimeSeconds) =>
+        MeasuredReplyWaits(who) ?? (ReplyWait.Typical(airtimeSeconds), ReplyWait.Upper(airtimeSeconds));
+
+    /// <summary>The measured turn-round's figures for <paramref name="who"/>: the median and the high over recent turns, floored at the fixed constants, 1.607 s and 3.905 s (the upper includes the ordinary access wait a reply that misses the first slot pays). Null before any turn has been measured (or for a station never heard). The typical is never above the upper.</summary>
+    private (double Typical, double Upper)? MeasuredReplyWaits(int who)
+    {
+        if (who is < 1 or > 63 || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null || nb.TurnCount == 0)
+        {
+            return null;
+        }
+
+        double upper = Math.Max(ReplyWait.Upper(0), nb.TurnHighSeconds.GetValueOrDefault());
+        double typical = Math.Max(ReplyWait.Typical(0), nb.TurnMedianSeconds.GetValueOrDefault());
+        return (Math.Min(typical, upper), upper);
     }
 
     /// <summary>The path state of a located station: gone after a query gave up until the station is heard again, being queried while one is in progress, otherwise up.</summary>
@@ -1720,12 +1748,19 @@ public sealed partial class Station
                 BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), first.Typical, first.Upper, path);
         }
 
-        (double Typical, double Upper) waits = ReplyWaitsFor(chosen);
+        (double Typical, double Upper) waits = ReplyWaitsForFullBurst(who, chosen);
 
         bool known = knowledge != LinkKnowledge.FirstContact;
         return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,
             BurstRoomFor(chosen, located: true, withFor: false), waits.Typical, waits.Upper, path);
     }
+
+    /// <summary>How far a measured reply wait must move before the host is told again, seconds: the advice's dead band, so that a turn-by-turn jitter in the measurement does not chatter.</summary>
+    internal const double ReplyWaitDeadBandSeconds = 0.1;
+
+    /// <summary>True when a reply wait differs from the figure the host was last told, beyond the dead band (null against a figure, or the other way, always counts).</summary>
+    private static bool ReplyWaitMoved(double? shown, double? now) =>
+        shown is null || now is null ? shown != now : Math.Abs(now.Value - shown.Value) > ReplyWaitDeadBandSeconds;
 
     /// <summary>Raises <see cref="LinkState"/> for an address the host has sent to if what it would say differs from what it said last.</summary>
     private void RefreshAddress(AddressQueue q, double now)
@@ -1737,7 +1772,8 @@ public sealed partial class Station
         }
 
         if (q.Shown && q.ShownLocated == link.Located && q.ShownGone == link.Gone && q.ShownFormat == chosen && q.ShownRoom == link.DatagramRoom && q.ShownBurstRoom == link.BurstRoom
-            && q.ShownPathState == link.PathState && q.ShownKnowledge == link.Knowledge && q.ShownTold == link.RecommendedRateBitsPerSecond)
+            && q.ShownPathState == link.PathState && q.ShownKnowledge == link.Knowledge && q.ShownTold == link.RecommendedRateBitsPerSecond
+            && !ReplyWaitMoved(q.ShownReplyTypical, link.ReplyWaitTypicalSeconds) && !ReplyWaitMoved(q.ShownReplyUpper, link.ReplyWaitUpperSeconds))
         {
             return;
         }
@@ -1751,6 +1787,8 @@ public sealed partial class Station
         q.ShownPathState = link.PathState;
         q.ShownTold = link.RecommendedRateBitsPerSecond;
         q.ShownKnowledge = link.Knowledge;
+        q.ShownReplyTypical = link.ReplyWaitTypicalSeconds;
+        q.ShownReplyUpper = link.ReplyWaitUpperSeconds;
         LinkState?.Invoke(link);
     }
 
@@ -1807,6 +1845,7 @@ public sealed partial class Station
     {
         ResetQuery(who);
         ForgetKeyUps(who);
+        ForgetTurns(who);
         _affected.Clear();
         for (int i = 0; i < _queueList.Count; i++)
         {

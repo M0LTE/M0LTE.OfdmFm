@@ -133,14 +133,27 @@ public class LinkStateTuneablesTests
     [Fact]
     public void A_short_then_a_long_burst_at_one_format_leave_the_link_state_on_the_full_burst_and_the_transmitted_figures_on_what_was_sent()
     {
-        var rig = new SimRig(2);
-        rig.RunTo(6);
-        for (int i = 0; i < 4; i++)
+        // Before a turn-round is measured the transmitted figure is built from the burst's own airtime, so the long burst's is the larger.
+        var unmeasured = new SimRig(2);
+        unmeasured.RunTo(6);
+        unmeasured.Stations[0].Adaptation.HeardReport(2, 31, failed: false, now: unmeasured.Stations[0].Seconds);
+        unmeasured.Send(1, 2, 1, length: 20).Should().Be(SendResult.Accepted);
+        unmeasured.Run(8);
+        TransmittedEvent shortUnmeasured = unmeasured.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 1).Event;
+        for (int i = 0; i < 8; i++)
         {
-            rig.Send(1, 2, 1000 + i, reportWanted: true).Should().Be(SendResult.Accepted);
-            rig.Run(8);
+            unmeasured.Send(1, 2, 2 + i, length: 300).Should().Be(SendResult.Accepted);
         }
 
+        unmeasured.Run(8);
+        TransmittedEvent longUnmeasured = unmeasured.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 2).Event;
+        longUnmeasured.AirtimeSeconds.Should().BeGreaterThan(shortUnmeasured.AirtimeSeconds, "the second burst was the long one");
+        longUnmeasured.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortUnmeasured.ReplyWaitUpperSeconds, "before a measurement the transmitted figure is the one for the burst that actually went");
+
+        // The same at a settled format with no turn-round measured: before a data reply the link state is the full-burst constant and the transmitted figure is the one for the burst that went.
+        var rig = new SimRig(2);
+        rig.RunTo(6);
+        rig.Stations[0].Adaptation.HeardReport(2, 31, failed: false, now: rig.Stations[0].Seconds);
         rig.Send(1, 2, 1, length: 20).Should().Be(SendResult.Accepted);
         rig.Run(8);
         LinkStateEvent afterShort = StateFor(rig, 1, 2);

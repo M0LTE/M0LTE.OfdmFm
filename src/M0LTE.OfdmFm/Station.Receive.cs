@@ -1687,9 +1687,13 @@ public sealed partial class Station
     }
 
     /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/>: the typical and upper figures, including the neighbour's decode of that burst. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
-    internal static (double Typical, double Upper) ReplyWaitsFor(int format)
+    internal static (double Typical, double Upper) ReplyWaitsFor(int format) =>
+        ReplyWaitsFor(format, StandardFormats.Describe(format).Opening);
+
+    /// <summary>As <see cref="ReplyWaitsFor(int)"/> for the opening the burst will actually use.</summary>
+    internal static (double Typical, double Upper) ReplyWaitsFor(int format, FormatOpening opening)
     {
-        double airtime = FullBurstAirtimeSeconds(format);
+        double airtime = FullBurstAirtimeSeconds(format, opening);
         return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
     }
 
@@ -1760,7 +1764,8 @@ public sealed partial class Station
                 BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), first.Typical, first.Upper, path);
         }
 
-        (double Typical, double Upper) waits = ReplyWaitsFor(chosen);
+        FormatOpening opening = _link.PayloadBandUsable(who, now) ? StandardFormats.PayloadBandOpening(chosen) : StandardFormats.Describe(chosen).Opening;
+        (double Typical, double Upper) waits = ReplyWaitsFor(chosen, opening);
 
         bool known = knowledge != LinkKnowledge.FirstContact;
         return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,

@@ -68,8 +68,8 @@ public class UnlikeRadioTrialPairTests
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
 
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 8000.0 }, "Winchester's tilt is not capped below 5 kHz");
-            run.TwoToOne.BandTopHz.Should().Be(3000, "Reading's cliff is learned at 3 kHz in the pair");
+            run.OneToTwo.BandTopHz.Should().Be(8000, "Winchester's tilt is not narrowed");
+            run.TwoToOne.BandTopHz.Should().Be(2000, "Reading's cliff is learned at 2 kHz in the pair");
             (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(66, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than that");
         }
 

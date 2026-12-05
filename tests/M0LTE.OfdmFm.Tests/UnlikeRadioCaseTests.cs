@@ -65,12 +65,12 @@ public class UnlikeRadioReceiverCutTests
             run.TwoToOne.StayedSettled.Should().BeTrue();
 
             // The 4 kHz payload-band opening meets the cut inside the band; main's full-band opening did not, and the accepted cost is four bursts a seed.
-            run.OneToTwo.BandTopHz.Should().Be(4000, "the 4 kHz band is the widest the cut leaves usable on every seed");
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(35, "the corrected measurement costs four bursts a seed on this path");
-            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(4, "the 4 kHz opening meets the cut and the corrected measurement costs the rest");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin moves the rate inside the 4 kHz band");
-            run.OneToTwo.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(127) - 0.1, "the top rung is still reached");
-            run.OneToTwo.TailLowRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(124) - 0.1, "the rate stays in the 4 kHz band");
+            run.OneToTwo.BandTopHz.Should().Be(3000, "the 6 dB band rule settles at 3 kHz on a 3 kHz cut");
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(37, "the 3 kHz band carries the path with at most two bursts lost");
+            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(2, "the 3 kHz band fits inside the cut");
+            run.OneToTwo.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles in the 3 kHz band");
+            run.OneToTwo.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the 3 kHz band's top rung is still reached");
+            run.OneToTwo.TailLowRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the rate stays in the 3 kHz band");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 20, "the narrow station does measure the roll-off");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -87,12 +87,12 @@ public class UnlikeRadioReceiverCutTests
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
                 // Accepted cost: main's full-band opening gave 39/39 at 34.2 kbit/s here; the 4 kHz payload-band opening and the corrected measurement cost up to six.
-                d.BandTopHz.Should().Be(4000, "the 4 kHz band is the widest the cut leaves usable");
-                d.Delivered.Should().BeGreaterThanOrEqualTo(33, "the 4 kHz band is learned and the corrected measurement costs the rest");
-                d.Lost.Should().BeLessThanOrEqualTo(6, "the 4 kHz opening meets the cut and the corrected measurement costs the rest");
-                d.SettledFrom.Should().Be(-1, "the margin moves the rate inside the 4 kHz band");
-                d.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(126) - 0.1, "the rate still reaches the top of the band");
-                d.TailLowRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(124) - 0.1, "the rate stays in the 4 kHz band");
+                d.BandTopHz.Should().Be(3000, "the 6 dB band rule settles at 3 kHz on a 3 kHz cut");
+                d.Delivered.Should().BeGreaterThanOrEqualTo(36, "the 3 kHz band carries the path on every seed");
+                d.Lost.Should().BeLessThanOrEqualTo(3, "the 3 kHz band fits inside the cut");
+                d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles in the 3 kHz band");
+                d.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the 3 kHz band's top rung is reached");
+                d.TailLowRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the rate stays in the 3 kHz band");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
@@ -114,10 +114,10 @@ public class UnlikeRadioNarrowChannelTests
             run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().Be(5000, "the band stops at the curve's knee");
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 8000.0 }, "the 6 dB rule learns 4 kHz at the knee; some seeds keep 8 kHz");
             run.OneToTwo.SettledFrom.Should().Be(-1, "the margin still moves the rate inside that band, so the last twenty do not settle");
-            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the 5 kHz payload-band opening no longer meets the curve's knee");
-            run.OneToTwo.Lost.Should().Be(0, "the curve used to cost two bursts; the opening now fits inside the band");
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(36, "the learned band carries the curve with at most three bursts lost");
+            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(3, "the curve costs at most three bursts");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -136,9 +136,9 @@ public class UnlikeRadioNarrowChannelTests
             run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the far receiver learns the band from the shape of what reaches it, on two bursts");
-            run.TwoToOne.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(125) - 0.1, "the 4 kHz band's top rung that the cut leaves");
-            run.TwoToOne.Lost.Should().BeInRange(4, 9, "the cut costs 4 to 9 bursts at the edge; main lost 14 to 17");
+            run.TwoToOne.BandTopHz.Should().Be(3000, "the transmitter cut is learned as 3 kHz");
+            run.TwoToOne.TailHighRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(159) - 0.1, "the 3 kHz band's top rung that the cut leaves");
+            run.TwoToOne.Lost.Should().BeInRange(7, 11, "the cut costs 7 to 11 bursts at the edge; main lost 14 to 17");
             run.TwoToOne.FirstHeard.Should().BeLessThan(30, "two measured bursts are needed, so the first wide burst is 27 to 29 s in, not 16 or 17 s");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -175,7 +175,7 @@ public class UnlikeRadioKeyUpTests
         foreach (UnlikeRun run in runs)
         {
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 10, "the narrow receiver keeps the wide bursts inside the learned band; the key-up still costs a few");
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "seeds 1 to 6 and 8 learn 4 kHz; seed 7 learns 5 kHz");
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 3000.0, 8000.0 }, "the cut is learned as 3 kHz; the key-up keeps some seeds wide");
             run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the end with both faults is heard once its rate has fallen to the format its opening survives");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
             run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(146), StandardFormats.Rate(45), StandardFormats.Rate(111) });

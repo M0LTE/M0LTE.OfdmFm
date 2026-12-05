@@ -459,13 +459,13 @@ public sealed class LinkAdaptation
     /// How far below the passband a band's own top may be and still count as the band the path carries, dB. Past this the band's carriers are too far down for any format in it to hold, and the margin would
     /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
     /// </summary>
-    private const double MaxBandDropDb = 14.0;
+    private const double MaxBandDropDb = 6.0;
 
     /// <summary>
     /// How far below the passband the band above the learned top may be and still be taken as reachable, dB. It is below <see cref="MaxBandDropDb"/> so that a band between the two is
     /// neither narrowed nor widened: the band cannot chase a path that sits in between.
     /// </summary>
-    private const double WidenReachDb = 8.0;
+    private const double WidenReachDb = 4.0;
 
     /// <summary>Decoded bursts in a row that must show the band above within reach before the band widens by one.</summary>
     private const int WidenBursts = 3;

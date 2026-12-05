@@ -10,8 +10,11 @@ namespace M0LTE.OfdmFm;
 /// <para>The three original openings are the prototype's: the full band with one training and one header symbol, the
 /// carriers up to 3 kHz with three and two, and the carriers up to 1.5 kHz with six and three. #991 adds one for each
 /// band that does not already end on its own top, trained and headed on the payload's own carriers and nothing above:
-/// the 1 kHz band (six and three, as the 1.5 kHz opening), the 2 kHz band (three and two, as the 3 kHz opening), and the
-/// 4, 5 and 6.5 kHz bands (one and one, as the full opening). The 3, 1.5 and 8 kHz bands keep the openings they had.</para>
+/// the 1 kHz band (six and three, as the 1.5 kHz opening), the 2 kHz band (three and two, as the 3 kHz opening), the
+/// 4 kHz band (one and two) and the 5 and 6.5 kHz bands (one and two). The extra header symbol on the 4, 5 and 6.5 kHz
+/// openings keeps their headers as redundant as the full-band one where a path is cut or drops, which the narrow header
+/// alone does not: the 5 and 6.5 kHz headers were 410 and 538 coded bits against the full band's 666. The 3, 1.5 and 8 kHz
+/// bands keep the openings they had.</para>
 /// <para>Every opening is at most nine symbols, which is the longest the header reader's transform and the renderer's
 /// buffers are made for. The enum values index the tables and the detector's channels, so they must stay dense from 0.</para>
 /// </remarks>
@@ -23,6 +26,9 @@ internal static class OpeningShapes
     /// <summary>The most training and header symbols an opening has: nine.</summary>
     public const int MaxSymbols = 9;
 
+    /// <summary>The most coded bits a header takes: the 6.5 kHz opening's two header symbols, 1076.</summary>
+    public const int MaxHeaderCodedBits = 1076;
+
     // In FormatOpening order: full, 3 kHz, 1.5 kHz, then #991's 1 kHz, 2 kHz, 4 kHz, 5 kHz and 6.5 kHz.
     private static readonly double[] Tops =
     [
@@ -31,7 +37,7 @@ internal static class OpeningShapes
 
     private static readonly int[] TrainingSymbols = [1, 3, 6, 6, 3, 1, 1, 1];
 
-    private static readonly int[] HeaderSymbols = [1, 2, 3, 3, 2, 2, 1, 1];
+    private static readonly int[] HeaderSymbols = [1, 2, 3, 3, 2, 2, 2, 2];
 
     private static readonly int[] CarrierCounts = BuildCarriers();
 

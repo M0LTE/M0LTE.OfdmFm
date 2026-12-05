@@ -1262,7 +1262,7 @@ public sealed partial class Station
     /// band is below 8 kHz a data burst a minute carries the older, wider opening instead, as a widening probe: a
     /// payload-band opening never reaches above the payload, so without it the band could never widen back.
     /// </summary>
-    private FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true)
+    private FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true, bool allowPayloadBand = true)
     {
         FormatOpening legacy = StandardFormats.Describe(format).Opening;
         if (dest == 0 || _payloadBandOpeningUnadvertised || TransmitLimitsIgnored || !_link.PayloadBandUsable(dest, now))
@@ -1271,6 +1271,25 @@ public sealed partial class Station
         }
 
         FormatOpening payloadBand = StandardFormats.PayloadBandOpening(format);
+
+        // A report prefers the older opening, but only when the cap leaves it legal. A capped station whose older opening is
+        // too wide must report on the payload-band opening, which is inside its cap.
+        if (!allowPayloadBand && LegacyOpeningFits(format))
+        {
+            return legacy;
+        }
+
+        // The 2 kHz and 1 kHz payload-band openings have the least header redundancy: 308 and 204 coded bits, against 480 and
+        // 336 on the 3 kHz and 1.5 kHz openings they replace. On a path that is merely weak, the wider legacy opening reaches
+        // further (step-12db: main's 4.17 kbit/s bursts on the 3 kHz opening read at 13 dB where the 2 kHz one did not). They
+        // are used only when the path itself has been measured cut inside the legacy opening's band, where that opening would
+        // lose carriers; otherwise the legacy opening is within the path and carries more header.
+        int legacyBand = legacy == FormatOpening.Full ? 0 : legacy == FormatOpening.UpTo3000Hz ? 4 : 6;
+        if (StandardFormats.Describe(format).Band >= 5 && _link.BandTopFor(dest) <= legacyBand && LegacyOpeningFits(format))
+        {
+            return legacy;
+        }
+
         if (allowProbe && payloadBand != legacy && LegacyOpeningFits(format) && _link.TakeWidenProbe(dest, now))
         {
             return legacy;

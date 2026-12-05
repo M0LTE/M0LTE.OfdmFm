@@ -11,7 +11,7 @@ internal static class BurstGrid
     /// Writes the opening's grid: the training rows on the band's carriers, then the header's symbols, all times
     /// <paramref name="gain"/>. <paramref name="gridRe"/> and <paramref name="gridIm"/> take 333 values a symbol, the opening's
     /// symbols first; the carriers above the opening's band are zero. <paramref name="loading"/> (333) and
-    /// <paramref name="headerCoded"/> (666) are scratch.
+    /// <paramref name="headerCoded"/> (<see cref="OpeningShapes.MaxHeaderCodedBits"/>) are scratch.
     /// </summary>
     public static void BuildOpening(FormatOpening opening, ReadOnlySpan<byte> headerBits, double gain, Span<double> gridRe, Span<double> gridIm, Span<byte> loading, Span<byte> headerCoded)
     {

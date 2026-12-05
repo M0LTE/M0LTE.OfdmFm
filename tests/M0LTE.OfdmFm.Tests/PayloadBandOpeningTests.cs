@@ -13,8 +13,8 @@ public class PayloadBandOpeningTests
         (FormatOpening.UpTo1000Hz, 34, 6, 3),
         (FormatOpening.UpTo2000Hz, 77, 3, 2),
         (FormatOpening.UpTo4000Hz, 162, 1, 2),
-        (FormatOpening.UpTo5000Hz, 205, 1, 1),
-        (FormatOpening.UpTo6500Hz, 269, 1, 1),
+        (FormatOpening.UpTo5000Hz, 205, 1, 2),
+        (FormatOpening.UpTo6500Hz, 269, 1, 2),
     ];
 
     [Fact]

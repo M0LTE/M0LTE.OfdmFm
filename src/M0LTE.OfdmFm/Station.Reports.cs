@@ -697,7 +697,11 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
         FormatSpec spec = StandardFormats.Describe(choice.Format);
-        FormatOpening opening = OpeningFor(choice.Format, dest, now, allowProbe: false);
+
+        // A lone report keeps the format's older, wider opening. It is the burst that must reach when a payload has just failed,
+        // and the payload-band opening is the one the neighbour may have just missed; main's full-band reports get through where a
+        // 6.5 kHz one does not (step-12db). Reports are short, so the extra airtime is small.
+        FormatOpening opening = OpeningFor(choice.Format, dest, now, allowProbe: false, allowPayloadBand: false);
         _renderer ??= NewRenderer();
         NoteCapOnce();
         int total = _renderer.ReportSamples(opening);

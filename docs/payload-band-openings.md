@@ -11,19 +11,19 @@ A burst towards a neighbour that has the new capability now trains and heads on 
 | Band | Carriers | Older opening | Payload-band opening | Training and header symbols |
 |---|---:|---|---|---:|
 | 8 kHz | 333 | full band | full band (unchanged) | 1 + 1 |
-| 6.5 kHz | 269 | full band (333) | up to 6.5 kHz (269) | 1 + 1 |
-| 5 kHz | 205 | full band (333) | up to 5 kHz (205) | 1 + 1 |
+| 6.5 kHz | 269 | full band (333) | up to 6.5 kHz (269) | 1 + 2 |
+| 5 kHz | 205 | full band (333) | up to 5 kHz (205) | 1 + 2 |
 | 4 kHz | 162 | full band (333) | up to 4 kHz (162) | 1 + 2 |
 | 3 kHz | 120 | up to 3 kHz (120) | up to 3 kHz (120, unchanged) | 3 + 2 |
 | 2 kHz | 77 | up to 3 kHz (120) | up to 2 kHz (77) | 3 + 2 |
 | 1.5 kHz | 56 | up to 1.5 kHz (56) | up to 1.5 kHz (56, unchanged) | 6 + 3 |
 | 1 kHz | 34 | up to 1.5 kHz (56) | up to 1 kHz (34) | 6 + 3 |
 
-Each new opening has its own header-code plan: two coded bits a carrier over its carriers and header symbols, so 538, 410, 648, 308 and 204 coded bits for the 6.5, 5, 4, 2 and 1 kHz bands. The 51 header bits, the training table and the payload are unchanged.
+Each new opening has its own header-code plan: two coded bits a carrier over its carriers and header symbols, so 1076, 820, 648, 308 and 204 coded bits for the 6.5, 5, 4, 2 and 1 kHz bands. The 4, 5 and 6.5 kHz openings carry a second header symbol: at 648, 410 and 538 bits the narrow header was weaker than the full band's 666 and a path that dropped 12 dB lost it before the payload, which is the step-12db loss. The 2 kHz and 1 kHz openings keep two and three header symbols but have fewer carriers, so their headers are still the weakest (308 and 204 bits); they are used only when the path has been measured cut to their band. On a path that is weak rather than cut, the format's older opening is wider and its header carries more coded bits (480 against 308, 336 against 204), so it reaches further; step-12db measured the difference, with main's 4.17 kbit/s bursts on the 3 kHz opening reading at 13 dB where the 2 kHz opening did not. The 51 header bits, the training table and the payload are unchanged.
 
 ## The header check
 
-The new openings reuse the full-band training rows and lay their coded bits from the bottom carrier up, so one opening's header is a punctured copy of another's: a 5 kHz header read under the full-band opening gives the same 410 soft values plus noise, and the header code decodes it. The receiver then accepted the wrong reading, and the burst was lost or decoded with the wrong channel scale.
+The new openings reuse the full-band training rows and lay their coded bits from the bottom carrier up, so one opening's header is a punctured copy of another's: the 5 kHz header's first symbol read under the full-band opening gives its 410 values plus noise, and the full-band header code decoded it. The receiver then accepted the wrong reading, and the burst was lost or decoded with the wrong channel scale.
 
 Each of the five new openings now XORs a fixed nonzero 16-bit mask into the header's CRC-16, distinct for each. The three older openings keep mask 0, so their headers are bit-identical on air to every station built before this change. A header that decodes under the wrong opening fails its check under that opening.
 
@@ -47,28 +47,36 @@ Every figure is over seeds 1 to 8, one process at a time on the build machine. "
 
 ### The issue's cases
 
-The cases are the ones in #991's table: a wide control, a receiver cut at 3 kHz at one end and at both, the bench's narrow curve at one end, a transmitter cut at 3 kHz, a narrow measured receive curve with a cliff at one end, a sloping measured receive curve at the other, and the trial pair with flat and with shaped transmitters. Each is four minutes of steady traffic both ways, 30-byte datagrams every 3 s. Main is 0.5.7, run with the same harness and seeds. "App bytes/s" is the delivered datagrams' 30 payload bytes over the 240 s of traffic.
+The cases are the ones in #991's table: a wide control, a receiver cut at 3 kHz at one end and at both, the bench's narrow curve at one end, a transmitter cut at 3 kHz, a narrow measured receive curve with a cliff at one end, a sloping measured receive curve at the other, and the trial pair with flat and with shaped transmitters. Each is four minutes of steady traffic both ways, 30-byte datagrams every 3 s. Main is 0.7.1, run with the same harness and seeds on the same machine. "App bytes/s" is the delivered datagrams' 30 payload bytes over the 240 s of traffic.
 
 | Case, 8 seeds | Main delivered | This change | App bytes/s | Change |
 |---|---:|---:|---:|---:|
 | wide control | 624/624 | 624/624 | 78.0 | 0.0% |
 | receive cut at 3 kHz, one end | 624/624 | 612/624 | 76.5 | -1.9% |
-| receive cut at 3 kHz, both ends | 616/624 | 609/624 | 76.1 | -1.1% |
-| narrow measured curve, one end | 608/624 | 610/624 | 76.3 | +0.3% |
+| receive cut at 3 kHz, both ends | 616/624 | 607/624 | 75.9 | -1.5% |
+| narrow measured curve, one end | 608/624 | 608/624 | 76.0 | 0.0% |
 | transmitter cut at 3 kHz, far end wide | 564/624 | 548/624 | 68.5 | -2.8% |
-| narrow measured curve with a cliff, one end | 583/624 | 599/624 | 74.9 | +2.7% |
-| sloping measured curve, one end | 576/624 | 597/624 | 74.6 | +3.6% |
-| trial pair, receive curves, flat transmitters | 544/624 | 576/624 | 72.0 | +5.9% |
-| trial pair, receive and transmit curves | 410/624 | 427/624 | 53.4 | +4.1% |
+| Reading receive curve, one end | 583/624 | 584/624 | 73.0 | +0.2% |
+| Winchester receive curve, one end | 591/624 | 592/624 | 74.0 | +0.2% |
+| trial pair, receive curves, flat transmitters | 544/624 | 552/624 | 69.0 | +1.5% |
+| trial pair, receive and transmit curves | 410/624 | 429/624 | 53.6 | +4.6% |
 | first 150 ms lost, one end | 377/624 | 377/624 | 47.1 | 0.0% |
 | receive cut and first 150 ms lost | 305/624 | 332/624 | 41.5 | +8.9% |
 | deaf 300 ms after transmitting | 624/624 | 624/624 | 78.0 | 0.0% |
 
-The 3 kHz-cut cases are within the brief's 3 percent against main measured on the same machine: 612 against 624 at one end (-1.9 percent) and 609 against 616 at both (-1.1 percent). The earlier 5 to 10 percent cost was the band rule's 14 dB top test: on a 3 kHz cut the 4 kHz band's top is about 9 dB below the passband, so the band was learned as 4 kHz and its top rung's payload met the cut. The rule now takes a band only when its top is within 6 dB, so the band settles at 3 kHz and the top rung fits; the widening reach is 4 dB, below the 6 dB narrowing rule, so the two cannot chase. The change also improves the unlike total: the trial pair's flat case rises 32 bursts and the cut-and-lost case 27, while the transmitter cut costs 16 and remains inside 3 percent.
+The 3 kHz-cut cases are within the brief's 3 percent against main measured on the same machine: 612 against 624 at one end (-1.9 percent) and 607 against 616 at both (-1.5 percent). The earlier 5 to 10 percent cost was the band rule's 14 dB top test: on a 3 kHz cut the 4 kHz band's top is about 9 dB below the passband, so the band was learned as 4 kHz and its top rung's payload met the cut. The rule now takes a band only when its top is within 6 dB, so the band settles at 3 kHz and the top rung fits; the widening reach is 4 dB, below the 6 dB narrowing rule, so the two cannot chase. The change also improves the unlike total: the shaped trial pair rises 19 bursts and the cut-and-lost case 27, while the transmitter cut costs 16 and remains inside 3 percent. The unlike total is 6489 of 7488 against main's 6470.
 
 ### The loss baseline
 
-The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 6909 delivered of 8558, 562 bursts overlapped, 690,900 application bytes over 37,440 s of traffic, 18.5 bytes a second. Main 0.7.1 measured on the same machine gives 6837 delivered with 603 overlapped, so delivered is up 1.1 percent and overlap down 6.8 percent. One scenario, step-12db, is 410 against main's 449 (-8.7 percent); the 14 dB branch gave 412, so that fall is in the openings and detector, not the band rule, and is with the reviewer.
+The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 7076 delivered of 8558, 570 bursts overlapped, 707,600 application bytes over 37,440 s of traffic, 18.9 bytes a second. Main 0.7.1 measured on the same machine gives 6837 delivered with 603 overlapped, so delivered is up 3.5 percent and overlap down 5.5 percent. One scenario is below main: step-12db at 435 against 449 (-3.1 percent), from 410 before the fix. Its cause was the 2 kHz payload-band opening (308 header bits) used for the low-rate bursts after the drop, where main's 3 kHz legacy opening (480 bits) reads; the opening is now used only when the path is measured cut inside the legacy opening's band, and a lone report keeps the older opening. See "The step-12db fall" below.
+
+### The step-12db fall
+
+The one scenario below main is a path that drops 12 dB and stays there. After the drop the rules recommend 4.17 kbit/s, a 2 kHz format. That format's payload-band opening uses 77 carriers and 308 header bits; main sends the same format on the 3 kHz opening, with 120 carriers and 480 header bits. On a path that is weak rather than cut, the wider legacy opening reaches further, and the 2 kHz burst was not read until the level came back, so the sender never learned the drop. The failed report had the same problem in the other direction: it went back on the 6.5 kHz opening and did not read, where main's full-band report did.
+
+Three rules follow. The 2 and 1 kHz payload-band openings are used only when the learned band shows the path is cut inside the legacy opening's band; on a flat weak path the legacy opening is wider and carries more header. A lone report always keeps the format's older opening, because it is the burst that must reach when a payload has just failed. The 5 and 6.5 kHz openings carry a second header symbol (1076 and 820 coded bits), as the 4 kHz opening already did, so their headers are as redundant as the full band's 666.
+
+The case is 435 of 624 against main's 449, -3.1 percent, from 410 before the fix. Per seed, main is 54, 63, 61, 54, 51, 48, 66, 52 and this branch 53, 63, 57, 51, 44, 45, 68, 54: two seeds are above main and the rest 1 to 7 below. The 3 kHz cut figures are unchanged.
 
 ### The occupied-bandwidth cap
 

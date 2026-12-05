@@ -121,7 +121,7 @@ public sealed class PayloadReceiver
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[OpeningShapes.MaxHeaderCodedBits];
     private readonly double[] _scatter = new double[Carriers];
     private readonly double[] _scatterMedian = new double[Carriers];
     private readonly double[] _measured = new double[Carriers];

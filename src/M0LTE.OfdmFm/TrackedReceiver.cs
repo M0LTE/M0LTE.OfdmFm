@@ -56,7 +56,7 @@ public sealed class TrackedReceiver
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly byte[] _loading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[OpeningShapes.MaxHeaderCodedBits];
     private readonly double[] _times = new double[MaxSymbols];
     private readonly double[] _curve = new double[MaxSymbols];
     private readonly double[] _knots;

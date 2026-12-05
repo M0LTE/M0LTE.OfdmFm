@@ -21,10 +21,10 @@ public enum FormatOpening
     /// <summary>On the payload's own carriers up to 4000 Hz (162), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 4 kHz band, towards a station with the payload-band opening.</summary>
     UpTo4000Hz = 5,
 
-    /// <summary>On the payload's own carriers up to 5000 Hz (205), with one training symbol and one header symbol. The 5 kHz band, towards a station with the payload-band opening.</summary>
+    /// <summary>On the payload's own carriers up to 5000 Hz (205), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 5 kHz band, towards a station with the payload-band opening.</summary>
     UpTo5000Hz = 6,
 
-    /// <summary>On the payload's own carriers up to 6500 Hz (269), with one training symbol and one header symbol. The 6.5 kHz band, towards a station with the payload-band opening.</summary>
+    /// <summary>On the payload's own carriers up to 6500 Hz (269), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 6.5 kHz band, towards a station with the payload-band opening.</summary>
     UpTo6500Hz = 7,
 }
 

@@ -1024,6 +1024,21 @@ public sealed class LinkAdaptation
         return OwnLegacyTransmitLimits.Known ? OwnLegacyTransmitLimits : OwnTransmitLimits;
     }
 
+    /// <summary>
+    /// The widest band the path from <paramref name="dest"/> has been measured to carry: an index into <see cref="BandTops"/>,
+    /// 0 the widest and 0 before any measurement. The opening rule uses it to tell a path cut to a narrow band from one that is
+    /// merely weak: only the former needs the 2 kHz and 1 kHz payload-band openings.
+    /// </summary>
+    internal int BandTopFor(int dest) =>
+        dest is >= 1 and < 64 && near[dest] is LinkNeighbour nb ? nb.BandTop : 0;
+
+    /// <summary>Records the widest band a neighbour's path has been measured to carry, for a test that needs a cut path before any traffic.</summary>
+    internal void NoteBandForTest(int who, int band, double now)
+    {
+        LinkNeighbour nb = Neighbour(who, now);
+        nb.BandTop = band;
+    }
+
     /// <summary>Records a neighbour's capability word and the moment it was heard, for a test that needs the pair capable before any traffic.</summary>
     internal void NoteCapabilityForTest(int who, int capability, double now)
     {

@@ -28,7 +28,7 @@ public sealed class HeaderReader
     private const double VarianceFloor = 1e-30;
     private const int MaxOpeningSymbols = OpeningShapes.MaxSymbols;
     private const int MaxHeaderSymbols = 3;
-    private const int MaxCodedBits = 666;
+    private const int MaxCodedBits = OpeningShapes.MaxHeaderCodedBits;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();

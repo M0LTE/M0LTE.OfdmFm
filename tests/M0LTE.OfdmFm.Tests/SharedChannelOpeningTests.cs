@@ -14,7 +14,9 @@ public class SharedChannelOpeningTests
     public void New_openings_stop_when_an_older_station_is_heard()
     {
         var rig = new SimRig(3, seed: 1);
-        rig.Nodes[1].ReceiveLowPassHz = 1500; // B learns the path from A as 2 kHz and recommends a 2 kHz format
+        rig.Nodes[0].ReceiveLowPassHz = 2200; // A hears B's path cut at 2 kHz and keeps that band
+        rig.Nodes[1].ReceiveLowPassHz = 2200; // B learns the path from A as 2 kHz and recommends a 2 kHz format
+        rig.Stations[0].Adaptation.NoteBandForTest(2, 5, 0); // A has measured B's path cut at 2 kHz, so A sends the 2 kHz opening
         rig.Stations[2].PayloadBandOpeningUnadvertised = true; // C is a station built before the capability
 
         var seen = new List<(double At, FormatOpening Opening)>();
@@ -27,7 +29,12 @@ public class SharedChannelOpeningTests
         };
 
         int tag = 0;
-        Exchange(rig, ref tag, 6, 4);
+        Exchange(rig, ref tag, 6, 2); // A hears B's capability word
+        rig.RunTo(22);
+        rig.Stations[0].Send(SimRig.Datagram(++tag, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3,
+            new HostTag(tag), format: 180).Should().Be(SendResult.Accepted);
+        rig.RunTo(26);
+        Exchange(rig, ref tag, 26, 2);
 
         seen.Should().Contain(s => s.Opening == FormatOpening.UpTo2000Hz,
             "with only capable stations heard, A uses B's payload-band opening");

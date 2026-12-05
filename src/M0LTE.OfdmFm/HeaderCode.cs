@@ -7,7 +7,7 @@ namespace M0LTE.OfdmFm;
 /// block of the 5G NR LDPC base graph 2 at lifting size 9 with 39 filler bits, the first 18 systematic bits never
 /// sent, rate-matched (read round the circular buffer from its start, skipping the fillers, repeating when it
 /// wraps) to 666 coded bits for the full-band opening, 480 for the opening on the carriers up to 3 kHz and 336
-/// for the opening up to 1.5 kHz. Bits are one per byte, 0 or 1.
+/// for the opening up to 1.5 kHz, and to each payload-band opening's own count. Bits are one per byte, 0 or 1.
 /// </summary>
 /// <remarks>
 /// The table is base graph 2 of 3GPP TS 38.212 section 5.3.2, the entries for the lifting size set that contains
@@ -28,7 +28,7 @@ internal static class HeaderCode
 
     private static readonly Lazy<Plan[]> Plans = new(BuildPlans, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>Coded bits the opening's header takes: 666, 480 or 336.</summary>
+    /// <summary>Coded bits the opening's header takes.</summary>
     public static int CodedBits(FormatOpening opening) => PlanFor(opening).CodedBits;
 
     /// <summary>Length of the full codeword <see cref="EncodeCodeword"/> writes, in bits.</summary>

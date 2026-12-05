@@ -68,7 +68,7 @@ public sealed class BurstRenderer
     private readonly byte[] _tx;
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _headerBits = new byte[BurstHeaderCodec.HeaderBits];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[OpeningShapes.MaxHeaderCodedBits];
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
     private byte[] _scratch = new byte[1024];

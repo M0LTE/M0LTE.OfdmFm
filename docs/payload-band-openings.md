@@ -80,14 +80,14 @@ The case is 435 of 624 against main's 449, -3.1 percent, from 410 before the fix
 
 ### The occupied-bandwidth cap
 
-The unlike cases and the loss baseline at 11 and 16 kHz, every burst measured over its whole length and over its opening. The figures are for the announced payload-band limits, with the older-opening limits for a neighbour without the bit. They were measured before the 6 dB band-rule change: the cap limits and widest windows are unchanged, the delivered figures will be re-measured once the rule is settled.
+The unlike cases and the loss baseline at 11 and 16 kHz, every burst measured over its whole length and over its opening. The figures are for the announced payload-band limits, with the older-opening limits for a neighbour without the bit. Final tree, seeds 1 to 8, 64 tests, 0 failed.
 
 | Cap | Unlike delivered | Unlike mean settled | Loss delivered | Overlap | Widest window |
 |---|---:|---:|---:|---:|---:|
-| 11 kHz | 6939/7488 | 19.9 kbit/s | 8175/10448 | 1089 | 10.36 kHz |
-| 16 kHz | 6326/7488 | 27.4 kbit/s | 8315/10448 | 818 | 15.41 kHz |
+| 11 kHz | 6928/7488 | 23.5 kbit/s | 8257/10448 | 1056 | 10.26 kHz |
+| 16 kHz | 6225/7488 | 29.4 kbit/s | 8581/10448 | 798 | 15.46 kHz |
 
-At 11 kHz the cost #66 recorded is won back: the 4 kHz and 5 kHz bands are used again on their own openings, the unlike mean settled rate rises from 11.8 to 19.8 kbit/s, and unlike delivered rises from 6848 to 6875, while loss delivered falls 0.8 percent (8272 to 8208) and overlap is 1092 against 1090; the widest window is 10.35 kHz. The format choice now uses the limits of the opening the burst will actually have, so a capable pair on a channel with an older third station no longer picks a band that fits only on the payload-band opening and then sends the older one over the cap. At 16 kHz the loss baseline is 8272 of 10448 delivered with overlap 827 (against 8100 and 794) and a widest window of 15.40 kHz; the unlike total is 6224 of 7488 with mean settled 27.3 kbit/s, driven by the first-150-ms-lost case at 244 of 624 under the cap against 377 without one. The same 244 comes with the older openings, so that fall is the higher drive the 16 kHz cap allows, not the opening; it is recorded as the second accepted cost.
+At 11 kHz the cost #66 recorded is won back: the 4 and 5 kHz bands are used again on their own openings, unlike delivered is 6928 of 7488 (92.5 percent) against 6489 without a cap, mean settled 23.5 kbit/s, loss delivered 8257 of 10448 (79.0 percent) against 8601, overlap 1056 against 810, widest window 10.26 kHz. The format choice now uses the limits of the opening the burst will actually have, so a capable pair on a channel with an older third station no longer picks a band that fits only on the payload-band opening and then sends the older one over the cap. At 16 kHz the loss baseline is 8581 of 10448 with overlap 798 and a widest window of 15.46 kHz; the unlike total is 6225 of 7488 with mean settled 29.4 kbit/s, driven by the first-150-ms-lost case at 244 of 624 under the cap against 377 without one. The same 244 comes with the older openings, so that fall is the higher drive the 16 kHz cap allows, not the opening; it is recorded as the accepted cost.
 
 ### The real-radio corpus
 

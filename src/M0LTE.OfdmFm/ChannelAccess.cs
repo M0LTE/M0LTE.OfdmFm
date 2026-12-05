@@ -631,6 +631,11 @@ internal sealed class ChannelAccess
     }
 
     /// <summary>
+    /// True while the channel is still clear since this station was given the first slot: a request granted now goes without the random draw, in the turn it already owns. A trial is sent only then, so it cannot land on another station's burst.
+    /// </summary>
+    internal bool StraightOn => _straightOnFrom >= 0 && ClearSince == _straightOnFrom;
+
+    /// <summary>
     /// Takes back a request handed to the audio layer and not keyed, whatever the channel is doing, and queues it again: what it carries is stale (the station's number changed). The rules then run, and may hand it over again at once.
     /// Nothing happens for a request that is not granted.
     /// </summary>

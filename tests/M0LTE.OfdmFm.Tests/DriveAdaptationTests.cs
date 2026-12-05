@@ -143,6 +143,21 @@ public class DriveAdaptationTests
     }
 
     [Fact]
+    public void A_Trial_Waits_For_A_Turn_The_Station_Already_Owns()
+    {
+        LinkAdaptation rules = NewRules();
+        rules.NoteDriveBurst(Peer, Format, true, 0, 20, Now);
+        rules.HeardDriveAdvice(Peer, 0, false, Now);
+        for (int i = 0; i < 13; i++)
+        {
+            rules.NoteSent(Peer, Format, 0, false, Now + i);
+        }
+
+        rules.DriveFor(Peer, Format, Now + 13, 3, inTurn: false).Trial.Should().BeFalse("after a random draw a trial could land on another station's burst");
+        rules.DriveFor(Peer, Format, Now + 13, 3, inTurn: true).Trial.Should().BeTrue("in the turn the station already owns it can go");
+    }
+
+    [Fact]
     public void A_Failure_Takes_One_Step_From_A_Higher_Advice()
     {
         LinkAdaptation rules = NewRules();

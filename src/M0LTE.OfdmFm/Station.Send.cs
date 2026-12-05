@@ -900,7 +900,8 @@ public sealed partial class Station
         bool wanted = !everyone && (choice.ReportWanted || q.Expedited.Any(p => p.ReportWanted) || q.Ordinary.Any(p => p.ReportWanted));
         bool includeTransmit = !everyone && AnnouncesTransmit;
         bool includeCalibration = !everyone && OwesCalibration(dest);
-        bool canTune = !everyone && CanTune(dest);
+        bool tuning = !everyone && CanTune(dest);
+        bool canTune = tuning || (!everyone && TuneShutdownDue(dest));
         int overhead = everyone ? 0 : PreludeBytes;
         int extraItems = (includeTransmit ? TransmitItemBytes : 0)
             + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0)
@@ -954,8 +955,8 @@ public sealed partial class Station
         int? namedFormat = (q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary[0]).Format;
         int format = namedFormat ?? choice.Format;
         int maxOffset = MaxDriveOffsetFor(format);
-        LinkAdaptation.DriveDecision drive = canTune ? _link.DriveFor(dest, format, now, maxOffset) : default;
-        int actualOffset = canTune ? ActualDriveOffset(format, drive.OffsetDb) : 0;
+        LinkAdaptation.DriveDecision drive = tuning ? _link.DriveFor(dest, format, now, maxOffset, _access.StraightOn) : default;
+        int actualOffset = tuning ? ActualDriveOffset(format, drive.OffsetDb) : 0;
         bool trial = drive.Trial && actualOffset == drive.OffsetDb;
         if (WantsDetail())
         {

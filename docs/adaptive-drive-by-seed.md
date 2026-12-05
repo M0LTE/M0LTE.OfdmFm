@@ -664,3 +664,59 @@ DRIVELIMIT seed 6 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
 DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
 DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
 ```
+
+## The owned-turn trials, 0.5.10
+
+With the review fixes in (the bar read in the neighbour's band, the Tune backoff, the shutdown item, the top rung of whatever band is in use) and every trial sent in a turn the station already owns, the 17 scenarios over seeds 1 to 8 are:
+
+| Scenario | Delivered off | Delivered on | Change | Bytes/s off | Bytes/s on | Overlap off | Overlap on | Change |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| impulses-off | 559 | 560 | +0.18% | 19.41 | 19.44 | 20 | 25 | +25.0% |
+| impulses-light | 532 | 531 | -0.19% | 18.47 | 18.44 | 27 | 29 | +7.4% |
+| impulses-moderate | 484 | 482 | -0.41% | 16.81 | 16.74 | 29 | 26 | -10.3% |
+| impulses-heavy | 354 | 372 | +5.08% | 12.29 | 12.92 | 53 | 52 | -1.9% |
+| flutter-off | 267 | 279 | +4.49% | 18.54 | 19.38 | 14 | 13 | -7.1% |
+| flutter-3hz-0.5 | 234 | 240 | +2.56% | 16.25 | 16.67 | 16 | 15 | -6.3% |
+| flutter-20hz-0.5 | 252 | 258 | +2.38% | 17.50 | 17.92 | 17 | 14 | -17.6% |
+| flutter-sweep-0.5 | 252 | 260 | +3.17% | 17.50 | 18.06 | 13 | 12 | -7.7% |
+| flutter-3hz-0.9 | 261 | 261 | 0.00% | 18.12 | 18.12 | 12 | 14 | +16.7% |
+| flutter-20hz-0.9 | 266 | 267 | +0.38% | 18.47 | 18.54 | 13 | 12 | -7.7% |
+| flutter-sweep-0.9 | 258 | 262 | +1.55% | 17.92 | 18.19 | 11 | 10 | -9.1% |
+| step-off | 455 | 457 | +0.44% | 21.06 | 21.16 | 20 | 25 | +25.0% |
+| step-12db | 449 | 454 | +1.11% | 20.79 | 21.02 | 31 | 31 | 0.0% |
+| three-off | 553 | 553 | 0.00% | 19.20 | 19.20 | 61 | 61 | 0.0% |
+| three-impulses | 371 | 390 | +5.12% | 12.88 | 13.54 | 96 | 79 | -17.7% |
+| hidden-off | 737 | 737 | 0.00% | 25.59 | 25.59 | 56 | 56 | 0.0% |
+| hidden-impulses | 553 | 573 | +3.62% | 19.20 | 19.90 | 114 | 119 | +4.4% |
+| **all** | **6837** | **6936** | **+1.45%** | - | - | **603** | **593** | **-1.66%** |
+
+Every delivered total is inside 3 percent (the worst is impulses-moderate at -0.41), but three overlap bases rise past 10 percent: impulses-off 20 to 25, step-off 20 to 25 and the 26 dB flutter case at 3 Hz 12 to 14. The turn removed the impulses-light rise (27 to 32 before it, 27 to 29 with it) but not those three.
+
+The stability cases after the same changes:
+
+```
+DRIVESTEP seed 1 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 1 trials 4
+DRIVESTEP seed 2 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 1 trials 2
+DRIVESTEP seed 3 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 54.94 kbit/s rises 0 falls 0 bars 0 trials 4
+DRIVESTEP seed 4 drive 1 atstep 1 to 1 lastoffset 1 rate 48.54 to 54.94 kbit/s rises 1 falls 0 bars 1 trials 4
+DRIVESTEP seed 5 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 1 trials 3
+DRIVESTEP seed 6 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 0 trials 4
+DRIVESTEP seed 7 drive 1 atstep 1 to 1 lastoffset 1 rate 48.54 to 48.54 kbit/s rises 1 falls 0 bars 0 trials 3
+DRIVESTEP seed 8 drive 0 atstep 0 to 0 lastoffset 0 rate 48.54 to 62.19 kbit/s rises 0 falls 0 bars 0 trials 2
+DRIVELINEAR seed 1 advice 0 last 0 rises 0 falls 0 bars 0 trials 2
+DRIVELINEAR seed 2 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELINEAR seed 3 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
+DRIVELINEAR seed 4 advice 1 last 1 rises 1 falls 0 bars 1 trials 4
+DRIVELINEAR seed 5 advice 0 last 0 rises 0 falls 0 bars 0 trials 2
+DRIVELINEAR seed 6 advice 0 last 0 rises 0 falls 0 bars 0 trials 2
+DRIVELINEAR seed 7 advice 1 last 1 rises 1 falls 0 bars 0 trials 3
+DRIVELINEAR seed 8 advice 1 last 0 rises 1 falls 0 bars 0 trials 2
+DRIVELIMIT seed 1 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 2 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
+DRIVELIMIT seed 3 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 4 advice 0 last 0 rises 0 falls 0 bars 1 trials 3
+DRIVELIMIT seed 5 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 6 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
+DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
+DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
+```

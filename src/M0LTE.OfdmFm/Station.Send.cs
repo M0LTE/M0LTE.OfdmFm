@@ -877,6 +877,10 @@ public sealed partial class Station
         return symbols;
     }
 
+    /// <summary>The airtime of a full burst at <paramref name="format"/>: its lead-in and opening and the payload symbols the ceiling allows, seconds. The link's reply-wait figure is built for this burst, which changes only when the format does.</summary>
+    internal static double FullBurstAirtimeSeconds(int format) =>
+        (BurstRenderer.DefaultLeadSamples + ((StandardFormats.OpeningSymbols(format) + CeilingSymbolsFor(format)) * BurstRenderer.SymbolSamples)) / (double)SampleRate;
+
     private bool TryBuild(AddressQueue q, ChannelAccess.Request request, double now)
     {
         int dest = q.Address.IsEveryone ? 0 : LocatedAt(q.Key, now);

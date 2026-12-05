@@ -20,7 +20,7 @@ public abstract class ReplyWaitGridBase
 
     protected abstract ReplyWaitCase Case { get; }
 
-    private sealed record Reply(double GapSeconds, double BusySeconds, double UpperSeconds)
+    private sealed record Reply(double GapSeconds, double BusySeconds)
     {
         public double WaitSeconds => GapSeconds - BusySeconds;
     }
@@ -34,7 +34,7 @@ public abstract class ReplyWaitGridBase
         for (int seed = 1; seed <= SeedCount; seed++)
         {
             List<Reply> replies = Run(Case, seed);
-            int good = replies.Count(r => r.WaitSeconds <= r.UpperSeconds);
+            int good = replies.Count(r => r.WaitSeconds <= ReplyWait.HeaderUpper);
             all += replies.Count;
             inside += good;
             double percent = replies.Count == 0 ? 100 : 100.0 * good / replies.Count;
@@ -124,9 +124,6 @@ public abstract class ReplyWaitGridBase
         }
 
         var busy = nodes.SelectMany(n => n.Transmissions).Select(t => (Start: t.Start, End: t.Start + t.Length)).OrderBy(x => x.Start).ToList();
-        var airtimeByEnd = a.Transmitted
-            .GroupBy(t => (long)Math.Round(t.Event.TimeOutSeconds * Rate))
-            .ToDictionary(g => g.Key, g => g.First().Event.AirtimeSeconds);
         var list = new List<Reply>();
         foreach (long from in asked)
         {
@@ -146,8 +143,7 @@ public abstract class ReplyWaitGridBase
                 }
             }
 
-            double airtime = airtimeByEnd.TryGetValue(from, out double sent) ? sent : 0;
-            list.Add(new Reply(gap, held, ReplyWait.Upper(airtime)));
+            list.Add(new Reply(gap, held));
         }
 
         return list;

@@ -1,19 +1,26 @@
 namespace M0LTE.OfdmFm;
 
 /// <summary>
-/// The reply wait for a burst this station sent: from its last sample to the first sample of the neighbour's reply. The fixed part is the answer turn, the notice time, the lead-in and detector frame and the ordinary
-/// access wait if the reply misses the first slot; the part that depends on the burst is the neighbour's decode of its payload, which a slow host takes up to <see cref="PeerDecodeFactor"/> times the burst's airtime to do.
+/// The reply wait for a burst this station sent: from its last sample to the first sample of the neighbour's reply. The fixed part is the answer turn and the notice time; a reply from the neighbour's host also
+/// pays its decode of the burst's payload, and an ordinary reply that misses the first slot pays the ordinary access wait. The decode factor is the measured Raspberry Pi 4 receive time from the burst's end, per
+/// second of airtime, in the worst standard format.
 /// </summary>
 /// <remarks>
-/// <para>The figures are for the host's retry timer (FRACK / T1), which starts when the burst has left. A report reply is made from the burst's header, before the payload is decoded, and starts earlier; a host's
-/// acknowledgement waits for the payload, which is why the decode term is there and why the upper figure grows with the burst the host actually sent. The decode factor is the same Raspberry Pi 4 figure the
-/// answer wait uses (one and a half times a dense burst's airtime, about 3.7 s for 2.4 s), rounded up to 1.55.</para>
-/// <para>The figure does not count time the channel is busy: a link layer that suspends its timer while the channel is busy (AX.25's PH-BUSY) subtracts that itself. The upper figure is never below the typical.</para>
+/// <para>The figures are for the host's retry timer (FRACK / T1), which starts when the burst has left. A report reply is made from the burst's header, before the payload is decoded, and starts earlier; its
+/// figure is <see cref="HeaderTypical"/> or <see cref="HeaderUpper"/>, without the decode or access terms. A host's acknowledgement waits for the payload, which is why the decode term is there and why the upper
+/// figure grows with the burst the host actually sent. <see cref="Typical"/> is for an expedited or straight-on reply, which never pays the ordinary access wait; <see cref="Upper"/> includes it, because it must
+/// cover a reply that misses the first slot too.</para>
+/// <para>The peer's own response delay (AX.25's T2) is not part of the figure beyond the answer turn: the figure covers the 1 s T2 a packet.net host uses, and a peer that waits longer is story 2.2's measured
+/// turn-round, not this constant. The figure does not count time the channel is busy: a link layer that suspends its timer while the channel is busy (AX.25's PH-BUSY) subtracts that itself.</para>
 /// </remarks>
 public static class ReplyWait
 {
-    /// <summary>How many seconds a slow host takes to decode a second of burst audio. The Raspberry Pi 4 figure: up to about 1.55 times a dense burst's airtime.</summary>
-    public const double PeerDecodeFactor = 1.55;
+    /// <summary>
+    /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the last payload sample: 3181 ms for a 2.376 s burst,
+    /// the densest standard format (31), from the Pi 4 table in M0LTE.OfdmFm#71. The other measured cases are 1.126 (format 27), 0.654 (format 20), 0.088 (first
+    /// contact) and 0.267 (252 symbols at a low rate); 1.339 is the worst of them.
+    /// </summary>
+    public const double PeerDecodeFactor = 1.339;
 
     /// <summary>The answer turn: a station just spoken to answers without the random wait within this time of the burst, seconds.</summary>
     private const double AnswerWindow = ChannelAccess.AnswerWindow / (double)BurstRenderer.SampleRate;
@@ -27,21 +34,23 @@ public static class ReplyWait
     /// <summary>The host's longest lead plus the slowest opening's detection latency, which already contains the lead-in and one detector frame, seconds.</summary>
     private static readonly double NoticeWithoutIndication = (ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency) / (double)BurstRenderer.SampleRate;
 
-    /// <summary>The ordinary access wait with a carrier indication: the clear time and the longest drawn slot, seconds.</summary>
-    private static readonly double OrdinaryAccessWithIndication =
-        (ChannelAccess.OrdinaryClear + ((ChannelAccess.SlotsWithCarrierIndication - 1) * ChannelAccess.ExternalNotice)) / (double)BurstRenderer.SampleRate;
-
     /// <summary>The ordinary access wait with no carrier indication: the clear time and the longest drawn slot, seconds.</summary>
     private static readonly double OrdinaryAccessWithoutIndication =
         (ChannelAccess.OrdinaryClear + ((ChannelAccess.SlotsWithDetectionOnly - 1) * ChannelAccess.DetectionLatency)) / (double)BurstRenderer.SampleRate;
 
-    /// <summary>The typical reply wait for a burst of <paramref name="burstAirtimeSeconds"/>: a first-slot reply with a carrier indication, or an ordinary reply that missed the turn.</summary>
-    public static double Typical(double burstAirtimeSeconds) =>
-        AnswerWindow + ExternalNotice + LeadInAndDetectorFrame + OrdinaryAccessWithIndication + Decode(burstAirtimeSeconds);
+    /// <summary>The typical wait for a header-made report reply: the answer turn, the notice time with a carrier indication and the lead-in and one detector frame, seconds. No decode or access term.</summary>
+    public static double HeaderTypical => AnswerWindow + ExternalNotice + LeadInAndDetectorFrame;
 
-    /// <summary>The upper reply wait for a burst of <paramref name="burstAirtimeSeconds"/>: the same with no carrier indication. Never below the typical figure.</summary>
+    /// <summary>The upper wait for a header-made report reply: the answer turn and the notice time without a carrier indication, seconds. No decode or access term.</summary>
+    public static double HeaderUpper => AnswerWindow + NoticeWithoutIndication;
+
+    /// <summary>The typical reply wait for a host-made reply to a burst of <paramref name="burstAirtimeSeconds"/>: a prompt reply with a carrier indication, which never pays the ordinary access wait.</summary>
+    public static double Typical(double burstAirtimeSeconds) =>
+        HeaderTypical + Decode(burstAirtimeSeconds);
+
+    /// <summary>The upper reply wait for a host-made reply to a burst of <paramref name="burstAirtimeSeconds"/>: the same with no carrier indication and the ordinary access wait a reply that misses the first slot pays.</summary>
     public static double Upper(double burstAirtimeSeconds) =>
-        AnswerWindow + NoticeWithoutIndication + OrdinaryAccessWithoutIndication + Decode(burstAirtimeSeconds);
+        HeaderUpper + OrdinaryAccessWithoutIndication + Decode(burstAirtimeSeconds);
 
     private static double Decode(double burstAirtimeSeconds) => PeerDecodeFactor * Math.Max(0, burstAirtimeSeconds);
 }

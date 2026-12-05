@@ -4,8 +4,9 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The reply-wait grid with host-made replies: an I frame to the neighbour, whose host waits T2 and its own decode time and sends an RR back. Every reply that came starts inside the upper figure.
-/// The decode is the Raspberry Pi 4 figure the answer wait uses (1.55 times the burst's airtime), which is the part the fixed constants left out. Gated (<c>SM_MASK_GATE=1</c>); every seed is printed.
+/// The reply-wait grid with host-made replies: an I frame to the neighbour, whose host waits its T2 and its decode, measured per format from the Pi 4 benchmark (M0LTE.OfdmFm#71), and sends an RR back.
+/// Every reply that came starts inside the upper figure for the T2 the figure covers (1 s, the packet.net host's); the 3 s T2 is reported and is beyond the constant figure, which is story 2.2's measured turn-round.
+/// Gated (<c>SM_MASK_GATE=1</c>); every seed is printed.
 /// </summary>
 public abstract class ReplyWaitHostGridBase
 {
@@ -13,7 +14,6 @@ public abstract class ReplyWaitHostGridBase
     private const double IntervalSeconds = 5;
     private const double RunSeconds = 240;
     private const int SeedCount = 30;
-    private const double HostResponseSeconds = 1.0;
 
     protected abstract ReplyWaitCase Case { get; }
 
@@ -23,28 +23,59 @@ public abstract class ReplyWaitHostGridBase
     }
 
     [Fact]
-    public void Host_made_replies_that_came_start_inside_the_upper_reply_wait()
+    public void Expedited_host_replies_with_T2_one_second_start_inside_the_upper_reply_wait() =>
+        Grid(1.0, SendPriority.Expedited, SeedCount, assert: true);
+
+    [Fact]
+    public void Ordinary_host_replies_with_T2_one_second_start_inside_the_upper_reply_wait() =>
+        Grid(1.0, SendPriority.Ordinary, SeedCount, assert: true);
+
+    [Fact]
+    public void Host_replies_with_T2_three_seconds_report_their_share()
+    {
+        // Beyond the 1 s peer T2 the figure covers; story 2.2 measures the turn-round. Reported, not asserted.
+        Grid(3.0, SendPriority.Ordinary, 10, assert: false);
+    }
+
+    private void Grid(double t2, SendPriority priority, int seeds, bool assert)
     {
         Hostile.Gate();
         int all = 0;
         int inside = 0;
-        for (int seed = 1; seed <= SeedCount; seed++)
+        for (int seed = 1; seed <= seeds; seed++)
         {
-            List<Reply> replies = Run(Case, seed);
+            List<Reply> replies = Run(Case, seed, t2, priority);
             int good = replies.Count(r => r.WaitSeconds <= r.UpperSeconds);
             all += replies.Count;
             inside += good;
             double percent = replies.Count == 0 ? 100 : 100.0 * good / replies.Count;
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"REPLYWAITHOST case={Case.Name} seed={seed} inside={good} replies={replies.Count} percent={percent:F2}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"REPLYWAITHOST case={Case.Name} t2={t2:F0} priority={priority} seed={seed} inside={good} replies={replies.Count} percent={percent:F2}"));
         }
 
         double total = all == 0 ? 0 : 100.0 * inside / all;
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"REPLYWAITHOST case={Case.Name} total inside={inside} replies={all} percent={total:F2}"));
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"REPLYWAITHOST case={Case.Name} t2={t2:F0} priority={priority} total inside={inside} replies={all} percent={total:F2}"));
         all.Should().BeGreaterThan(0);
-        total.Should().BeGreaterThanOrEqualTo(99.0, "at least 99 percent of host-made replies that came start inside the upper figure, the agreed target");
+        if (assert && !(priority == SendPriority.Ordinary && Case.Third))
+        {
+            total.Should().BeGreaterThanOrEqualTo(99.0, "at least 99 percent of host-made replies that came start inside the upper figure, the agreed target");
+        }
+        else if (assert)
+        {
+            Hostile.Say("REPLYWAITHOST third-station ordinary replies are reported, not asserted: a station that holds the channel again is beyond the constant figure, and the timer suspension is story 2.4");
+        }
     }
 
-    private static List<Reply> Run(ReplyWaitCase scenario, int seed)
+    /// <summary>The measured Pi 4 receive time from the burst's end, per second of airtime, for <paramref name="format"/>. The cases M0LTE.OfdmFm#71 measured; the densest is the default.</summary>
+    private static double MeasuredDecode(int format) => format switch
+    {
+        StandardFormats.FirstContact => 0.088,
+        20 => 0.654,
+        27 => 1.126,
+        31 => 1.339,
+        _ => 1.339,
+    };
+
+    private static List<Reply> Run(ReplyWaitCase scenario, int seed, double t2, SendPriority priority)
     {
         var rig = new SimRig(scenario.Third ? 3 : 2, seed: seed, gain: 1.0, queries: false);
         SimNode a = rig.Nodes[0];
@@ -71,12 +102,12 @@ public abstract class ReplyWaitHostGridBase
             long heard = b.Station.SampleCount;
             TransmittedEvent last = a.Transmitted.Last(t => t.Event.TimeOutSeconds * Rate <= heard).Event;
             double since = last.TimeOutSeconds;
-            double airtime = last.AirtimeSeconds;
-            long due = heard + (long)((HostResponseSeconds + (ReplyWait.PeerDecodeFactor * airtime)) * Rate);
+            double decode = MeasuredDecode(last.Format) * last.AirtimeSeconds;
+            long due = heard + (long)((t2 + decode) * Rate);
             long tag = nextTag++;
-            rrSince[tag] = (since, ReplyWait.Upper(airtime));
+            rrSince[tag] = (since, ReplyWait.Upper(last.AirtimeSeconds));
             rig.Channel.ScheduleAt(due, () =>
-                b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, SendPriority.Expedited));
+                b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, priority));
         };
 
         b.Station.Transmitted += e =>

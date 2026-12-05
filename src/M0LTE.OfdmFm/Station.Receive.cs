@@ -1569,10 +1569,10 @@ public sealed partial class Station
         return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
 
-    /// <summary>The reply waits, in seconds, for the last burst this station sent to station <paramref name="who"/>: the typical and upper figures, including the neighbour's decode of that burst. Both are the constants with no decode term before a burst has gone.</summary>
-    internal (double Typical, double Upper) ReplyWaitsFor(int who)
+    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/>: the typical and upper figures, including the neighbour's decode of that burst. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
+    internal static (double Typical, double Upper) ReplyWaitsFor(int format)
     {
-        double airtime = _sent[who]?.AirtimeSeconds ?? 0;
+        double airtime = FullBurstAirtimeSeconds(format);
         return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
     }
 
@@ -1634,14 +1634,16 @@ public sealed partial class Station
                 BurstRoomFor(StandardFormats.FirstContact, located: false, withFor: true), null, null, q.Forgotten ? LinkPathState.Gone : null);
         }
 
-        (double Typical, double Upper) waits = ReplyWaitsFor(who);
         LinkPathState path = PathStateOf(who);
         if (!DescribeStation(who, now, out chosen, out LinkKnowledge knowledge, out double age, out int told))
         {
             chosen = -1;
+            (double Typical, double Upper) first = ReplyWaitsFor(StandardFormats.FirstContact);
             return new LinkStateEvent(q.Address, true, null, null, null, DatagramRoomFor(StandardFormats.FirstContact), LinkKnowledge.FirstContact, 0, false,
-                BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), waits.Typical, waits.Upper, path);
+                BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), first.Typical, first.Upper, path);
         }
+
+        (double Typical, double Upper) waits = ReplyWaitsFor(chosen);
 
         bool known = knowledge != LinkKnowledge.FirstContact;
         return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,

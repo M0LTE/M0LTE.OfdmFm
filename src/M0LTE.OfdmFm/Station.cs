@@ -198,6 +198,19 @@ public sealed partial class Station
     public event Action<WithdrawRequestEvent>? WithdrawRequest;
 
     /// <summary>
+    /// Raised when the header of a burst from another station has been read: the station is receiving from that neighbour until the stated end of the burst's audio. The sender is an address the station knows,
+    /// or empty when it knows none (see <see cref="ReceivingEvent"/>). Raised on the audio thread, in the call that reads the header, before any of the burst's datagrams arrive. Every one is closed by exactly one
+    /// <see cref="BurstFinished"/>, including a burst that fails to decode or is dropped from the decode queue.
+    /// </summary>
+    public event Action<ReceivingEvent>? Receiving;
+
+    /// <summary>
+    /// Raised once for each <see cref="Receiving"/>: after the burst's last datagram has been handed up, or when the burst carried nothing that can be handed up (it failed to decode, was dropped from the decode queue,
+    /// or its audio was lost). It says whether the burst decoded. A host may hold a retry timer for the neighbour from <see cref="Receiving"/> to here (see <see cref="BurstFinishedEvent"/>).
+    /// </summary>
+    public event Action<BurstFinishedEvent>? BurstFinished;
+
+    /// <summary>
     /// Raised for each datagram received, addressed to this station or to everyone, in the order the bursts started. The datagram's memory is valid only during the call: copy it to keep it.
     /// The event says how the burst was addressed, and the For key when it was for an address not yet located. The station does not filter: a burst to everyone is delivered whether or not it has a For.
     /// </summary>

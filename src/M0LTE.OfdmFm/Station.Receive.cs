@@ -141,6 +141,8 @@ public sealed partial class Station
         public BurstHeader Header;
         public byte[] Bits = new byte[HeaderBitCount];
         public FormatOpening Opening;
+        public LinkAddress From;
+        public bool Finished;
         public volatile BurstState State;
         public BurstJob? Job;
     }
@@ -250,8 +252,8 @@ public sealed partial class Station
     internal long HeadersLost => Volatile.Read(ref _headersLost);
 
     /// <summary>
-    /// How many bursts the station has dropped, ever, because more than four were waiting for a worker: decoding is falling behind the audio, as on a processor too slow for the traffic. A dropped burst is not decoded and nothing is raised for it;
-    /// its datagrams are lost and the far station will count a silence. A host should report it whenever the count rises (a log line, say), so that its operator knows the computer is too slow.
+    /// How many bursts the station has dropped, ever, because more than four were waiting for a worker: decoding is falling behind the audio, as on a processor too slow for the traffic. A dropped burst is not decoded and carries nothing up,
+    /// but its <see cref="Receiving"/> is closed by a <see cref="BurstFinished"/> saying it did not decode; its datagrams are lost and the far station will count a silence. A host should report it whenever the count rises (a log line, say), so that its operator knows the computer is too slow.
     /// </summary>
     public long BurstsDropped => Volatile.Read(ref _burstsDropped);
 
@@ -753,6 +755,8 @@ public sealed partial class Station
         record.Header = header;
         record.Opening = c.Opening;
         record.Job = null;
+        record.From = AddressOfSender(header.Sender);
+        record.Finished = false;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
@@ -765,9 +769,62 @@ public sealed partial class Station
         _extents.Add(new Extent(record.Start, record.End, header));
         PauseEstimateOver(record.Start, record.End);
         BurstKnown?.Invoke(SampleCount, record.End);
+        Receiving?.Invoke(new ReceivingEvent(record.From, ClockSeconds(record.End)));
         // A burst to one station, or a report for one, gives that station the turn to answer in; a burst to everyone reserves none.
         int reserveFor = (header.Kind is BurstKind.Data or BurstKind.Report) && header.Destination != _number ? header.Destination : 0;
         _access.HeardHeader(header.Sender, record.Start, record.End, reserveFor);
+    }
+
+    /// <summary>
+    /// The link address station <paramref name="number"/> is known by, for the Receiving bracket: an address the host has sent to that lives at it (the lowest key when there are several), else an address learned
+    /// from its traffic (the lowest key), else <c>default</c> (empty) when it is known by no address. Read once per burst, when the header is read, so that what a decode learns cannot move the value that closes the bracket.
+    /// </summary>
+    private LinkAddress AddressOfSender(int number)
+    {
+        uint lowest = 0;
+        LinkAddress host = default;
+        foreach (AddressQueue q in _queueList)
+        {
+            if (q.Address.IsEveryone || q.Key == 0 || !_table.TryGet(q.Key, out AddressTable.Entry entry) || entry.Number != number)
+            {
+                continue;
+            }
+
+            if (lowest == 0 || q.Key < lowest)
+            {
+                lowest = q.Key;
+                host = q.Address;
+            }
+        }
+
+        if (lowest != 0)
+        {
+            return host;
+        }
+
+        foreach (KeyValuePair<uint, AddressTable.Entry> pair in _table.Entries)
+        {
+            if (pair.Value.Number == number && (lowest == 0 || pair.Key < lowest))
+            {
+                lowest = pair.Key;
+            }
+        }
+
+        return lowest == 0 ? default : LinkAddress.FromKey(lowest);
+    }
+
+    /// <summary>
+    /// Closes a burst's bracket, once: <see cref="BurstFinished"/> is raised for every <see cref="Receiving"/> and for no other burst. Called after the burst's last datagram is handed up, or when it can carry nothing.
+    /// </summary>
+    private void FinishBurst(BurstRecord r, bool decoded)
+    {
+        if (r.Finished)
+        {
+            return;
+        }
+
+        r.Finished = true;
+        BurstFinished?.Invoke(new BurstFinishedEvent(r.From, decoded));
     }
 
     private void Note(Candidate c, BurstHeader header, NoteReason reason)
@@ -1218,31 +1275,51 @@ public sealed partial class Station
             }
 
             _bursts.RemoveAt(0);
-            CheckGone(ClockSeconds(r.End));
             _burstsApplied++;
-            switch (state)
+            bool decoded = state switch
             {
-                case BurstState.Done when r.Header.Kind == BurstKind.Identification:
-                    ApplyIdentification(r);
-                    break;
-                case BurstState.Done when r.Header.Kind == BurstKind.Sounding:
-                    ApplySounding(r);
-                    break;
-                case BurstState.Done:
-                    ApplyData(r);
-                    break;
-                case BurstState.Report:
-                    ApplyReport(r);
-                    break;
-            }
-
-            if (r.Job is { } job)
+                BurstState.Done => r.Header.Kind == BurstKind.Sounding || (r.Job?.Decoded ?? false),
+                BurstState.Report => true,
+                _ => false,
+            };
+            try
             {
-                ReturnJob(job);
-                r.Job = null;
+                CheckGone(ClockSeconds(r.End));
+                switch (state)
+                {
+                    case BurstState.Done when r.Header.Kind == BurstKind.Identification:
+                        ApplyIdentification(r);
+                        break;
+                    case BurstState.Done when r.Header.Kind == BurstKind.Sounding:
+                        ApplySounding(r);
+                        break;
+                    case BurstState.Done:
+                        ApplyData(r);
+                        break;
+                    case BurstState.Report:
+                        ApplyReport(r);
+                        break;
+                }
             }
+            finally
+            {
+                // A host handler above can throw, and the burst has already left the list: close its bracket and return its record whatever the handler did, so a Receiving is still closed by exactly one BurstFinished.
+                try
+                {
+                    // The bracket closes after the last datagram is handed up (or when there was none to hand up). A report and a sounding have no coded payload: their header reading is all there is to decode.
+                    FinishBurst(r, decoded);
+                }
+                finally
+                {
+                    if (r.Job is { } job)
+                    {
+                        ReturnJob(job);
+                        r.Job = null;
+                    }
 
-            _freeRecords.Push(r);
+                    _freeRecords.Push(r);
+                }
+            }
         }
     }
 

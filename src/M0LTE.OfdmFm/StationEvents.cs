@@ -43,6 +43,25 @@ public enum Addressing
 /// <param name="QualityDb">How well the burst was received, dB.</param>
 public readonly record struct ReceivedEvent(ReadOnlyMemory<byte> Datagram, uint FromKey, byte Protocol, Addressing Addressing, uint? ForKey, double QualityDb);
 
+/// <summary>
+/// The header of a burst from another station has been read: it is receiving from that neighbour until the stated end of the burst's audio. Raised when the header is read, on the audio thread,
+/// before any of the burst's datagrams are handed up. Every one is closed by exactly one <see cref="BurstFinishedEvent"/>, whatever becomes of the burst.
+/// </summary>
+/// <param name="From">
+/// The link address the sender is known by: an address the host has sent to that lives at it, else one learned from its traffic, else <c>default</c> (empty) when no address is known. When the sender has several,
+/// the lowest key names it. The same value is carried by the <see cref="BurstFinishedEvent"/> that closes the bracket, whatever is learned while the burst is decoded.
+/// </param>
+/// <param name="ExpectedEndSeconds">The end of the burst's audio, on the station's sample clock (see <see cref="Station.Seconds"/>). The header states it, but a short burst's header is read after its last sample, so this can be in the past when the event is raised.</param>
+public readonly record struct ReceivingEvent(LinkAddress From, double ExpectedEndSeconds);
+
+/// <summary>
+/// Everything a burst carried has been handed up, or it can carry nothing: it failed to decode, it was dropped from the decode queue, or its audio was lost before it could be received.
+/// Raised once for each <see cref="ReceivingEvent"/>, after that burst's last datagram (if any), on the audio thread. A host holding a retry timer for the neighbour may let it run from here.
+/// </summary>
+/// <param name="From">The address the bracket was opened with, the same value as the <see cref="ReceivingEvent.From"/> that it closes.</param>
+/// <param name="Decoded">True when the burst's payload was decoded (a report or a sounding, which have no coded payload, count as decoded when their header was read); false when it failed to decode, was dropped from the decode queue, or its audio was lost.</param>
+public readonly record struct BurstFinishedEvent(LinkAddress From, bool Decoded);
+
 /// <summary>A report came back about the path to a station.</summary>
 /// <param name="Address">The link address the host sent to that lives at the station that sent it.</param>
 /// <param name="RecommendedFormat">The format it recommends, or null if none.</param>

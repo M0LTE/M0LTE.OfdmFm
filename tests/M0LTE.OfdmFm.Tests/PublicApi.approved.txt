@@ -21,6 +21,12 @@ namespace M0LTE.OfdmFm
         public static int ReferenceLength(M0LTE.OfdmFm.FormatOpening opening) { }
         public static int TrainingSymbolCount(M0LTE.OfdmFm.FormatOpening opening) { }
     }
+    public readonly struct BurstFinishedEvent : System.IEquatable<M0LTE.OfdmFm.BurstFinishedEvent>
+    {
+        public BurstFinishedEvent(M0LTE.OfdmFm.LinkAddress From, bool Decoded) { }
+        public bool Decoded { get; init; }
+        public M0LTE.OfdmFm.LinkAddress From { get; init; }
+    }
     public readonly struct BurstHeader : System.IEquatable<M0LTE.OfdmFm.BurstHeader>
     {
         public BurstHeader(int Version, M0LTE.OfdmFm.BurstKind Kind, int Sender, int Destination, int Format, int PayloadSymbols, int BurstNumber) { }
@@ -418,6 +424,12 @@ namespace M0LTE.OfdmFm
         public byte Protocol { get; init; }
         public double QualityDb { get; init; }
     }
+    public readonly struct ReceivingEvent : System.IEquatable<M0LTE.OfdmFm.ReceivingEvent>
+    {
+        public ReceivingEvent(M0LTE.OfdmFm.LinkAddress From, double ExpectedEndSeconds) { }
+        public double ExpectedEndSeconds { get; init; }
+        public M0LTE.OfdmFm.LinkAddress From { get; init; }
+    }
     public static class ReplyWait
     {
         public const double PeerDecodeFactor = 1.339D;
@@ -513,6 +525,7 @@ namespace M0LTE.OfdmFm
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }
         public static double MinimumOccupiedBandwidthKhz { get; }
+        public event System.Action<M0LTE.OfdmFm.BurstFinishedEvent>? BurstFinished;
         public event System.Action<M0LTE.OfdmFm.BurstNotDecodedEvent>? BurstNotDecoded;
         public event System.Action<M0LTE.OfdmFm.ChannelBusyEvent>? ChannelBusy;
         public event System.Action<M0LTE.OfdmFm.ChannelOccupancyEvent>? ChannelOccupancyReported;
@@ -524,6 +537,7 @@ namespace M0LTE.OfdmFm
         public event System.Action<M0LTE.OfdmFm.ModemSentEvent>? ModemSent;
         public event System.Action<M0LTE.OfdmFm.PathReportEvent>? PathReport;
         public event System.Action<M0LTE.OfdmFm.ReceivedEvent>? Received;
+        public event System.Action<M0LTE.OfdmFm.ReceivingEvent>? Receiving;
         public event System.Action<M0LTE.OfdmFm.TraceEvent>? Trace;
         public event System.Action<M0LTE.OfdmFm.TransmitRequestEvent>? TransmitRequest;
         public event System.Action<M0LTE.OfdmFm.TransmittedEvent>? Transmitted;

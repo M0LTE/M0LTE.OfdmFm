@@ -20,9 +20,9 @@ internal static class HostileScenarios
 
     private static int Announcements(SimNode n, int to) => n.ModemSent.Where((m, i) => m.Kind == ModemSentKind.Announcement && n.ModemSentTo[i] == to).Count();
 
-    public static SimRig Make(int stations, int seed, CaptureModel? capture, bool indication, Func<int, int, bool>? locates = null, bool randomNumbers = false, OpenReceiverModel? open = null, bool carrierSense = true, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null)
+    public static SimRig Make(int stations, int seed, CaptureModel? capture, bool indication, Func<int, int, bool>? locates = null, bool randomNumbers = false, OpenReceiverModel? open = null, bool carrierSense = true, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false)
     {
-        var rig = new SimRig(stations, 4800, seed, connect: false, locates: randomNumbers ? (_, _) => false : locates, randomNumbers: randomNumbers, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits);
+        var rig = new SimRig(stations, 4800, seed, connect: false, locates: randomNumbers ? (_, _) => false : locates, randomNumbers: randomNumbers, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         rig.Channel.Capture = capture;
         if (indication)
         {

@@ -1135,9 +1135,15 @@ public sealed class LinkAdaptation
             return new DriveDecision(advice, false);
         }
 
-        int band = StandardFormats.Describe(format).Band;
+        FormatSpec spec = StandardFormats.Describe(format);
+        int band = spec.Band;
         int target = advice + 1;
-        bool trial = target <= limit
+
+        // At the fastest format a clean link has no faster rung to reach: every such trial measured a loss and cost a
+        // collision, so do not probe until a burst to the neighbour has failed. A failing top-rate link still probes.
+        bool topClean = spec.Band == 0 && spec.Rung == StandardFormats.Rungs - 1 && nb.FailedReports == 0;
+        bool trial = !topClean
+            && target <= limit
             && nb.FailedReports < DriveFailureReportsToStop
             && nb.SentDriveFormat == format
             && nb.SentFormatHeld >= DriveHoldBursts

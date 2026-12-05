@@ -1302,7 +1302,7 @@ public sealed partial class Station
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
 
         // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
-        if (mine && ShowsTuning(sender))
+        if (mine && CanTune(sender))
         {
             int? adviceBefore = _link.DriveAdviceFor(sender);
             double openingMean = decoded && job.HasOpeningQuality
@@ -1558,7 +1558,7 @@ public sealed partial class Station
         {
             extra += AnnouncesTransmit ? TransmitItemBytes : 0;
             extra += OwesCalibration(who) ? 2 + CalibrationCodec.CalibrationBytes : 0;
-            extra += ShowsTuning(who) ? TuneItemBytes : 0;
+            extra += CanTune(who) ? TuneItemBytes : 0;
         }
 
         return Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead - extra);

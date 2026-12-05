@@ -127,6 +127,22 @@ public class DriveAdaptationTests
     }
 
     [Fact]
+    public void The_Fastest_Format_Is_Not_Probed_While_The_Link_Is_Clean()
+    {
+        LinkAdaptation rules = NewRules();
+        rules.NoteDriveBurst(Peer, 31, true, 0, 20, Now);
+        rules.HeardDriveAdvice(Peer, 0, false, Now);
+        for (int i = 0; i < 13; i++)
+        {
+            rules.NoteSent(Peer, 31, 0, false, Now + i);
+        }
+
+        rules.DriveFor(Peer, 31, Now + 13, 3).Trial.Should().BeFalse("there is no faster rung, the link is clean, and every such trial measured a loss");
+        rules.HeardReport(Peer, 31, failed: true, Now + 14);
+        rules.DriveFor(Peer, 31, Now + 15, 3).Trial.Should().BeTrue("a failed burst opens the fastest format to a trial again");
+    }
+
+    [Fact]
     public void A_Failure_Takes_One_Step_From_A_Higher_Advice()
     {
         LinkAdaptation rules = NewRules();

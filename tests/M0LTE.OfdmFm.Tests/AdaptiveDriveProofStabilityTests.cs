@@ -5,8 +5,8 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// The adaptive drive's stability cases over the eight seeds: a linear path where the advice rises and the changes are
-/// counted, a hidden limiter that settles at no extra drive, and a 6 dB path step up that moves the rate but not the drive.
-/// Gated, because each seed is minutes of simulated traffic. Every seed is printed.
+/// counted, a hidden limiter that settles at no extra drive, and a 6 dB path step up that moves the rate and never takes the
+/// drive back (a later trial may still raise it on proof). Gated, because each seed is minutes of simulated traffic.
 /// </summary>
 public class AdaptiveDriveProofStabilityTests
 {
@@ -79,7 +79,7 @@ public class AdaptiveDriveProofStabilityTests
     }
 
     [Fact]
-    public void A_Six_Decibel_Step_Up_Leaves_The_Drive_Alone_While_The_Rate_Follows()
+    public void A_Six_Decibel_Step_Up_Does_Not_Take_The_Drive_Back_While_The_Rate_Follows()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of minutes of simulated traffic");
 
@@ -100,7 +100,7 @@ public class AdaptiveDriveProofStabilityTests
             int rateAfter = rig.Nodes[0].Transmitted[^1].Event.Format;
             (int rises, int falls, int bars, _) = rig.Stations[1].DriveHistoryFor(1);
             Say(string.Create(CultureInfo.InvariantCulture, $"DRIVESTEP seed {seed} drive {driveBefore} to {driveAfter} lastoffset {rig.Stations[0].LastDriveOffsetTo(2)} rate {StandardFormats.Rate(rateBefore):F2} to {StandardFormats.Rate(rateAfter):F2} kbit/s rises {rises} falls {falls} bars {bars} trials {rig.Stations[0].DriveTrialsTotalTo(2)}"));
-            driveAfter.Should().Be(driveBefore, $"seed {seed}: a level step is not a reason to change the drive");
+            driveAfter.Should().BeGreaterThanOrEqualTo(driveBefore, $"seed {seed}: a level step up is not a reason to take drive back; a later trial may raise it on proof");
             StandardFormats.Rate(rateAfter).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(rateBefore), $"seed {seed}: the rate did not fall at the step");
             if (StandardFormats.Rate(rateAfter) > StandardFormats.Rate(rateBefore))
             {

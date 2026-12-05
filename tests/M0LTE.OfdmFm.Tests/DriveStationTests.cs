@@ -24,7 +24,9 @@ public class DriveStationTests
     [Fact]
     public void On_A_Linear_Path_The_Advice_Rises_And_The_Sender_Obeys()
     {
-        var rig = new SimRig(2, seed: 1, noise: 0.04, drive: true);
+        // 0.08 leaves the rate below the fastest format, where a trial can still reach a faster rung; a clean link at the
+        // fastest format is deliberately not probed.
+        var rig = new SimRig(2, seed: 1, noise: 0.08, drive: true);
         Traffic(rig, 600, 3.0);
 
         int advice = rig.Stations[1].DriveAdviceFor(1) ?? 0;
@@ -83,10 +85,12 @@ public class DriveStationTests
     {
         var rig = new SimRig(2, seed: 1, noise: 0.04, drive: true);
         rig.Stations[0].CapabilityWordOverride = 0x0001; // measures soundings, no tuning
-        rig.Stations[1].CapabilityWordOverride = 0x0001;
+        rig.Stations[0].DriveIgnored = true;             // and never tunes, as a station built before the feature does
         Traffic(rig, 120);
 
-        rig.Stations[0].LastDriveOffsetTo(2).Should().Be(0);
-        rig.Stations[1].DriveAdviceFor(1).Should().BeNull();
+        rig.Stations[0].LastDriveOffsetTo(2).Should().Be(0, "an older station never uses extra drive");
+        rig.Stations[0].AdvisedDriveFor(2).Should().BeNull("the older station sends no Tune item, so the exchange never starts");
+        rig.Stations[1].AdvisedDriveFor(1).Should().BeNull("the older station sends no Tune item, so there is no advice from it");
+        rig.Stations[1].LastDriveOffsetTo(1).Should().Be(0, "and the newer station does not probe a neighbour that has not advised it");
     }
 }

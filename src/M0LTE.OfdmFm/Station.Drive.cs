@@ -47,24 +47,41 @@ public sealed partial class Station
     internal bool DriveEnabled { get; set; } = AdaptiveDriveOnByDefault;
 
     /// <summary>
-    /// True when the neighbour has shown the "tuning" flag, so the Tune item may be sent to it and an offset it advises used.
-    /// A neighbour whose capability word has not been heard is assumed not to have it, which is always safe.
+    /// True when this station and <paramref name="who"/> may exchange Tune items. The lower station number starts, once it has
+    /// decoded a burst from the other and the path has no learned edge; the higher one answers after it has heard the first
+    /// item. From then on either may send. The item is self-announcing: an older station skips an unknown tag, as the protocol
+    /// says, so a lost or absent "tuning" capability flag does not leave the exchange unable to start.
     /// </summary>
-    private bool ShowsTuning(int who) =>
-        DriveEnabled
-        && !DriveIgnored
-        && _link.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is not null && nb.Capability is int word && (word & CalibrationCodec.FeatureTuning) != 0;
+    private bool CanTune(int who)
+    {
+        if (!DriveEnabled || DriveIgnored || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null)
+        {
+            return false;
+        }
+
+        if (nb.TuneHeard)
+        {
+            return true;
+        }
+
+        return _number != 0
+            && _number < who
+            && nb.LastDecodedAt is not null
+            && nb.BandTop == 0
+            && nb.OpeningFailures < LinkAdaptation.DriveFailureReportsToStop;
+    }
 
     /// <summary>A test's seam: the station behaves as one built before the tuning flag, so a proof can separate the drive's cost from the rest. Not for a host.</summary>
     internal bool DriveIgnored { get; set; }
 
     /// <summary>
     /// True when a Tune item carries news: the burst uses extra drive, or the advice differs from the last one written for
-    /// this station. A data burst at offset 0 with the same advice carries no item and its three bytes stay free.
+    /// this station, or the "no trials" state it carries differs. A data burst at offset 0 with the same advice carries no
+    /// item and its three bytes stay free.
     /// </summary>
-    private bool ShouldSendTune(int dest, int usedOffsetDb)
+    private bool ShouldSendTune(int dest, int usedOffsetDb, int format)
     {
-        if (!ShowsTuning(dest))
+        if (!CanTune(dest))
         {
             return false;
         }
@@ -86,17 +103,11 @@ public sealed partial class Station
             return false;
         }
 
-        if (nb.FailedReports >= LinkAdaptation.DriveFailureReportsToStop || nb.BandTop != 0)
-        {
-            // The failures are at the opening, or the path has a learned edge: no drive and no Tune overhead.
-            return false;
-        }
-
         int? advised = _link.DriveAdviceFor(dest);
-        bool barred = nb.OpeningFailures >= LinkAdaptation.DriveFailureReportsToStop;
+        bool barred = TrialsBarredFor(nb, format);
         if (advised is null && !barred)
         {
-            // No advice yet and no opening failures: nothing to say. A trial carries its own offset and the receiver
+            // No advice yet and nothing barred: nothing to say. A trial carries its own offset and the receiver
             // measures it; an unchanged no-advice burst must not spend three bytes on an item that only says 15.
             return usedOffsetDb > 0;
         }
@@ -110,15 +121,36 @@ public sealed partial class Station
         return high != nb.TuneSentAdvice;
     }
 
-    /// <summary>The Tune item's high nibble: advice 0 to 3, plus 4 when the receiver says its failures are at the opening, or 15 for none.</summary>
+    /// <summary>
+    /// Whether this receiver now tells the neighbour to send no trials, in the band of the burst about to go out: its failures
+    /// are at the opening, its learned band is narrower than the full band, or it has barred the next offset in that band for
+    /// a while. The Tune item's 4 to 7 forms carry this; without it the neighbour would keep probing a drive that cannot pay.
+    /// </summary>
+    private bool TrialsBarredFor(LinkNeighbour nb, int format)
+    {
+        if (nb.OpeningFailures >= LinkAdaptation.DriveFailureReportsToStop || nb.BandTop != 0)
+        {
+            return true;
+        }
+
+        if (nb.DriveAdvice is int advice)
+        {
+            int band = StandardFormats.Describe(format).Band;
+            return Seconds < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == advice + 1;
+        }
+
+        return false;
+    }
+
+    /// <summary>The Tune item's high nibble: advice 0 to 3, plus 4 when trials are barred (opening failures, a narrow learned band or a bar), or 15 for none.</summary>
     private static int TuneHigh(int? advised, bool barred) =>
         advised is int a ? a + (barred ? 4 : 0) : barred ? 4 : DriveTuningCodec.NoAdvice;
 
     /// <summary>The Tune item's one byte for a burst to <paramref name="dest"/>: the offset this burst uses and the offset advised for the other direction.</summary>
-    private bool TryWriteTune(int dest, int usedOffsetDb, out ReadOnlySpan<byte> value)
+    private bool TryWriteTune(int dest, int usedOffsetDb, int format, out ReadOnlySpan<byte> value)
     {
         value = default;
-        if (dest == 0 || !ShouldSendTune(dest, usedOffsetDb))
+        if (dest == 0 || !ShouldSendTune(dest, usedOffsetDb, format))
         {
             return false;
         }
@@ -127,7 +159,7 @@ public sealed partial class Station
         int high = 15;
         if (_link.TryGetNeighbour(dest, out LinkNeighbour? sent) && sent is not null)
         {
-            high = TuneHigh(advised, sent.OpeningFailures >= LinkAdaptation.DriveFailureReportsToStop);
+            high = TuneHigh(advised, TrialsBarredFor(sent, format));
         }
 
         _tuneItemValue[0] = DriveTuningCodec.Encode(usedOffsetDb, advised is not null ? high & 3 : -1, high is >= 4 and <= 7);

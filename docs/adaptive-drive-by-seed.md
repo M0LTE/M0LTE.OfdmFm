@@ -665,7 +665,7 @@ DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
 DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 1 trials 5
 ```
 
-## The owned-turn trials, 0.5.10
+## The owned-turn trials, 0.6.1
 
 With the review fixes in (the bar read in the neighbour's band, the Tune backoff, the shutdown item, the top rung of whatever band is in use) and every trial sent in a turn the station already owns, the 17 scenarios over seeds 1 to 8 are:
 
@@ -721,7 +721,7 @@ DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
 DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
 ```
 
-## The 32-seed long run, 0.5.10
+## The 32-seed long run, 0.6.1
 
 The three bases that were small enough to be noise over eight seeds, run over seeds 1 to 32 off and on, with the owned-turn trials and the review fixes in. Every seed is printed by `AdaptiveDriveLongRunProofTests`; the totals:
 

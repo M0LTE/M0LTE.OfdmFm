@@ -720,3 +720,15 @@ DRIVELIMIT seed 6 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
 DRIVELIMIT seed 7 advice 0 last 0 rises 0 falls 0 bars 1 trials 2
 DRIVELIMIT seed 8 advice 0 last 0 rises 0 falls 0 bars 0 trials 1
 ```
+
+## The 32-seed long run, 0.5.10
+
+The three bases that were small enough to be noise over eight seeds, run over seeds 1 to 32 off and on, with the owned-turn trials and the review fixes in. Every seed is printed by `AdaptiveDriveLongRunProofTests`; the totals:
+
+| Scenario | Delivered off | Delivered on | Change | Overlap off | Overlap on | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| impulses-off | 2111 | 2121 | +0.47% | 109 | 107 | -1.8% |
+| step-off | 1706 | 1701 | -0.29% | 77 | 90 | +16.9% |
+| flutter-3hz-0.9 | 926 | 926 | 0.00% | 46 | 51 | +10.9% |
+
+impulses-off passes. step-off and the flutter case do not. The rises are not one seed: step-off's overlap rises on seeds 1, 8, 16, 23 and 31 (0/3, 5/7, 2/4, 2/8, 0/2) and the flutter case on seeds 5, 7, 13, 16 and 23 (0/1, 1/4, 2/4, 0/2, 2/3). On those seeds delivered also moves both ways: step-off seed 31 is 73 to 62 and the flutter case seed 23 is 30 to 25, while other seeds gain enough to keep the totals close. The drive stays off.

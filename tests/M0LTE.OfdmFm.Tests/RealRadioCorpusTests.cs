@@ -68,12 +68,15 @@ public class RealRadioCorpusTests
     [Fact]
     public void Every_capture_is_found_read_and_decoded_as_its_send_log_says()
     {
+        // Set SM_CORPUS_OUT to write every clip's trace, read, payload and identification, one line each, for comparing two builds byte for byte.
+        string? dump = Environment.GetEnvironmentVariable("SM_CORPUS_OUT");
+        var dumpLines = new List<string>();
         var failures = new List<string>();
         foreach (Capture capture in Captures)
         {
             try
             {
-                Replay(capture);
+                Replay(capture, dump is null ? null : dumpLines);
             }
             catch (Exception e)
             {
@@ -82,13 +85,55 @@ public class RealRadioCorpusTests
         }
 
         failures.Should().BeEmpty(string.Join("\n", failures));
+        if (dump is { Length: > 0 })
+        {
+            File.WriteAllLines(dump, dumpLines, Encoding.ASCII);
+        }
     }
 
-    private static void Replay(Capture capture)
+    private static void Replay(Capture capture, List<string>? dump)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Recordings", "real-radio", capture.Name + ".wav");
         float[] audio = BenchRecording.ReadWav(path);
         BenchRecording r = BenchRecording.Play(audio);
+        if (dump is not null)
+        {
+            dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"CLIP {capture.Name} received={r.Received} identified={r.Identified} payloads={r.Payloads.Count}"));
+            foreach ((long index, FormatOpening opening, bool read, long at) in r.Judged)
+            {
+                dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"JUDGED {index} {opening} read={read} at={at}"));
+            }
+
+            foreach ((long index, FormatOpening opening, double peak) in r.Found)
+            {
+                dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"FOUND {index} {opening} peak={peak:R}"));
+            }
+
+            foreach ((long at, bool busy, string cause) in r.Changes)
+            {
+                dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"CHANGE {at} busy={busy} cause={cause}"));
+            }
+
+            foreach ((long now, long until) in r.Holds)
+            {
+                dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"HOLD {now} until={until}"));
+            }
+
+            foreach (TraceEvent line in r.Lines)
+            {
+                dump.Add("TRACE " + line.ToString());
+            }
+
+            foreach (string payload in r.Payloads)
+            {
+                dump.Add("PAYLOAD " + Convert.ToHexString(Encoding.UTF8.GetBytes(payload)));
+            }
+
+            foreach (string callsign in r.Callsigns)
+            {
+                dump.Add("CALLSIGN " + callsign);
+            }
+        }
 
         IEnumerable<(long Index, FormatOpening Opening, bool Read, long At)> reads = r.Judged.Where(j => j.Read);
         reads.Should().ContainSingle("the burst is found and its header read");

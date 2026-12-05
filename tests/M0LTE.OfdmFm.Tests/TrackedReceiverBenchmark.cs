@@ -52,7 +52,7 @@ public class TrackedReceiverBenchmark
                 (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
             })
             {
-                TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - 4))], symbols: symbols);
+                TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
                 float[] capture = Impair(burst, ppm, drift, snr);
                 var headerBits = new byte[BurstHeaderCodec.HeaderBits];
                 BurstHeaderCodec.Write(burst.Header, headerBits);
@@ -89,7 +89,7 @@ public class TrackedReceiverBenchmark
 
     private static void Run(string name, int format, int symbols, double ppm, double driftPpmPerSecond, double snrDb, int reps)
     {
-        TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - 4))], symbols: symbols);
+        TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
         float[] capture = Impair(burst, ppm, driftPpmPerSecond, snrDb);
         int start = Pad + burst.Lead;
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];

@@ -136,7 +136,7 @@ public sealed class TrackedReceiver
     /// Receives the burst whose first training sample is <paramref name="start"/> in the capture, which must hold
     /// <see cref="PayloadReceiver.SamplesNeeded"/> samples from there (the burst's own; what lies before it and after it is read
     /// where the delays reach, and the capture's first and last samples stand for what lies beyond them). Arguments and result as
-    /// <see cref="PayloadReceiver.Receive"/>, for the last receive of the loop.
+    /// the payload receiver receive, for the last receive of the loop.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
@@ -163,7 +163,8 @@ public sealed class TrackedReceiver
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
-        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
+        bool fine = spec.ConstellationBits > 2;
+        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes, decode: !fine);
 
         // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
         // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
@@ -175,7 +176,7 @@ public sealed class TrackedReceiver
         if (!settled && drifting && !result.CheckPassed)
         {
             int first = passes;
-            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
+            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more, decode: !fine);
             if (recovered.CheckPassed)
             {
                 result = recovered;
@@ -184,14 +185,15 @@ public sealed class TrackedReceiver
             else
             {
                 // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes, decode: !fine);
             }
         }
 
         _symbols = n;
         _symbolPasses = passes;
-        _fineRan = spec.ConstellationBits > 2;
+        _fineRan = fine;
         _knotCount = n;
+        bool decoded = !fine;
         if (_fineRan)
         {
             _times.AsSpan(0, n).CopyTo(_knots);
@@ -204,13 +206,19 @@ public sealed class TrackedReceiver
                 // After a round that went on, the capture is already resampled along the knots it left.
                 if (!waveAlong)
                 {
-                    DelayResampler.Resample(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
+                    DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
                 }
 
                 int m = _tracker.Track(_wave.AsSpan(0, length), _reference.AsSpan(0, length), _fineTimes, _fineTau);
                 passes++;
                 if (m == 0)
                 {
+                    if (!decoded)
+                    {
+                        result = _receiver.Finish(header, payload, decode: true);
+                        decoded = true;
+                    }
+
                     break;
                 }
 
@@ -227,11 +235,19 @@ public sealed class TrackedReceiver
                 double ptp = high - low;
                 if (ptp > Believable)
                 {
+                    if (!decoded)
+                    {
+                        result = _receiver.Finish(header, payload, decode: true);
+                        decoded = true;
+                    }
+
                     break;
                 }
 
-                DelayResampler.Resample(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
-                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
+                bool last = ptp < Converged || round == MaxFinePasses - 1;
+                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload, decode: last);
+                decoded = last;
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
                 _knotCount = m;
@@ -241,6 +257,11 @@ public sealed class TrackedReceiver
                     break;
                 }
             }
+        }
+
+        if (!decoded)
+        {
+            result = _receiver.Finish(header, payload, decode: true);
         }
 
         _passes = passes;
@@ -253,7 +274,7 @@ public sealed class TrackedReceiver
     // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
     // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
     // the loop as it always was, and a pinned ladder cannot run the curve away.
-    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
+    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes, bool decode)
     {
         _curve.AsSpan(0, n).Clear();
         PayloadReceiveResult result = default;
@@ -269,7 +290,9 @@ public sealed class TrackedReceiver
             }
             else
             {
-                DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+                // The symbol loop's residual goes to the ladder, which takes out a fraction of a sample; the shorter kernel is
+                // enough for that (the fine track keeps the 48-tap one).
+                DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
             }
 
             _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
@@ -294,7 +317,7 @@ public sealed class TrackedReceiver
 
             if (last)
             {
-                result = _receiver.Finish(header, payload);
+                result = _receiver.Finish(header, payload, decode);
                 for (int i = 0; i < n; i++)
                 {
                     _curve[i] += Capped(tau[i], relaxation, cap);

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace M0LTE.OfdmFm;
 
-/// <summary>What a call to <see cref="PayloadReceiver.Receive"/> came to. The rest of what it found stays readable on the receiver until its next call.</summary>
+/// <summary>What a call to the payload receiver receive came to. The rest of what it found stays readable on the receiver until its next call.</summary>
 public readonly struct PayloadReceiveResult
 {
     internal PayloadReceiveResult(bool accepted, bool allBlocksSatisfied, bool checkPassed, int payloadBytes, int guardedCarriers)
@@ -198,7 +198,7 @@ public sealed class PayloadReceiver
 
     /// <summary>
     /// The samples a burst with this header needs, counted from its first training sample (the start index of
-    /// <see cref="Receive"/>): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
+    /// receive): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
     /// receiver reads (a data or identification burst of version 0 with payload symbols, 4 to 252).
     /// </summary>
     public static int SamplesNeeded(in BurstHeader header)
@@ -212,7 +212,7 @@ public sealed class PayloadReceiver
         return (HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening) + header.PayloadSymbols) * SymbolSamples;
     }
 
-    /// <summary>The bytes of payload room a burst with this header has (what <see cref="Receive"/> needs a payload span of); -1 when the header is not one this receiver reads.</summary>
+    /// <summary>The bytes of payload room a burst with this header has (what receive needs a payload span of); -1 when the header is not one this receiver reads.</summary>
     public static int PayloadRoom(in BurstHeader header) =>
         Readable(header) ? PayloadCodec.Capacity(header.Format, header.PayloadSymbols) : -1;
 
@@ -225,7 +225,7 @@ public sealed class PayloadReceiver
     /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: the accumulated delay after that symbol's ladder search and refinements, the next symbol starts from it plus the running drift. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
     internal ReadOnlySpan<double> Delays => _valid ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
-    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once <see cref="Prepare"/> has run (before <see cref="Finish"/>, and after it).</summary>
+    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once prepare has run (before finish, and after it).</summary>
     internal ReadOnlySpan<double> FollowedDelays => _followed ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
     /// <summary>Each symbol's mean squared miss from its constellation points (the opening's from the known symbols), in units of the noise expected, over the carriers whose noise rarely moves a point across a boundary: the prototype's <c>follow.last_miss</c>.</summary>
@@ -303,20 +303,28 @@ public sealed class PayloadReceiver
     /// version 0 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
-    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
+    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
+        Receive(capture, start, header, headerBits, payload, decode: true);
+
+    /// <summary>
+    /// As <see cref="Receive(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{byte})"/>, but when
+    /// <paramref name="decode"/> is false the code blocks are not decoded: the decided symbols are the demapper's hard decisions,
+    /// which is what the fine track's reference needs when the payload is not being read for the result.
+    /// </summary>
+    internal PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, bool decode)
     {
         if (!Prepare(capture, start, header, headerBits, payload.Length))
         {
             return default;
         }
 
-        return Finish(header, payload);
+        return Finish(header, payload, decode);
     }
 
     /// <summary>
-    /// The first half of <see cref="Receive"/>: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
-    /// (<see cref="FollowedDelays"/>, readable until the next call). Everything <see cref="Finish"/> needs stays on the receiver. False when the call was refused
-    /// as <see cref="Receive"/> refuses it.
+    /// The first half of receive: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
+    /// (<see cref="FollowedDelays"/>, readable until the next call). Everything finish needs stays on the receiver. False when the call was refused
+    /// as receive refuses it.
     /// </summary>
     internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
     {
@@ -382,8 +390,11 @@ public sealed class PayloadReceiver
         return true;
     }
 
-    /// <summary>The second half of <see cref="Receive"/>, for the burst <see cref="Prepare"/> last took in: the payload read, decoded and checked, and the path measured.</summary>
-    internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload)
+    /// <summary>The second half of receive, for the burst prepare last took in: the payload read, decoded and checked, and the path measured.</summary>
+    internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload) => Finish(header, payload, decode: true);
+
+    /// <summary>As <see cref="Finish(in BurstHeader, Span{byte})"/>, with the code blocks skipped when <paramref name="decode"/> is false.</summary>
+    internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload, bool decode)
     {
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int nb = HeaderReader.OpeningCarriers(spec.Opening);
@@ -465,6 +476,12 @@ public sealed class PayloadReceiver
             Demapper.DemapCarriers(zRe, zIm, _noise, _loading, symbols, _isHot, llr);
         }
 
+        _valid = true;
+        if (!decode)
+        {
+            return new PayloadReceiveResult(true, false, false, 0, hot);
+        }
+
         // Decode, block by block.
         int infoBits = StandardFormats.InfoBits(header.Format, symbols);
         Span<float> flat = _flat.AsSpan(0, coded);
@@ -483,7 +500,6 @@ public sealed class PayloadReceiver
             Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _decidedRe.AsSpan(s * Carriers, Carriers), _decidedIm.AsSpan(s * Carriers, Carriers));
         }
 
-        _valid = true;
         bool passed = PayloadCodec.TryDecode(info, header.Sender, header.Destination, header.BurstNumber, payload, out int length);
         if (passed)
         {

@@ -1002,8 +1002,7 @@ public sealed class PayloadReceiver
         for (int c = 0; c < Carriers; c++)
         {
             double th = TwoPiF[c] * delay;
-            double cs = Math.Cos(th);
-            double sn = Math.Sin(th);
+            (double sn, double cs) = Math.SinCos(th);
             double r = (_yRe[c] * cs) - (_yIm[c] * sn);
             _yIm[c] = (_yRe[c] * sn) + (_yIm[c] * cs);
             _yRe[c] = r;

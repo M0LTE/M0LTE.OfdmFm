@@ -10,9 +10,9 @@ namespace M0LTE.OfdmFm;
 /// <remarks>
 /// The prototype builds each kernel from a sinc and a window evaluated tap by tap. Here the sinc's numerator is
 /// <c>sin(pi (k - f)) = -(-1)^k sin(pi f)</c> and the window's cosine is <c>cos(pi k / 24) cos(pi f / 24) + sin(pi k / 24) sin(pi f / 24)</c>,
-/// the same numbers (identities, not approximations) with three trigonometric calls a sample instead of ninety-six; the
-/// fixed cosines and sines of <c>pi k / 24</c> are computed once. Nothing is stored between calls, so one instance (or the
-/// static methods) may be used from anywhere.
+/// the same numbers (identities, not approximations) with two trigonometric calls a sample instead of ninety-six; the
+/// fixed cosines and sines of <c>pi k / 24</c> are computed once. Nothing is stored between calls, so one instance (or
+/// the static methods) may be used from anywhere.
 /// </remarks>
 internal static class DelayResampler
 {
@@ -24,6 +24,9 @@ internal static class DelayResampler
 
     private static readonly double[] CosK = BuildK(false);
     private static readonly double[] SinK = BuildK(true);
+    private static readonly double[] HalfCosK = Scale(CosK, 0.5);
+    private static readonly double[] HalfSinK = Scale(SinK, 0.5);
+    private static readonly double[] SignK = BuildSign();
 
     /// <summary>Resamples <paramref name="n"/> samples of <paramref name="capture"/> from <paramref name="at"/> (which may lie before the capture) along the delay curve, into <paramref name="output"/>.</summary>
     /// <param name="capture">The capture.</param>
@@ -51,6 +54,31 @@ internal static class DelayResampler
         for (int i = 0; i < n; i++)
         {
             output[i] = (float)Sample(capture, at, i, knots, delays, lead, ref segment);
+        }
+    }
+
+    /// <summary>
+    /// The zero-delay case without the interpolation: output sample <c>i</c> is the capture at <c>at + i</c>, rounded to a
+    /// float, with reads outside the capture taking its first or last sample. This is exactly
+    /// <see cref="Resample(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/> with a
+    /// curve of zero, because only the sinc's centre tap is then non-zero, and it is 1.
+    /// </summary>
+    public static void Copy(ReadOnlySpan<float> capture, int at, int n, Span<float> output)
+    {
+        if ((uint)n > (uint)output.Length || capture.Length == 0)
+        {
+            throw new ArgumentException("The output cannot hold the samples, or the capture is empty.", nameof(n));
+        }
+
+        if (at >= 0 && at <= capture.Length - n)
+        {
+            capture.Slice(at, n).CopyTo(output);
+            return;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            output[i] = capture[Math.Clamp(at + i, 0, capture.Length - 1)];
         }
     }
 
@@ -113,35 +141,48 @@ internal static class DelayResampler
         double frac = pos - floor;
         int baseIndex = (int)floor;
         double sinF = Math.Sin(Math.PI * frac);
-        double cosW = Math.Cos(Math.PI * frac / Half);
-        double sinW = Math.Sin(Math.PI * frac / Half);
+        (double sinW, double cosW) = Math.SinCos(Math.PI * frac / Half);
         int first = baseIndex - Half + 1;
-        bool inside = first >= 0 && first + Taps <= capture.Length;
         double sum = 0;
-        for (int j = 0; j < Taps; j++)
+        if (first >= 0 && first + Taps <= capture.Length)
         {
-            int k = j - Half + 1;
-            double x = k - frac;
-            double sinc;
-            if (x == 0)
+            for (int j = 0; j < Taps; j++)
             {
-                sinc = 1.0;
-            }
-            else
-            {
-                double numerator = (k & 1) == 0 ? -sinF : sinF;
-                sinc = numerator / (Math.PI * x);
-            }
+                int k = j - Half + 1;
+                double x = k - frac;
+                double sinc;
+                if (x == 0)
+                {
+                    sinc = 1.0;
+                }
+                else
+                {
+                    sinc = (SignK[j] * sinF) / (Math.PI * x);
+                }
 
-            double window = 0.5 + (0.5 * ((CosK[j] * cosW) + (SinK[j] * sinW)));
-            double kernel = sinc * window;
-            int index = first + j;
-            if (!inside)
-            {
-                index = Math.Clamp(index, 0, capture.Length - 1);
+                double window = 0.5 + ((HalfCosK[j] * cosW) + (HalfSinK[j] * sinW));
+                sum += capture[first + j] * (sinc * window);
             }
+        }
+        else
+        {
+            for (int j = 0; j < Taps; j++)
+            {
+                int k = j - Half + 1;
+                double x = k - frac;
+                double sinc;
+                if (x == 0)
+                {
+                    sinc = 1.0;
+                }
+                else
+                {
+                    sinc = (SignK[j] * sinF) / (Math.PI * x);
+                }
 
-            sum += capture[index] * kernel;
+                double window = 0.5 + ((HalfCosK[j] * cosW) + (HalfSinK[j] * sinW));
+                sum += capture[Math.Clamp(first + j, 0, capture.Length - 1)] * (sinc * window);
+            }
         }
 
         return sum;
@@ -156,6 +197,29 @@ internal static class DelayResampler
             int k = j - Half + 1;
             double a = Math.PI * k / Half;
             table[j] = sine ? Math.Sin(a) : Math.Cos(a);
+        }
+
+        return table;
+    }
+
+    private static double[] Scale(double[] table, double factor)
+    {
+        var scaled = new double[table.Length];
+        for (int j = 0; j < table.Length; j++)
+        {
+            scaled[j] = table[j] * factor;
+        }
+
+        return scaled;
+    }
+
+    // -(-1)^k: the sinc's numerator is this times sin(pi f).
+    private static double[] BuildSign()
+    {
+        var table = new double[Taps];
+        for (int j = 0; j < Taps; j++)
+        {
+            table[j] = ((j - Half + 1) & 1) == 0 ? -1.0 : 1.0;
         }
 
         return table;

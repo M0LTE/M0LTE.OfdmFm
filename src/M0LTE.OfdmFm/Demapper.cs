@@ -26,6 +26,9 @@ public static class Demapper
     // PAM levels by axis size 1 to 5 bits: Levels[m][pattern]; spacing 2, symmetric about zero, Gray-mapped.
     private static readonly double[][] Levels = BuildLevels();
 
+    // For each axis size and bit, the level patterns where that bit is 0, in the order the sums take them.
+    private static readonly int[][][] Patterns = BuildPatterns();
+
     /// <summary>
     /// Demaps one symbol into <paramref name="llr"/> as doubles. Carrier c takes <c>loading[c]</c> bits (0, or a supported
     /// size) and the values of the carriers follow one another.
@@ -217,12 +220,12 @@ public static class Demapper
             // The levels where the bit is 0 and where it is 1, each in level-pattern order: pattern q of the other bits with the bit put in at this position.
             int shift = m - 1 - k;
             int bit = 1 << shift;
-            int low = bit - 1;
+            int[] where = Patterns[m][k];
             double max0 = double.NegativeInfinity;
             double max1 = double.NegativeInfinity;
             for (int q = 0; q < half; q++)
             {
-                int p0 = ((q & ~low) << 1) | (q & low);
+                int p0 = where[q];
                 max0 = Math.Max(max0, d[p0]);
                 max1 = Math.Max(max1, d[p0 | bit]);
             }
@@ -236,7 +239,7 @@ public static class Demapper
             bool seen1 = false;
             for (int q = 0; q < half; q++)
             {
-                int p0 = ((q & ~low) << 1) | (q & low);
+                int p0 = where[q];
                 double d0 = d[p0];
                 double d1 = d[p0 | bit];
                 double e0 = d0 - max0;
@@ -257,6 +260,30 @@ public static class Demapper
             // The log of exactly 1 is exactly 0.
             llr[k] = (max0 + (sum0 == 1.0 ? 0.0 : Math.Log(sum0))) - (max1 + (sum1 == 1.0 ? 0.0 : Math.Log(sum1)));
         }
+    }
+
+    private static int[][][] BuildPatterns()
+    {
+        var all = new int[MaxAxisBits + 1][][];
+        for (int m = 1; m <= MaxAxisBits; m++)
+        {
+            all[m] = new int[m][];
+            int half = 1 << (m - 1);
+            for (int k = 0; k < m; k++)
+            {
+                int bit = 1 << (m - 1 - k);
+                int low = bit - 1;
+                var where = new int[half];
+                for (int q = 0; q < half; q++)
+                {
+                    where[q] = ((q & ~low) << 1) | (q & low);
+                }
+
+                all[m][k] = where;
+            }
+        }
+
+        return all;
     }
 
     private static double[] BuildScales()

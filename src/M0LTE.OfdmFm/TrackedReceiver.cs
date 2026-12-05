@@ -262,7 +262,16 @@ public sealed class TrackedReceiver
         passes = 0;
         for (int p = 0; p < maxPasses; p++)
         {
-            DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+            if (IsZero(_curve.AsSpan(0, n)))
+            {
+                // A zero curve is a pure copy: the sinc's only non-zero tap is its centre, which is 1.
+                DelayResampler.Copy(capture, at, length, _wave);
+            }
+            else
+            {
+                DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+            }
+
             _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
@@ -343,6 +352,19 @@ public sealed class TrackedReceiver
         }
 
         return steps >= 8 && same * 10 >= steps * 9;
+    }
+
+    private static bool IsZero(ReadOnlySpan<double> curve)
+    {
+        for (int i = 0; i < curve.Length; i++)
+        {
+            if (curve[i] != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static double Capped(double value, double relaxation, double cap)

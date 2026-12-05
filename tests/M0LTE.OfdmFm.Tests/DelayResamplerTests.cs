@@ -68,6 +68,29 @@ public class DelayResamplerTests
     }
 
     [Fact]
+    public void The_Zero_Delay_Shortcut_Is_The_Resampler_Exactly()
+    {
+        var capture = new float[300];
+        var random = new Random(17);
+        for (int i = 0; i < capture.Length; i++)
+        {
+            capture[i] = (float)((random.NextDouble() - 0.5) * 2);
+        }
+
+        foreach ((int at, int n) in new[] { (50, 200), (0, 300), (-60, 40), (280, 40), (400, 40), (-400, 20) })
+        {
+            var exact = new float[n];
+            DelayResampler.Resample(capture, at, n, [0.0], [0.0], 10, exact);
+            var copy = new float[n];
+            DelayResampler.Copy(capture, at, n, copy);
+            for (int i = 0; i < n; i++)
+            {
+                BitConverter.SingleToInt32Bits(copy[i]).Should().Be(BitConverter.SingleToInt32Bits(exact[i]), $"at {at}, sample {i}");
+            }
+        }
+    }
+
+    [Fact]
     public void The_Curve_Is_Flat_Outside_Its_Knots_And_Linear_Between_Them()
     {
         int segment = 0;

@@ -341,8 +341,9 @@ internal sealed class BlockTracker
             for (int b = 0; b < Bins; b++)
             {
                 double angle = 2 * Math.PI * Hz[b] * tau;
-                _rotRe[o + b] = Math.Cos(angle);
-                _rotIm[o + b] = Math.Sin(angle);
+                (double sin, double cos) = Math.SinCos(angle);
+                _rotRe[o + b] = cos;
+                _rotIm[o + b] = sin;
             }
         }
 
@@ -413,8 +414,9 @@ internal sealed class BlockTracker
                 for (int b = 0; b < Bins; b++)
                 {
                     double angle = -2 * Math.PI * Hz[b] * tau;
-                    double rr = Math.Cos(angle);
-                    double ri = Math.Sin(angle);
+                    (double sin, double cos) = Math.SinCos(angle);
+                    double rr = cos;
+                    double ri = sin;
                     _rotRe[o + b] = rr;
                     _rotIm[o + b] = -ri;
                     double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);

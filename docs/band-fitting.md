@@ -44,7 +44,7 @@ The present openings limit how far the rule can climb. A 2 kHz path's probe reac
 
 ### The simulator proof
 
-`WideningSwitchTests` (gated, `SM_MASK_GATE=1`) runs two stations with steady traffic both ways over seeds 1 to 8. Station 2's receiver starts behind a fourth-order low-pass at 1.5 kHz, which the band rule learns as 2 kHz; at 90 s it is replaced by a path level to 2 kHz and 10 dB down at 8 kHz. A second case keeps a brick wall just above 2.5 kHz all run, and a third is two wide radios; these run 240 s with the payload-band openings hidden, so every burst opens wider. A fourth case is the same switched path with the capability on and the new openings in use, and runs 360 s: the one-a-minute probes widen it to 3 kHz after the switch.
+`WideningSwitchTests` (gated, `SM_MASK_GATE=1`) runs two stations with steady traffic both ways over seeds 1 to 8. Station 2's receiver starts behind a fourth-order low-pass at 1.5 kHz, which the band rule learns as 2 kHz; at 90 s it is replaced by a path level to 2 kHz and 10 dB down at 8 kHz. A second case keeps a brick wall just above 2.5 kHz all run, and a third is two wide radios; these run 240 s with the payload-band openings hidden, so every burst opens wider. The capable pair's probe is `WideningProbeTests`: a seeded 4 kHz band sends the older full-band opening on the first burst of the minute and the payload-band one on the next. The switched, cliff and wide cases keep the capability hidden so every burst uses the older opening.
 
 | Case, 8 seeds | Band before 90 s | Band at the end | Rate before to after | Changes recorded |
 |---|---|---|---|---|

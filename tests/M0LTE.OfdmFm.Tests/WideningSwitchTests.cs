@@ -11,8 +11,6 @@ public class WideningSwitchTests
     private const double SwitchAt = 90.0;
     private const double Until = 240.0;
 
-    /// <summary>The capable pair needs three probes after the switch, one a minute, before the band can widen.</summary>
-    private const double CapableUntil = 360.0;
     private const double SendFrom = 6.0;
 
     /// <summary>A receiver's passband that learns 2 kHz: a fourth-order low-pass at 1.5 kHz.</summary>
@@ -34,10 +32,6 @@ public class WideningSwitchTests
 
         /// <summary>Two wide radios, no curve at all.</summary>
         Wide,
-
-        /// <summary>Two capable radios on the filtered and then flat path, with the payload-band openings in use: the
-        /// older, wider opening must still probe the band above so that it can widen.</summary>
-        Capable,
     }
 
     private sealed record Run(Case Case, int Seed, double[] Band, double[] Rate);
@@ -47,21 +41,10 @@ public class WideningSwitchTests
         var rig = new SimRig(2, seed: seed);
 
         // The widening rule reads the carriers above the payload from an opening that reaches there. A payload-band opening
-        // does not (it stops at the payload's own top), so a capable pair sends the older, wider opening as a probe now and
-        // then (Station.Send's OpeningFor and LinkAdaptation.TakeWidenProbe); the cases below without the capability exercise
-        // the rule on every burst, which is what a neighbour without the bit is sent.
-        if (kind != Case.Capable)
-        {
-            rig.Stations[0].PayloadBandOpeningUnadvertised = true;
-            rig.Stations[1].PayloadBandOpeningUnadvertised = true;
-        }
-        else
-        {
-            // Seed the capability directly, so the pair is capable before the first burst and the traffic pattern stays what the other cases run.
-            int word = CapabilityFlags.MeasuresSoundings | CapabilityFlags.PayloadBandOpening;
-            rig.Stations[0].Adaptation.NoteCapabilityForTest(2, word, 0.0);
-            rig.Stations[1].Adaptation.NoteCapabilityForTest(1, word, 0.0);
-        }
+        // does not, so a capable pair probes with the older, wider opening (WideningProbeTests); these cases hide the
+        // capability so every burst is on the older opening, which is what a neighbour without the bit is sent.
+        rig.Stations[0].PayloadBandOpeningUnadvertised = true;
+        rig.Stations[1].PayloadBandOpeningUnadvertised = true;
 
         if (kind == Case.Switched)
         {
@@ -72,11 +55,10 @@ public class WideningSwitchTests
             rig.Nodes[1].SetReceiveCurve(Cliff);
         }
 
-        int until = kind == Case.Capable ? (int)CapableUntil : (int)Until;
-        var band = new double[until + 1];
-        var rate = new double[until + 1];
+        var band = new double[(int)Until + 1];
+        var rate = new double[(int)Until + 1];
         int tag = 0;
-        for (int t = 0; t <= until; t++)
+        for (int t = 0; t <= (int)Until; t++)
         {
             if (t == (int)SwitchAt && kind == Case.Switched)
             {
@@ -169,29 +151,6 @@ public class WideningSwitchTests
             for (int t = 40; t < run.Band.Length; t++)
             {
                 run.Band[t].Should().Be(2000, $"seed {seed}: the cliff is not within the widening rule's reach");
-            }
-        }
-    }
-
-    [Fact]
-    public void A_Capable_Pair_Widens_On_The_Older_Opening_Probe()
-    {
-        Hostile.Gate();
-        for (int seed = 1; seed <= 8; seed++)
-        {
-            Run run = Play(Case.Capable, seed);
-            Say(run);
-            for (int t = 40; t < (int)SwitchAt; t++)
-            {
-                run.Band[t].Should().Be(2000, $"seed {seed}: the filtered path is learned as 2 kHz by 40 s");
-            }
-
-            int widenedAt = Array.FindIndex(run.Band, (int)SwitchAt, b => b == 3000);
-            widenedAt.Should().BeGreaterThanOrEqualTo(0, $"seed {seed}: the older opening's probes widen the flat path to 3 kHz");
-            widenedAt.Should().BeLessThan((int)CapableUntil - 30, $"seed {seed}: three probes a minute after the switch are enough");
-            for (int t = widenedAt; t < run.Band.Length; t++)
-            {
-                run.Band[t].Should().Be(3000, $"seed {seed}: once widened to 3 kHz it does not go back");
             }
         }
     }

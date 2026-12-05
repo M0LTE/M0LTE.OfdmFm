@@ -12,7 +12,7 @@ public class OpeningReachTests
 {
     private static readonly int[] Bands = [1, 2, 3];
     private static readonly int[] Rungs = [10, 20, 31];
-    private static readonly double[] Drops = [0, 9, 12, 15];
+    private static readonly double[] Drops = [0, 6, 9, 12];
 
     [Fact]
     public void Each_opening_reads_as_far_down_as_the_older_one_it_replaces()
@@ -45,7 +45,9 @@ public class OpeningReachTests
 
     private static int Run(int seed, int format, double drop, bool unadvertised)
     {
-        var rig = new SimRig(2, seed: seed);
+        // the loss baseline's two-station path: gain 0.004 against noise 0.004
+        SimRig rig = HostileScenarios.Make(2, seed, HostileScenarios.Default, false);
+        HostileScenarios.Pair(rig, 1, 2, LossScenarios.GoodPathGain);
         rig.Stations[1].PayloadBandOpeningUnadvertised = unadvertised;
         var reads = new List<(double At, FormatOpening Opening)>();
         rig.Stations[1].CandidateJudged = (index, opening, read, at) =>

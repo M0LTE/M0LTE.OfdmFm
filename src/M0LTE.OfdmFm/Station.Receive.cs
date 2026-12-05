@@ -458,7 +458,7 @@ public sealed partial class Station
         _framesSeen = _detector.FramesProcessed;
         _boundary = SampleCount;
 
-        // One frame's candidates go in by index, and at one index by the strongest correlation first: a burst rendered on one opening also matches the wider and narrower ones, but its own opening has the highest normalised peak, and reading that one first means the others are then ignored unread. Ties go by opening.
+        // One frame's candidates go in by index, and at one index by the strongest correlation first: a burst rendered on one opening also matches the wider and narrower ones. Its own opening usually has the highest normalised peak, but not always, so the order is not what keeps the openings apart: the opening-specific check and the correction in RunHeaderRead do. Ties go by opening.
         int first = _candidates.Count;
         while (_detector.TryTake(out DetectedBurst d))
         {

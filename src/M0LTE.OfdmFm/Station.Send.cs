@@ -1257,13 +1257,17 @@ public sealed partial class Station
         }
 
         FormatOpening payloadBand = StandardFormats.PayloadBandOpening(format);
-        if (allowProbe && payloadBand != legacy && _link.TakeWidenProbe(dest, now))
+        if (allowProbe && payloadBand != legacy && LegacyOpeningFits(format) && _link.TakeWidenProbe(dest, now))
         {
             return legacy;
         }
 
         return payloadBand;
     }
+
+    /// <summary>Whether the cap leaves the format's band usable on its older, wider opening. A band that fits only on its payload-band opening cannot be probed, because the wider opening would go over the cap.</summary>
+    private bool LegacyOpeningFits(int format) =>
+        !_ownLegacyTransmitLimits.Known || _ownLegacyTransmitLimits.BandUsable(StandardFormats.Describe(format).Band);
 
     private float[] RentAudio(int samples)
     {

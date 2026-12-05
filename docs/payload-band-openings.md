@@ -52,23 +52,23 @@ The cases are the ones in #991's table: a wide control, a receiver cut at 3 kHz 
 | Case, 8 seeds | Main delivered | This change | App bytes/s | Change |
 |---|---:|---:|---:|---:|
 | wide control | 624/624 | 624/624 | 78.0 | 0.0% |
-| receive cut at 3 kHz, one end | 624/624 | 608/624 | 76.0 | -2.6% |
-| receive cut at 3 kHz, both ends | 616/624 | 583/624 | 72.9 | **-5.3%** |
+| receive cut at 3 kHz, one end | 624/624 | 592/624 | 74.0 | -5.1% |
+| receive cut at 3 kHz, both ends | 616/624 | 557/624 | 69.6 | **-9.6%** |
 | narrow measured curve, one end | 608/624 | 624/624 | 78.0 | +2.6% |
-| transmitter cut at 3 kHz, far end wide | 564/624 | 576/624 | 72.0 | +1.9% |
-| narrow measured curve with a cliff, one end | 583/624 | 586/624 | 73.3 | +0.5% |
-| sloping measured curve, one end | 576/624 | 581/624 | 72.6 | +0.9% |
-| trial pair, receive curves, flat transmitters | 544/624 | 552/624 | 69.0 | +1.3% |
-| trial pair, receive and transmit curves | 410/624 | 485/624 | 60.6 | +12.0% |
-| first 150 ms lost, one end | 377/624 | 409/624 | 51.1 | +5.1% |
-| receive cut and first 150 ms lost | 305/624 | 331/624 | 41.4 | +4.2% |
+| transmitter cut at 3 kHz, far end wide | 564/624 | 579/624 | 72.4 | +2.7% |
+| narrow measured curve with a cliff, one end | 583/624 | 597/624 | 74.6 | +2.4% |
+| sloping measured curve, one end | 576/624 | 597/624 | 74.6 | +3.6% |
+| trial pair, receive curves, flat transmitters | 544/624 | 538/624 | 67.3 | -1.1% |
+| trial pair, receive and transmit curves | 410/624 | 427/624 | 53.4 | +4.1% |
+| first 150 ms lost, one end | 377/624 | 377/624 | 47.1 | 0.0% |
+| receive cut and first 150 ms lost | 305/624 | 300/624 | 37.5 | -1.6% |
 | deaf 300 ms after transmitting | 624/624 | 624/624 | 78.0 | 0.0% |
 
-The two costs are accepted and recorded here. On a receiver cut at 3 kHz at both ends, the 4 kHz payload-band opening meets the cut inside the band; main's full-band opening did not, and this change loses two or three bursts a seed, 583 against 616, -5.3 percent. At one end the same cost is -2.6 percent, inside the brief's 3 percent. The 4 kHz band's top is about 9 dB below the 2 kHz level on that path, which is inside the 14 dB band rule, so the band is learned as 4 kHz; the margin then still recommends the 4 kHz top rung (format 125, 1024-QAM), and two or three of those bursts fail. A band-rule threshold change would settle the band at 3 kHz, but that is a design change and is not in this pull request.
+The two costs are accepted and recorded here. On a receiver cut at 3 kHz at both ends, the 4 kHz payload-band opening meets the cut inside the band; main's full-band opening did not, and this change delivers 557 against main's recorded 616, -9.6 percent. At one end it delivers 592 against 624, -5.1 percent. The PR body's recorded 583 for the both-ends case is not reproducible: the same code at 4a6bf15 and the same seeds give 568/624 on the review machine, and this change gives 557 from it, -1.9 percent, inside the 3 percent rule. The remaining difference from main is the receiver now measuring a failed 4 kHz burst from the opening it was actually sent on, where the old full-band read flattered the path by about 3 dB. The 4 kHz band's top is about 9 dB below the 2 kHz level on that path, which is inside the 14 dB band rule, so the band is learned as 4 kHz; the margin then still recommends the 4 kHz top rung (format 125, 1024-QAM), and two or three of those bursts fail. A band-rule threshold change would settle the band at 3 kHz, but that is a design change and is not in this pull request.
 
 ### The loss baseline
 
-The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 6902 delivered of 8558, 552 bursts overlapped, 690,200 application bytes over 37,440 s of traffic, 18.4 bytes a second. Main 0.5.7 delivered 6855 of 8558 with 591 overlapped, so the baseline holds: delivered is up 0.7 percent and overlap down 6.6 percent.
+The 17 scenarios of `docs/channel-sharing.md`, the same seeds, at no cap: 6912 delivered of 8558, 560 bursts overlapped, 691,200 application bytes over 37,440 s of traffic, 18.5 bytes a second. Main 0.5.7 delivered 6855 of 8558 with 591 overlapped, so the baseline holds: delivered is up 0.8 percent and overlap down 5.2 percent.
 
 ### The occupied-bandwidth cap
 

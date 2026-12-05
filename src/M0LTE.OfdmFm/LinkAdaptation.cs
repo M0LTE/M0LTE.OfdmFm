@@ -1024,6 +1024,14 @@ public sealed class LinkAdaptation
         return OwnLegacyTransmitLimits.Known ? OwnLegacyTransmitLimits : OwnTransmitLimits;
     }
 
+    /// <summary>Records a neighbour's capability word and the moment it was heard, for a test that needs the pair capable before any traffic.</summary>
+    internal void NoteCapabilityForTest(int who, int capability, double now)
+    {
+        LinkNeighbour nb = Neighbour(who, now);
+        nb.Capability = capability;
+        nb.LastHeard = now;
+    }
+
     /// <summary>
     /// Whether a burst to <paramref name="dest"/> may use a payload-band opening: that neighbour has advertised the capability,
     /// and so has every station heard from in the last <see cref="ForgetSeconds"/>. An older third station on the channel cannot

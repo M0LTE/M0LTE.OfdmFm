@@ -55,6 +55,13 @@ public class WideningSwitchTests
             rig.Stations[0].PayloadBandOpeningUnadvertised = true;
             rig.Stations[1].PayloadBandOpeningUnadvertised = true;
         }
+        else
+        {
+            // Seed the capability directly, so the pair is capable before the first burst and the traffic pattern stays what the other cases run.
+            int word = CapabilityFlags.MeasuresSoundings | CapabilityFlags.PayloadBandOpening;
+            rig.Stations[0].Adaptation.NoteCapabilityForTest(2, word, 0.0);
+            rig.Stations[1].Adaptation.NoteCapabilityForTest(1, word, 0.0);
+        }
 
         if (kind == Case.Switched)
         {
@@ -83,7 +90,7 @@ public class WideningSwitchTests
 
                 // A capable pair can exchange the capability word only in a data burst's prelude, which is sent when a report
                 // is wanted; the cases without it do not need the word and keep the traffic as it was.
-                rig.Send(from, 3 - from, ++tag, reportWanted: kind == Case.Capable);
+                rig.Send(from, 3 - from, ++tag);
             }
 
             rig.RunTo(t);

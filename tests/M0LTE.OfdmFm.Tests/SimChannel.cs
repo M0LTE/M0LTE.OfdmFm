@@ -1174,14 +1174,15 @@ internal sealed class SimChannel
             n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, whole);
 
             // The opening is the widest window of a burst: the cap must hold over it too. Its length is the format's opening shape.
-            int format = n.ModemSent.Count > modemSentBefore ? n.ModemSent[^1].Format : StandardFormats.FirstContact;
             int lead = BurstRenderer.DefaultLeadSamples;
-            int opening = StandardFormats.OpeningSymbols(format) * BurstRenderer.SymbolSamples;
+            int opening = HeaderReader.OpeningSamples(n.Station.LastSentOpening);
+            double openingKhz = 0;
             if (lead + opening <= samples.Length)
             {
-                double openingKhz = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0, lead, opening);
+                openingKhz = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0, lead, opening);
                 n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, openingKhz);
             }
+
         }
 
         if (n.IdentificationTailSamples > 0 && n.ModemSent.Count > modemSentBefore && n.ModemSent[^1].Kind == ModemSentKind.Identification)

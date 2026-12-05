@@ -85,6 +85,9 @@ public sealed partial class Station
     /// and does not search for the new openings, so a neighbour sends it the older ones and the widening rule can be
     /// exercised on them. Not for a host.
     /// </summary>
+    /// <summary>The opening of the burst that last went on air: the data, report, announcement or identification opening the station actually rendered. The cap proof measures the burst's opening window with it.</summary>
+    internal FormatOpening LastSentOpening { get; private set; }
+
     internal bool PayloadBandOpeningUnadvertised
     {
         get => _payloadBandOpeningUnadvertised;
@@ -126,7 +129,19 @@ public sealed partial class Station
     /// for no gain. Identification and calibration still carry the station's own word, with the flag, because they are not
     /// per path and are what tells a listener that this station can tune at all.
     /// </summary>
-    private int CapabilityForPrelude => CapabilityWordOverride ?? CapabilityWord;
+    private int CapabilityForPrelude
+    {
+        get
+        {
+            int word = CapabilityWordOverride ?? CapabilityWord;
+            if (PayloadBandOpeningUnadvertised || TransmitLimitsIgnored)
+            {
+                word &= ~CapabilityFlags.PayloadBandOpening;
+            }
+
+            return word;
+        }
+    }
 
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
@@ -1289,6 +1304,7 @@ public sealed partial class Station
 
         _burst.Started = true;
         _burst.StartedAt = sampleIndex;
+        LastSentOpening = _burst.Opening;
         if (_burst.CalibrationStation != 0)
         {
             // The Calibration item is on the air: the sender no longer owes it.

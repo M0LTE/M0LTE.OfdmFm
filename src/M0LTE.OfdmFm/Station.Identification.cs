@@ -35,6 +35,7 @@ public sealed partial class Station
     private bool _transmittedYet;
     private ChannelAccess.Request? _identRequest;
     private float[]? _identAudio;
+    private FormatOpening _identOpening;
     private bool _identBuilt;
     private long _identificationsDue;
     private long _identificationsSent;
@@ -257,6 +258,7 @@ public sealed partial class Station
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio, opening);
         _identAudio = audio;
+        _identOpening = opening;
         _identBuilt = true;
         request.Samples = audio.AsMemory(0, total);
         request.Modem = new ModemSentEvent(ModemSentKind.Identification, format);
@@ -267,6 +269,7 @@ public sealed partial class Station
     private void OnIdentificationBurstStarted(long sampleIndex)
     {
         _lastIdentStart = sampleIndex;
+        LastSentOpening = _identOpening;
         _identOwed = false;
         _identificationsSent++;
         if (WantsFlow())

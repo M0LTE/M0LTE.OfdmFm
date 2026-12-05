@@ -165,7 +165,6 @@ public sealed class PayloadReceiver
     public PayloadReceiver()
     {
         RealFft.Prepare();
-        for (int o = 0; o < 3; o++)
         for (int o = 0; o < OpeningShapes.Count; o++)
         {
             int nb = HeaderReader.OpeningCarriers((FormatOpening)o);

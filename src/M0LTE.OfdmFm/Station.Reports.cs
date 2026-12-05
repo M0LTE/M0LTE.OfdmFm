@@ -60,6 +60,7 @@ public sealed partial class Station
         public OwedKind Kind;
         public int Recommended;
         public long Since;
+        public FormatOpening Opening;
 
         /// <summary>For a query: how many queries have been sent to this neighbour.</summary>
         public int Attempt;
@@ -712,6 +713,7 @@ public sealed partial class Station
         _report.Announcement = false;
         _report.Dest = dest;
         _report.Kind = slot.Kind;
+        _report.Opening = opening;
         _report.Recommended = format;
         _report.Since = slot.BurstEnd;
         _report.Name = slot.Name;
@@ -780,6 +782,7 @@ public sealed partial class Station
         _report.AnnounceKey = a.Key;
         _report.Dest = a.Station;
         _report.Kind = OwedKind.Drop;
+        _report.Opening = opening;
         _report.Audio = audio;
         _report.Length = total;
         request.Samples = audio.AsMemory(0, total);
@@ -795,6 +798,7 @@ public sealed partial class Station
     private void OnReportBurstStarted()
     {
         _report.Started = true;
+        LastSentOpening = _report.Opening;
         if (_report.CalibrationStation != 0)
         {
             _calibrationOwed.Remove(_report.CalibrationStation);

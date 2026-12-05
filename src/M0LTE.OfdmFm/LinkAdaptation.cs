@@ -974,7 +974,7 @@ public sealed class LinkAdaptation
     public LinkChoice Choose(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int n, bool wanted) = ChooseBeforeSilences(nb, now);
+        (int n, bool wanted) = ChooseBeforeSilences(dest, nb, now);
         if (nb.Silences >= 3)
         {
             n = StandardFormats.FirstContact;
@@ -985,7 +985,7 @@ public sealed class LinkAdaptation
         }
 
         // a band the station's own cap does not fit at drive 0 is not used: step down to one it does use. Its drive is clamped at rendering.
-        n = WithinOwnBands(n, OwnLimitsFor(nb));
+        n = WithinOwnBands(n, OwnLimitsFor(dest, nb, now));
 
         // asking costs the far end a fifth of a second; it is worth it when nothing has come back from them lately
         return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2);
@@ -1010,9 +1010,11 @@ public sealed class LinkAdaptation
     /// has it, otherwise the older opening's. A neighbour whose capability word has not been heard is assumed to have none,
     /// which is always safe.
     /// </summary>
-    private TransmitLimits OwnLimitsFor(LinkNeighbour nb)
+    private TransmitLimits OwnLimitsFor(int dest, LinkNeighbour nb, double now)
     {
-        if (nb.Capability is int cap && (cap & CapabilityFlags.PayloadBandOpening) != 0)
+        // The same test the opening choice uses: when an older third station has been heard the burst will be sent on the
+        // older, wider opening, so the limits must be that set even though this neighbour has the bit.
+        if (dest != 0 && PayloadBandUsable(dest, now))
         {
             return OwnTransmitLimits;
         }
@@ -1080,11 +1082,11 @@ public sealed class LinkAdaptation
     internal bool SilencesSlowNext(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int before, _) = ChooseBeforeSilences(nb, now);
+        (int before, _) = ChooseBeforeSilences(dest, nb, now);
         return StandardFormats.Rate(Choose(dest, now).Format) < StandardFormats.Rate(before);
     }
 
-    private (int Format, bool Wanted) ChooseBeforeSilences(LinkNeighbour nb, double now)
+    private (int Format, bool Wanted) ChooseBeforeSilences(int dest, LinkNeighbour nb, double now)
     {
         int? own = null;
         if (nb.Recommended is int recommended)
@@ -1094,7 +1096,7 @@ public sealed class LinkAdaptation
         else if (BuildProfile(nb))
         {
             // what this station would recommend for the opposite direction, taken as a guess at this one, within what it may itself transmit
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnLimitsFor(nb)), Caution);
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnLimitsFor(dest, nb, now)), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;

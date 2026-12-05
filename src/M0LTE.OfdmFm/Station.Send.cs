@@ -1262,7 +1262,7 @@ public sealed partial class Station
     /// band is below 8 kHz a data burst a minute carries the older, wider opening instead, as a widening probe: a
     /// payload-band opening never reaches above the payload, so without it the band could never widen back.
     /// </summary>
-    private FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true, bool allowPayloadBand = true)
+    internal FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true, bool allowPayloadBand = true)
     {
         FormatOpening legacy = StandardFormats.Describe(format).Opening;
         if (dest == 0 || _payloadBandOpeningUnadvertised || TransmitLimitsIgnored || !_link.PayloadBandUsable(dest, now))
@@ -1282,10 +1282,13 @@ public sealed partial class Station
         // The 2 kHz and 1 kHz payload-band openings have the least header redundancy: 308 and 204 coded bits, against 480 and
         // 336 on the 3 kHz and 1.5 kHz openings they replace. On a path that is merely weak, the wider legacy opening reaches
         // further (step-12db: main's 4.17 kbit/s bursts on the 3 kHz opening read at 13 dB where the 2 kHz one did not). They
-        // are used only when the path itself has been measured cut inside the legacy opening's band, where that opening would
-        // lose carriers; otherwise the legacy opening is within the path and carries more header.
+        // are used only when our own transmissions are cut inside the legacy opening's band, where that opening would lose
+        // carriers. What this station measures is the path from the neighbour to it, the other direction, so a cut there says
+        // nothing about our burst: the rule needs both. The band measured from the neighbour's bursts must be cut, and the
+        // format the neighbour last told us to send, which is the neighbour's reading of our direction, must be in the cut band
+        // too. A path cut in one direction only keeps the legacy opening in the other.
         int legacyBand = legacy == FormatOpening.Full ? 0 : legacy == FormatOpening.UpTo3000Hz ? 4 : 6;
-        if (StandardFormats.Describe(format).Band >= 5 && _link.BandTopFor(dest) <= legacyBand && LegacyOpeningFits(format))
+        if (StandardFormats.Describe(format).Band >= 5 && !(_link.BandTopFor(dest) > legacyBand && _link.ToldBandFor(dest) > legacyBand) && LegacyOpeningFits(format))
         {
             return legacy;
         }

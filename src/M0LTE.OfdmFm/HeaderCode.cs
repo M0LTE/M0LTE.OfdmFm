@@ -198,7 +198,7 @@ internal static class HeaderCode
 
         // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols. The three prototype
         // openings are 666, 480 and 336; each payload-band opening has its own count (the 1 kHz one 204, the 2 kHz one
-        // 308, the 4 kHz one 648, the 5 kHz one 410 and the 6.5 kHz one 538).
+        // 308, the 4 kHz one 648, the 5 kHz one 820 and the 6.5 kHz one 1076).
         var plans = new Plan[OpeningShapes.Count];
         for (int p = 0; p < plans.Length; p++)
         {

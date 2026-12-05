@@ -1764,7 +1764,7 @@ public sealed partial class Station
                 BurstRoomFor(StandardFormats.FirstContact, located: true, withFor: false), first.Typical, first.Upper, path);
         }
 
-        FormatOpening opening = _link.PayloadBandUsable(who, now) ? StandardFormats.PayloadBandOpening(chosen) : StandardFormats.Describe(chosen).Opening;
+        FormatOpening opening = OpeningFor(chosen, who, now, allowProbe: false);
         (double Typical, double Upper) waits = ReplyWaitsFor(chosen, opening);
 
         bool known = knowledge != LinkKnowledge.FirstContact;

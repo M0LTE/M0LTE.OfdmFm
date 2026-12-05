@@ -223,3 +223,49 @@ public class UnlikeRadioDeafnessTests
         }
     }
 }
+
+/// <summary>
+/// The 2 kHz and 1 kHz payload-band openings are for a path cut in the direction the burst travels. A receiver cut at 2 kHz at one end only is a cut in one direction: the station
+/// that hears the cut path measures it, but its own transmissions go to a wide receiver. The old rule read the measured band as the band of the station's own transmissions.
+/// </summary>
+public class UnlikeRadioOpeningDirectionTests
+{
+    [Theory]
+    [InlineData(UnlikeCase.ReceiveCut2kStation2)]
+    [InlineData(UnlikeCase.ReceiveCut2kStation1)]
+    public void A_receiver_cut_at_2_kHz_at_one_end_is_not_a_reason_for_the_2_kHz_opening_in_either_direction(UnlikeCase kind)
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(kind);
+
+        foreach (UnlikeRun run in runs)
+        {
+            Hostile.Say($"# narrow openings sent, {UnlikeRadioCase.Name(kind)}, seed {run.Seed}: station 1 {run.NarrowOpeningsOne}, station 2 {run.NarrowOpeningsTwo}");
+            run.NarrowOpeningsOne.Should().Be(0, $"seed {run.Seed}: station 1 sends no 2 kHz or 1 kHz opening when only one receiver is cut");
+            run.NarrowOpeningsTwo.Should().Be(0, $"seed {run.Seed}: station 2 sends no 2 kHz or 1 kHz opening when only one receiver is cut");
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+            run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+}
+
+/// <summary>A receiver 7, 10 and 13 dB down above 3 kHz: the band rule's 6 dB top test narrows these where main's 14 dB test kept the wide band. The tables are the figures; only what holds everywhere is asserted.</summary>
+public class UnlikeRadioBandDipTests
+{
+    [Theory]
+    [InlineData(UnlikeCase.ReceiveDip7dB)]
+    [InlineData(UnlikeCase.ReceiveDip10dB)]
+    [InlineData(UnlikeCase.ReceiveDip13dB)]
+    public void A_step_in_the_receive_curve_is_carried(UnlikeCase kind)
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(kind);
+
+        foreach (UnlikeRun run in runs)
+        {
+            run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+            run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
+            run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
+        }
+    }
+}

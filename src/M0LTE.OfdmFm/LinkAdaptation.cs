@@ -457,7 +457,7 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// How far below the passband a band's own top may be and still count as the band the path carries, dB. Past this the band's carriers are too far down for any format in it to hold, and the margin would
-    /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
+    /// pick a narrower band anyway. 6 dB keeps a band whose top has fallen no further than any format in it can hold, and cuts a filter's stopband; a 14 dB test learned 4 kHz on a 3 kHz cut.
     /// </summary>
     private const double MaxBandDropDb = 6.0;
 
@@ -1031,6 +1031,13 @@ public sealed class LinkAdaptation
     /// </summary>
     internal int BandTopFor(int dest) =>
         dest is >= 1 and < 64 && near[dest] is LinkNeighbour nb ? nb.BandTop : 0;
+
+    /// <summary>
+    /// The band of the format <paramref name="dest"/> last told this station to send: the neighbour's reading of the path to it, the
+    /// direction this station transmits in. An index into <see cref="BandTops"/>, 0 when nothing has been told.
+    /// </summary>
+    internal int ToldBandFor(int dest) =>
+        dest is >= 1 and < 64 && near[dest] is LinkNeighbour nb && nb.ReportFormat is int told ? StandardFormats.Describe(told).Band : 0;
 
     /// <summary>Records the widest band a neighbour's path has been measured to carry, for a test that needs a cut path before any traffic.</summary>
     internal void NoteBandForTest(int who, int band, double now)

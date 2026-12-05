@@ -375,9 +375,9 @@ public class BandLearningTests
     }
 
     [Fact]
-    public void A_band_between_eight_and_fourteen_dB_does_not_flap()
+    public void A_band_between_four_and_six_dB_does_not_flap()
     {
-        // After the band has widened to 3 kHz, a path that sits 10 dB down at 4 kHz is beyond the 8 dB reach and not yet the 14 dB step that narrows. Six bursts leave it alone.
+        // After the band has widened to 3 kHz, a path that sits 5 dB down at 4 kHz is beyond the 4 dB reach and inside the 6 dB top test that narrows. Six bursts leave it alone.
         var station = new LinkAdaptation(1);
         HeardTwice(station, Profile(Edge));
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
@@ -386,16 +386,62 @@ public class BandLearningTests
         HeardDecoded(station, payload, opening, 40);
         View(station).BandTop.Should().Be(4);
 
-        // A 4 kHz format's opening is the full band, so it reaches 4 kHz; the path is 10 dB down there.
+        // A 4 kHz format's opening is the full band, so it reaches 4 kHz; the path is 5 dB down there.
         const int fourKilohertz = 3 * StandardFormats.Rungs;
-        double[] widePayload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -10) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
-        double[] wideOpening = Raw(hz => hz <= 3000 ? 0 : -10, LinkAdaptation.Footing(fourKilohertz, opening: true));
+        double[] widePayload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -5) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
+        double[] wideOpening = Raw(hz => hz <= 3000 ? 0 : -5, LinkAdaptation.Footing(fourKilohertz, opening: true));
         for (int i = 0; i < 6; i++)
         {
             station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, widePayload, 50 + i, LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, wideOpening);
         }
 
-        View(station).BandTop.Should().Be(4, "10 dB down is outside the 8 dB reach and inside the 14 dB narrowing rule");
+        View(station).BandTop.Should().Be(4, "5 dB down is outside the 4 dB reach and inside the 6 dB narrowing rule");
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(10)]
+    [InlineData(13)]
+    public void A_band_above_that_dips_7_to_13_dB_narrows_and_does_not_widen_back(int dipDb)
+    {
+        // Flat to 3 kHz, then dipDb down all the way up. The 6 dB top test takes 3 kHz as the band (main's 14 dB test carried the full band on a 7 to 13 dB dip), and the
+        // 4 dB widening reach is not met by a band that sits 7 dB or more down, so bursts that decode and measure it never widen it back: the band sticks one band narrower than
+        // main would carry. The cost is rate in the bands above 3 kHz that this path could hold at its dip; the unlike dip cases measure it.
+        var station = new LinkAdaptation(1);
+        HeardTwice(station, Profile(hz => hz <= 3000 ? 0 : -dipDb));
+        View(station).BandTop.Should().Be(4, "the band's top is more than 6 dB down, so 3 kHz is the band");
+
+        const int fourKilohertz = 3 * StandardFormats.Rungs;
+        double[] payload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -dipDb) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
+        double[] opening = Raw(hz => hz <= 3000 ? 0 : -dipDb, LinkAdaptation.Footing(fourKilohertz, opening: true));
+        for (int i = 0; i < 12; i++)
+        {
+            station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, payload, 30 + (i * 10), LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, opening);
+        }
+
+        View(station).BandTop.Should().Be(4, "a band more than 4 dB down is never within reach, however many bursts measure it");
+    }
+
+    [Fact]
+    public void A_band_above_that_dips_3_dB_widens_back()
+    {
+        var station = new LinkAdaptation(1);
+        HeardTwice(station, Profile(Edge));
+        (double[] twoPayload, double[] twoOpening) = TwoKilohertzBurst(_ => 0.0);
+        HeardDecoded(station, twoPayload, twoOpening, 20);
+        HeardDecoded(station, twoPayload, twoOpening, 30);
+        HeardDecoded(station, twoPayload, twoOpening, 40);
+        View(station).BandTop.Should().Be(4);
+
+        const int fourKilohertz = 3 * StandardFormats.Rungs;
+        double[] payload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -3) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
+        double[] opening = Raw(hz => hz <= 3000 ? 0 : -3, LinkAdaptation.Footing(fourKilohertz, opening: true));
+        for (int i = 0; i < 3; i++)
+        {
+            station.HeardDataClassified(2, 1, fourKilohertz, decoded: true, payload, 50 + i, LinkAdaptation.Footing(fourKilohertz), false, null, null, LossClass.Decoded, opening);
+        }
+
+        View(station).BandTop.Should().Be(3, "a band 3 dB down is within the 4 dB reach");
     }
 
     [Fact]

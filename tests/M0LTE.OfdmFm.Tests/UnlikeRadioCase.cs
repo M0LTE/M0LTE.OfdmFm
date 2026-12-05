@@ -41,6 +41,21 @@ public enum UnlikeCase
 
     /// <summary>Winchester's receive curve at one end; the other end wide.</summary>
     WinchesterOneEnd,
+
+    /// <summary>The receiver of station 2 passes nothing above 2 kHz; station 1 is wide.</summary>
+    ReceiveCut2kStation2,
+
+    /// <summary>The receiver of station 1 passes nothing above 2 kHz; station 2 is wide.</summary>
+    ReceiveCut2kStation1,
+
+    /// <summary>One receiver is 7 dB down above 3 kHz, flat below: the band above dips 7 dB.</summary>
+    ReceiveDip7dB,
+
+    /// <summary>One receiver is 10 dB down above 3 kHz, flat below.</summary>
+    ReceiveDip10dB,
+
+    /// <summary>One receiver is 13 dB down above 3 kHz, flat below.</summary>
+    ReceiveDip13dB,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -98,7 +113,7 @@ internal sealed record UnlikeDirection(
 }
 
 /// <summary>One case over one seed.</summary>
-internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0);
+internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0, int NarrowOpeningsOne = 0, int NarrowOpeningsTwo = 0);
 
 /// <summary>
 /// The cases of packet-net/pdn-soundmodem#978 as they are run, not as they should be. Two stations, one sample clock, a host that offers one 30 byte datagram
@@ -119,6 +134,12 @@ internal static class UnlikeRadioCase
 
     /// <summary>A receiver that passes nothing above 3 kHz: the fourth-order corner the channel already had.</summary>
     public const double Cut3k = 3000.0;
+
+    /// <summary>A receiver that passes nothing above 2 kHz.</summary>
+    public const double Cut2k = 2000.0;
+
+    /// <summary>A receiver flat to 3 kHz and <paramref name="db"/> down from 3.2 kHz up: a step in the path that is not a cut.</summary>
+    public static AudioCurve Dip(double db) => new((0, 0), (3000, 0), (3200, -db), (9000, -db), (12000, -db));
 
     /// <summary>The trial's FT-450D at Reading, measured from its receiver's hiss, dB relative to 1 kHz.</summary>
     public static readonly AudioCurve ReadingCurve = new(
@@ -180,6 +201,21 @@ internal static class UnlikeRadioCase
             case UnlikeCase.WinchesterOneEnd:
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
                 break;
+            case UnlikeCase.ReceiveCut2kStation2:
+                rig.Nodes[1].ReceiveLowPassHz = Cut2k;
+                break;
+            case UnlikeCase.ReceiveCut2kStation1:
+                rig.Nodes[0].ReceiveLowPassHz = Cut2k;
+                break;
+            case UnlikeCase.ReceiveDip7dB:
+                rig.Nodes[1].ReceiveCurve = Dip(7);
+                break;
+            case UnlikeCase.ReceiveDip10dB:
+                rig.Nodes[1].ReceiveCurve = Dip(10);
+                break;
+            case UnlikeCase.ReceiveDip13dB:
+                rig.Nodes[1].ReceiveCurve = Dip(13);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
@@ -218,13 +254,22 @@ internal static class UnlikeRadioCase
         }
 
         var trace = new List<string>();
+        var narrowOpenings = new int[2];
         // Flow is what the table needs; SM_UNLIKE_DETAIL=1 keeps every line, for quoting a rate decision when the figures move.
         bool detail = Environment.GetEnvironmentVariable("SM_UNLIKE_DETAIL") == "1";
         for (int i = 0; i < 2; i++)
         {
             string name = $"S{i + 1}";
             rig.Stations[i].TraceLevel = detail ? TraceLevel.Detail : TraceLevel.Flow;
-            rig.Stations[i].Trace += e => trace.Add($"{name} {e}");
+            int index = i;
+            rig.Stations[i].Trace += e =>
+            {
+                trace.Add($"{name} {e}");
+                if (e.Text.StartsWith("Sent ", StringComparison.Ordinal) && (e.Text.Contains(", opening up to 2 kHz", StringComparison.Ordinal) || e.Text.Contains(", opening up to 1 kHz", StringComparison.Ordinal)))
+                {
+                    narrowOpenings[index]++;
+                }
+            };
         }
 
         var offered = new Dictionary<int, bool>[2];
@@ -274,7 +319,9 @@ internal static class UnlikeRadioCase
             rig.Nodes[0].PeakOccupiedBandwidthKhz,
             rig.Nodes[1].PeakOccupiedBandwidthKhz,
             rig.Nodes[0].PeakOccupiedWindowKhz,
-            rig.Nodes[1].PeakOccupiedWindowKhz);
+            rig.Nodes[1].PeakOccupiedWindowKhz,
+            narrowOpenings[0],
+            narrowOpenings[1]);
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)
@@ -420,6 +467,11 @@ internal static class UnlikeRadioCase
         UnlikeCase.TrialReadingWinchesterShaped => "trial pair, receive and transmit curves",
         UnlikeCase.ReadingOneEnd => "Reading receive curve, one end",
         UnlikeCase.WinchesterOneEnd => "Winchester receive curve, one end",
+        UnlikeCase.ReceiveCut2kStation2 => "receive cut at 2 kHz, station 2 only",
+        UnlikeCase.ReceiveCut2kStation1 => "receive cut at 2 kHz, station 1 only",
+        UnlikeCase.ReceiveDip7dB => "receive 7 dB down above 3 kHz, one end",
+        UnlikeCase.ReceiveDip10dB => "receive 10 dB down above 3 kHz, one end",
+        UnlikeCase.ReceiveDip13dB => "receive 13 dB down above 3 kHz, one end",
         _ => kind.ToString(),
     };
 }

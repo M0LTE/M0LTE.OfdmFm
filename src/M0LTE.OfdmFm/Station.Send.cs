@@ -109,12 +109,7 @@ public sealed partial class Station
     {
         get
         {
-            int word = CapabilityWordOverride ?? CapabilityWord;
-            if (DriveEnabled)
-            {
-                word |= CalibrationCodec.FeatureTuning;
-            }
-
+            int word = CapabilityWordOverride ?? (CapabilityWord | (DriveEnabled ? CalibrationCodec.FeatureTuning : 0));
             if (PayloadBandOpeningUnadvertised || TransmitLimitsIgnored)
             {
                 word &= ~CapabilityFlags.PayloadBandOpening;

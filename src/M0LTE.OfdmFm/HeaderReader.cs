@@ -26,16 +26,15 @@ public sealed class HeaderReader
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
-    private const int MaxOpeningSymbols = 9;
+    private const int MaxOpeningSymbols = OpeningShapes.MaxSymbols;
     private const int MaxHeaderSymbols = 3;
-    private const int MaxCodedBits = 666;
+    private const int MaxCodedBits = OpeningShapes.MaxHeaderCodedBits;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();
-    private static readonly OpeningShape[] Shapes = BuildShapes();
 
     private readonly OpeningTransform _transform = new(MaxOpeningSymbols);
-    private readonly QuadraticSmoother[] _smoothers = new QuadraticSmoother[3];
+    private readonly QuadraticSmoother[] _smoothers = new QuadraticSmoother[OpeningShapes.Count];
     private readonly RunningMedian _median = new(MedianHalf);
     private readonly double[] _rawRe = new double[BurstRenderer.Carriers];
     private readonly double[] _rawIm = new double[BurstRenderer.Carriers];
@@ -63,9 +62,9 @@ public sealed class HeaderReader
     /// <summary>Makes a reader with every buffer it needs.</summary>
     public HeaderReader()
     {
-        for (int i = 0; i < Shapes.Length; i++)
+        for (int i = 0; i < OpeningShapes.Count; i++)
         {
-            _smoothers[i] = new QuadraticSmoother(Shapes[i].Carriers, SmoothHalf);
+            _smoothers[i] = new QuadraticSmoother(OpeningShapes.Carriers((FormatOpening)i), SmoothHalf);
         }
     }
 
@@ -92,7 +91,7 @@ public sealed class HeaderReader
     /// Reads the header of the burst whose first training sample is <paramref name="start"/> in the capture. False when the
     /// capture does not hold the opening from there (nothing is computed then) or when the header's check fails; true with
     /// the fields otherwise, including a header of a version this code does not know (as
-    /// <see cref="BurstHeaderCodec.TryRead"/> reports it). The header's own check is the gate, as in the prototype: a
+    /// <see cref="BurstHeaderCodec.TryRead(ReadOnlySpan{byte}, out BurstHeader)"/> reports it). The header's own check is the gate, as in the prototype: a
     /// header whose check passes is accepted whether or not the code converged (<see cref="Converged"/> says which), since
     /// the 51 bits can be right while some parity is not. The intermediates stay readable either way once the opening was
     /// long enough.
@@ -124,7 +123,7 @@ public sealed class HeaderReader
 
         _valid = true;
         _converged = HeaderCode.TryDecode(opening, _soft.AsSpan(0, coded), _bits);
-        return BurstHeaderCodec.TryRead(_bits, out header);
+        return BurstHeaderCodec.TryRead(_bits, opening, out header);
     }
 
     /// <summary>The opening of the last read; meaningful when <see cref="HasResult"/>.</summary>
@@ -167,15 +166,8 @@ public sealed class HeaderReader
     /// <summary>The soft values handed to the header code (positive meaning 0), all header symbols, two per carrier, in-phase first.</summary>
     internal ReadOnlySpan<float> SoftValues => _valid ? _soft.AsSpan(0, ShapeOf(_opening).HeaderSymbols * 2 * ShapeOf(_opening).Carriers) : default;
 
-    private static OpeningShape ShapeOf(FormatOpening opening)
-    {
-        if ((uint)opening >= (uint)Shapes.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(opening));
-        }
-
-        return Shapes[(int)opening];
-    }
+    private static OpeningShape ShapeOf(FormatOpening opening) =>
+        new(OpeningShapes.TrainingSymbolCount(opening), OpeningShapes.HeaderSymbolCount(opening), OpeningShapes.Carriers(opening));
 
     // The channel from the training symbols alone, and the noise from what they leave over.
     private void EstimateChannel(OpeningShape s)
@@ -348,29 +340,6 @@ public sealed class HeaderReader
         }
 
         return ladder;
-    }
-
-    private static OpeningShape[] BuildShapes()
-    {
-        var shapes = new OpeningShape[3];
-        double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
-        int[] training = [1, 3, 6];
-        int[] headerSymbols = [1, 2, 3];
-        for (int o = 0; o < shapes.Length; o++)
-        {
-            int carriers = 0;
-            for (int k = 0; k < BurstRenderer.Carriers; k++)
-            {
-                if ((BurstRenderer.FirstBin + k) * 48000.0 / BurstRenderer.FftSize <= tops[o])
-                {
-                    carriers++;
-                }
-            }
-
-            shapes[o] = new OpeningShape(training[o], headerSymbols[o], carriers);
-        }
-
-        return shapes;
     }
 
     private readonly record struct OpeningShape(int Training, int HeaderSymbols, int Carriers);

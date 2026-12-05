@@ -551,11 +551,12 @@ public sealed partial class Station
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int burstNumber = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = StandardFormats.Describe(format).Opening;
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, burstNumber), _payload.AsSpan(0, length), audio);
+        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, burstNumber), _payload.AsSpan(0, length), audio, opening);
         _clashAudio = audio;
         _clashBuilt = true;
         _clashNumber = number;

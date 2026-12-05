@@ -80,6 +80,12 @@ namespace M0LTE.OfdmFm
         public int SamplesFor(int format, int payloadSymbols) { }
         public int SoundingSamples(int steps) { }
     }
+    public static class CapabilityFlags
+    {
+        public const int MeasuresSoundings = 1;
+        public const int PayloadBandOpening = 4;
+        public const int Tuning = 2;
+    }
     public readonly struct ChannelBusyEvent : System.IEquatable<M0LTE.OfdmFm.ChannelBusyEvent>
     {
         public ChannelBusyEvent(bool Busy) { }
@@ -161,6 +167,11 @@ namespace M0LTE.OfdmFm
         Full = 0,
         UpTo3000Hz = 1,
         UpTo1500Hz = 2,
+        UpTo1000Hz = 3,
+        UpTo2000Hz = 4,
+        UpTo4000Hz = 5,
+        UpTo5000Hz = 6,
+        UpTo6500Hz = 7,
     }
     public readonly struct FormatSpec
     {

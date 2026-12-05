@@ -76,7 +76,30 @@ public sealed partial class Station
     }
 
     /// <summary>The capability word this station advertises: revision 0 of the format list in the top four bits, and the "measures soundings" flag. Sent in the prelude whenever "report wanted" is, and in every identification burst.</summary>
-    internal const int CapabilityWord = CapabilityFlags;
+    internal const int CapabilityWord = AdvertisedCapabilityFlags;
+
+    private bool _payloadBandOpeningUnadvertised;
+
+    /// <summary>
+    /// A test's seam that makes the station behave as one built before the payload-band opening: it does not set that bit
+    /// and does not search for the new openings, so a neighbour sends it the older ones and the widening rule can be
+    /// exercised on them. Not for a host.
+    /// </summary>
+    /// <summary>The opening of the burst that last went on air: the data, report, announcement or identification opening the station actually rendered. The cap proof measures the burst's opening window with it.</summary>
+    internal FormatOpening LastSentOpening { get; private set; }
+
+    internal bool PayloadBandOpeningUnadvertised
+    {
+        get => _payloadBandOpeningUnadvertised;
+        set
+        {
+            _payloadBandOpeningUnadvertised = value;
+            UpdatePayloadBandOpeningSearch();
+        }
+    }
+
+    private void UpdatePayloadBandOpeningSearch() =>
+        _detector.PayloadBandOpenings = !(_payloadBandOpeningUnadvertised || TransmitLimitsIgnored);
 
     /// <summary>A test's seam: the word to send instead of <see cref="CapabilityWord"/>, for a station built before a flag existed. Null by default.</summary>
     internal int? CapabilityWordOverride { get; set; }
@@ -85,7 +108,19 @@ public sealed partial class Station
     /// The capability word actually sent: the override a test gave, or this station's own, with the tuning flag only while the
     /// drive is on. Off, the word is exactly the one 0.5.7 sent, so the air is unchanged.
     /// </summary>
-    private int CapabilitySent => CapabilityWordOverride ?? (CapabilityWord | (DriveEnabled ? CalibrationCodec.FeatureTuning : 0));
+    private int CapabilitySent
+    {
+        get
+        {
+            int word = CapabilityWordOverride ?? (CapabilityWord | (DriveEnabled ? CalibrationCodec.FeatureTuning : 0));
+            if (PayloadBandOpeningUnadvertised || TransmitLimitsIgnored)
+            {
+                word &= ~CapabilityFlags.PayloadBandOpening;
+            }
+
+            return word;
+        }
+    }
 
     /// <summary>
     /// The capability word a data prelude carries. It never advertises tuning: the Tune item
@@ -94,7 +129,19 @@ public sealed partial class Station
     /// for no gain. Identification and calibration still carry the station's own word, with the flag, because they are not
     /// per path and are what tells a listener that this station can tune at all.
     /// </summary>
-    private int CapabilityForPrelude => CapabilityWordOverride ?? CapabilityWord;
+    private int CapabilityForPrelude
+    {
+        get
+        {
+            int word = CapabilityWordOverride ?? CapabilityWord;
+            if (PayloadBandOpeningUnadvertised || TransmitLimitsIgnored)
+            {
+                word &= ~CapabilityFlags.PayloadBandOpening;
+            }
+
+            return word;
+        }
+    }
 
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
@@ -208,6 +255,7 @@ public sealed partial class Station
         /// <summary>The address the datagrams are for.</summary>
         public AddressQueue? Queue;
         public int Format;
+        public FormatOpening Opening;
         public int BurstNumber;
         public bool AskedReport;
         public bool Started;
@@ -877,9 +925,13 @@ public sealed partial class Station
         return symbols;
     }
 
-    /// <summary>The airtime of a full burst at <paramref name="format"/>: its lead-in and opening and the payload symbols the ceiling allows, seconds. The link's reply-wait figure is built for this burst, which changes only when the format does.</summary>
+    /// <summary>The airtime of a full burst at <paramref name="format"/>: its lead-in and opening and the payload symbols the ceiling allows, seconds. The link's reply-wait figure is built for this burst, which changes when the format or the opening does.</summary>
     internal static double FullBurstAirtimeSeconds(int format) =>
-        (BurstRenderer.DefaultLeadSamples + ((StandardFormats.OpeningSymbols(format) + CeilingSymbolsFor(format)) * BurstRenderer.SymbolSamples)) / (double)SampleRate;
+        FullBurstAirtimeSeconds(format, StandardFormats.Describe(format).Opening);
+
+    /// <summary>As <see cref="FullBurstAirtimeSeconds(int)"/> for the opening the burst will actually use; a payload-band opening can be a symbol longer or shorter than the format's older one.</summary>
+    internal static double FullBurstAirtimeSeconds(int format, FormatOpening opening) =>
+        (BurstRenderer.DefaultLeadSamples + ((OpeningShapes.Symbols(opening) + CeilingSymbolsFor(format)) * BurstRenderer.SymbolSamples)) / (double)SampleRate;
 
     private bool TryBuild(AddressQueue q, ChannelAccess.Request request, double now)
     {
@@ -1081,6 +1133,11 @@ public sealed partial class Station
         }
 
         PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
+        if (includeTransmit && TryWriteTransmit(out _))
+        {
+            // Beside the capability word: this station's own limits and calibrated deviation, so that the far end recommends nothing this station will not use.
+            _addressItems[itemCount++] = new ExtensionItem(CalibrationCodec.TransmitTag, _transmitItemValue);
+        }
         if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
@@ -1117,11 +1174,12 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = OpeningFor(format, dest, now);
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
-        _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
+        ClampRenderer(format, opening);
+        _renderer.RenderData(header, _payload.AsSpan(0, length), audio, opening);
         Array.Clear(_pack, 0, _burst.Items.Count);
         if (dest != 0)
         {
@@ -1136,6 +1194,7 @@ public sealed partial class Station
         _burst.Dest = dest;
         _burst.Queue = q;
         _burst.Format = format;
+        _burst.Opening = opening;
         _burst.BurstNumber = number;
         _burst.AskedReport = !everyone && wanted;
         _burst.Started = false;
@@ -1196,6 +1255,56 @@ public sealed partial class Station
     }
 
 
+    /// <summary>
+    /// The opening a burst of <paramref name="format"/> to <paramref name="dest"/> uses: the payload-band one when the
+    /// neighbour has said it has it and every station heard in the last ten minutes has too, otherwise the format's older
+    /// one. A burst to everyone keeps the older opening, as first contact and identification always do. While the learned
+    /// band is below 8 kHz a data burst a minute carries the older, wider opening instead, as a widening probe: a
+    /// payload-band opening never reaches above the payload, so without it the band could never widen back.
+    /// </summary>
+    internal FormatOpening OpeningFor(int format, int dest, double now, bool allowProbe = true, bool allowPayloadBand = true)
+    {
+        FormatOpening legacy = StandardFormats.Describe(format).Opening;
+        if (dest == 0 || _payloadBandOpeningUnadvertised || TransmitLimitsIgnored || !_link.PayloadBandUsable(dest, now))
+        {
+            return legacy;
+        }
+
+        FormatOpening payloadBand = StandardFormats.PayloadBandOpening(format);
+
+        // A report prefers the older opening, but only when the cap leaves it legal. A capped station whose older opening is
+        // too wide must report on the payload-band opening, which is inside its cap.
+        if (!allowPayloadBand && LegacyOpeningFits(format))
+        {
+            return legacy;
+        }
+
+        // The 2 kHz and 1 kHz payload-band openings have the least header redundancy: 308 and 204 coded bits, against 480 and
+        // 336 on the 3 kHz and 1.5 kHz openings they replace. On a path that is merely weak, the wider legacy opening reaches
+        // further (step-12db: main's 4.17 kbit/s bursts on the 3 kHz opening read at 13 dB where the 2 kHz one did not). They
+        // are used only when our own transmissions are cut inside the legacy opening's band, where that opening would lose
+        // carriers. What this station measures is the path from the neighbour to it, the other direction, so a cut there says
+        // nothing about our burst: the rule needs both. The band measured from the neighbour's bursts must be cut, and the
+        // format the neighbour last told us to send, which is the neighbour's reading of our direction, must be in the cut band
+        // too. A path cut in one direction only keeps the legacy opening in the other.
+        int legacyBand = legacy == FormatOpening.Full ? 0 : legacy == FormatOpening.UpTo3000Hz ? 4 : 6;
+        if (StandardFormats.Describe(format).Band >= 5 && !(_link.BandTopFor(dest) > legacyBand && _link.ToldBandFor(dest) > legacyBand) && LegacyOpeningFits(format))
+        {
+            return legacy;
+        }
+
+        if (allowProbe && payloadBand != legacy && LegacyOpeningFits(format) && _link.TakeWidenProbe(dest, now))
+        {
+            return legacy;
+        }
+
+        return payloadBand;
+    }
+
+    /// <summary>Whether the cap leaves the format's band usable on its older, wider opening. A band that fits only on its payload-band opening cannot be probed, because the wider opening would go over the cap.</summary>
+    private bool LegacyOpeningFits(int format) =>
+        !_ownLegacyTransmitLimits.Known || _ownLegacyTransmitLimits.BandUsable(StandardFormats.Describe(format).Band);
+
     private float[] RentAudio(int samples)
     {
         if (_freeAudio.Count > 0)
@@ -1221,6 +1330,7 @@ public sealed partial class Station
 
         _burst.Started = true;
         _burst.StartedAt = sampleIndex;
+        LastSentOpening = _burst.Opening;
         if (_burst.CalibrationStation != 0)
         {
             // The Calibration item is on the air: the sender no longer owes it.
@@ -1242,7 +1352,8 @@ public sealed partial class Station
         {
             AddressQueue sentTo = _burst.Queue!;
             string where = _burst.Dest != 0 ? StationName(_burst.Dest) : sentTo.Address.IsEveryone ? "everyone" : TraceText.EveryoneFor(DestText(sentTo.Address));
-            Flow(TraceText.Sent(_burst.Items.Count, where, StandardFormats.Rate(_burst.Format), _burst.Length / (double)SampleRate, _burst.AskedReport));
+            string? opening = OpeningShapes.IsPayloadBand(_burst.Opening) ? TraceText.OpeningName(_burst.Opening) : null;
+            Flow(TraceText.Sent(_burst.Items.Count, where, StandardFormats.Rate(_burst.Format), _burst.Length / (double)SampleRate, _burst.AskedReport, opening));
         }
 
         if (_burst.Dest != 0)

@@ -35,6 +35,12 @@ public class ReceiverStagesBenchmark
     public void Time_Every_Stage()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_BENCH") != "1", "set SM_BENCH=1 to time every stage of the receive path (prints figures, asserts none)");
+        if (Environment.GetEnvironmentVariable("SM_BENCH_DETECTOR") == "1")
+        {
+            Detector();
+            return;
+        }
+
         int reps = Math.Max(3, Reps);
         Say($"stages benchmark: {reps} repeats, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}");
         Say($"load average {File.ReadAllText("/proc/loadavg").Trim()} (before)");
@@ -308,7 +314,7 @@ public class ReceiverStagesBenchmark
     {
         foreach ((FormatOpening opening, int format) in new[] { (FormatOpening.Full, 27), (FormatOpening.UpTo3000Hz, 4 * 32), (FormatOpening.UpTo1500Hz, StandardFormats.FirstContact) })
         {
-            Case c = new("opening", format, 8, 0, 0, 40);
+            Case c = new("opening", format, 40, 0, 0, 40);
             (TestBurst burst, float[] capture, int start, _, _) = Make(c);
             var reader = new HeaderReader();
             bool ok = reader.TryRead(capture, start, opening, out BurstHeader h);

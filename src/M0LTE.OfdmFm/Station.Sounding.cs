@@ -254,8 +254,8 @@ public sealed partial class Station
         _receiveAnchorHops = 0;
         }
 
-    /// <summary>The capability word's flags this station advertises by default: it measures soundings. The tuning flag is added by <c>CapabilitySent</c> while the drive is on.</summary>
-    internal const int CapabilityFlags = CalibrationCodec.FeatureMeasuresSoundings;
+    /// <summary>The capability word's flags this station advertises: it measures soundings and reads the payload-band openings.</summary>
+    internal const int AdvertisedCapabilityFlags = CapabilityFlags.MeasuresSoundings | CapabilityFlags.PayloadBandOpening;
 
     // ---- reading the two items from a burst ----
 

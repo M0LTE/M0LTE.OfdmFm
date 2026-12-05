@@ -208,9 +208,9 @@ internal static class TraceText
     /// <summary>A datagram no longer fitted one burst after the rate fell.</summary>
     internal static string DroppedNoLongerFits(string dest, double kbit) => $"Dropped a datagram for {dest}: no longer fits one burst at {Rate(kbit)} kbit/s";
 
-    /// <summary>A burst went on air. <paramref name="dest"/> is an address, "everyone", or what <see cref="EveryoneFor"/> gives.</summary>
-    internal static string Sent(int count, string dest, double kbit, double airtimeSeconds, bool reportAsked) =>
-        $"Sent {Datagrams(count)} to {dest} at {Rate(kbit)} kbit/s, {Seconds(airtimeSeconds)} s on air{(reportAsked ? ", report asked for" : "")}";
+    /// <summary>A burst went on air. <paramref name="dest"/> is an address, "everyone", or what <see cref="EveryoneFor"/> gives. <paramref name="opening"/> names the payload-band opening it used, or is null for the older one.</summary>
+    internal static string Sent(int count, string dest, double kbit, double airtimeSeconds, bool reportAsked, string? opening = null) =>
+        $"Sent {Datagrams(count)} to {dest} at {Rate(kbit)} kbit/s, {Seconds(airtimeSeconds)} s on air{(opening is null ? "" : ", opening " + opening)}{(reportAsked ? ", report asked for" : "")}";
 
     // ---- Flow: addresses ----
 
@@ -291,9 +291,9 @@ internal static class TraceText
     // ---- Detail ----
 
     /// <summary>What one burst did to the estimate of a path, with the format numbers and the rest of the internals in brackets.</summary>
-    internal static string Measured(string who, double signalDb, double estimateDb, double marginDb, double kbit, int format, int measurement, bool openingOnly, int? pending, int? cap) =>
+    internal static string Measured(string who, double signalDb, double estimateDb, double marginDb, double kbit, int format, int measurement, bool openingOnly, int? pending, int? cap, string? opening = null) =>
         $"Measured {who}{(openingOnly ? " from the opening only" : "")}: signal {Db(signalDb)} dB, estimate now {DbTenth(estimateDb)} dB, margin {DbTenth(marginDb)} dB, path good for {Rate(kbit)} kbit/s"
-        + $" [format {format.ToString(Inv)}, measurement {measurement.ToString(Inv)}{(pending is int p ? $", faster format {p.ToString(Inv)} waits for a second burst" : "")}{(cap is int c ? $", held to format {c.ToString(Inv)} after a failure" : "")}]";
+        + $" [format {format.ToString(Inv)}, measurement {measurement.ToString(Inv)}{(pending is int p ? $", faster format {p.ToString(Inv)} waits for a second burst" : "")}{(cap is int c ? $", held to format {c.ToString(Inv)} after a failure" : "")}{(opening is null ? "" : ", opening " + opening)}]";
 
     /// <summary>What a failed burst was put down to, for the Detail trace: the row of the design's table. The flutter row gives the margin term it widens by.</summary>
     internal static string Classified(string who, LossClass row, double? flutterDb = null) =>
@@ -474,6 +474,56 @@ internal static class TraceText
     private static string DbText(double db) => Fixed(db, "0.##");
 
     private static string BandText(int band) => Fixed(StandardFormats.Describe(band * StandardFormats.Rungs).TopHz / 1000.0, "0.##");
+
+    /// <summary>A header read on an opening, at Detail.</summary>
+    internal static string HeaderRead(string opening) => $"Header read on the opening {opening}";
+
+    /// <summary>A header that would not read on the opening the detector found it under, at Detail.</summary>
+    internal static string HeaderCouldNotRead(string opening) => $"Header could not be read on the opening {opening}";
+
+    /// <summary>A neighbour's capability word, changed, at Detail: the word and the flags this version knows in it.</summary>
+    internal static string Capability(string who, int word)
+    {
+        string flags = CapabilityText(word);
+        return $"{who} has capability word 0x{word.ToString("x4", Inv)}{(flags.Length == 0 ? "" : ": " + flags)}";
+    }
+
+    /// <summary>How an opening is named in a line: "the full band", "up to 5 kHz".</summary>
+    [TracePiece]
+    internal static string OpeningName(FormatOpening opening) => opening switch
+    {
+        FormatOpening.Full => "the full band",
+        FormatOpening.UpTo3000Hz => "up to 3 kHz",
+        FormatOpening.UpTo1500Hz => "up to 1.5 kHz",
+        FormatOpening.UpTo1000Hz => "up to 1 kHz",
+        FormatOpening.UpTo2000Hz => "up to 2 kHz",
+        FormatOpening.UpTo4000Hz => "up to 4 kHz",
+        FormatOpening.UpTo5000Hz => "up to 5 kHz",
+        FormatOpening.UpTo6500Hz => "up to 6.5 kHz",
+        _ => "unknown",
+    };
+
+    [TracePiece]
+    private static string CapabilityText(int word)
+    {
+        var names = new List<string>(3);
+        if ((word & CapabilityFlags.MeasuresSoundings) != 0)
+        {
+            names.Add("measures soundings");
+        }
+
+        if ((word & CapabilityFlags.Tuning) != 0)
+        {
+            names.Add("tuning");
+        }
+
+        if ((word & CapabilityFlags.PayloadBandOpening) != 0)
+        {
+            names.Add("payload-band opening");
+        }
+
+        return string.Join(", ", names);
+    }
 
     /// <summary>A header read that the station did nothing with.</summary>
     internal static string HeaderNotUsed(string reason) => $"Header read but not used: {reason}";

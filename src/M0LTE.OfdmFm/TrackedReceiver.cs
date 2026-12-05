@@ -25,7 +25,7 @@ public sealed class TrackedReceiver
     /// <summary>The most passes of the per-symbol loop.</summary>
     internal const int MaxSymbolPasses = 8;
 
-    /// <summary>The most passes of the relaxed second attempt, run only when the first does not settle (see <see cref="Receive"/>).</summary>
+    /// <summary>The most passes of the relaxed second attempt, run only when the first does not settle (see <c>Receive</c>).</summary>
     internal const int RecoveryPasses = 24;
 
     /// <summary>The share of the residual each pass of the relaxed second attempt takes.</summary>
@@ -56,7 +56,7 @@ public sealed class TrackedReceiver
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly byte[] _loading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[OpeningShapes.MaxHeaderCodedBits];
     private readonly double[] _times = new double[MaxSymbols];
     private readonly double[] _curve = new double[MaxSymbols];
     private readonly double[] _knots;
@@ -132,26 +132,37 @@ public sealed class TrackedReceiver
     internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality) =>
         _receiver.MeasureOpening(capture, start, header, headerBits, quality);
 
+    /// <summary>As <c>MeasureOpening</c> for a burst whose opening the detector found; null means the format's older opening.</summary>
+    internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality, FormatOpening opening) =>
+        _receiver.MeasureOpening(capture, start, opening, StandardFormats.Describe(header.Format).DriveDb, headerBits, quality);
+
     /// <summary>
     /// Receives the burst whose first training sample is <paramref name="start"/> in the capture, which must hold
-    /// <see cref="PayloadReceiver.SamplesNeeded"/> samples from there (the burst's own; what lies before it and after it is read
+    /// <c>PayloadReceiver.SamplesNeeded</c> samples from there (the burst's own; what lies before it and after it is read
     /// where the delays reach, and the capture's first and last samples stand for what lies beyond them). Arguments and result as
-    /// <see cref="PayloadReceiver.Receive"/>, for the last receive of the loop.
+    /// <c>PayloadReceiver.Receive</c>, for the last receive of the loop.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
-    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
+    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
+        Receive(capture, start, header, headerBits, payload, null);
+
+    /// <summary>
+    /// As <c>Receive</c> for a burst whose opening the detector found: <paramref name="opening"/> may be a payload-band
+    /// opening rather than the format's older one. Null means the format's older opening.
+    /// </summary>
+    internal PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, FormatOpening? opening)
     {
         _valid = false;
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeeded(header, opening);
         if (need < 0)
         {
-            return _receiver.Receive(capture, start, header, headerBits, payload);
+            return _receiver.Receive(capture, start, header, headerBits, payload, opening);
         }
 
         if (start < 0 || capture.Length - start < need)
         {
             // Refused as the receiver refuses it (it also clears its own last result and checks the arguments).
-            return _receiver.Receive(capture, -1, header, headerBits, payload);
+            return _receiver.Receive(capture, -1, header, headerBits, payload, opening);
         }
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
@@ -163,7 +174,7 @@ public sealed class TrackedReceiver
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
-        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
+        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, opening, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
 
         // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
         // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
@@ -175,7 +186,7 @@ public sealed class TrackedReceiver
         if (!settled && drifting && !result.CheckPassed)
         {
             int first = passes;
-            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
+            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, opening, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
             if (recovered.CheckPassed)
             {
                 result = recovered;
@@ -184,7 +195,7 @@ public sealed class TrackedReceiver
             else
             {
                 // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, opening, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
             }
         }
 
@@ -199,7 +210,7 @@ public sealed class TrackedReceiver
             bool waveAlong = false;
             for (int round = 0; round < MaxFinePasses; round++)
             {
-                BuildReference(header, headerBits, spec, n);
+                BuildReference(header, headerBits, spec, n, opening);
 
                 // After a round that went on, the capture is already resampled along the knots it left.
                 if (!waveAlong)
@@ -231,7 +242,7 @@ public sealed class TrackedReceiver
                 }
 
                 DelayResampler.Resample(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
-                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload, opening);
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
                 _knotCount = m;
@@ -253,7 +264,7 @@ public sealed class TrackedReceiver
     // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
     // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
     // the loop as it always was, and a pinned ladder cannot run the curve away.
-    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
+    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, FormatOpening? opening, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
     {
         _curve.AsSpan(0, n).Clear();
         PayloadReceiveResult result = default;
@@ -272,7 +283,7 @@ public sealed class TrackedReceiver
                 DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
             }
 
-            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
+            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length, opening);
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
             if (p == 0)
@@ -374,9 +385,9 @@ public sealed class TrackedReceiver
     }
 
     // The burst rebuilt from the known opening and the last receive's decided symbols, behind the lead-in's silence.
-    private void BuildReference(in BurstHeader header, ReadOnlySpan<byte> headerBits, FormatSpec spec, int n)
+    private void BuildReference(in BurstHeader header, ReadOnlySpan<byte> headerBits, FormatSpec spec, int n, FormatOpening? shape)
     {
-        FormatOpening opening = spec.Opening;
+        FormatOpening opening = shape ?? spec.Opening;
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);

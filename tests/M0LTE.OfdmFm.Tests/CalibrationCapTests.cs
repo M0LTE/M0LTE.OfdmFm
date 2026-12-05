@@ -33,7 +33,7 @@ public class CalibrationCapTests
 
         b.OwnDeviationKhz.Should().NotBeNull();
         b.OwnDeviationKhz!.Value.Should().BeApproximately(5.2, 0.2);
-        TransmitLimits measured = OccupiedBandwidth.LimitsFor(11.0, b.OwnDeviationKhz.Value);
+        TransmitLimits measured = OccupiedBandwidth.LimitsFor(11.0, b.OwnDeviationKhz.Value, payloadBand: true);
         for (int band = 0; band < 8; band++)
         {
             b.OwnTransmitLimits.MaxDrive(band).Should().Be(measured.MaxDrive(band), "the cap uses the measured kHz");
@@ -70,7 +70,7 @@ public class CalibrationCapTests
         rig.Run(40);
 
         b.OwnDeviationKhz.Should().BeNull("nobody measured it, and soundings are suspended");
-        TransmitLimits assumed = OccupiedBandwidth.LimitsFor(11.0, OccupiedBandwidth.AssumedPeakDeviationKhz);
+        TransmitLimits assumed = OccupiedBandwidth.LimitsFor(11.0, OccupiedBandwidth.AssumedPeakDeviationKhz, payloadBand: true);
         for (int band = 0; band < 8; band++)
         {
             b.OwnTransmitLimits.MaxDrive(band).Should().Be(assumed.MaxDrive(band), "the cap assumes 5.85 kHz until the transmitter is calibrated");

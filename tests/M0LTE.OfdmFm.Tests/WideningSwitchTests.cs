@@ -10,6 +10,7 @@ public class WideningSwitchTests
 {
     private const double SwitchAt = 90.0;
     private const double Until = 240.0;
+
     private const double SendFrom = 6.0;
 
     /// <summary>A receiver's passband that learns 2 kHz: a fourth-order low-pass at 1.5 kHz.</summary>
@@ -38,6 +39,13 @@ public class WideningSwitchTests
     private static Run Play(Case kind, int seed)
     {
         var rig = new SimRig(2, seed: seed);
+
+        // The widening rule reads the carriers above the payload from an opening that reaches there. A payload-band opening
+        // does not, so a capable pair probes with the older, wider opening (WideningProbeTests); these cases hide the
+        // capability so every burst is on the older opening, which is what a neighbour without the bit is sent.
+        rig.Stations[0].PayloadBandOpeningUnadvertised = true;
+        rig.Stations[1].PayloadBandOpeningUnadvertised = true;
+
         if (kind == Case.Switched)
         {
             rig.Nodes[1].SetReceiveLowPass(FilteredLowPassHz);
@@ -61,6 +69,9 @@ public class WideningSwitchTests
             if (t >= SendFrom && (t - (int)SendFrom) % 3 == 0)
             {
                 int from = (((t - (int)SendFrom) / 3) & 1) == 0 ? 1 : 2;
+
+                // A capable pair can exchange the capability word only in a data burst's prelude, which is sent when a report
+                // is wanted; the cases without it do not need the word and keep the traffic as it was.
                 rig.Send(from, 3 - from, ++tag);
             }
 

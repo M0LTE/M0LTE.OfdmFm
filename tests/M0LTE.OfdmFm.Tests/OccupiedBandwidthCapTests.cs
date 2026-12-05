@@ -236,7 +236,7 @@ public class OccupiedBandwidthCapTests
         var station = new Station(new Random(1)) { OccupiedBandwidthKhz = 11.0 };
         TransmitLimits atAssumed = station.OwnTransmitLimits;
         station.TellOwnDeviationForTest(2, 8.0);
-        station.OwnTransmitLimits.MaxDrive(5).Should().Be(OccupiedBandwidth.LimitsFor(11.0, 8.0).MaxDrive(5), "the cap uses the calibrated figure");
+        station.OwnTransmitLimits.MaxDrive(5).Should().Be(OccupiedBandwidth.LimitsFor(11.0, 8.0, payloadBand: true).MaxDrive(5), "the cap uses the calibrated figure");
         station.OwnTransmitLimits.MaxDrive(5).Should().NotBe(atAssumed.MaxDrive(5), "8 kHz peak deviation is not the assumed 5.85");
 
         var rig = new SimRig(2, occupiedBandwidthKhz: 11.0);
@@ -246,7 +246,7 @@ public class OccupiedBandwidthCapTests
         rig.RunTo(30);
 
         rig.Stations[1].Adaptation.TryGetNeighbour(rig.Stations[0].StationNumber, out LinkNeighbour? heard).Should().BeTrue();
-        heard!.TransmitLimits.MaxDrive(5).Should().Be(OccupiedBandwidth.LimitsFor(11.0, 8.0).MaxDrive(5), "the limits in the item are the calibrated ones");
+        heard!.TransmitLimits.MaxDrive(5).Should().Be(OccupiedBandwidth.LimitsFor(11.0, 8.0, payloadBand: true).MaxDrive(5), "the limits in the item are the calibrated ones");
         rig.Stations[1].DeviationOf(rig.Stations[0].StationNumber).Should().Be(8.0, "the calibration figure rides in the same item");
     }
 

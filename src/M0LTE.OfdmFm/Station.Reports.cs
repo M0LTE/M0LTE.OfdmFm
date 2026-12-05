@@ -60,6 +60,7 @@ public sealed partial class Station
         public OwedKind Kind;
         public int Recommended;
         public long Since;
+        public FormatOpening Opening;
 
         /// <summary>For a query: how many queries have been sent to this neighbour.</summary>
         public int Attempt;
@@ -696,21 +697,27 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
         FormatSpec spec = StandardFormats.Describe(choice.Format);
+
+        // A lone report keeps the format's older, wider opening. It is the burst that must reach when a payload has just failed,
+        // and the payload-band opening is the one the neighbour may have just missed; main's full-band reports get through where a
+        // 6.5 kHz one does not (step-12db). Reports are short, so the extra airtime is small.
+        FormatOpening opening = OpeningFor(choice.Format, dest, now, allowProbe: false, allowPayloadBand: false);
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        int total = _renderer.ReportSamples(spec.Opening);
+        int total = _renderer.ReportSamples(opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
-        ClampRenderer(choice.Format);
+        ClampRenderer(choice.Format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
+        _renderer.RenderReport(header, opening, spec.DriveDb, audio);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = false;
         _report.Dest = dest;
         _report.Kind = slot.Kind;
+        _report.Opening = opening;
         _report.Recommended = format;
         _report.Since = slot.BurstEnd;
         _report.Name = slot.Name;
@@ -766,11 +773,12 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        int total = _renderer.SamplesFor(format, symbols);
+        FormatOpening opening = OpeningFor(format, a.Station, now);
+        int total = _renderer.SamplesFor(format, symbols, opening);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, opening);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);
+        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio, opening);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = true;
@@ -778,6 +786,7 @@ public sealed partial class Station
         _report.AnnounceKey = a.Key;
         _report.Dest = a.Station;
         _report.Kind = OwedKind.Drop;
+        _report.Opening = opening;
         _report.Audio = audio;
         _report.Length = total;
         request.Samples = audio.AsMemory(0, total);
@@ -793,6 +802,7 @@ public sealed partial class Station
     private void OnReportBurstStarted()
     {
         _report.Started = true;
+        LastSentOpening = _report.Opening;
         if (_report.CalibrationStation != 0)
         {
             _calibrationOwed.Remove(_report.CalibrationStation);

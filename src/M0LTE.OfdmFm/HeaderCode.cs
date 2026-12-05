@@ -7,7 +7,7 @@ namespace M0LTE.OfdmFm;
 /// block of the 5G NR LDPC base graph 2 at lifting size 9 with 39 filler bits, the first 18 systematic bits never
 /// sent, rate-matched (read round the circular buffer from its start, skipping the fillers, repeating when it
 /// wraps) to 666 coded bits for the full-band opening, 480 for the opening on the carriers up to 3 kHz and 336
-/// for the opening up to 1.5 kHz. Bits are one per byte, 0 or 1.
+/// for the opening up to 1.5 kHz, and to each payload-band opening's own count. Bits are one per byte, 0 or 1.
 /// </summary>
 /// <remarks>
 /// The table is base graph 2 of 3GPP TS 38.212 section 5.3.2, the entries for the lifting size set that contains
@@ -28,7 +28,7 @@ internal static class HeaderCode
 
     private static readonly Lazy<Plan[]> Plans = new(BuildPlans, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>Coded bits the opening's header takes: 666, 480 or 336.</summary>
+    /// <summary>Coded bits the opening's header takes.</summary>
     public static int CodedBits(FormatOpening opening) => PlanFor(opening).CodedBits;
 
     /// <summary>Length of the full codeword <see cref="EncodeCodeword"/> writes, in bits.</summary>
@@ -172,14 +172,12 @@ internal static class HeaderCode
 
     private static Plan PlanFor(FormatOpening opening)
     {
-        // The plans are built in the order full band, up to 3 kHz, up to 1.5 kHz (666, 480 and 336 coded bits).
-        return opening switch
+        if ((uint)opening >= (uint)OpeningShapes.Count)
         {
-            FormatOpening.Full => Plans.Value[0],
-            FormatOpening.UpTo3000Hz => Plans.Value[1],
-            FormatOpening.UpTo1500Hz => Plans.Value[2],
-            _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-        };
+            throw new ArgumentOutOfRangeException(nameof(opening));
+        }
+
+        return Plans.Value[(int)opening];
     }
 
     private static Plan[] BuildPlans()
@@ -198,12 +196,14 @@ internal static class HeaderCode
             }
         }
 
-        // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols.
-        int[] coded = [666, 480, 336];
-        var plans = new Plan[3];
-        for (int p = 0; p < 3; p++)
+        // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols. The three prototype
+        // openings are 666, 480 and 336; each payload-band opening has its own count (the 1 kHz one 204, the 2 kHz one
+        // 308, the 4 kHz one 648, the 5 kHz one 820 and the 6.5 kHz one 1076).
+        var plans = new Plan[OpeningShapes.Count];
+        for (int p = 0; p < plans.Length; p++)
         {
-            var order = new int[coded[p]];
+            int bits = 2 * OpeningShapes.Carriers((FormatOpening)p) * OpeningShapes.HeaderSymbolCount((FormatOpening)p);
+            var order = new int[bits];
             int max = 0;
             for (int j = 0; j < order.Length; j++)
             {
@@ -219,7 +219,7 @@ internal static class HeaderCode
             }
 
             LinkLdpcStructure structure = LinkLdpcStructure.Create(Z, rows, InformationColumns, (r, c) => shifts[r * BaseGraphColumns + c]);
-            plans[p] = new Plan(coded[p], order, structure);
+            plans[p] = new Plan(bits, order, structure);
         }
 
         return plans;

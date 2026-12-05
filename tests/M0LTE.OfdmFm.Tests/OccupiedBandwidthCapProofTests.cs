@@ -45,7 +45,7 @@ internal static class CapProof
             Hostile.Say($"CAPPROOF unlike seed {UnlikeRadioCase.Name(kind)} cap={label} seed={seed} 1->2 {run.OneToTwo.Delivered}/{run.OneToTwo.Offered} at {run.OneToTwo.SettledRate:F1} kbit/s, 2->1 {run.TwoToOne.Delivered}/{run.TwoToOne.Offered} at {run.TwoToOne.SettledRate:F1} kbit/s");
         }
 
-        Hostile.Say($"CAPPROOF unlike {UnlikeRadioCase.Name(kind)} cap={label} delivered={delivered}/{offered} mean-settled={rate / Math.Max(1, directions):F1} kbit/s peak={peak:F2}");
+        Hostile.Say($"CAPPROOF unlike {UnlikeRadioCase.Name(kind)} cap={label} delivered={delivered}/{offered} app-bytes-per-second={delivered * 30 / UnlikeRadioCase.TrafficSeconds:F1} mean-settled={rate / Math.Max(1, directions):F1} kbit/s peak={peak:F2}");
     }
 
     public static void Loss(LossSpec spec, double? cap, string label)
@@ -53,6 +53,8 @@ internal static class CapProof
         int delivered = 0;
         int overlap = 0;
         int offered = 0;
+        long bytes = 0;
+        double seconds = 0;
         double peak = 0;
         for (int seed = 1; seed <= 8; seed++)
         {
@@ -66,13 +68,15 @@ internal static class CapProof
             peak = Math.Max(peak, run.PeakOccupiedWindowKhz);
             delivered += run.Delivered;
             offered += run.Offered;
+            bytes += run.DeliveredBytes;
+            seconds += run.Seconds;
             overlap += run.Causes[(int)LossCause.OtherStation];
             run.Duplicates.Should().Be(0, $"{spec.Id}, seed {seed}: no burst's datagram is delivered twice");
             run.DeliveredTwice.Should().Be(0, $"{spec.Id}, seed {seed}: no datagram arrives twice");
-            Hostile.Say($"CAPPROOF loss seed {spec.Id} cap={label} seed={seed} delivered={run.Delivered}/{run.Offered} overlap={run.Causes[(int)LossCause.OtherStation]} peak={run.PeakOccupiedWindowKhz:F2}");
+            Hostile.Say($"CAPPROOF loss seed {spec.Id} cap={label} seed={seed} delivered={run.Delivered}/{run.Offered} app-bytes-per-second={run.DeliveredBytes / Math.Max(1.0, run.Seconds):F1} overlap={run.Causes[(int)LossCause.OtherStation]} peak={run.PeakOccupiedWindowKhz:F2}");
         }
 
-        Hostile.Say($"CAPPROOF loss {spec.Id} cap={label} delivered={delivered}/{offered} overlap={overlap} peak={peak:F2}");
+        Hostile.Say($"CAPPROOF loss {spec.Id} cap={label} delivered={delivered}/{offered} app-bytes-per-second={bytes / Math.Max(1.0, seconds):F1} overlap={overlap} peak={peak:F2}");
     }
 
     public static void OlderPair()

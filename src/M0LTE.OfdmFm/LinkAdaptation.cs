@@ -284,6 +284,8 @@ public sealed class LinkNeighbour
     internal readonly int[] SentBarCount = new int[8];
 
     internal readonly int[] SentBarOffset = NewOffsets();
+    /// <summary>When the last burst that carried the older, wider opening as a widening probe went to them, seconds; null when none has.</summary>
+    internal double? LastWidenProbeAt { get; set; }
 
     internal Span<double> Estimate => db;
 
@@ -383,6 +385,7 @@ public sealed class LinkNeighbour
         Array.Fill(SentBarUntil, double.NegativeInfinity);
         Array.Fill(SentBarOffset, -1);
         Array.Clear(SentBarCount);
+        LastWidenProbeAt = null;
     }
 }
 
@@ -392,7 +395,7 @@ public sealed class LinkNeighbour
 /// at. Logic only: no audio, no modem, and no clock of its own. Every method that needs the time takes it as a parameter, a
 /// <see cref="double"/> of seconds from any fixed starting point (the prototype's <c>now</c>); nothing here reads a clock or waits.
 /// Station numbers are 1 to 63; 0 as a destination means every station. Not thread safe. The methods mirror the prototype's
-/// <c>Station</c> one for one: <see cref="HeardData"/>, <see cref="ReportFor"/>, <see cref="HeardReport"/>, <see cref="Choose"/>,
+/// <c>Station</c> one for one: <c>HeardData</c>, <see cref="ReportFor"/>, <see cref="HeardReport"/>, <see cref="Choose"/>,
 /// <see cref="Sent"/> and <see cref="NoAnswer"/>. Once a station's record exists, none of them allocates.
 /// </summary>
 public sealed class LinkAdaptation
@@ -433,6 +436,9 @@ public sealed class LinkAdaptation
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
 
+    /// <summary>Seconds between widening probes with the older, wider opening while the learned band is below 8 kHz.</summary>
+    internal const double WidenProbeSeconds = 60.0;
+
     /// <summary>Decibels taken off what a failed burst's opening measures, which is coarse and tends to flatter.</summary>
     public const double CoarseDb = 3.0;
 
@@ -442,8 +448,6 @@ public sealed class LinkAdaptation
     // The frequency of each carrier, Hz: bins 9 up, 48000 / 2048 apart.
     private static readonly double[] CarrierHz = BuildCarrierHz();
 
-    private static readonly int OpeningCarriers3000 = CarriersUpTo(3000.0);
-    private static readonly int OpeningCarriers1500 = CarriersUpTo(1500.0);
 
     /// <summary>The tops of the standard bands, widest first; a band index is a position in this array.</summary>
     internal static readonly double[] BandTops = { 8000.0, 6500.0, 5000.0, 4000.0, 3000.0, 2000.0, 1500.0, 1000.0 };
@@ -453,15 +457,15 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// How far below the passband a band's own top may be and still count as the band the path carries, dB. Past this the band's carriers are too far down for any format in it to hold, and the margin would
-    /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
+    /// pick a narrower band anyway. 6 dB keeps a band whose top has fallen no further than any format in it can hold, and cuts a filter's stopband; a 14 dB test learned 4 kHz on a 3 kHz cut.
     /// </summary>
-    private const double MaxBandDropDb = 14.0;
+    private const double MaxBandDropDb = 6.0;
 
     /// <summary>
     /// How far below the passband the band above the learned top may be and still be taken as reachable, dB. It is below <see cref="MaxBandDropDb"/> so that a band between the two is
     /// neither narrowed nor widened: the band cannot chase a path that sits in between.
     /// </summary>
-    private const double WidenReachDb = 8.0;
+    private const double WidenReachDb = 4.0;
 
     /// <summary>Decoded bursts in a row that must show the band above within reach before the band widens by one.</summary>
     private const int WidenBursts = 3;
@@ -538,6 +542,13 @@ public sealed class LinkAdaptation
     /// </summary>
     internal TransmitLimits OwnTransmitLimits { get; set; }
 
+    /// <summary>
+    /// What this station's cap allows when it sends a burst on an older opening: the same cap measured with the wider opening
+    /// each band keeps for a neighbour that has not said it has the payload-band opening. A band that fits only with the narrow
+    /// opening is not used towards such a neighbour. Unknown means no cap.
+    /// </summary>
+    internal TransmitLimits OwnLegacyTransmitLimits { get; set; }
+
     /// <summary>Forgets everything held about a neighbour: its number has changed hands. The next burst heard from it starts a new record.</summary>
     internal void Forget(int who)
     {
@@ -554,17 +565,19 @@ public sealed class LinkAdaptation
     public static double Footing(int number, bool opening = false)
     {
         FormatSpec s = StandardFormats.Describe(number);
-        int carriers = s.Carriers;
-        if (opening)
-        {
-            carriers = s.Opening switch
-            {
-                FormatOpening.UpTo1500Hz => OpeningCarriers1500,
-                FormatOpening.UpTo3000Hz => OpeningCarriers3000,
-                _ => Carriers,
-            };
-        }
+        return Footing(number, opening ? s.Opening : null);
+    }
 
+    /// <summary>
+    /// Decibels by which a burst of format <paramref name="number"/> has more power on each carrier than a full-band burst at full
+    /// drive, for a burst whose opening is <paramref name="opening"/>: its drive, and its power being spread over the opening's or
+    /// the payload's carriers. Null measures the payload. A payload-band opening has the payload's own carriers, so it and the
+    /// payload have the same footing.
+    /// </summary>
+    internal static double Footing(int number, FormatOpening? opening)
+    {
+        FormatSpec s = StandardFormats.Describe(number);
+        int carriers = opening is FormatOpening shape ? HeaderReader.OpeningCarriers(shape) : s.Carriers;
         return (10 * Math.Log10((double)Carriers / carriers)) + s.DriveDb;
     }
 
@@ -585,7 +598,7 @@ public sealed class LinkAdaptation
     /// is a first-third to last-third median miss ratio over two, either way, or a steadiness term over 3 dB when the opening is not weak; and a
     /// format is one that worked when it decoded within the existing 30 s freshness window. <paramref name="known"/> is the number of opening symbols in <paramref name="miss"/>.
     /// </summary>
-    internal LossClass Classify(int sender, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> miss, int known, bool sudden, double now)
+    internal LossClass Classify(int sender, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> miss, int known, bool sudden, double now, FormatOpening? heardOpening = null)
     {
         if (decoded)
         {
@@ -627,7 +640,7 @@ public sealed class LinkAdaptation
 
         // The opening is more than the existing 2 dB measurement drop under the estimate, after the existing 3 dB failed-opening discount,
         // on the median carrier, so a few bad carriers do not make a path look weak. The clean parts of the burst are what the median shows.
-        bool openingIsWeak = quality.Length == Carriers && WeakerThanEstimate(nb, quality, Footing(heardFormat, opening: true));
+        bool openingIsWeak = quality.Length == Carriers && WeakerThanEstimate(nb, quality, Footing(heardFormat, heardOpening ?? StandardFormats.Describe(heardFormat).Opening));
 
         // Flutter: the last third's median miss is more than twice the first third's, or the reverse, and no single collapse to the end (sudden is already out).
         // A path whose decoded bursts have been moving (the steadiness term is over 3 dB) is flutter too, so a failure on it is not held against the path.
@@ -741,7 +754,7 @@ public sealed class LinkAdaptation
     /// <paramref name="quality"/>: the quality on each carrier as measured from it (333 power ratios, NaN where it gave none: from its
     /// payload's carriers if decoded, from its opening if not), or empty if there was nothing worth measuring.
     /// <paramref name="footingDb"/>: how much more power the measured part of the burst had on each of its carriers than a full-band
-    /// burst at full drive would have (see <see cref="Footing"/>); left out, the payload's at the format's own power.
+    /// burst at full drive would have (see <c>Footing</c>); left out, the payload's at the format's own power.
     /// <paramref name="sudden"/>: quality collapsed part-way, or another burst began inside it. <paramref name="theirReport"/>: the
     /// report from its prelude, if it decoded and was for this station. <paramref name="capability"/>: its capability word, if it gave one.
     /// Returns null, or the report to send by itself now (its format null when nothing is yet recommended). A report that is merely
@@ -749,17 +762,21 @@ public sealed class LinkAdaptation
     /// look at it; it is not taken.
     /// </summary>
     public LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb = null, bool sudden = false, LinkReport? theirReport = null, int? capability = null) =>
-        HeardDataCore(sender, dest, heardFormat, decoded, quality, default, now, footingDb, sudden, theirReport, capability, LossClass.Unknown);
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, default, now, footingDb, sudden, theirReport, capability, LossClass.Unknown, null);
+
+    /// <summary>As <c>HeardData</c> for a burst whose opening the detector found; null means the format's older opening.</summary>
+    internal LinkReport? HeardData(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, FormatOpening? heardOpening) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, default, now, footingDb, sudden, theirReport, capability, LossClass.Unknown, heardOpening);
 
     /// <summary>
     /// The station's path to the rules: the same, with the receiver's row for a failed burst; Unknown keeps the old sudden rule.
     /// <paramref name="openingQuality"/> is the whole opening's per-carrier quality on a decoded burst (NaN above the opening's band and
     /// where it measured nothing), which the band-widening rule needs because the payload alone never reaches above its own band.
     /// </summary>
-    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingQuality = default) =>
-        HeardDataCore(sender, dest, heardFormat, decoded, quality, openingQuality, now, footingDb, sudden, theirReport, capability, loss);
+    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingQuality = default, FormatOpening? heardOpening = null) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, openingQuality, now, footingDb, sudden, theirReport, capability, loss, heardOpening);
 
-    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss)
+    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, FormatOpening? heardOpening)
     {
         if ((uint)dest >= Neighbours)
         {
@@ -798,7 +815,7 @@ public sealed class LinkAdaptation
         {
             if (measure)
             {
-                ConsiderWidening(nb, heardFormat, quality, openingQuality);
+                ConsiderWidening(nb, heardFormat, quality, openingQuality, heardOpening);
             }
         }
         else
@@ -957,7 +974,7 @@ public sealed class LinkAdaptation
     public LinkChoice Choose(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int n, bool wanted) = ChooseBeforeSilences(nb, now);
+        (int n, bool wanted) = ChooseBeforeSilences(dest, nb, now);
         if (nb.Silences >= 3)
         {
             n = StandardFormats.FirstContact;
@@ -968,7 +985,7 @@ public sealed class LinkAdaptation
         }
 
         // a band the station's own cap does not fit at drive 0 is not used: step down to one it does use. Its drive is clamped at rendering.
-        n = WithinOwnBands(n);
+        n = WithinOwnBands(n, OwnLimitsFor(dest, nb, now));
 
         // asking costs the far end a fifth of a second; it is worth it when nothing has come back from them lately
         return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2);
@@ -978,25 +995,128 @@ public sealed class LinkAdaptation
     /// Brings a format into a band the station's own cap uses, never faster than it was: the fastest usable-band format whose rate is no more than the one
     /// given. The first-contact format's band always is one: a cap too small for it is refused when it is set.
     /// </summary>
-    private int WithinOwnBands(int n)
+    private int WithinOwnBands(int n, TransmitLimits limits)
     {
-        if (!OwnTransmitLimits.Known || OwnTransmitLimits.BandUsable(StandardFormats.Describe(n).Band))
+        if (!limits.Known || limits.BandUsable(StandardFormats.Describe(n).Band))
         {
             return n;
         }
 
-        return StandardFormats.FastestWithinBands(n, OwnTransmitLimits);
+        return StandardFormats.FastestWithinBands(n, limits);
+    }
+
+    /// <summary>
+    /// The limits this station sends to <paramref name="nb"/> under: the payload-band opening's when the neighbour has said it
+    /// has it, otherwise the older opening's. A neighbour whose capability word has not been heard is assumed to have none,
+    /// which is always safe.
+    /// </summary>
+    private TransmitLimits OwnLimitsFor(int dest, LinkNeighbour nb, double now)
+    {
+        // The same test the opening choice uses: when an older third station has been heard the burst will be sent on the
+        // older, wider opening, so the limits must be that set even though this neighbour has the bit.
+        if (dest != 0 && PayloadBandUsable(dest, now))
+        {
+            return OwnTransmitLimits;
+        }
+
+        // A caller that sets only the announced limits (a unit test, or a host that has no cap) has no separate older-opening
+        // set: the announced one is the safe one there too.
+        return OwnLegacyTransmitLimits.Known ? OwnLegacyTransmitLimits : OwnTransmitLimits;
+    }
+
+    /// <summary>
+    /// The widest band the path from <paramref name="dest"/> has been measured to carry: an index into <see cref="BandTops"/>,
+    /// 0 the widest and 0 before any measurement. The opening rule uses it to tell a path cut to a narrow band from one that is
+    /// merely weak: only the former needs the 2 kHz and 1 kHz payload-band openings.
+    /// </summary>
+    internal int BandTopFor(int dest) =>
+        dest is >= 1 and < 64 && near[dest] is LinkNeighbour nb ? nb.BandTop : 0;
+
+    /// <summary>
+    /// The band of the format <paramref name="dest"/> last told this station to send: the neighbour's reading of the path to it, the
+    /// direction this station transmits in. An index into <see cref="BandTops"/>, 0 when nothing has been told.
+    /// </summary>
+    internal int ToldBandFor(int dest) =>
+        dest is >= 1 and < 64 && near[dest] is LinkNeighbour nb && nb.ReportFormat is int told ? StandardFormats.Describe(told).Band : 0;
+
+    /// <summary>Records the widest band a neighbour's path has been measured to carry, for a test that needs a cut path before any traffic.</summary>
+    internal void NoteBandForTest(int who, int band, double now)
+    {
+        LinkNeighbour nb = Neighbour(who, now);
+        nb.BandTop = band;
+    }
+
+    /// <summary>Records a neighbour's capability word and the moment it was heard, for a test that needs the pair capable before any traffic.</summary>
+    internal void NoteCapabilityForTest(int who, int capability, double now)
+    {
+        LinkNeighbour nb = Neighbour(who, now);
+        nb.Capability = capability;
+        nb.LastHeard = now;
+    }
+
+    /// <summary>
+    /// Whether a burst to <paramref name="dest"/> may use a payload-band opening: that neighbour has advertised the capability,
+    /// and so has every station heard from in the last <see cref="ForgetSeconds"/>. An older third station on the channel cannot
+    /// read the header of such a burst (its check is masked for the opening it was sent with), so it cannot tell how long the
+    /// burst is and may start sending over the end of it; while one is about, the older opening is used instead.
+    /// </summary>
+    internal bool PayloadBandUsable(int dest, double now)
+    {
+        if (dest is < 1 or > 63 || near[dest] is not LinkNeighbour target
+            || target.Capability is not int cap || (cap & CapabilityFlags.PayloadBandOpening) == 0)
+        {
+            return false;
+        }
+
+        for (int who = 1; who < Neighbours; who++)
+        {
+            LinkNeighbour? nb = near[who];
+            if (who == dest || nb is null || nb.LastHeard is not double heard || now - heard > ForgetSeconds)
+            {
+                continue;
+            }
+
+            if (nb.Capability is not int other || (other & CapabilityFlags.PayloadBandOpening) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the next burst to <paramref name="dest"/> should carry the older, wider opening as a widening probe, and if so
+    /// records it. A payload-band opening stops at the payload's top, so a pair using one gives the widening rule nothing above
+    /// the learned band and the band can never recover. While the learned band is below 8 kHz, one burst a minute therefore goes
+    /// out on the older opening: the rule needs three decoded openings that reach above the band, so a path that has become wider
+    /// widens within about three minutes, and a path that is genuinely narrow loses one burst a minute to the probe.
+    /// </summary>
+    internal bool TakeWidenProbe(int dest, double now)
+    {
+        if (near[dest] is not LinkNeighbour nb || nb.BandTop == 0)
+        {
+            return false;
+        }
+
+        if (nb.LastWidenProbeAt is double last && now - last < WidenProbeSeconds)
+        {
+            return false;
+        }
+
+        nb.LastWidenProbeAt = now;
+        return true;
     }
 
     /// <summary>Whether the next burst to <paramref name="dest"/> goes at a lower rate than it would with no silences counted against it: what the station's "sending slower" can truthfully say (for the trace).</summary>
     internal bool SilencesSlowNext(int dest, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        (int before, _) = ChooseBeforeSilences(nb, now);
+        (int before, _) = ChooseBeforeSilences(dest, nb, now);
         return StandardFormats.Rate(Choose(dest, now).Format) < StandardFormats.Rate(before);
     }
 
-    private (int Format, bool Wanted) ChooseBeforeSilences(LinkNeighbour nb, double now)
+    private (int Format, bool Wanted) ChooseBeforeSilences(int dest, LinkNeighbour nb, double now)
     {
         int? own = null;
         if (nb.Recommended is int recommended)
@@ -1006,7 +1126,7 @@ public sealed class LinkAdaptation
         else if (BuildProfile(nb))
         {
             // what this station would recommend for the opposite direction, taken as a guess at this one, within what it may itself transmit
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnTransmitLimits), Caution);
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnLimitsFor(dest, nb, now)), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;
@@ -1821,15 +1941,15 @@ public sealed class LinkAdaptation
     /// one that does not reach it at all leaves the run alone. Both the passband and the band above are put on the same footing (the opening uses fewer carriers,
     /// so its carriers are individually stronger) before they are compared.
     /// </summary>
-    private void ConsiderWidening(LinkNeighbour nb, int format, ReadOnlySpan<double> quality, ReadOnlySpan<double> opening)
+    private void ConsiderWidening(LinkNeighbour nb, int format, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, FormatOpening? openingShape)
     {
-        if (nb.BandTop == 0 || opening.Length != Carriers)
+        if (nb.BandTop == 0 || openingQuality.Length != Carriers)
         {
             return;
         }
 
         double payloadFooting = Footing(format);
-        double openingFooting = Footing(format, opening: true);
+        double openingFooting = Footing(format, openingShape ?? StandardFormats.Describe(format).Opening);
         int count = 0;
         for (int i = 0; i < Carriers; i++)
         {
@@ -1844,9 +1964,9 @@ public sealed class LinkAdaptation
             {
                 db = (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - payloadFooting;
             }
-            else if (!double.IsNaN(opening[i]))
+            else if (!double.IsNaN(openingQuality[i]))
             {
-                db = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
+                db = (10 * Math.Log10(Math.Max(openingQuality[i], 1e-30))) - openingFooting;
             }
 
             if (!double.IsNaN(db))
@@ -1869,9 +1989,9 @@ public sealed class LinkAdaptation
         int n = 0;
         for (int i = middle; i <= BandTopCarrier[b]; i++)
         {
-            if (!double.IsNaN(opening[i]))
+            if (!double.IsNaN(openingQuality[i]))
             {
-                bandLevels[n++] = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
+                bandLevels[n++] = (10 * Math.Log10(Math.Max(openingQuality[i], 1e-30))) - openingFooting;
             }
         }
 

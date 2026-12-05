@@ -1,16 +1,31 @@
 namespace M0LTE.OfdmFm;
 
-/// <summary>How a burst of a standard format opens (the prototype's layouts full, n3x and n1x).</summary>
+/// <summary>How a burst of a standard format opens (the prototype's layouts full, n3x and n1x, and #991's payload-band openings).</summary>
 public enum FormatOpening
 {
-    /// <summary>On the full band (all 333 carriers), with one training symbol. Formats whose band tops out above 3 kHz.</summary>
+    /// <summary>On the full band (all 333 carriers), with one training symbol. The 8 kHz band and the older opening of every band above 3 kHz.</summary>
     Full = 0,
 
-    /// <summary>On the carriers up to 3000 Hz only, with a longer opening: three training symbols against one. The 3 kHz and 2 kHz bands.</summary>
+    /// <summary>On the carriers up to 3000 Hz only, with three training symbols and two header symbols. The 3 kHz band, and the older opening of the 2 kHz band.</summary>
     UpTo3000Hz = 1,
 
-    /// <summary>On the carriers up to 1500 Hz only, with a longer opening: six training symbols against one. The 1.5 kHz and 1 kHz bands.</summary>
+    /// <summary>On the carriers up to 1500 Hz only, with six training symbols and three header symbols. The 1.5 kHz band, and the older opening of the 1 kHz band.</summary>
     UpTo1500Hz = 2,
+
+    /// <summary>On the payload's own carriers up to 1000 Hz (34), with six training symbols and three header symbols. The 1 kHz band, towards a station with the payload-band opening.</summary>
+    UpTo1000Hz = 3,
+
+    /// <summary>On the payload's own carriers up to 2000 Hz (77), with three training symbols and two header symbols. The 2 kHz band, towards a station with the payload-band opening.</summary>
+    UpTo2000Hz = 4,
+
+    /// <summary>On the payload's own carriers up to 4000 Hz (162), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 4 kHz band, towards a station with the payload-band opening.</summary>
+    UpTo4000Hz = 5,
+
+    /// <summary>On the payload's own carriers up to 5000 Hz (205), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 5 kHz band, towards a station with the payload-band opening.</summary>
+    UpTo5000Hz = 6,
+
+    /// <summary>On the payload's own carriers up to 6500 Hz (269), with one training symbol and two header symbols: the extra header symbol keeps the header as redundant as the full-band one where a path is cut inside the band. The 6.5 kHz band, towards a station with the payload-band opening.</summary>
+    UpTo6500Hz = 7,
 }
 
 /// <summary>What a standard format number means (the prototype's <c>formats.spec</c>).</summary>
@@ -124,12 +139,34 @@ public static partial class StandardFormats
     }
 
     /// <summary>The training and header symbols the format's opening uses: the part of the burst before its payload. Internal: the cap's window check.</summary>
-    internal static int OpeningSymbols(int number) => Describe(number).Opening switch
+    internal static int OpeningSymbols(int number) => OpeningShapes.Symbols(Describe(number).Opening);
+
+    /// <summary>
+    /// The opening a format's band uses towards a neighbour that has the payload-band opening: trained and headed on the
+    /// payload's own carriers and nothing above. The 3, 1.5 and 8 kHz bands keep the opening they had.
+    /// </summary>
+    internal static FormatOpening PayloadBandOpening(int number) => OpeningShapes.PayloadBand(Describe(number).Band);
+
+    /// <summary>
+    /// The other opening a format's band can be sent on: its older one or its payload-band one, whichever is not
+    /// <paramref name="opening"/>; <paramref name="opening"/> itself when the two are the same or it is neither. A header that
+    /// decodes under the wrong one of the pair is identified by the check under the other.
+    /// </summary>
+    internal static FormatOpening OtherOpening(int number, FormatOpening opening)
     {
-        FormatOpening.Full => 2,
-        FormatOpening.UpTo3000Hz => 5,
-        _ => 9,
-    };
+        FormatSpec spec = Describe(number);
+        FormatOpening legacy = spec.Opening;
+        FormatOpening payloadBand = OpeningShapes.PayloadBand(spec.Band);
+        if (opening == legacy && payloadBand != legacy)
+        {
+            return payloadBand;
+        }
+
+        return opening == payloadBand && legacy != payloadBand ? legacy : opening;
+    }
+
+    /// <summary>The opening a format's band keeps for an older neighbour: the prototype's three shapes.</summary>
+    internal static FormatOpening LegacyOpening(int number) => Describe(number).Opening;
 
     /// <summary>The information bits a burst of this format carries in this many payload symbols (the check included): the whole of 8 bits that fit.</summary>
     public static int InfoBits(int number, int payloadSymbols)
@@ -178,7 +215,7 @@ public static partial class StandardFormats
 
             int bits = ConstellationFor(eta);
             double drive = eta <= 2.5 ? 6.0 : eta <= 5.0 ? 3.0 : 0.0;
-            FormatOpening opening = top <= 1500.0 ? FormatOpening.UpTo1500Hz : top <= 3000.0 ? FormatOpening.UpTo3000Hz : FormatOpening.Full;
+            FormatOpening opening = OpeningShapes.Legacy(band);
             table[n] = new FormatSpec(n, band, rung, top, carriers, eta, bits, eta / bits, drive, opening, eta * carriers / SymbolSeconds / 1000);
         }
 

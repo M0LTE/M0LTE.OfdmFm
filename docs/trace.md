@@ -66,6 +66,8 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Dropped a burst from GB7RDG-1: decoding could not keep up` | More than four bursts were waiting to be decoded and the oldest was thrown away. The computer is too slow for the traffic. |
 | Flow | `Lost a burst from GB7RDG-1: its start had left the buffer` | A burst was known of too late to be copied. A defence; real audio does not reach it. |
 | Detail | `Header read but not used: a version this station does not know` | A header read and nothing was done with it. The reasons are listed under Reasons and kinds. |
+| Detail | `Header read on the opening up to 2 kHz` | A header read on a payload-band opening. An older opening says nothing here: the format names its band, and the band names its older opening. |
+| Detail | `Header could not be read on the opening up to 3 kHz` | A candidate's header would not read under the opening the detector found it with. The candidate may be noise, or a burst sent on another opening. |
 
 ### Measuring
 
@@ -73,6 +75,8 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 |---|---|---|
 | Flow | `Path from GB7RDG-1 is good for 70.4 kbit/s (was 54.9)` | What the path from a station supports changed. The first time, there is no "was". |
 | Detail | `Measured GB7RDG-1: signal 31 dB, estimate now 29.8 dB, margin 3 dB, path good for 70.4 kbit/s [format 31, measurement 5]` | A burst went into the estimate for the path. The brackets hold the format number, how many bursts have gone in, and, when they apply, "faster format 24 waits for a second burst" and "held to format 18 after a failure". "From the opening only" follows the name when the burst did not decode and only its opening was measured. |
+| Detail | `Measured GB7RDG-1: signal 31 dB, estimate now 29.8 dB, margin 3 dB, path good for 12.5 kbit/s [format 92, measurement 5, opening up to 2 kHz]` | The same, for a burst the receiver read on a payload-band opening: the bracket names it. An older opening is not named, because the format's band says which it is. |
+| Detail | `GB7RDG-1 has capability word 0x0005: measures soundings, payload-band opening` | A neighbour's capability word changed. The word is in hexadecimal and the flags this version knows are named. The payload-band opening is used only while every station heard in the last ten minutes has that flag. |
 | Detail | `Put the failed burst from GB7RDG-1 down to flutter: the margin widens by 4 dB` | A failed burst's row in the design's table: the receiver's classification, at Detail. The flutter row gives the margin term it widens by; the hit rows say nothing is held against the path. |
 | Detail | `Key-up lead from GB7RDG-1: 88 ms` | A decoded burst was timed against the carrier's edge: the carrier was up this long before the burst's first training symbol, as this receiver saw it. The edge is the radio's indication, or the receiver's audio going quiet. |
 | Detail | `Key-up lead from GB7RDG-1: not measured` | The burst could not be timed: the station did not see the carrier arrive (it was already busy when the station started listening) or the edge was too far from the burst to be its own. |
@@ -100,6 +104,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Level | Line | When |
 |---|---|---|
 | Flow | `Sent 3 datagrams to GB7RDG-1 at 70.4 kbit/s, 0.35 s on air, report asked for` | A burst went on air. The time on air counts the lead-in (the answer wait below does not). "Report asked for" is added when the burst asked for one. |
+| Flow | `Sent 3 datagrams to GB7RDG-1 at 12.5 kbit/s, 0.35 s on air, opening up to 2 kHz, report asked for` | The same, for a burst sent on a payload-band opening: it is named. An older opening is not named, because the format's band says which it is. |
 | Flow | `Sent 1 datagram to everyone for G4ABC-1 at 0.25 kbit/s, 1.4 s on air` | A burst for an address not yet located: it goes to everyone, at the slowest rate, with no answer waited for. |
 | Flow | `Sent 2 datagrams to everyone at 0.25 kbit/s, 2.07 s on air` | A burst for everyone. |
 | Flow | `Refused a 400 byte datagram for G4ABC-1: one burst carries 333 bytes at 0.25 kbit/s` | The host sent a datagram bigger than one burst carries now. The station never splits a datagram. |

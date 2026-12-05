@@ -41,6 +41,15 @@ public enum UnlikeCase
 
     /// <summary>Winchester's receive curve at one end; the other end wide.</summary>
     WinchesterOneEnd,
+
+    /// <summary>One receiver is 7 dB down above 3 kHz, flat below: the band above dips 7 dB.</summary>
+    ReceiveDip7dB,
+
+    /// <summary>One receiver is 10 dB down above 3 kHz, flat below.</summary>
+    ReceiveDip10dB,
+
+    /// <summary>One receiver is 13 dB down above 3 kHz, flat below.</summary>
+    ReceiveDip13dB,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -120,6 +129,9 @@ internal static class UnlikeRadioCase
     /// <summary>A receiver that passes nothing above 3 kHz: the fourth-order corner the channel already had.</summary>
     public const double Cut3k = 3000.0;
 
+    /// <summary>A receiver flat to 3 kHz and <paramref name="db"/> down from 3.2 kHz up: a step in the path that is not a cut.</summary>
+    public static AudioCurve Dip(double db) => new((0, 0), (3000, 0), (3200, -db), (9000, -db), (12000, -db));
+
     /// <summary>The trial's FT-450D at Reading, measured from its receiver's hiss, dB relative to 1 kHz.</summary>
     public static readonly AudioCurve ReadingCurve = new(
         (200, -41), (300, -11), (500, -3), (1000, 0), (1500, 1), (2000, 2), (2500, -7), (3000, -32), (3500, -46), (4000, -48), (5000, -50), (6000, -47), (8000, -60), (10000, -54));
@@ -179,6 +191,15 @@ internal static class UnlikeRadioCase
                 break;
             case UnlikeCase.WinchesterOneEnd:
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                break;
+            case UnlikeCase.ReceiveDip7dB:
+                rig.Nodes[1].ReceiveCurve = Dip(7);
+                break;
+            case UnlikeCase.ReceiveDip10dB:
+                rig.Nodes[1].ReceiveCurve = Dip(10);
+                break;
+            case UnlikeCase.ReceiveDip13dB:
+                rig.Nodes[1].ReceiveCurve = Dip(13);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -420,6 +441,9 @@ internal static class UnlikeRadioCase
         UnlikeCase.TrialReadingWinchesterShaped => "trial pair, receive and transmit curves",
         UnlikeCase.ReadingOneEnd => "Reading receive curve, one end",
         UnlikeCase.WinchesterOneEnd => "Winchester receive curve, one end",
+        UnlikeCase.ReceiveDip7dB => "receive 7 dB down above 3 kHz, one end",
+        UnlikeCase.ReceiveDip10dB => "receive 10 dB down above 3 kHz, one end",
+        UnlikeCase.ReceiveDip13dB => "receive 13 dB down above 3 kHz, one end",
         _ => kind.ToString(),
     };
 }

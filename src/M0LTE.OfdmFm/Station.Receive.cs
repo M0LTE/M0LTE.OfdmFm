@@ -1569,8 +1569,12 @@ public sealed partial class Station
         return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
 
-    /// <summary>The reply waits, in seconds, on this station's sample clock: the typical and upper figures, the same for every path in this slice.</summary>
-    internal static (double Typical, double Upper) ReplyWaits => (ReplyWaitTypicalSamples / (double)SampleRate, ReplyWaitUpperSamples / (double)SampleRate);
+    /// <summary>The reply waits, in seconds, for the last burst this station sent to station <paramref name="who"/>: the typical and upper figures, including the neighbour's decode of that burst. Both are the constants with no decode term before a burst has gone.</summary>
+    internal (double Typical, double Upper) ReplyWaitsFor(int who)
+    {
+        double airtime = _sent[who]?.AirtimeSeconds ?? 0;
+        return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
+    }
 
     /// <summary>The path state of a located station: gone after a query gave up until the station is heard again, being queried while one is in progress, otherwise up.</summary>
     private LinkPathState PathStateOf(int who) => _pathGone[who] ? LinkPathState.Gone : _queryAttempt[who] > 0 ? LinkPathState.BeingQueried : LinkPathState.Up;
@@ -1623,7 +1627,6 @@ public sealed partial class Station
     private LinkStateEvent DescribeAddress(AddressQueue q, double now, out int chosen)
     {
         int who = LocatedAt(q.Key, now);
-        (double Typical, double Upper) waits = ReplyWaits;
         if (who == 0)
         {
             chosen = -1;
@@ -1631,6 +1634,7 @@ public sealed partial class Station
                 BurstRoomFor(StandardFormats.FirstContact, located: false, withFor: true), null, null, q.Forgotten ? LinkPathState.Gone : null);
         }
 
+        (double Typical, double Upper) waits = ReplyWaitsFor(who);
         LinkPathState path = PathStateOf(who);
         if (!DescribeStation(who, now, out chosen, out LinkKnowledge knowledge, out double age, out int told))
         {

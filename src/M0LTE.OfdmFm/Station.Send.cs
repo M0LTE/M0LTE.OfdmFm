@@ -32,18 +32,6 @@ public sealed partial class Station
     /// </summary>
     internal static int AnswerWaitSamples(int audioSamples) => AnswerWaitBaseSamples + (2 * Math.Max(0, audioSamples - BurstRenderer.DefaultLeadSamples));
 
-    /// <summary>
-    /// The typical reply wait, in samples: the answer turn (<see cref="ChannelAccess.AnswerWindow"/>), the shorter notice time a carrier indication gives (<see cref="ChannelAccess.ExternalNotice"/>), the renderer's lead-in
-    /// (<see cref="BurstRenderer.DefaultLeadSamples"/>) and the longest wait for a burst's result to be applied (one detector frame, <see cref="StreamingBurstDetector.Hop"/>). The sum bounds a first-slot reply with an indication.
-    /// </summary>
-    internal static readonly int ReplyWaitTypicalSamples = ChannelAccess.AnswerWindow + ChannelAccess.ExternalNotice + BurstRenderer.DefaultLeadSamples + StreamingBurstDetector.Hop;
-
-    /// <summary>
-    /// The upper reply wait, in samples: the answer turn and the reply turn's notice time when no carrier indication is supplied (the host's maximum lead plus the slowest opening's detection latency, <see cref="ChannelAccess"/>'s
-    /// reply-turn figure). <see cref="ChannelAccess.DetectionLatency"/> already includes the renderer's lead-in and one detector frame, so they are not added again. It is never below <see cref="ReplyWaitTypicalSamples"/>.
-    /// </summary>
-    internal static readonly int ReplyWaitUpperSamples = ChannelAccess.AnswerWindow + ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency;
-
     /// <summary>The first query's wait, in samples (2 s): the design's "a query is repeated after 2, 4, 8 seconds and so on".</summary>
     internal const int QueryWaitBaseSamples = 2 * SampleRate;
 
@@ -1274,11 +1262,13 @@ public sealed partial class Station
         DataBurstSent?.Invoke(_burst.Dest, _burst.AskedReport, sampleIndex, _burst.Queue!.Address);
         double timeOut = ClockSeconds(sampleIndex);
         double airtime = (sampleIndex - _burst.StartedAt) / (double)SampleRate;
+        double waitTypical = ReplyWait.Typical(airtime);
+        double waitUpper = ReplyWait.Upper(airtime);
         double rate = StandardFormats.Rate(_burst.Format) * 1000.0;
         LinkAddress address = _burst.Queue!.Address;
         foreach (Pending p in _burst.Items)
         {
-            Transmitted?.Invoke(new TransmittedEvent(p.Tag, address, _burst.BurstNumber, _burst.Format, rate, airtime, timeOut));
+            Transmitted?.Invoke(new TransmittedEvent(p.Tag, address, _burst.BurstNumber, _burst.Format, rate, airtime, timeOut, waitTypical, waitUpper));
             Release(p);
         }
 

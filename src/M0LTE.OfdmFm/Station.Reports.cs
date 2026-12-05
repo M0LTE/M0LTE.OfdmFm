@@ -85,6 +85,7 @@ public sealed partial class Station
         public LinkAddress Address;
         public readonly List<HostTag> Tags = [];
         public long EndedAt = -1;
+        public double AirtimeSeconds;
     }
 
     private readonly OwedSlot[] _owedSlots = new OwedSlot[64];
@@ -907,6 +908,7 @@ public sealed partial class Station
         }
 
         record.EndedAt = endedAt;
+        record.AirtimeSeconds = (endedAt - _burst.StartedAt) / (double)SampleRate;
     }
 
     /// <summary>

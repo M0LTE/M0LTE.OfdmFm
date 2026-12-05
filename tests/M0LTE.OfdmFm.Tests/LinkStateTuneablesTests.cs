@@ -104,8 +104,8 @@ public class LinkStateTuneablesTests
         located.Located.Should().BeTrue();
         located.Format.Should().NotBeNull();
         located.BurstRoom.Should().Be(Station.BurstRoomFor(located.Format!.Value, located: true, withFor: false));
-        located.ReplyWaitTypicalSeconds.Should().Be(Station.ReplyWaits.Typical);
-        located.ReplyWaitUpperSeconds.Should().Be(Station.ReplyWaits.Upper);
+        located.ReplyWaitTypicalSeconds.Should().Be(ReplyWait.Typical(rig.Nodes[0].Transmitted[^1].Event.AirtimeSeconds));
+        located.ReplyWaitUpperSeconds.Should().Be(ReplyWait.Upper(rig.Nodes[0].Transmitted[^1].Event.AirtimeSeconds));
         located.ReplyWaitTypicalSeconds!.Value.Should().BeLessThan(located.ReplyWaitUpperSeconds!.Value);
         located.PathState.Should().Be(LinkPathState.Up);
 

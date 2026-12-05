@@ -24,6 +24,7 @@ public class ReceiverStagesBenchmark
         new("b mid-rate: format 20, 4 bits, full band, 52 symbols", 20, 52, 250, 40, 40),
         new("c first contact: format 192 (most robust), 1.5 kHz opening, 20 symbols", StandardFormats.FirstContact, 20, -200, 15, 12),
         new("d longest: format 192, 1.5 kHz opening, 252 symbols", StandardFormats.FirstContact, 252, -200, 15, 12),
+        new("e densest: format 31, 10 bits, full band, 52 symbols", 31, 52, 250, 40, 48),
     ];
 
     private static int Reps => int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_REPS"), out int r) && r > 0 ? r : 10;
@@ -54,7 +55,9 @@ public class ReceiverStagesBenchmark
 
     private static (TestBurst Burst, float[] Capture, int Start, byte[] HeaderBits, byte[] Payload) Make(Case c)
     {
-        TestBurst burst = TestBurst.Data(1, 0, c.Format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(c.Format, c.Symbols) - 4))], symbols: c.Symbols);
+        int room = Math.Min(1200, PayloadCodec.Capacity(c.Format, c.Symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
+        Assert.True(room > 0, $"{c.Name}: no room for a datagram");
+        TestBurst burst = TestBurst.Data(1, 0, c.Format, [TestBurst.Datagram(7, room)], symbols: c.Symbols);
         float[] capture = TrackedReceiverBenchmark.Impair(burst, c.Ppm, c.Drift, c.Snr);
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(burst.Header, headerBits);

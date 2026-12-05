@@ -290,6 +290,12 @@ namespace M0LTE.OfdmFm
         public int? Told { get; }
         public int Unanswered { get; }
     }
+    public enum LinkPathState
+    {
+        Up = 0,
+        BeingQueried = 1,
+        Gone = 2,
+    }
     public static class LinkProtocol
     {
         public const byte Arp = 205;
@@ -307,16 +313,20 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct LinkStateEvent : System.IEquatable<M0LTE.OfdmFm.LinkStateEvent>
     {
-        public LinkStateEvent(M0LTE.OfdmFm.LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, M0LTE.OfdmFm.LinkKnowledge Knowledge, double AgeSeconds, bool Gone) { }
+        public LinkStateEvent(M0LTE.OfdmFm.LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, M0LTE.OfdmFm.LinkKnowledge Knowledge, double AgeSeconds, bool Gone, int BurstRoom, double? ReplyWaitTypicalSeconds, double? ReplyWaitUpperSeconds, M0LTE.OfdmFm.LinkPathState? PathState) { }
         public M0LTE.OfdmFm.LinkAddress Address { get; init; }
         public double AgeSeconds { get; init; }
+        public int BurstRoom { get; init; }
         public int DatagramRoom { get; init; }
         public int? Format { get; init; }
         public bool Gone { get; init; }
         public M0LTE.OfdmFm.LinkKnowledge Knowledge { get; init; }
         public bool Located { get; init; }
+        public M0LTE.OfdmFm.LinkPathState? PathState { get; init; }
         public double? RateBitsPerSecond { get; init; }
         public double? RecommendedRateBitsPerSecond { get; init; }
+        public double? ReplyWaitTypicalSeconds { get; init; }
+        public double? ReplyWaitUpperSeconds { get; init; }
     }
     public readonly struct ModemSentEvent : System.IEquatable<M0LTE.OfdmFm.ModemSentEvent>
     {

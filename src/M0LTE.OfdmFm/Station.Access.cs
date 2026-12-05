@@ -338,6 +338,7 @@ public sealed partial class Station
                 : ReferenceEquals(request, _soundingRequest) ? _soundingTarget
                 : ReferenceEquals(request, _calibrationRequest) ? _calibrationDest
                 : 0;
+            ModemSentSince = ReferenceEquals(request, _reportRequest) && !_report.Announcement ? _report.Since : 0;
             ModemSent?.Invoke(modem);
         }
 

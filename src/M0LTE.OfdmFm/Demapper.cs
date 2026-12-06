@@ -22,9 +22,11 @@ public static class Demapper
 
     // Bits a carrier is 1, 2, 4, 6, 8 or 10 (the sizes of Constellation); indexed by the size.
     private static readonly double[] Scale = BuildScales();
+    private static readonly float[] ScaleF = BuildScalesF();
 
     // PAM levels by axis size 1 to 5 bits: Levels[m][pattern]; spacing 2, symmetric about zero, Gray-mapped.
     private static readonly double[][] Levels = BuildLevels();
+    private static readonly float[][] LevelsF = BuildLevelsF();
 
     // For each axis size and bit, the level patterns where that bit is 0, in the order the sums take them.
     private static readonly int[][][] Patterns = BuildPatterns();
@@ -67,7 +69,6 @@ public static class Demapper
     public static int DemapSymbol(ReadOnlySpan<double> re, ReadOnlySpan<double> im, ReadOnlySpan<double> noiseVariance, ReadOnlySpan<byte> loading, Span<float> llr)
     {
         CheckSymbol(re, im, noiseVariance, loading);
-        Span<double> one = stackalloc double[10];
         int k = 0;
         for (int c = 0; c < loading.Length; c++)
         {
@@ -82,11 +83,7 @@ public static class Demapper
                 throw new ArgumentException("llr is too short for the loading.", nameof(llr));
             }
 
-            Carrier(re[c], im[c], noiseVariance[c], b, one[..b]);
-            for (int i = 0; i < b; i++)
-            {
-                llr[k + i] = (float)one[i];
-            }
+            CarrierF(re[c], im[c], noiseVariance[c], b, llr.Slice(k, b));
 
             k += b;
         }
@@ -130,7 +127,6 @@ public static class Demapper
             throw new ArgumentException("re and im must hold symbols times carriers values, and noiseVariance and only one per carrier.");
         }
 
-        Span<double> one = stackalloc double[10];
         int k = 0;
         for (int s = 0; s < symbols; s++)
         {
@@ -145,11 +141,7 @@ public static class Demapper
 
                 if (only[c])
                 {
-                    Carrier(re[at + c], im[at + c], noiseVariance[c], b, one[..b]);
-                    for (int i = 0; i < b; i++)
-                    {
-                        llr[k + i] = (float)one[i];
-                    }
+                    CarrierF(re[at + c], im[at + c], noiseVariance[c], b, llr.Slice(k, b));
                 }
 
                 k += b;
@@ -197,6 +189,76 @@ public static class Demapper
         if (mq != 0)
         {
             Axis(im / scale, mq, axisVariance, llr.Slice(mi, mq));
+        }
+    }
+
+    // Carrier() in single precision, for the receiver: the soft values are floats in the end and the decoder takes floats.
+    private static void CarrierF(double re, double im, double variance, int b, Span<float> llr)
+    {
+        int mi = (b + 1) / 2;
+        int mq = b / 2;
+        float scale = ScaleF[b];
+        float axisVariance = (float)(variance / 2 / ((double)scale * scale));
+        AxisF((float)re / scale, mi, axisVariance, llr[..mi]);
+        if (mq != 0)
+        {
+            AxisF((float)im / scale, mq, axisVariance, llr.Slice(mi, mq));
+        }
+    }
+
+    // Axis() in single precision.
+    private static void AxisF(float y, int m, float variance, Span<float> llr)
+    {
+        float[] levels = LevelsF[m];
+        int n = levels.Length;
+        int half = n >> 1;
+        Span<float> d = stackalloc float[1 << MaxAxisBits];
+        float twoVariance = 2 * variance;
+        for (int p = 0; p < n; p++)
+        {
+            float t = y - levels[p];
+            d[p] = -(t * t) / twoVariance;
+        }
+
+        for (int k = 0; k < m; k++)
+        {
+            int shift = m - 1 - k;
+            int bit = 1 << shift;
+            int[] where = Patterns[m][k];
+            float max0 = float.NegativeInfinity;
+            float max1 = float.NegativeInfinity;
+            for (int q = 0; q < half; q++)
+            {
+                int p0 = where[q];
+                max0 = MathF.Max(max0, d[p0]);
+                max1 = MathF.Max(max1, d[p0 | bit]);
+            }
+
+            float sum0 = 0;
+            float sum1 = 0;
+            bool seen0 = false;
+            bool seen1 = false;
+            for (int q = 0; q < half; q++)
+            {
+                int p0 = where[q];
+                float d0 = d[p0];
+                float d1 = d[p0 | bit];
+                float e0 = d0 - max0;
+                float e1 = d1 - max1;
+                seen0 |= d0 == max0;
+                seen1 |= d1 == max1;
+                if (!(e0 < -746.0f) && !(seen0 && e0 < -37.0f))
+                {
+                    sum0 += MathF.Exp(e0);
+                }
+
+                if (!(e1 < -746.0f) && !(seen1 && e1 < -37.0f))
+                {
+                    sum1 += MathF.Exp(e1);
+                }
+            }
+
+            llr[k] = (max0 + (sum0 == 1.0f ? 0.0f : MathF.Log(sum0))) - (max1 + (sum1 == 1.0f ? 0.0f : MathF.Log(sum1)));
         }
     }
 
@@ -284,6 +346,32 @@ public static class Demapper
         }
 
         return all;
+    }
+
+    private static float[][] BuildLevelsF()
+    {
+        var all = new float[MaxAxisBits + 1][];
+        for (int m = 1; m <= MaxAxisBits; m++)
+        {
+            all[m] = new float[1 << m];
+            for (int g = 0; g < all[m].Length; g++)
+            {
+                all[m][g] = (float)Levels[m][g];
+            }
+        }
+
+        return all;
+    }
+
+    private static float[] BuildScalesF()
+    {
+        var scale = new float[11];
+        foreach (int b in new[] { 1, 2, 4, 6, 8, 10 })
+        {
+            scale[b] = (float)Scale[b];
+        }
+
+        return scale;
     }
 
     private static double[] BuildScales()

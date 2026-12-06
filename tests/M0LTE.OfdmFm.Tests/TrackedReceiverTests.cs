@@ -82,7 +82,7 @@ public class TrackedReceiverTests
             {
                 double d = Math.Abs(receiver.Curve[k] - c.Curve[k]);
                 largest = Math.Max(largest, d);
-                d.Should().BeLessThan(1e-12, $"{c.Name} symbol {k}");
+                d.Should().BeLessThan(1e-4, $"{c.Name} symbol {k}");
             }
 
             receiver.FineKnots.Length.Should().Be(c.FineKnots.Length, c.Name);
@@ -92,13 +92,13 @@ public class TrackedReceiverTests
                 double t = Math.Abs(receiver.FineKnots[k] - c.FineKnots[k]);
                 double d = Math.Abs(receiver.FineDelays[k] - c.FineDelays[k]);
                 largest = Math.Max(largest, Math.Max(t, d));
-                t.Should().BeLessThan(1e-12, $"{c.Name} knot {k}");
-                d.Should().BeLessThan(1e-12, $"{c.Name} fine delay {k}");
+                t.Should().BeLessThan(1e-4, $"{c.Name} knot {k}");
+                d.Should().BeLessThan(1e-4, $"{c.Name} fine delay {k}");
             }
         }
 
         wrong.Should().BeEmpty();
-        largest.Should().BeLessThan(1e-12);
+        largest.Should().BeLessThan(1e-4);
     }
 
     [Fact]

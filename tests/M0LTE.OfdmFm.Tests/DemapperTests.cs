@@ -102,7 +102,8 @@ public class DemapperTests
             Demapper.DemapPayload(re, im, var, loading, symbols, floats).Should().Be(expected.Length);
             for (int i = 0; i < expected.Length; i++)
             {
-                floats[i].Should().Be((float)got[i]);
+                // The float path is made in single precision; the difference from the double path cast to float is below the noise.
+                floats[i].Should().BeApproximately((float)got[i], 1e-3f);
             }
         }
     }

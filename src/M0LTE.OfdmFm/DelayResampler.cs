@@ -22,11 +22,21 @@ internal static class DelayResampler
     private const int Half = Taps / 2;
     private const double SampleRate = BurstRenderer.SampleRate;
 
+    /// <summary>Taps of the receiver's cheaper interpolation, for the symbol loop: the same kernel shape, shorter.</summary>
+    internal const int CoarseTaps = 24;
+
+    private const int CoarseHalf = CoarseTaps / 2;
+
     private static readonly double[] CosK = BuildK(false);
     private static readonly double[] SinK = BuildK(true);
     private static readonly double[] HalfCosK = Scale(CosK, 0.5);
     private static readonly double[] HalfSinK = Scale(SinK, 0.5);
     private static readonly double[] SignK = BuildSign();
+    private static readonly double[] CoarseCosK = BuildCoarseK(false);
+    private static readonly double[] CoarseSinK = BuildCoarseK(true);
+    private static readonly double[] CoarseHalfCosK = Scale(CoarseCosK, 0.5);
+    private static readonly double[] CoarseHalfSinK = Scale(CoarseSinK, 0.5);
+    private static readonly double[] CoarseSignK = BuildCoarseSign();
 
     /// <summary>Resamples <paramref name="n"/> samples of <paramref name="capture"/> from <paramref name="at"/> (which may lie before the capture) along the delay curve, into <paramref name="output"/>.</summary>
     /// <param name="capture">The capture.</param>
@@ -54,6 +64,21 @@ internal static class DelayResampler
         for (int i = 0; i < n; i++)
         {
             output[i] = (float)Sample(capture, at, i, knots, delays, lead, ref segment);
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="Resample(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/> with
+    /// a <see cref="CoarseTaps"/>-tap kernel: a cheaper interpolation for the symbol loop, whose residual error the delay ladder
+    /// takes out. It is not for the fine track, whose few calls are worth the longer kernel.
+    /// </summary>
+    internal static void ResampleCoarse(ReadOnlySpan<float> capture, int at, int n, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, Span<float> output)
+    {
+        Check(capture, n, knots, delays, output.Length);
+        int segment = 0;
+        for (int i = 0; i < n; i++)
+        {
+            output[i] = (float)CoarseSample(capture, at, i, knots, delays, lead, ref segment);
         }
     }
 
@@ -192,6 +217,63 @@ internal static class DelayResampler
         }
 
         return sum;
+    }
+
+    private static double CoarseSample(ReadOnlySpan<float> capture, int at, int i, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, ref int segment)
+    {
+        double tt = (i - lead) / SampleRate;
+        double d = Interpolate(tt, knots, delays, ref segment) * SampleRate;
+        double pos = (at + (double)i) + d;
+        double floor = Math.Floor(pos);
+        double frac = pos - floor;
+        int baseIndex = (int)floor;
+        double sinF = Math.Sin(Math.PI * frac);
+        (double sinW, double cosW) = Math.SinCos(Math.PI * frac / CoarseHalf);
+        int first = baseIndex - CoarseHalf + 1;
+        double sum = 0;
+        for (int j = 0; j < CoarseTaps; j++)
+        {
+            int k = j - CoarseHalf + 1;
+            double x = k - frac;
+            double sinc;
+            if (x == 0)
+            {
+                sinc = 1.0;
+            }
+            else
+            {
+                sinc = (CoarseSignK[j] * sinF) / (Math.PI * x);
+            }
+
+            double window = 0.5 + ((CoarseHalfCosK[j] * cosW) + (CoarseHalfSinK[j] * sinW));
+            sum += capture[Math.Clamp(first + j, 0, capture.Length - 1)] * (sinc * window);
+        }
+
+        return sum;
+    }
+
+    private static double[] BuildCoarseK(bool sine)
+    {
+        var table = new double[CoarseTaps];
+        for (int j = 0; j < CoarseTaps; j++)
+        {
+            int k = j - CoarseHalf + 1;
+            double a = Math.PI * k / CoarseHalf;
+            table[j] = sine ? Math.Sin(a) : Math.Cos(a);
+        }
+
+        return table;
+    }
+
+    private static double[] BuildCoarseSign()
+    {
+        var table = new double[CoarseTaps];
+        for (int j = 0; j < CoarseTaps; j++)
+        {
+            table[j] = ((j - CoarseHalf + 1) & 1) == 0 ? -1.0 : 1.0;
+        }
+
+        return table;
     }
 
     // cos and sin of pi k / 24 for the taps k = -23 .. 24 (index j = k + 23).

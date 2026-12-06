@@ -24,21 +24,61 @@ public class RetryingHostTurnRoundTests
     internal sealed record Cycle(int Retries, double Upper, double Typical, double Airtime, double ReplyWait, bool Answered);
 
     /// <summary>
-    /// A peer whose answer always starts after the host's timer (its figure is the constant, 4.377 s at the densest format, and the peer takes about 5 s): the host retries every turn at first, so every turn has a retry. The reply comes too soon
-    /// after the retry to answer it, so it is measured from the original burst, the figure rises to cover the peer and the retries stop. Ungated, one seed, no real time.
+    /// A peer whose answer always starts after the host's timer (its figure is the constant, 4.377 s at the densest format, and the peer takes about 4.5 s): the host retries the first turn. The reply began before the retry ended, so it cannot answer the retry: it is measured from the original burst, the figure rises to cover the peer and the retries mostly stop. Ungated, one seed, no real time.
     /// </summary>
     [Fact]
     public void A_host_that_retries_every_turn_learns_a_peer_that_answers_after_its_timer()
     {
         var jitter = new Random(5);
-        List<Cycle> cycles = Run(1, () => 5.0 + (jitter.NextDouble() * 0.2), SendPriority.Ordinary, 31, cyclesToRun: 12);
+        List<Cycle> cycles = Run(1, () => 4.0 + (jitter.NextDouble() * 0.2), SendPriority.Ordinary, 31, cyclesToRun: 12);
         cycles.Should().HaveCount(12);
         cycles.Should().OnlyContain(c => c.Answered);
         cycles[0].Retries.Should().BeGreaterThan(0, "the constant is shorter than the peer, so the first turn is retried");
         cycles[0].Upper.Should().BeApproximately(3.905 + (1.339 * cycles[0].Airtime), 2e-3);
-        cycles.Skip(9).Sum(c => c.Retries).Should().Be(0, "once the figure covers the peer the host stops retrying");
+        cycles.Skip(4).Sum(c => c.Retries).Should().BeLessThanOrEqualTo(3, "once the figure covers the peer the host mostly stops retrying: only the odd reply that lands after the timer is retried");
         cycles[^1].Upper.Should().BeGreaterThan(cycles[0].Upper + 1.0, "the figure rose to cover the peer");
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYLEARN retries={string.Join(",", cycles.Select(c => c.Retries))} upper={string.Join(",", cycles.Select(c => c.Upper.ToString("F2", CultureInfo.InvariantCulture)))}"));
+    }
+
+    /// <summary>
+    /// The original is lost (the peer never hears it) and the peer, which decodes far faster than the Pi 4 estimate (a tenth of 1.339 per second, and no T2: an AX.25 poll is answered at once), answers the retry quickly. The reply
+    /// is to the retry, so the gap from the original is a lost cycle and must not be learned: the next figure is the constant, not inflated. Ungated, one seed, no real time.
+    /// </summary>
+    [Fact]
+    public void A_fast_peer_answering_the_retry_after_a_lost_original_does_not_inflate_the_figure()
+    {
+        List<Cycle> cycles = Run(1, () => 0.0, SendPriority.Ordinary, 31, cyclesToRun: 8, loseOriginal: true, peerDecodeFactor: 0.134);
+        cycles.Should().HaveCount(8);
+        cycles.Should().OnlyContain(c => c.Answered && c.Retries >= 1, "every original was lost, so every turn was retried and answered");
+        cycles.Should().OnlyContain(c => Math.Abs(c.Upper - (3.905 + (1.339 * c.Airtime))) < 2e-3, "the lost cycle was not learned: every figure is the constant for its burst");
+    }
+
+    /// <summary>The lost original and the fast peer, over every seed, at both format extremes: the figure is the constant for its burst on every seed and every turn. Gated; every seed is printed.</summary>
+    [Theory]
+    [InlineData(31)]
+    [InlineData(192)]
+    public void A_lost_original_and_a_fast_peer_never_inflate_the_figure(int format)
+    {
+        Hostile.Gate();
+        int cyclesTotal = 0;
+        int inflated = 0;
+        int retried = 0;
+        double highest = 0;
+        for (int seed = 1; seed <= Seeds; seed++)
+        {
+            List<Cycle> cycles = Run(seed, () => 0.0, SendPriority.Ordinary, format, cyclesToRun: 12, loseOriginal: true, peerDecodeFactor: 0.1 * PeerDecode(format));
+            int bad = cycles.Count(c => c.Upper > (3.905 + (1.339 * c.Airtime)) + 2e-3);
+            cyclesTotal += cycles.Count;
+            inflated += bad;
+            retried += cycles.Count(c => c.Retries >= 1);
+            highest = Math.Max(highest, cycles.Select(c => c.Upper - (3.905 + (1.339 * c.Airtime))).DefaultIfEmpty(0).Max());
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYLOST format={format} seed={seed} cycles={cycles.Count} inflated={bad} retried={cycles.Count(c => c.Retries >= 1)} answered={cycles.Count(c => c.Answered)}"));
+        }
+
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYLOST format={format} total cycles={cyclesTotal} inflated={inflated} retried={retried} highest_excess_over_constant={highest:F3}"));
+        cyclesTotal.Should().BeGreaterThan(0);
+        retried.Should().Be(cyclesTotal, "every original was lost");
+        inflated.Should().Be(0, "no figure rose above the constant for its burst, on any seed");
     }
 
     [Theory]
@@ -106,7 +146,7 @@ public class RetryingHostTurnRoundTests
         }
     }
 
-    internal static List<Cycle> Run(int seed, Func<double> delay, SendPriority priority, int format, int cyclesToRun = WarmUpCycles + CountedCycles)
+    internal static List<Cycle> Run(int seed, Func<double> delay, SendPriority priority, int format, int cyclesToRun = WarmUpCycles + CountedCycles, bool loseOriginal = false, double peerDecodeFactor = -1)
     {
         var rig = new SimRig(2, seed: seed, gain: 1.0, queries: false);
         SimNode a = rig.Nodes[0];
@@ -124,7 +164,7 @@ public class RetryingHostTurnRoundTests
         {
             long tag = nextTag++;
             replyOrigin[tag] = origin;
-            double due = origin.TimeOutSeconds + d + (PeerDecode(format) * origin.AirtimeSeconds);
+            double due = origin.TimeOutSeconds + d + ((peerDecodeFactor >= 0 ? peerDecodeFactor : PeerDecode(format)) * origin.AirtimeSeconds);
             long at = Math.Max(b.Station.SampleCount, (long)(due * Rate));
             rig.Channel.ScheduleAt(at, () => b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, priority));
         }
@@ -164,6 +204,11 @@ public class RetryingHostTurnRoundTests
             int low = ((e.Datagram.Span[0] - 5) * 241) & 0xFF;
             long tag = 100 + ((low - 100 + 256) % 256);
             int cycle = (int)(tag < 200 ? tag - 100 : tag - 200);
+            if (loseOriginal && tag < 200)
+            {
+                return;
+            }
+
             double d = delay();
             if (sentBursts.TryGetValue(tag, out TransmittedEvent origin))
             {

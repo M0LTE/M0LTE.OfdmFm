@@ -77,6 +77,8 @@ public class DelayResamplerTests
             capture[i] = (float)((random.NextDouble() - 0.5) * 2);
         }
 
+        capture[60] = -0.0f;
+        capture[61] = 0.0f;
         foreach ((int at, int n) in new[] { (50, 200), (0, 300), (-60, 40), (280, 40), (400, 40), (-400, 20) })
         {
             var exact = new float[n];

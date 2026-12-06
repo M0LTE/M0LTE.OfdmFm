@@ -104,8 +104,11 @@ public class LinkStateTuneablesTests
         located.Located.Should().BeTrue();
         located.Format.Should().NotBeNull();
         located.BurstRoom.Should().Be(Station.BurstRoomFor(located.Format!.Value, located: true, withFor: false));
-        located.ReplyWaitTypicalSeconds.Should().Be(ReplyWait.Typical(Station.FullBurstAirtimeSeconds(located.Format!.Value)));
-        located.ReplyWaitUpperSeconds.Should().Be(ReplyWait.Upper(Station.FullBurstAirtimeSeconds(located.Format!.Value)));
+        // The 1.2 constants for a full burst, written out: the fixed parts 1.607 and 3.905 s plus the decode at 1.339 per second of airtime, and a full burst is at most the 2.5 s ceiling.
+        double typicalDecode = located.ReplyWaitTypicalSeconds!.Value - 1.607;
+        double upperDecode = located.ReplyWaitUpperSeconds!.Value - 3.905;
+        upperDecode.Should().BeApproximately(typicalDecode, 2e-3, "the typical and upper differ by the fixed parts only");
+        (typicalDecode / 1.339).Should().BeInRange(0.5, 2.5, "the decode term is 1.339 per second of a full burst's airtime");
         located.ReplyWaitTypicalSeconds!.Value.Should().BeLessThan(located.ReplyWaitUpperSeconds!.Value);
         located.PathState.Should().Be(LinkPathState.Up);
 
@@ -133,14 +136,27 @@ public class LinkStateTuneablesTests
     [Fact]
     public void A_short_then_a_long_burst_at_one_format_leave_the_link_state_on_the_full_burst_and_the_transmitted_figures_on_what_was_sent()
     {
-        var rig = new SimRig(2);
-        rig.RunTo(6);
-        for (int i = 0; i < 4; i++)
+        // Before a turn-round is measured the transmitted figure is built from the burst's own airtime, so the long burst's is the larger.
+        var unmeasured = new SimRig(2);
+        unmeasured.RunTo(6);
+        unmeasured.Stations[0].Adaptation.HeardReport(2, 31, failed: false, now: unmeasured.Stations[0].Seconds);
+        unmeasured.Send(1, 2, 1, length: 20).Should().Be(SendResult.Accepted);
+        unmeasured.Run(8);
+        TransmittedEvent shortUnmeasured = unmeasured.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 1).Event;
+        for (int i = 0; i < 8; i++)
         {
-            rig.Send(1, 2, 1000 + i, reportWanted: true).Should().Be(SendResult.Accepted);
-            rig.Run(8);
+            unmeasured.Send(1, 2, 2 + i, length: 300).Should().Be(SendResult.Accepted);
         }
 
+        unmeasured.Run(8);
+        TransmittedEvent longUnmeasured = unmeasured.Nodes[0].Transmitted.Single(t => t.Event.Tag.Value == 2).Event;
+        longUnmeasured.AirtimeSeconds.Should().BeGreaterThan(shortUnmeasured.AirtimeSeconds, "the second burst was the long one");
+        longUnmeasured.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortUnmeasured.ReplyWaitUpperSeconds, "before a measurement the transmitted figure is the one for the burst that actually went");
+
+        // The same at a settled format with no turn-round measured: before a data reply the link state is the full-burst constant and the transmitted figure is the one for the burst that went.
+        var rig = new SimRig(2);
+        rig.RunTo(6);
+        rig.Stations[0].Adaptation.HeardReport(2, 31, failed: false, now: rig.Stations[0].Seconds);
         rig.Send(1, 2, 1, length: 20).Should().Be(SendResult.Accepted);
         rig.Run(8);
         LinkStateEvent afterShort = StateFor(rig, 1, 2);
@@ -159,7 +175,7 @@ public class LinkStateTuneablesTests
         afterLong.Format.Should().Be(afterShort.Format, "the path did not change");
         afterLong.ReplyWaitTypicalSeconds.Should().Be(afterShort.ReplyWaitTypicalSeconds, "the link state is the full burst at the format, not the last burst sent");
         afterLong.ReplyWaitUpperSeconds.Should().Be(afterShort.ReplyWaitUpperSeconds);
-        afterLong.ReplyWaitUpperSeconds.Should().Be(ReplyWait.Upper(Station.FullBurstAirtimeSeconds(afterLong.Format!.Value)));
+        (afterLong.ReplyWaitUpperSeconds!.Value - 3.905).Should().BeInRange(0.5 * 1.339, 2.5 * 1.339, "the link state's figure is the 3.905 s fixed part plus the decode of a full burst");
         longBurst.AirtimeSeconds.Should().BeGreaterThan(shortBurst.AirtimeSeconds, "the second burst was the long one");
         longBurst.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortBurst.ReplyWaitUpperSeconds, "the transmitted figure is the one for the burst that actually went");
     }

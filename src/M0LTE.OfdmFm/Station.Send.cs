@@ -169,6 +169,8 @@ public sealed partial class Station
         public LinkPathState? ShownPathState;
         public LinkKnowledge ShownKnowledge;
         public double? ShownTold;
+        public double? ShownReplyTypical;
+        public double? ShownReplyUpper;
 
         public int Count => Expedited.Count + Ordinary.Count;
 
@@ -1266,8 +1268,12 @@ public sealed partial class Station
         DataBurstSent?.Invoke(_burst.Dest, _burst.AskedReport, sampleIndex, _burst.Queue!.Address);
         double timeOut = ClockSeconds(sampleIndex);
         double airtime = (sampleIndex - _burst.StartedAt) / (double)SampleRate;
-        double waitTypical = ReplyWait.Typical(airtime);
-        double waitUpper = ReplyWait.Upper(airtime);
+        if (_burst.Dest != 0)
+        {
+            ArmTurn(_burst.Dest, sampleIndex, _burst.Format, airtime);
+        }
+
+        (double waitTypical, double waitUpper) = ReplyWaitsForBurst(_burst.Dest, _burst.Format, airtime);
         double rate = StandardFormats.Rate(_burst.Format) * 1000.0;
         LinkAddress address = _burst.Queue!.Address;
         foreach (Pending p in _burst.Items)

@@ -24,8 +24,7 @@ public sealed partial class Station
 
     /// <summary>
     /// A data burst to <paramref name="dest"/> ended at <paramref name="end"/>: the turn-round to it is measured from here, with the burst's format and airtime for its decode estimate. If a turn to that station is still unanswered,
-    /// the oldest anchor is kept and the turn is marked unsure rather than re-anchored to the newer burst: a slow peer's reply may answer the earlier burst, and the later anchor would make it look short. The turn's gap is then an upper
-    /// bound, as it contains this station's own later transmission.
+    /// the oldest anchor is kept and the turn is marked unsure rather than re-anchored to the newer burst, so that a reply to the earlier burst is not made to look short. An unsure turn is not added to the window: its gap may contain a lost cycle.
     /// </summary>
     private void ArmTurn(int dest, long end, int format, double airtime)
     {
@@ -55,10 +54,10 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// This station is about to transmit to <paramref name="dest"/> (0 for everyone, or for anything that is not a data burst or a lone report): a turn to that same station stays anchored at the older burst and is marked unsure,
+    /// This station is about to transmit to <paramref name="dest"/> (0 for everyone, or for anything that is not a data burst or a lone report): a data burst to that same station leaves the turn anchored at the older burst and marks it unsure (a lone report to it changes nothing),
     /// because the reply may answer it; a turn to any other station, or all of them when this transmission is not to that station, is dropped, because a reply after this station's own transmission is not a clean answer to it.
     /// </summary>
-    private void NoteOwnTransmission(int dest)
+    private void NoteOwnTransmission(int dest, bool report)
     {
         for (int who = 1; who < _turnArmed.Length; who++)
         {
@@ -69,7 +68,12 @@ public sealed partial class Station
 
             if (dest != 0 && who == dest)
             {
-                _turnUnsure[who] = true;
+                // A lone report is not a retry of the data: the neighbour's data reply is not to it, so the gap is unaffected.
+                if (!report)
+                {
+                    _turnUnsure[who] = true;
+                }
+
                 continue;
             }
 
@@ -108,7 +112,7 @@ public sealed partial class Station
     /// A header from <paramref name="sender"/> was read at training sample <paramref name="start"/>. The first burst from it after the anchor closes the turn: a data burst addressed to this station is its reply and is measured; a report
     /// addressed to this station does not close it, as it is made from the header before the host's data reply, which may follow; a burst from it to anyone else ends the turn unmeasured. A reply that starts before this station's burst
     /// ended, or too soon after it for the peer to have decoded the payload and keyed a first slot, was not made after hearing the burst and does not close the turn. The gap runs to the carrier edge of the reply where the station saw it,
-    /// less the busy time other stations held, and less the per-format decode estimate of the burst it answered; that excess goes to the neighbour's window. A gap of over a minute is not an answer and is dropped.
+    /// less the busy time other stations held, and less the per-format decode estimate of the burst it answered; that excess goes to the neighbour's window. A gap of over a minute is not an answer and is dropped. A turn marked unsure closes but is not measured.
     /// </summary>
     private void NoteTurnReply(int sender, BurstKind kind, int destination, long start)
     {
@@ -122,9 +126,9 @@ public sealed partial class Station
             return;
         }
 
-        _turnArmed[sender] = false;
         if (kind != BurstKind.Data || destination != _number)
         {
+            _turnArmed[sender] = false;
             _turnOpen[sender] = false;
             return;
         }
@@ -133,21 +137,22 @@ public sealed partial class Station
         long edge = CarrierEdgeFor(start);
         long reply = edge >= 0 ? edge : start;
         long gap = reply - anchor;
-        if (gap <= 0 || gap > TurnCeilingSamples)
+        if (gap > TurnCeilingSamples)
         {
+            _turnArmed[sender] = false;
             _turnOpen[sender] = false;
             return;
         }
 
-        // A data reply cannot start before the peer has decoded our payload and keyed a first slot: a burst sooner than that was already queued, not made after hearing us.
+        // A reply that began before our burst ended, or sooner than the peer could have decoded the payload and keyed a first slot, was already queued and is not an answer to this burst: the turn stays open for the real one.
         double decode = ReplyWait.DecodeSeconds(_turnFormat[sender], _turnAirtime[sender]);
         long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + BurstRenderer.DefaultLeadSamples) / (double)SampleRate)) * SampleRate);
-        if (gap < earliest)
+        if (gap <= 0 || gap < earliest)
         {
-            _turnOpen[sender] = false;
             return;
         }
 
+        _turnArmed[sender] = false;
         long busy = _turnBusy[sender];
         if (_turnOpen[sender])
         {
@@ -166,7 +171,14 @@ public sealed partial class Station
             gap = 0;
         }
 
+        // An unsure turn (this station transmitted to the neighbour again before the answer) may include a whole lost cycle, so it is not measured.
+        bool unsure = _turnUnsure[sender];
         _turnUnsure[sender] = false;
+        if (unsure)
+        {
+            return;
+        }
+
         double excess = (gap / (double)SampleRate) - decode;
         _link.NoteTurnRound(sender, excess, ClockSeconds(SampleCount));
     }

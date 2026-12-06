@@ -305,7 +305,7 @@ public sealed partial class Station
         int ownDest = ReferenceEquals(request, _data) && _burst.Built ? _burst.Dest
             : ReferenceEquals(request, _reportRequest) && !_report.Announcement ? _report.Dest
             : 0;
-        NoteOwnTransmission(ownDest);
+        NoteOwnTransmission(ownDest, ReferenceEquals(request, _reportRequest));
         if (!ReferenceEquals(request, _identRequest) && !ReferenceEquals(request, _reportRequest))
         {
             _straightOnAfterIdent = false; // it was for the transmission that has now gone

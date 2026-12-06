@@ -10,9 +10,8 @@ namespace M0LTE.OfdmFm;
 /// figure is <see cref="HeaderTypical"/> or <see cref="HeaderUpper"/>, without the decode or access terms. A host's acknowledgement waits for the payload, which is why the decode term is there and why the upper
 /// figure grows with the burst the host actually sent. <see cref="Typical"/> is for an expedited or straight-on reply, which never pays the ordinary access wait; <see cref="Upper"/> includes it, because it must
 /// cover a reply that misses the first slot too.</para>
-/// <para><see cref="Typical"/> and <see cref="Upper"/> use the worst-case <see cref="PeerDecodeFactor"/> and are the 1.2 constants. The station uses <see cref="Constants"/>, the same fixed part with a per-format decode estimate, so a slow
-/// burst's estimate is what a slow format measured rather than the densest one's. Until a neighbour's turn-round has been measured the station's figure is <see cref="Constants"/> for the burst actually sent. Afterwards it is the median and high
-/// of the recent measured turn-rounds' excess over the decode estimate of the burst each answered, plus this burst's estimate, and never below <see cref="Constants"/> for this burst: a peer that takes longer to answer than the fixed part allows
+/// <para><see cref="Typical"/> and <see cref="Upper"/> use the worst-case <see cref="PeerDecodeFactor"/> and are the 1.2 constants. Until a neighbour's turn-round has been measured the station's figure is these for the burst actually sent. Afterwards it is the median and high
+/// of the recent measured turn-rounds' excess over the per-format decode estimate of the burst each answered, plus this burst's estimate, and never below these constants for this burst: a peer that takes longer to answer than the fixed part allows
 /// (AX.25's T2 above the answer turn, or an access wait longer than the ordinary one) is covered by what it actually did, and a retry before the answer only lengthens the gap, never shortens it. The figure does not count time the channel is busy:
 /// a link layer that suspends its timer while the channel is busy (AX.25's PH-BUSY) subtracts that itself, and the measurement already has; until story 2.4 the host's timer does not, so a third station's time is in the host's wait but not in the figure.</para>
 /// </remarks>
@@ -59,7 +58,7 @@ public static class ReplyWait
 
     /// <summary>
     /// The measured Raspberry Pi 4 receive time per second of airtime for <paramref name="format"/>, from the cases M0LTE.OfdmFm#71 measured: 0.267 for a 252-symbol burst at a low rate, 0.654 at format 20, 1.126 at format 27 and 1.339 at
-    /// the densest, format 31; linear in the format's rate between them and 1.339 above 31. A short first-contact burst measured 0.088, but a full slow burst measured 0.267 and the floor uses the slower figure, which is conservative.
+    /// the densest, format 31; linear in the format's rate between them and 1.339 above 31. It carries a measured excess from the burst it answered to the current burst; it is not the floor, which is the 1.2 constants.
     /// </summary>
     internal static double DecodeFactor(int format)
     {
@@ -83,16 +82,6 @@ public static class ReplyWait
 
     /// <summary>The decode of a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/>, seconds, from the per-format measured factor.</summary>
     internal static double DecodeSeconds(int format, double airtimeSeconds) => DecodeFactor(format) * Math.Max(0, airtimeSeconds);
-
-    /// <summary>
-    /// The 1.2 constants for a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/>, with the per-format decode estimate rather than the worst-case <see cref="PeerDecodeFactor"/>: the fixed part plus the decode. The station's
-    /// measured figure is never below these for the burst actually sent, and the measured turn-round adds its excess over the decode estimate of the burst it answered.
-    /// </summary>
-    internal static (double Typical, double Upper) Constants(int format, double airtimeSeconds)
-    {
-        double decode = DecodeSeconds(format, airtimeSeconds);
-        return (HeaderTypical + decode, HeaderUpper + OrdinaryAccessWithoutIndication + decode);
-    }
 
     private static readonly (double Rate, double Factor)[] DecodePoints =
     [

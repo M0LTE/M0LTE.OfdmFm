@@ -40,7 +40,7 @@ public class MeasuredTurnRoundTests
         };
     }
 
-    private sealed record PeerReply(double WaitSeconds, double RawSeconds, double UpperSeconds, double TypicalSeconds, double ConstantSeconds, double LegacySeconds, bool Counted);
+    private sealed record PeerReply(double WaitSeconds, double RawSeconds, double UpperSeconds, double TypicalSeconds, double ConstantSeconds, double LegacySeconds, bool Counted, double AirtimeSeconds = 0);
 
     /// <summary>
     /// A case of the grid: a peer host that waits <paramref name="t2"/> after its own decode, plus a seeded jitter of up to 0.2 s so the seeds really differ, before it answers, at the named priority, with or without a third station holding the channel. Gated; every seed is printed.
@@ -130,6 +130,38 @@ public class MeasuredTurnRoundTests
         }
     }
 
+    /// <summary>The grid for a peer learned on short bursts and then sent long ones: every seed, every reply of the long bursts must carry at least the 1.2 constant for its own burst, and 99 percent must start inside the figure. Gated; every seed is printed.</summary>
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(1.0, false)]
+    [InlineData(3.0, true)]
+    [InlineData(3.0, false)]
+    public void A_peer_learned_on_short_bursts_stays_inside_the_figure_for_long_ones(double t2, bool expedited)
+    {
+        Hostile.Gate();
+        SendPriority priority = expedited ? SendPriority.Expedited : SendPriority.Ordinary;
+        int all = 0;
+        int inside = 0;
+        int belowFloor = 0;
+        for (int seed = 1; seed <= GridSeeds; seed++)
+        {
+            var jitter = new Random((seed * 7919) + 31);
+            List<PeerReply> replies = Run(seed, _ => t2 + (jitter.NextDouble() * 0.2), priority, third: false, length: 15, GridSends, WarmUpSends, lengthFor: cycle => cycle < WarmUpSends ? 15 : 275);
+            List<PeerReply> counted = replies.Where(r => r.Counted).ToList();
+            int good = counted.Count(r => r.WaitSeconds <= r.UpperSeconds + 1e-9);
+            int low = counted.Count(r => r.UpperSeconds < r.LegacySeconds - 1e-9);
+            all += counted.Count;
+            inside += good;
+            belowFloor += low;
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNSHORTLONG t2={t2:F0} prio={priority} seed={seed} inside={good} replies={counted.Count} below_floor={low}"));
+        }
+
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNSHORTLONG t2={t2:F0} prio={priority} total inside={inside} replies={all} below_floor={belowFloor}"));
+        all.Should().BeGreaterThan(0);
+        belowFloor.Should().Be(0, "no figure is ever below the 1.2 constant for the burst sent");
+        (100.0 * inside / all).Should().BeGreaterThanOrEqualTo(99.0);
+    }
+
     /// <summary>A peer that answers 8 s after the burst raises the next burst's upper figure above the constant that covered only the 1 s T2: the measurement is used, and the test could fail without it.</summary>
     [Fact]
     public void A_peer_taking_eight_seconds_raises_the_next_figure()
@@ -208,11 +240,8 @@ public class MeasuredTurnRoundTests
             (double first, double learned, double firstLink, double learnedLink, double legacy) = FastPeerReport(format, decodeFactor);
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNFIG format={format} first_upper={first:F3} learned_upper={learned:F3} first_link={firstLink:F3} learned_link={learnedLink:F3} legacy_upper={legacy:F3}"));
             learned.Should().BeGreaterThanOrEqualTo(3.905 - 1e-9, "the measured figure is never below the fixed upper constant");
-            learned.Should().BeGreaterThanOrEqualTo(first - 1e-9, "the measured figure is never below the per-format 1.2 constant for the burst sent");
-            if (format != 31)
-            {
-                first.Should().BeLessThan(legacy, "the per-format decode estimate tightens the slow format below the 0.7.1 worst-case figure");
-            }
+            learned.Should().BeGreaterThanOrEqualTo(first - 1e-9, "the measured figure is never below the 1.2 constant for the burst sent");
+            first.Should().BeApproximately(legacy, 1e-9, "before anything is measured the figure is the 0.7.x constant for the burst sent, at every format");
         }
     }
 
@@ -283,10 +312,30 @@ public class MeasuredTurnRoundTests
     }
 
     /// <summary>
-    /// A retry that leaves before the peer has answered must not move the turn's anchor to the retry: a peer slower than the host's timer would then look quick. The reply measured from the original burst makes the next figure cover the peer.
+    /// One lost reply must not raise the figure. The peer ignores the first datagram (its reply is lost), the host retries 5 s after the first burst and the peer answers the retry promptly. The gap from the first burst to that
+    /// reply holds the whole lost cycle, so it is not a turn-round: the next burst's upper figure is the 1.2 constant for that burst, exactly.
     /// </summary>
     [Fact]
-    public void A_retry_before_the_reply_does_not_re_anchor_the_turn()
+    public void One_lost_reply_does_not_raise_the_figure()
+    {
+        List<TransmittedEvent> sent = RetryScenario(lostFirst: true, retryAfter: 5.0, peerDelay: 0.3);
+        sent.Should().HaveCountGreaterThanOrEqualTo(3);
+        (sent[1].TimeOutSeconds - sent[0].TimeOutSeconds).Should().BeGreaterThan(4.5, "the retry left after the lost cycle");
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.339 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
+        sent[2].ReplyWaitTypicalSeconds.Should().BeApproximately(1.607 + (1.339 * sent[2].AirtimeSeconds), 2e-3);
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNLOST retry_gap={sent[1].TimeOutSeconds - sent[0].TimeOutSeconds:F3} next_upper={sent[2].ReplyWaitUpperSeconds:F3}"));
+    }
+
+    /// <summary>A reply that comes after a retry may answer either burst, so its gap is not measured: a peer slower than the retry leaves the figure on the constant rather than on a gap that could be a lost cycle.</summary>
+    [Fact]
+    public void A_reply_after_a_retry_is_not_measured()
+    {
+        List<TransmittedEvent> sent = RetryScenario(lostFirst: false, retryAfter: 3.0, peerDelay: 8.0);
+        sent.Should().HaveCountGreaterThanOrEqualTo(3);
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.339 * sent[2].AirtimeSeconds), 2e-3);
+    }
+
+    private static List<TransmittedEvent> RetryScenario(bool lostFirst, double retryAfter, double peerDelay)
     {
         var rig = new SimRig(2, seed: 13, gain: 1.0, queries: false);
         SimNode a = rig.Nodes[0];
@@ -297,6 +346,7 @@ public class MeasuredTurnRoundTests
         var replies = new List<long>();
         a.Station.Transmitted += e => sent.Add(e);
         long nextTag = 10000;
+        int received = 0;
         b.Station.Received += e =>
         {
             if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key)
@@ -304,10 +354,15 @@ public class MeasuredTurnRoundTests
                 return;
             }
 
+            if (lostFirst && received++ == 0)
+            {
+                return;
+            }
+
             TransmittedEvent origin = a.Transmitted.Last(t => t.Event.Address == SimRig.Address(2)).Event;
             long tag = nextTag++;
             replies.Add(tag);
-            long at = (long)((origin.TimeOutSeconds + 8.0 + ReplyWait.DecodeSeconds(origin.Format, origin.AirtimeSeconds)) * Rate);
+            long at = (long)((origin.TimeOutSeconds + peerDelay + (1.339 * origin.AirtimeSeconds)) * Rate);
             rig.Channel.ScheduleAt(Math.Max(at, b.Station.SampleCount), () => b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, SendPriority.Expedited));
         };
 
@@ -320,26 +375,90 @@ public class MeasuredTurnRoundTests
         }
 
         sent.Should().NotBeEmpty();
-        long retryAt = (long)((sent[0].TimeOutSeconds + 3.0) * Rate);
+        long retryAt = (long)((sent[0].TimeOutSeconds + retryAfter) * Rate);
         rig.Channel.ScheduleAt(retryAt, () => a.Station.Send(SimRig.Datagram(2, 15), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(2), reportWanted: false));
 
-        double replyDeadline = a.Station.Seconds + 30;
+        double replyDeadline = a.Station.Seconds + 40;
         while (!b.Transmitted.Any(t => t.Event.Tag.Value == 10000) && a.Station.Seconds < replyDeadline)
         {
             rig.Run(0.1);
         }
 
-        b.Transmitted.Should().Contain(t => t.Event.Tag.Value == 10000, "the slow peer answered the first burst");
+        b.Transmitted.Should().Contain(t => t.Event.Tag.Value == 10000, "the peer answered");
+        rig.Run(3);
         a.Station.Send(SimRig.Datagram(3, 15), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(3), reportWanted: false).Should().Be(SendResult.Accepted);
-        deadline = a.Station.Seconds + 30;
+        deadline = a.Station.Seconds + 40;
         while (sent.Count < 3 && a.Station.Seconds < deadline)
         {
             rig.Run(0.1);
         }
 
-        sent.Should().HaveCountGreaterThanOrEqualTo(3);
-        sent[2].ReplyWaitUpperSeconds.Should().BeGreaterThan(7.5, "the figure measured from the first burst covers the slow peer, not the short gap from the retry");
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNRETRY first={sent[0].TimeOutSeconds:F3} retry_gap={sent[1].TimeOutSeconds - sent[0].TimeOutSeconds:F3} next_upper={sent[2].ReplyWaitUpperSeconds:F3}"));
+        return sent;
+    }
+
+    /// <summary>
+    /// A burst from the neighbour that started before this station's burst ended, or sooner after it than the peer could have decoded the payload and keyed a first slot, is not an answer: the turn stays open for the real one.
+    /// The peer here sends an unrelated datagram the moment the host's long burst ends (long before its decode could be done) and answers the burst at its decode time plus 0.3 s. The real reply must still be measured.
+    /// </summary>
+    [Fact]
+    public void A_burst_too_soon_after_ours_leaves_the_turn_open_for_the_real_reply()
+    {
+        var rig = new SimRig(2, seed: 21, gain: 1.0, queries: false);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.Channel.Link(a, b).Gain = 1.0;
+        rig.Channel.Link(b, a).Gain = 1.0;
+        a.Station.Adaptation.HeardReport(2, 192, failed: false, now: 6);
+        bool queued = false;
+        TransmittedEvent? origin = null;
+        a.Station.Transmitted += e =>
+        {
+            if (e.Tag.Value != 1 || queued)
+            {
+                return;
+            }
+
+            queued = true;
+            origin = e;
+            long endAt = (long)(e.TimeOutSeconds * Rate);
+            rig.Channel.ScheduleAt(endAt, () => b.Station.Send(SimRig.Datagram(7001, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(7001), reportWanted: false, SendPriority.Expedited));
+            long realAt = (long)((e.TimeOutSeconds + (1.339 * e.AirtimeSeconds) + 0.3) * Rate);
+            rig.Channel.ScheduleAt(realAt, () => b.Station.Send(SimRig.Datagram(7002, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(7002), reportWanted: false, SendPriority.Expedited));
+        };
+
+        rig.RunTo(6);
+        a.Station.Send(SimRig.Datagram(1, 275), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(1), reportWanted: false).Should().Be(SendResult.Accepted);
+        double deadline = a.Station.Seconds + 60;
+        while (a.Station.Seconds < deadline && !b.Transmitted.Any(t => t.Event.Tag.Value == 7002))
+        {
+            rig.Run(0.25);
+        }
+
+        origin.Should().NotBeNull();
+        b.Transmitted.Should().Contain(t => t.Event.Tag.Value == 7001).And.Contain(t => t.Event.Tag.Value == 7002);
+        TransmittedEvent early = b.Transmitted.First(t => t.Event.Tag.Value == 7001).Event;
+        (early.TimeOutSeconds - early.AirtimeSeconds - origin!.Value.TimeOutSeconds).Should().BeLessThan(1.339 * origin.Value.AirtimeSeconds, "the first burst really was too soon to answer the long one");
+        rig.Run(3);
+        a.Station.Adaptation.TryGetNeighbour(2, out LinkNeighbour? neighbour).Should().BeTrue();
+        neighbour!.TurnCount.Should().Be(1, "the early burst left the turn open and the real reply was measured");
+    }
+
+    /// <summary>
+    /// A peer that has been learned on short bursts is then sent long ones: the figure for a long burst carries that burst's decode, so it is larger than a short burst's by about the decode difference
+    /// (1.339 per second of airtime at the worst format, written here, not read from the code under test).
+    /// </summary>
+    [Fact]
+    public void A_peer_learned_on_short_bursts_then_sent_a_long_one_gets_a_figure_with_the_long_bursts_decode()
+    {
+        List<PeerReply> replies = Run(seed: 3, _ => 0.3, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: 192, lengthFor: cycle => cycle < 8 ? 15 : 275);
+        replies.Should().HaveCountGreaterThanOrEqualTo(10);
+        PeerReply lastShort = replies[7];
+        PeerReply firstLong = replies[8];
+        firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 0.1, "the second group is the long bursts");
+        double decodeDifference = 1.339 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
+        (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.05, "the long burst's figure includes the long burst's decode");
+        (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.05);
+        firstLong.UpperSeconds.Should().BeGreaterThanOrEqualTo(3.905 + (1.339 * firstLong.AirtimeSeconds) - 1e-9);
     }
 
     /// <summary>The turn-round window uses the timed neighbour lookup, so a station unheard for ten minutes starts a new window rather than carrying turns from before the silence.</summary>
@@ -366,7 +485,7 @@ public class MeasuredTurnRoundTests
     /// a third party holding the channel for 2 s after each of station 1's bursts (the host's carrier indication), so the peer loses its straight-on turn and pays the clear wait; collisions are not modelled. <paramref name="busyFor"/> holds the channel with the host's carrier indication for that many seconds after
     /// the first burst instead (a third party the test controls exactly).
     /// </summary>
-    private static List<PeerReply> Run(int seed, Func<int, double> delayForTurn, SendPriority priority, bool third, int length, int sends, int warmUp, double busyFor = 0, int forcedFormat = 0)
+    private static List<PeerReply> Run(int seed, Func<int, double> delayForTurn, SendPriority priority, bool third, int length, int sends, int warmUp, double busyFor = 0, int forcedFormat = 0, Func<int, int>? lengthFor = null)
     {
         var rig = new SimRig(2, seed: seed, gain: 1.0, queries: false);
         SimNode a = rig.Nodes[0];
@@ -467,7 +586,7 @@ public class MeasuredTurnRoundTests
             double raw = start - origin.Event.TimeOutSeconds;
             double busy = BusyFromAir(rig, holds, origin.Event.TimeOutSeconds, start);
             replies.Add(new PeerReply(raw - busy, raw, origin.Event.ReplyWaitUpperSeconds, origin.Event.ReplyWaitTypicalSeconds,
-                ReplyWait.Constants(origin.Event.Format, origin.Event.AirtimeSeconds).Upper, ReplyWait.Upper(origin.Event.AirtimeSeconds), origin.Counted));
+                ReplyWait.Upper(origin.Event.AirtimeSeconds), ReplyWait.Upper(origin.Event.AirtimeSeconds), origin.Counted, origin.Event.AirtimeSeconds));
         };
 
         rig.RunTo(6);
@@ -480,7 +599,7 @@ public class MeasuredTurnRoundTests
                 a.Station.Adaptation.HeardReport(2, forcedFormat, failed: false, now: a.Station.Seconds);
             }
 
-            while (a.Station.Send(SimRig.Datagram(100 + cycle, length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(100 + cycle), reportWanted: false) != SendResult.Accepted)
+            while (a.Station.Send(SimRig.Datagram(100 + cycle, lengthFor?.Invoke(cycle) ?? length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(100 + cycle), reportWanted: false) != SendResult.Accepted)
             {
                 rig.Run(1);
                 attempts++;

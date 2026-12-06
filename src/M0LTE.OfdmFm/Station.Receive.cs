@@ -1647,15 +1647,15 @@ public sealed partial class Station
         return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
     }
 
-    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/> before anything has been measured of the neighbour: the 1.2 constants with the per-format decode estimate. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
+    /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/> before anything has been measured of the neighbour: the 1.2 constants. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
     internal static (double Typical, double Upper) ReplyWaitsFor(int format)
     {
         double airtime = FullBurstAirtimeSeconds(format);
-        return ReplyWait.Constants(format, airtime);
+        return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
     }
 
     /// <summary>
-    /// The reply waits for a full burst at <paramref name="format"/> to station <paramref name="who"/>: the measured turn-round's median and high excess over the decode, plus this full burst's decode estimate, never below <see cref="ReplyWait.Constants"/>
+    /// The reply waits for a full burst at <paramref name="format"/> to station <paramref name="who"/>: the measured turn-round's median and high excess over the decode, plus this full burst's decode estimate, never below the 1.2 constants (<see cref="ReplyWait.Typical"/> and <see cref="ReplyWait.Upper"/>)
     /// for the full burst; otherwise the constants of the full burst at that format.
     /// </summary>
     private (double Typical, double Upper) ReplyWaitsForFullBurst(int who, int format) =>
@@ -1663,14 +1663,14 @@ public sealed partial class Station
 
     /// <summary>
     /// The reply waits for a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/> to station <paramref name="who"/>: the measured turn-round's median and high excess over the decode, plus this burst's decode estimate,
-    /// never below <see cref="ReplyWait.Constants"/> for this burst; otherwise the constants. The measured excess carries a peer's T2 or longer access from the burst it answered to this burst's decode.
+    /// never below the 1.2 constants (<see cref="ReplyWait.Typical"/> and <see cref="ReplyWait.Upper"/>) for this burst; otherwise the constants. The measured excess carries a peer's T2 or longer access from the burst it answered to this burst's decode.
     /// </summary>
     private (double Typical, double Upper) ReplyWaitsForBurst(int who, int format, double airtimeSeconds) =>
-        MeasuredReplyWaits(who, format, airtimeSeconds) ?? ReplyWait.Constants(format, airtimeSeconds);
+        MeasuredReplyWaits(who, format, airtimeSeconds) ?? (ReplyWait.Typical(airtimeSeconds), ReplyWait.Upper(airtimeSeconds));
 
     /// <summary>
     /// The measured turn-round's figures for <paramref name="who"/> on a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/>: the median and the high excess over the decode estimate, plus this burst's decode, floored at
-    /// <see cref="ReplyWait.Constants"/> for this burst (the upper includes the ordinary access wait a reply that misses the first slot pays). Null before any turn has been measured or for a station never heard. The typical is never above the upper.
+    /// the 1.2 constants (<see cref="ReplyWait.Typical"/> and <see cref="ReplyWait.Upper"/>) for this burst (the upper includes the ordinary access wait a reply that misses the first slot pays). Null before any turn has been measured or for a station never heard. The typical is never above the upper.
     /// </summary>
     private (double Typical, double Upper)? MeasuredReplyWaits(int who, int format, double airtimeSeconds)
     {
@@ -1680,8 +1680,8 @@ public sealed partial class Station
         }
 
         double decode = ReplyWait.DecodeSeconds(format, airtimeSeconds);
-        double upper = Math.Max(ReplyWait.Upper(0) + decode, nb.TurnHighSeconds.GetValueOrDefault() + decode);
-        double typical = Math.Max(ReplyWait.HeaderTypical + decode, nb.TurnMedianSeconds.GetValueOrDefault() + decode);
+        double upper = Math.Max(ReplyWait.Upper(airtimeSeconds), nb.TurnHighSeconds.GetValueOrDefault() + decode);
+        double typical = Math.Max(ReplyWait.Typical(airtimeSeconds), nb.TurnMedianSeconds.GetValueOrDefault() + decode);
         return (Math.Min(typical, upper), upper);
     }
 

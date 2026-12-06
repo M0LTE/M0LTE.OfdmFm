@@ -965,7 +965,22 @@ public sealed class PayloadReceiver
         ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> hInvRe, ReadOnlySpan<double> hInvIm,
         ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, ReadOnlySpan<double> sigma2, ReadOnlySpan<int> steady,
         int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature, float[] missF,
-        Span<double> wRe, Span<double> wIm, bool fullDouble)
+        Span<double> wRe, Span<double> wIm, bool fullDouble) =>
+        ChooseLadderStepCore(yRe, yIm, hInvRe, hInvIm, knownRe, knownIm, sigma2, steady, listed, isKnown, row, scale, niM1, nqM1, quadrature, missF, wRe, wIm, fullDouble, oldMargin: false);
+
+    /// <summary>The chooser as it was before the error bound, for the test that shows the guess margin fails: the float sums within a part in a thousand of the smallest.</summary>
+    internal static int ChooseLadderStepOldMargin(
+        ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> hInvRe, ReadOnlySpan<double> hInvIm,
+        ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, ReadOnlySpan<double> sigma2, ReadOnlySpan<int> steady,
+        int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature, float[] missF,
+        Span<double> wRe, Span<double> wIm) =>
+        ChooseLadderStepCore(yRe, yIm, hInvRe, hInvIm, knownRe, knownIm, sigma2, steady, listed, isKnown, row, scale, niM1, nqM1, quadrature, missF, wRe, wIm, fullDouble: false, oldMargin: true);
+
+    private static int ChooseLadderStepCore(
+        ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> hInvRe, ReadOnlySpan<double> hInvIm,
+        ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, ReadOnlySpan<double> sigma2, ReadOnlySpan<int> steady,
+        int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature, float[] missF,
+        Span<double> wRe, Span<double> wIm, bool fullDouble, bool oldMargin)
     {
         for (int j = 0; j < listed; j++)
         {
@@ -1056,12 +1071,24 @@ public sealed class PayloadReceiver
         // 2 eps |dr| |z| / sigma2 when the float sum's rounding moves dr by eps |z|; over the carriers that is at most
         // 2 eps sqrt(sum (dr^2/sigma2) sum (|z|^2/sigma2)) by Cauchy-Schwarz, plus the additions' and the level's roundings.
         const double Eps = 1.0 / (1 << 24);
-        double bound = 16 * Eps * (listed + 2) * (best + Math.Sqrt(best * energy));
-        double limit = finite && double.IsFinite(bound) ? best + bound : double.PositiveInfinity;
+        bool useAll;
+        double limit;
+        if (oldMargin)
+        {
+            useAll = false;
+            limit = (best * 1.001f) + 1e-9f;
+        }
+        else
+        {
+            double bound = 16 * Eps * (listed + 2) * (best + Math.Sqrt(best * energy));
+            useAll = !finite || !double.IsFinite(bound);
+            limit = useAll ? double.PositiveInfinity : best + bound;
+        }
+
         double exactBest = double.PositiveInfinity;
         for (int i = 0; i < LadderSteps; i++)
         {
-            if (missF[i] <= limit)
+            if (useAll || missF[i] <= limit)
             {
                 double exact = DoubleLadderMiss(i, wRe, wIm, knownRe, knownIm, sigma2, steady, listed, isKnown, row, scale, niM1, nqM1, quadrature);
                 if (exact < exactBest)

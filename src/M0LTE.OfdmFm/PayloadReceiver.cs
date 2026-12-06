@@ -74,7 +74,7 @@ public sealed class PayloadReceiver
 
     // The ladder's steps are searched a vector at a time: its tables and sums are laid out with this many steps to a carrier (the 81 padded with zeros).
     private static readonly int LadderStride = (LadderSteps + Vector<double>.Count - 1) / Vector<double>.Count * Vector<double>.Count;
-    private static readonly int LadderStrideF = (LadderSteps + Vector<float>.Count - 1) / Vector<float>.Count * Vector<float>.Count;
+    internal static readonly int LadderStrideF = (LadderSteps + Vector<float>.Count - 1) / Vector<float>.Count * Vector<float>.Count;
 
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
@@ -119,8 +119,9 @@ public sealed class PayloadReceiver
     private readonly bool[] _isHot = new bool[Carriers];
     private readonly double[] _yRe = new double[Carriers];
     private readonly double[] _yIm = new double[Carriers];
-    private readonly double[] _ladderMiss = new double[LadderStride];
     private readonly float[] _ladderMissF = new float[LadderStrideF];
+    private readonly double[] _ladderWRe = new double[Carriers];
+    private readonly double[] _ladderWIm = new double[Carriers];
     private readonly double[] _taus = new double[MaxSymbols];
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
@@ -846,75 +847,10 @@ public sealed class PayloadReceiver
 
             Rotate(tau);
 
-            // The ladder: the delay that leaves the steady carriers nearest their points. Each step's sum over the carriers is taken in carrier order, one step to a
-            // lane. The sums are single precision: only the step chosen is used, and the float sum finds the same step (packet-net/pdn-soundmodem#897).
-            Array.Clear(_ladderMissF);
-            float scaleF = (float)scale;
-            float niM1F = (float)niM1;
-            float nqM1F = (float)nqM1;
-            for (int j = 0; j < listed; j++)
-            {
-                int c = _steady[j];
-                float wr = (float)((_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]));
-                float wi = (float)((_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]));
-                var vwr = new Vector<float>(wr);
-                var vwi = new Vector<float>(wi);
-                var vsigma2 = new Vector<float>((float)_sigma2[c]);
-                int t = c * LadderStrideF;
-                if (isKnown)
-                {
-                    var vrr = new Vector<float>((float)_knownRe[row + c]);
-                    var vri = new Vector<float>((float)_knownIm[row + c]);
-                    for (int i = 0; i < LadderStrideF; i += Vector<float>.Count)
-                    {
-                        var tr = new Vector<float>(TurnReF, t + i);
-                        var ti = new Vector<float>(TurnImF, t + i);
-                        Vector<float> dr = ((vwr * tr) - (vwi * ti)) - vrr;
-                        Vector<float> di = ((vwr * ti) + (vwi * tr)) - vri;
-                        (new Vector<float>(_ladderMissF, i) + ((((dr * dr) + (di * di))) / vsigma2)).CopyTo(_ladderMissF, i);
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < LadderStrideF; i += Vector<float>.Count)
-                    {
-                        var tr = new Vector<float>(TurnReF, t + i);
-                        var ti = new Vector<float>(TurnImF, t + i);
-                        Vector<float> zr = (vwr * tr) - (vwi * ti);
-                        Vector<float> zi = (vwr * ti) + (vwi * tr);
-                        NearestVectorF(zr, zi, scaleF, niM1F, nqM1F, mq != 0, out Vector<float> rr, out Vector<float> ri);
-                        Vector<float> dr = zr - rr;
-                        Vector<float> di = zi - ri;
-                        (new Vector<float>(_ladderMissF, i) + ((((dr * dr) + (di * di))) / vsigma2)).CopyTo(_ladderMissF, i);
-                    }
-                }
-            }
-
-            // The float sum shortlists the steps; the one chosen is the one the double sum would choose.
-            int pick = 0;
-            float best = _ladderMissF[0];
-            for (int i = 1; i < LadderSteps; i++)
-            {
-                if (_ladderMissF[i] < best)
-                {
-                    best = _ladderMissF[i];
-                }
-            }
-
-            double exactBest = double.PositiveInfinity;
-            float limit = float.IsNaN(best) ? float.PositiveInfinity : best * 1.001f + 1e-9f;
-            for (int i = 0; i < LadderSteps; i++)
-            {
-                if (_ladderMissF[i] <= limit)
-                {
-                    double exact = ExactLadderMiss(i, listed, isKnown, row, scale, niM1, nqM1, mq != 0);
-                    if (exact < exactBest)
-                    {
-                        exactBest = exact;
-                        pick = i;
-                    }
-                }
-            }
+            // The ladder: the delay that leaves the steady carriers nearest their points, chosen by the float sums and the double
+            // sums they shortlist (see ChooseLadderStep).
+            int pick = ChooseLadderStep(_yRe, _yIm, _hinvRe, _hinvIm, _knownRe, _knownIm, _sigma2, _steady, listed, isKnown, row,
+                scale, niM1, nqM1, mq != 0, _ladderMissF, _ladderWRe, _ladderWIm, fullDouble: false);
 
             RotateByStep(pick);
             tau += Ladder[pick];
@@ -1021,15 +957,135 @@ public sealed class PayloadReceiver
         }
     }
 
+    /// <summary>
+    /// Chooses the ladder step: the float sums shortlist every step the double sums could prefer under the float error bound, and the
+    /// double sums choose among them; with <paramref name="fullDouble"/> the double sums choose among all 81.
+    /// </summary>
+    internal static int ChooseLadderStep(
+        ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> hInvRe, ReadOnlySpan<double> hInvIm,
+        ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, ReadOnlySpan<double> sigma2, ReadOnlySpan<int> steady,
+        int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature, float[] missF,
+        Span<double> wRe, Span<double> wIm, bool fullDouble)
+    {
+        for (int j = 0; j < listed; j++)
+        {
+            int c = steady[j];
+            wRe[c] = (yRe[c] * hInvRe[c]) - (yIm[c] * hInvIm[c]);
+            wIm[c] = (yRe[c] * hInvIm[c]) + (yIm[c] * hInvRe[c]);
+        }
+
+        if (fullDouble)
+        {
+            int bestStep = 0;
+            double bestMiss = double.PositiveInfinity;
+            for (int i = 0; i < LadderSteps; i++)
+            {
+                double m = DoubleLadderMiss(i, wRe, wIm, knownRe, knownIm, sigma2, steady, listed, isKnown, row, scale, niM1, nqM1, quadrature);
+                if (m < bestMiss)
+                {
+                    bestMiss = m;
+                    bestStep = i;
+                }
+            }
+
+            return bestStep;
+        }
+
+        Array.Clear(missF, 0, LadderStrideF);
+        float scaleF = (float)scale;
+        float niM1F = (float)niM1;
+        float nqM1F = (float)nqM1;
+        double level = Math.Max(niM1, nqM1) * scale;
+        double energy = 0;
+        for (int j = 0; j < listed; j++)
+        {
+            int c = steady[j];
+            double wrd = wRe[c];
+            double wid = wIm[c];
+            float wr = (float)wrd;
+            float wi = (float)wid;
+            double reach = Math.Abs(wrd) + Math.Abs(wid) + (2 * level);
+            energy += (reach * reach) / sigma2[c];
+            var vwr = new Vector<float>(wr);
+            var vwi = new Vector<float>(wi);
+            var vsigma2 = new Vector<float>((float)sigma2[c]);
+            int t = c * LadderStrideF;
+            if (isKnown)
+            {
+                var vrr = new Vector<float>((float)knownRe[row + c]);
+                var vri = new Vector<float>((float)knownIm[row + c]);
+                for (int i = 0; i < LadderStrideF; i += Vector<float>.Count)
+                {
+                    var tr = new Vector<float>(TurnReF, t + i);
+                    var ti = new Vector<float>(TurnImF, t + i);
+                    Vector<float> dr = ((vwr * tr) - (vwi * ti)) - vrr;
+                    Vector<float> di = ((vwr * ti) + (vwi * tr)) - vri;
+                    (new Vector<float>(missF, i) + ((((dr * dr) + (di * di))) / vsigma2)).CopyTo(missF, i);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < LadderStrideF; i += Vector<float>.Count)
+                {
+                    var tr = new Vector<float>(TurnReF, t + i);
+                    var ti = new Vector<float>(TurnImF, t + i);
+                    Vector<float> zr = (vwr * tr) - (vwi * ti);
+                    Vector<float> zi = (vwr * ti) + (vwi * tr);
+                    NearestVectorF(zr, zi, scaleF, niM1F, nqM1F, quadrature, out Vector<float> rr, out Vector<float> ri);
+                    Vector<float> dr = zr - rr;
+                    Vector<float> di = zi - ri;
+                    (new Vector<float>(missF, i) + ((((dr * dr) + (di * di))) / vsigma2)).CopyTo(missF, i);
+                }
+            }
+        }
+
+        int pick = 0;
+        float best = missF[0];
+        bool finite = float.IsFinite(best);
+        for (int i = 1; i < LadderSteps; i++)
+        {
+            if (missF[i] < best)
+            {
+                best = missF[i];
+            }
+
+            finite &= float.IsFinite(missF[i]);
+        }
+
+        // Every float step's sum is at most this far from its double sum. A carrier's squared miss moves by at most about
+        // 2 eps |dr| |z| / sigma2 when the float sum's rounding moves dr by eps |z|; over the carriers that is at most
+        // 2 eps sqrt(sum (dr^2/sigma2) sum (|z|^2/sigma2)) by Cauchy-Schwarz, plus the additions' and the level's roundings.
+        const double Eps = 1.0 / (1 << 24);
+        double bound = 16 * Eps * (listed + 2) * (best + Math.Sqrt(best * energy));
+        double limit = finite && double.IsFinite(bound) ? best + bound : double.PositiveInfinity;
+        double exactBest = double.PositiveInfinity;
+        for (int i = 0; i < LadderSteps; i++)
+        {
+            if (missF[i] <= limit)
+            {
+                double exact = DoubleLadderMiss(i, wRe, wIm, knownRe, knownIm, sigma2, steady, listed, isKnown, row, scale, niM1, nqM1, quadrature);
+                if (exact < exactBest)
+                {
+                    exactBest = exact;
+                    pick = i;
+                }
+            }
+        }
+
+        return pick;
+    }
+
     // The double sum for one ladder step, over the same carriers in the same order.
-    private double ExactLadderMiss(int step, int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature)
+    internal static double DoubleLadderMiss(
+        int step, ReadOnlySpan<double> wRe, ReadOnlySpan<double> wIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm,
+        ReadOnlySpan<double> sigma2, ReadOnlySpan<int> steady, int listed, bool isKnown, int row, double scale, double niM1, double nqM1, bool quadrature)
     {
         double sum = 0;
         for (int j = 0; j < listed; j++)
         {
-            int c = _steady[j];
-            double wr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
-            double wi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+            int c = steady[j];
+            double wr = wRe[c];
+            double wi = wIm[c];
             int t = (c * LadderStride) + step;
             double tr = TurnRe[t];
             double ti = TurnIm[t];
@@ -1039,8 +1095,8 @@ public sealed class PayloadReceiver
             double di;
             if (isKnown)
             {
-                dr = zr - _knownRe[row + c];
-                di = zi - _knownIm[row + c];
+                dr = zr - knownRe[row + c];
+                di = zi - knownIm[row + c];
             }
             else
             {
@@ -1049,7 +1105,7 @@ public sealed class PayloadReceiver
                 di = zi - ri;
             }
 
-            sum += ((dr * dr) + (di * di)) / _sigma2[c];
+            sum += ((dr * dr) + (di * di)) / sigma2[c];
         }
 
         return sum;
@@ -1100,15 +1156,6 @@ public sealed class PayloadReceiver
         }
     }
 
-    // Nearest() for a vector of carriers at once: the same operations, one carrier to a lane (the clamps are selects, so a NaN passes through as it does there).
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void NearestVector(Vector<double> zr, Vector<double> zi, double scale, double niM1, double nqM1, bool quadrature, out Vector<double> rr, out Vector<double> ri)
-    {
-        var vscale = new Vector<double>(scale);
-        rr = Level(zr / vscale, niM1) * vscale;
-        ri = quadrature ? Level(zi / vscale, nqM1) * vscale : Vector<double>.Zero;
-    }
-
     // Nearest() for a vector of carriers at once, in single precision: the same operations, one carrier to a lane.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void NearestVectorF(Vector<float> zr, Vector<float> zi, float scale, float niM1, float nqM1, bool quadrature, out Vector<float> rr, out Vector<float> ri)
@@ -1126,17 +1173,6 @@ public sealed class PayloadReceiver
         l = Vector.ConditionalSelect(Vector.LessThan(l, Vector<float>.Zero), Vector<float>.Zero, l);
         l = Vector.ConditionalSelect(Vector.GreaterThan(l, top), top, l);
         return (new Vector<float>(2.0f) * l) - top;
-    }
-
-    // ((2 * min(max(round(((v + (n + 1)) - 1) / 2), 0), n)) - n), for the levels 0 to n.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector<double> Level(Vector<double> v, double nM1)
-    {
-        var top = new Vector<double>(nM1);
-        Vector<double> l = Vector.Round(((v + new Vector<double>(nM1 + 1)) - Vector<double>.One) / new Vector<double>(2.0));
-        l = Vector.ConditionalSelect(Vector.LessThan(l, Vector<double>.Zero), Vector<double>.Zero, l);
-        l = Vector.ConditionalSelect(Vector.GreaterThan(l, top), top, l);
-        return (new Vector<double>(2.0) * l) - top;
     }
 
     // Measures the path against the burst as the sender's peak limit left it: the decoded payload re-encoded, the opening, the limit, then

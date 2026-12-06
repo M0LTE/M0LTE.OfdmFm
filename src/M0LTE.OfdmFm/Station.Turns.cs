@@ -22,9 +22,15 @@ public sealed partial class Station
     private readonly bool[] _turnArmed = new bool[64];
     private readonly bool[] _turnUnsure = new bool[64];
 
+    // The retries since the anchor: how many data bursts to the neighbour went after it, the sample, format and airtime of the latest one when it has ended (a retry still on air has no end yet, so RetryEnd is 0).
+    private readonly int[] _turnRetries = new int[64];
+    private readonly long[] _turnRetryEnd = new long[64];
+    private readonly int[] _turnRetryFormat = new int[64];
+    private readonly double[] _turnRetryAirtime = new double[64];
+
     /// <summary>
     /// A data burst to <paramref name="dest"/> ended at <paramref name="end"/>: the turn-round to it is measured from here, with the burst's format and airtime for its decode estimate. If a turn to that station is still unanswered,
-    /// the oldest anchor is kept and the turn is marked unsure rather than re-anchored to the newer burst, so that a reply to the earlier burst is not made to look short. An unsure turn is not added to the window: its gap may contain a lost cycle.
+    /// the oldest anchor is kept and the turn is marked unsure rather than re-anchored to the newer burst, so that a reply to the earlier burst is not made to look short. An unsure turn is added to the window only when it has had one retry and the reply could not have answered it (see <see cref="NoteTurnReply"/>); otherwise its gap may contain a lost cycle and it is not measured.
     /// </summary>
     private void ArmTurn(int dest, long end, int format, double airtime)
     {
@@ -36,6 +42,9 @@ public sealed partial class Station
         if (_turnArmed[dest])
         {
             _turnUnsure[dest] = true;
+            _turnRetryEnd[dest] = end;
+            _turnRetryFormat[dest] = format;
+            _turnRetryAirtime[dest] = airtime;
             return;
         }
 
@@ -45,6 +54,8 @@ public sealed partial class Station
         _turnBusy[dest] = 0;
         _turnArmed[dest] = true;
         _turnUnsure[dest] = false;
+        _turnRetries[dest] = 0;
+        _turnRetryEnd[dest] = 0;
         _turnOpen[dest] = false;
         if (IsChannelBusy && !InOwnWindow(SampleCount))
         {
@@ -72,6 +83,8 @@ public sealed partial class Station
                 if (!report)
                 {
                     _turnUnsure[who] = true;
+                    _turnRetries[who]++;
+                    _turnRetryEnd[who] = 0;
                 }
 
                 continue;
@@ -152,6 +165,17 @@ public sealed partial class Station
             return;
         }
 
+        // A turn with exactly one retry: a reply that began before the retry ended, or sooner after it than the peer could have decoded it and keyed a first slot, cannot answer the retry, so it answers the original burst and the
+        // gap from the original anchor is a true turn-round (it includes our own retry's time on air, which only makes the figure longer). Any other reply to an unsure turn may answer either burst and is not measured.
+        bool unsure = _turnUnsure[sender];
+        if (unsure && !AnswersOriginalBurst(sender, reply))
+        {
+            _turnArmed[sender] = false;
+            _turnOpen[sender] = false;
+            _turnUnsure[sender] = false;
+            return;
+        }
+
         _turnArmed[sender] = false;
         long busy = _turnBusy[sender];
         if (_turnOpen[sender])
@@ -171,16 +195,28 @@ public sealed partial class Station
             gap = 0;
         }
 
-        // An unsure turn (this station transmitted to the neighbour again before the answer) may include a whole lost cycle, so it is not measured.
-        bool unsure = _turnUnsure[sender];
         _turnUnsure[sender] = false;
-        if (unsure)
-        {
-            return;
-        }
-
         double excess = (gap / (double)SampleRate) - decode;
         _link.NoteTurnRound(sender, excess, ClockSeconds(SampleCount));
+    }
+
+    /// <summary>True when the neighbour's reply at <paramref name="reply"/> to a turn with one retry cannot be an answer to that retry: it began before the retry ended, or sooner after it than the peer's decode of the retry and a first slot allow.</summary>
+    private bool AnswersOriginalBurst(int who, long reply)
+    {
+        if (_turnRetries[who] != 1)
+        {
+            return false;
+        }
+
+        long retryEnd = _turnRetryEnd[who];
+        if (retryEnd == 0)
+        {
+            return true;
+        }
+
+        double decode = ReplyWait.DecodeSeconds(_turnRetryFormat[who], _turnRetryAirtime[who]);
+        long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + BurstRenderer.DefaultLeadSamples) / (double)SampleRate)) * SampleRate);
+        return reply - retryEnd < earliest;
     }
 
     /// <summary>A station number changed hands or was forgotten: a turn being timed against it was someone else's.</summary>
@@ -191,6 +227,7 @@ public sealed partial class Station
             _turnArmed[who] = false;
             _turnOpen[who] = false;
             _turnUnsure[who] = false;
+            _turnRetries[who] = 0;
         }
     }
 }

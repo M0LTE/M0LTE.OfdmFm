@@ -444,21 +444,24 @@ public class MeasuredTurnRoundTests
     }
 
     /// <summary>
-    /// A peer that has been learned on short bursts is then sent long ones: the figure for a long burst carries that burst's decode, so it is larger than a short burst's by about the decode difference
-    /// (1.339 per second of airtime at the worst format, written here, not read from the code under test).
+    /// A peer slow enough to sit above the constants (it answers 18 s after its decode) is learned on short bursts at the slowest format and then sent a long one: the figure for the long burst carries the long burst's own decode,
+    /// so it is larger than the short burst's by the per-format decode difference (0.267 per second of airtime at that format, written here, not read from the code under test). With the figure on the constants the difference would be
+    /// 1.339 per second, and with the carry-over broken it would be nothing, so the test fails either way.
     /// </summary>
     [Fact]
     public void A_peer_learned_on_short_bursts_then_sent_a_long_one_gets_a_figure_with_the_long_bursts_decode()
     {
-        List<PeerReply> replies = Run(seed: 3, _ => 0.3, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: 192, lengthFor: cycle => cycle < 8 ? 15 : 275);
+        List<PeerReply> replies = Run(seed: 3, _ => 18.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: 192, lengthFor: cycle => cycle < 8 ? 15 : 275);
         replies.Should().HaveCountGreaterThanOrEqualTo(10);
-        PeerReply lastShort = replies[7];
-        PeerReply firstLong = replies[8];
-        firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 0.1, "the second group is the long bursts");
-        double decodeDifference = 1.339 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
-        (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.05, "the long burst's figure includes the long burst's decode");
+        // The station may move off the forced format between sends; the pair compared is the last long burst and the last short one that was also sent at the slowest format (a burst of 1 to 3 s of airtime, against 9 s or more for the long one).
+        PeerReply firstLong = replies.Last(r => r.AirtimeSeconds > 5);
+        PeerReply lastShort = replies.Last(r => r.AirtimeSeconds is > 1.0 and < 3.0);
+        firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 1.0, "the second burst is the long one");
+        lastShort.UpperSeconds.Should().BeGreaterThan(3.905 + (1.339 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
+        firstLong.UpperSeconds.Should().BeGreaterThan(3.905 + (1.339 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
+        double decodeDifference = 0.267 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
+        (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.05, "the long burst's figure carries the long burst's decode over the learned excess");
         (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.05);
-        firstLong.UpperSeconds.Should().BeGreaterThanOrEqualTo(3.905 + (1.339 * firstLong.AirtimeSeconds) - 1e-9);
     }
 
     /// <summary>The turn-round window uses the timed neighbour lookup, so a station unheard for ten minutes starts a new window rather than carrying turns from before the silence.</summary>

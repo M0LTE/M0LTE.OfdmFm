@@ -22,11 +22,9 @@ public sealed partial class Station
     private readonly bool[] _turnArmed = new bool[64];
     private readonly bool[] _turnUnsure = new bool[64];
 
-    // The retries since the anchor: how many data bursts to the neighbour went after it, the sample, format and airtime of the latest one when it has ended (a retry still on air has no end yet, so RetryEnd is 0).
+    // The retries since the anchor: how many data bursts to the neighbour went after it, the sample the latest one ended at (a retry still on air has no end yet, so RetryEnd is 0).
     private readonly int[] _turnRetries = new int[64];
     private readonly long[] _turnRetryEnd = new long[64];
-    private readonly int[] _turnRetryFormat = new int[64];
-    private readonly double[] _turnRetryAirtime = new double[64];
 
     /// <summary>
     /// A data burst to <paramref name="dest"/> ended at <paramref name="end"/>: the turn-round to it is measured from here, with the burst's format and airtime for its decode estimate. If a turn to that station is still unanswered,
@@ -43,8 +41,6 @@ public sealed partial class Station
         {
             _turnUnsure[dest] = true;
             _turnRetryEnd[dest] = end;
-            _turnRetryFormat[dest] = format;
-            _turnRetryAirtime[dest] = airtime;
             return;
         }
 
@@ -200,7 +196,7 @@ public sealed partial class Station
         _link.NoteTurnRound(sender, excess, ClockSeconds(SampleCount));
     }
 
-    /// <summary>True when the neighbour's reply at <paramref name="reply"/> to a turn with one retry cannot be an answer to that retry: it began before the retry ended, or sooner after it than the peer's decode of the retry and a first slot allow.</summary>
+    /// <summary>True when the neighbour's reply at <paramref name="reply"/> to a turn with one retry cannot be an answer to that retry: it began before the retry ended, or within the first slot's clear time after it (no peer can answer the retry that soon, whatever its decode speed).</summary>
     private bool AnswersOriginalBurst(int who, long reply)
     {
         if (_turnRetries[who] != 1)
@@ -214,8 +210,9 @@ public sealed partial class Station
             return true;
         }
 
-        double decode = ReplyWait.DecodeSeconds(_turnRetryFormat[who], _turnRetryAirtime[who]);
-        long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + BurstRenderer.DefaultLeadSamples) / (double)SampleRate)) * SampleRate);
+        // The bound is a lower bound, not the Pi 4 estimate: a faster peer, or one answering a poll without waiting (no T2), decodes the retry quicker than that estimate, and its answer to the retry would be credited to the original. So the
+        // decode is taken as nothing and only the first slot's clear time counts: no station can key sooner than that after the retry's last sample.
+        long earliest = ChannelAccess.FirstSlotClear;
         return reply - retryEnd < earliest;
     }
 

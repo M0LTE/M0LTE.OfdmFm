@@ -61,7 +61,8 @@ internal static class DelayResampler
     /// The zero-delay case without the interpolation: output sample <c>i</c> is the capture at <c>at + i</c>, rounded to a
     /// float, with reads outside the capture taking its first or last sample. This is exactly
     /// <see cref="Resample(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/> with a
-    /// curve of zero, because only the sinc's centre tap is then non-zero, and it is 1.
+    /// curve of zero, because only the sinc's centre tap is then non-zero, and it is 1; a negative zero comes out positive, as the
+    /// resampler's sum makes it.
     /// </summary>
     public static void Copy(ReadOnlySpan<float> capture, int at, int n, Span<float> output)
     {
@@ -70,15 +71,20 @@ internal static class DelayResampler
             throw new ArgumentException("The output cannot hold the samples, or the capture is empty.", nameof(n));
         }
 
+        // The resampler's sum starts at +0 and turns a negative zero into it; adding +0 does the same, and leaves every other sample alone.
         if (at >= 0 && at <= capture.Length - n)
         {
-            capture.Slice(at, n).CopyTo(output);
+            for (int i = 0; i < n; i++)
+            {
+                output[i] = capture[at + i] + 0.0f;
+            }
+
             return;
         }
 
         for (int i = 0; i < n; i++)
         {
-            output[i] = capture[Math.Clamp(at + i, 0, capture.Length - 1)];
+            output[i] = capture[Math.Clamp(at + i, 0, capture.Length - 1)] + 0.0f;
         }
     }
 

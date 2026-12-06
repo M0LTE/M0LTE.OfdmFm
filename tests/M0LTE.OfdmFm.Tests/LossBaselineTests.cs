@@ -11,6 +11,11 @@ public abstract class LossBaselineBase
 {
     private static readonly Dictionary<string, LossSpec> Specs = LossScenarios.All().ToDictionary(s => s.Id);
 
+    // A measurement seam, as SM_CS_SEEDS is for the carrier-sense comparison: SM_LOSS_SEEDS="1,2,3" runs a longer seed set in one process per seed.
+    private static readonly int[] Seeds = Environment.GetEnvironmentVariable("SM_LOSS_SEEDS") is { Length: > 0 } list
+        ? list.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+        : LossScenarios.Seeds;
+
     /// <summary>Runs the scenario at every seed, prints each run, and asserts what holds on all of them.</summary>
     protected static void Baseline(string id)
     {
@@ -23,7 +28,7 @@ public abstract class LossBaselineBase
         LossSpec spec = Specs[id];
         Hostile.Say($"LOSSHEAD id={spec.Id} group={spec.Group} title={spec.Title}");
         int onlySeed = int.TryParse(Environment.GetEnvironmentVariable("SM_LOSS_SEED"), out int one) ? one : 0;
-        foreach (int seed in LossScenarios.Seeds)
+        foreach (int seed in Seeds)
         {
             if (onlySeed != 0 && seed != onlySeed)
             {

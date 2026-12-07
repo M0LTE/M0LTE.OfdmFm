@@ -150,7 +150,7 @@ public class TrackedReceiverBenchmark
     }
 
     // The burst through a sample clock that is ppm off and drifts, then white noise: the capture, padded with silence.
-    internal static float[] Impair(TestBurst burst, double ppm, double driftPpmPerSecond, double snrDb)
+    internal static float[] Impair(TestBurst burst, double ppm, double driftPpmPerSecond, double snrDb, int noiseSeed = 12345)
     {
         float[] audio = burst.Audio;
         var padded = new float[audio.Length + (2 * Pad)];
@@ -174,7 +174,7 @@ public class TrackedReceiverBenchmark
 
         var output = new float[padded.Length];
         DelayResampler.Resample(padded, 0, padded.Length, knots, delays, Pad + burst.Lead, output);
-        var rng = new Random(12345);
+        var rng = new Random(noiseSeed);
         for (int i = 0; i < output.Length; i++)
         {
             double u1 = 1.0 - rng.NextDouble();

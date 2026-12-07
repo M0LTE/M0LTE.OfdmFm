@@ -197,6 +197,7 @@ public sealed class TrackedReceiver
             _times.AsSpan(0, n).CopyTo(_knots);
             _curve.AsSpan(0, n).CopyTo(_along);
             bool waveAlong = false;
+            bool decoded = true;
             for (int round = 0; round < MaxFinePasses; round++)
             {
                 BuildReference(header, headerBits, spec, n);
@@ -231,7 +232,21 @@ public sealed class TrackedReceiver
                 }
 
                 DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
-                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                bool last = ptp < Converged || round == MaxFinePasses - 1;
+
+                // A receive whose check passed has decoded the burst: its decided symbols are the transmitted ones, the reference
+                // the next round tracks against, and another receive along a slightly better curve would only decide them again.
+                // Until one passes, every round receives, and the round that gives the result always does.
+                if (last || !result.CheckPassed)
+                {
+                    result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                    decoded = true;
+                }
+                else
+                {
+                    decoded = false;
+                }
+
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
                 _knotCount = m;
@@ -240,6 +255,12 @@ public sealed class TrackedReceiver
                 {
                     break;
                 }
+            }
+
+            if (!decoded)
+            {
+                // A round was dropped after rounds that read nothing: read the capture along the last round's knots.
+                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
             }
         }
 

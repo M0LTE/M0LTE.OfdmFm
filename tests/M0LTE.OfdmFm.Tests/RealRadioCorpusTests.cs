@@ -88,6 +88,7 @@ public class RealRadioCorpusTests
         if (dump is { Length: > 0 })
         {
             File.WriteAllLines(dump, dumpLines, Encoding.ASCII);
+            Console.WriteLine($"block decodes by helper threads during the corpus: {BlockDecodePool.HelperBlocks} (helper threads {BlockDecodePool.HelperThreads})");
         }
     }
 

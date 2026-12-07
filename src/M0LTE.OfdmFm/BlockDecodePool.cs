@@ -16,6 +16,9 @@ internal sealed class BlockDecodeJob
     internal int Failed;
     internal int Helpers;
     internal Exception? Fault;
+
+    /// <summary>For a test: a helper that takes this job throws before it decodes a block.</summary>
+    internal bool ThrowInHelper;
     internal readonly ManualResetEventSlim Done = new(false, 64);
 }
 
@@ -25,8 +28,9 @@ internal sealed class BlockDecodeJob
 /// </summary>
 /// <remarks>
 /// <para>The calling thread decodes too, so a burst is never waiting for a helper to start, and a call finishes whatever the helpers are doing. The helpers are a few background threads shared by the whole process
-/// (at most one fewer than the processors, and at most <see cref="MaxHelperThreads"/>): a helper joins a decode only while fewer threads than there are processors are decoding blocks, so with the host's workers
-/// busy the helpers fill the cores and no more; the host's workers are never held back, so the most that decode at once is the workers and the helpers. A receiver on a one-processor machine, and a burst of one block, decode on the calling thread alone.</para>
+/// (at most one fewer than the processors, and at most <see cref="MaxHelperThreads"/>). A helper joins a decode only while the threads already busy (the greater of the receives running on the host's workers, which
+/// <see cref="Station"/> counts, and the callers inside a decode) plus the helpers working come to fewer than the processors, so helpers use idle cores and back off to nothing when the workers fill them. What it does
+/// not bound: the host's own workers, which are never held back, and the rest of the process; and a helper already working is not recalled when a worker starts. A receiver on a one-processor machine, and a burst of one block, decode on the calling thread alone.</para>
 /// <para>Nothing is allocated once the helpers have grown their scratch to the largest block seen.</para>
 /// </remarks>
 internal static class BlockDecodePool
@@ -39,8 +43,17 @@ internal static class BlockDecodePool
     private static readonly SemaphoreSlim Wake = new(0);
     private static readonly int Cores = Environment.ProcessorCount;
     private static int _active;
+    private static int _workers;
+    private static int _helperActive;
+    private static long _helperBlocks;
     private static int _started;
     private static readonly int _helpers = Math.Clamp(Environment.ProcessorCount - 1, 0, MaxHelperThreads);
+
+    /// <summary>Blocks decoded by helper threads since the process began: above zero only if helpers really took part.</summary>
+    internal static long HelperBlocks => Interlocked.Read(ref _helperBlocks);
+
+    /// <summary>A host worker begins (+1) or ends (-1) a receive; a helper joins only while workers and helpers together are fewer than the processors.</summary>
+    internal static void NoteWorker(int delta) => Interlocked.Add(ref _workers, delta);
 
     /// <summary>How many helper threads there are (once started) or would be: 0 means every decode is serial.</summary>
     internal static int HelperThreads => _helpers;
@@ -79,7 +92,7 @@ internal static class BlockDecodePool
         Enter();
         try
         {
-            Work(job, floats, bytes);
+            Work(job, floats, bytes, helper: false);
         }
         finally
         {
@@ -93,10 +106,21 @@ internal static class BlockDecodePool
         }
 
         // A helper that took the job before it left the list is still on its way out of the claim loop; it touches nothing but the counters.
-        SpinWait spin = default;
+        int waits = 0;
         while (Volatile.Read(ref job.Helpers) != 0)
         {
-            spin.SpinOnce();
+            if (waits++ < 20)
+            {
+                Thread.SpinWait(20);
+            }
+            else if (waits < 200)
+            {
+                Thread.Yield();
+            }
+            else
+            {
+                Thread.Sleep(1);
+            }
         }
 
         bool all = job.Failed == 0;
@@ -111,7 +135,7 @@ internal static class BlockDecodePool
         return all;
     }
 
-    private static void Work(BlockDecodeJob job, float[] floats, byte[] bytes)
+    private static void Work(BlockDecodeJob job, float[] floats, byte[] bytes, bool helper)
     {
         PayloadCode code = job.Code!;
         while (true)
@@ -124,6 +148,11 @@ internal static class BlockDecodePool
 
             try
             {
+                if (helper)
+                {
+                    Interlocked.Increment(ref _helperBlocks);
+                }
+
                 if (!code.DecodeBlock(i, job.Soft, job.Info, job.Guess, floats, bytes))
                 {
                     Interlocked.Exchange(ref job.Failed, 1);
@@ -147,18 +176,19 @@ internal static class BlockDecodePool
 
     private static void Leave() => Interlocked.Decrement(ref _active);
 
-    // A helper takes a place only while fewer threads than there are processors are decoding blocks.
+    // A helper takes a place only while the busy threads (the greater of the host workers receiving and the callers decoding) and the working helpers are fewer than the processors.
     private static bool TryEnterHelper()
     {
         while (true)
         {
-            int now = Volatile.Read(ref _active);
-            if (now >= Cores)
+            int helpers = Volatile.Read(ref _helperActive);
+            int busy = Math.Max(Volatile.Read(ref _workers), Volatile.Read(ref _active));
+            if (busy + helpers >= Cores)
             {
                 return false;
             }
 
-            if (Interlocked.CompareExchange(ref _active, now + 1, now) == now)
+            if (Interlocked.CompareExchange(ref _helperActive, helpers + 1, helpers) == helpers)
             {
                 return true;
             }
@@ -218,35 +248,54 @@ internal static class BlockDecodePool
                 continue;
             }
 
-            try
+            HelperRun(job, ref floats, ref bytes);
+        }
+    }
+
+    /// <summary>
+    /// A helper's turn on a job it has registered with: grows its scratch and decodes blocks. Anything that goes wrong, in a block or outside one (the scratch growth), is handed to the caller on the job, never thrown
+    /// on the helper thread. Leaves the job as it found it for the caller's wait.
+    /// </summary>
+    internal static void HelperRun(BlockDecodeJob job, ref float[] floats, ref byte[] bytes)
+    {
+        try
+        {
+            if (job.ThrowInHelper)
             {
-                PayloadCode code = job.Code!;
-                if (floats.Length < code.DecodeScratchLength)
-                {
-                    floats = new float[code.DecodeScratchLength];
-                }
+                throw new InvalidOperationException("helper fault injected by a test");
+            }
 
-                if (bytes.Length < code.ScratchLength)
-                {
-                    bytes = new byte[code.ScratchLength];
-                }
+            PayloadCode code = job.Code!;
+            if (floats.Length < code.DecodeScratchLength)
+            {
+                floats = new float[code.DecodeScratchLength];
+            }
 
-                if (TryEnterHelper())
+            if (bytes.Length < code.ScratchLength)
+            {
+                bytes = new byte[code.ScratchLength];
+            }
+
+            if (TryEnterHelper())
+            {
+                try
                 {
-                    try
-                    {
-                        Work(job, floats, bytes);
-                    }
-                    finally
-                    {
-                        Leave();
-                    }
+                    Work(job, floats, bytes, helper: true);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _helperActive);
                 }
             }
-            finally
-            {
-                Interlocked.Decrement(ref job.Helpers);
-            }
+        }
+        catch (Exception e)
+        {
+            job.Fault = e;
+            Interlocked.Exchange(ref job.Failed, 1);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref job.Helpers);
         }
     }
 }

@@ -104,11 +104,11 @@ public class LinkStateTuneablesTests
         located.Located.Should().BeTrue();
         located.Format.Should().NotBeNull();
         located.BurstRoom.Should().Be(Station.BurstRoomFor(located.Format!.Value, located: true, withFor: false));
-        // The 1.2 constants for a full burst, written out: the fixed parts 1.607 and 3.905 s plus the decode at 0.95 per second of airtime, and a full burst is at most the 2.5 s ceiling.
+        // The 1.2 constants for a full burst, written out: the fixed parts 1.607 and 3.905 s plus the decode at 1.5 per second of airtime, and a full burst is at most the 2.5 s ceiling.
         double typicalDecode = located.ReplyWaitTypicalSeconds!.Value - 1.607;
         double upperDecode = located.ReplyWaitUpperSeconds!.Value - 3.905;
         upperDecode.Should().BeApproximately(typicalDecode, 2e-3, "the typical and upper differ by the fixed parts only");
-        (typicalDecode / 0.95).Should().BeInRange(0.5, 2.5, "the decode term is 0.95 per second of a full burst's airtime");
+        (typicalDecode / 1.5).Should().BeInRange(0.5, 2.5, "the decode term is 1.5 per second of a full burst's airtime");
         located.ReplyWaitTypicalSeconds!.Value.Should().BeLessThan(located.ReplyWaitUpperSeconds!.Value);
         located.PathState.Should().Be(LinkPathState.Up);
 
@@ -175,7 +175,7 @@ public class LinkStateTuneablesTests
         afterLong.Format.Should().Be(afterShort.Format, "the path did not change");
         afterLong.ReplyWaitTypicalSeconds.Should().Be(afterShort.ReplyWaitTypicalSeconds, "the link state is the full burst at the format, not the last burst sent");
         afterLong.ReplyWaitUpperSeconds.Should().Be(afterShort.ReplyWaitUpperSeconds);
-        (afterLong.ReplyWaitUpperSeconds!.Value - 3.905).Should().BeInRange(0.5 * 0.95, 2.5 * 0.95, "the link state's figure is the 3.905 s fixed part plus the decode of a full burst");
+        (afterLong.ReplyWaitUpperSeconds!.Value - 3.905).Should().BeInRange(0.5 * 1.5, 2.5 * 1.5, "the link state's figure is the 3.905 s fixed part plus the decode of a full burst");
         longBurst.AirtimeSeconds.Should().BeGreaterThan(shortBurst.AirtimeSeconds, "the second burst was the long one");
         longBurst.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortBurst.ReplyWaitUpperSeconds, "the transmitted figure is the one for the burst that actually went");
     }

@@ -432,7 +432,7 @@ namespace M0LTE.OfdmFm
     }
     public static class ReplyWait
     {
-        public const double PeerDecodeFactor = 0.95D;
+        public const double PeerDecodeFactor = 1.5D;
         public static double HeaderTypical { get; }
         public static double HeaderUpper { get; }
         public static double Typical(double burstAirtimeSeconds) { }

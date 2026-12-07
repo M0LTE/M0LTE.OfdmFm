@@ -89,6 +89,43 @@ public class BlockDecodePoolTests
     }
 
     [Fact]
+    public void Helper_threads_really_decode_blocks()
+    {
+        Assert.SkipWhen(BlockDecodePool.HelperThreads == 0, "one processor: every decode is serial");
+        var rig = new Rig(27, 52, 1.0, 9);
+        rig.Code.BlockCount.Should().BeGreaterThan(2);
+        long before = BlockDecodePool.HelperBlocks;
+        for (int i = 0; i < 200 && BlockDecodePool.HelperBlocks == before; i++)
+        {
+            rig.Decode(int.MaxValue);
+        }
+
+        BlockDecodePool.HelperBlocks.Should().BeGreaterThan(before, "a helper decoded at least one block of a parallel decode");
+    }
+
+    [Fact]
+    public void A_fault_in_a_helper_outside_a_block_is_handed_to_the_job_not_thrown()
+    {
+        var rig = new Rig(27, 52, 1.0, 11);
+        BlockDecodeJob job = rig.Job;
+        job.Code = rig.Code;
+        job.ThrowInHelper = true;
+        job.Failed = 0;
+        job.Fault = null;
+        job.Helpers = 1;
+        float[] floats = [];
+        byte[] bytes = [];
+        BlockDecodePool.HelperRun(job, ref floats, ref bytes);
+        job.Fault.Should().BeOfType<InvalidOperationException>();
+        job.Failed.Should().Be(1);
+        job.Helpers.Should().Be(0);
+        job.ThrowInHelper = false;
+        job.Fault = null;
+        job.Code = null;
+        rig.Decode(int.MaxValue).Should().BeTrue("the pool still decodes after a helper's fault");
+    }
+
+    [Fact]
     public void A_noisy_payload_is_reported_the_same()
     {
         // Noisy enough that blocks fail on some runs.

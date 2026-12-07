@@ -34,7 +34,7 @@ public class RetryingHostTurnRoundTests
         cycles.Should().HaveCount(12);
         cycles.Should().OnlyContain(c => c.Answered);
         cycles[0].Retries.Should().BeGreaterThan(0, "the constant is shorter than the peer, so the first turn is retried");
-        cycles[0].Upper.Should().BeApproximately(3.905 + (0.95 * cycles[0].Airtime), 2e-3);
+        cycles[0].Upper.Should().BeApproximately(3.905 + (1.5 * cycles[0].Airtime), 2e-3);
         cycles.Skip(4).Sum(c => c.Retries).Should().BeLessThanOrEqualTo(3, "once the figure covers the peer the host mostly stops retrying: only the odd reply that lands after the timer is retried");
         cycles[^1].Upper.Should().BeGreaterThan(cycles[0].Upper + 1.0, "the figure rose to cover the peer");
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYLEARN retries={string.Join(",", cycles.Select(c => c.Retries))} upper={string.Join(",", cycles.Select(c => c.Upper.ToString("F2", CultureInfo.InvariantCulture)))}"));
@@ -50,7 +50,7 @@ public class RetryingHostTurnRoundTests
         List<Cycle> cycles = Run(1, () => 0.0, SendPriority.Ordinary, 31, cyclesToRun: 8, loseOriginal: true, peerDecodeFactor: 0.134);
         cycles.Should().HaveCount(8);
         cycles.Should().OnlyContain(c => c.Answered && c.Retries >= 1, "every original was lost, so every turn was retried and answered");
-        cycles.Should().OnlyContain(c => Math.Abs(c.Upper - (3.905 + (0.95 * c.Airtime))) < 2e-3, "the lost cycle was not learned: every figure is the constant for its burst");
+        cycles.Should().OnlyContain(c => Math.Abs(c.Upper - (3.905 + (1.5 * c.Airtime))) < 2e-3, "the lost cycle was not learned: every figure is the constant for its burst");
     }
 
     /// <summary>The lost original and the fast peer, over every seed, at both format extremes: the figure is the constant for its burst on every seed and every turn. Gated; every seed is printed.</summary>
@@ -67,11 +67,11 @@ public class RetryingHostTurnRoundTests
         for (int seed = 1; seed <= Seeds; seed++)
         {
             List<Cycle> cycles = Run(seed, () => 0.0, SendPriority.Ordinary, format, cyclesToRun: 12, loseOriginal: true, peerDecodeFactor: 0.1 * PeerDecode(format));
-            int bad = cycles.Count(c => c.Upper > (3.905 + (0.95 * c.Airtime)) + 2e-3);
+            int bad = cycles.Count(c => c.Upper > (3.905 + (1.5 * c.Airtime)) + 2e-3);
             cyclesTotal += cycles.Count;
             inflated += bad;
             retried += cycles.Count(c => c.Retries >= 1);
-            highest = Math.Max(highest, cycles.Select(c => c.Upper - (3.905 + (0.95 * c.Airtime))).DefaultIfEmpty(0).Max());
+            highest = Math.Max(highest, cycles.Select(c => c.Upper - (3.905 + (1.5 * c.Airtime))).DefaultIfEmpty(0).Max());
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYLOST format={format} seed={seed} cycles={cycles.Count} inflated={bad} retried={cycles.Count(c => c.Retries >= 1)} answered={cycles.Count(c => c.Answered)}"));
         }
 
@@ -122,12 +122,12 @@ public class RetryingHostTurnRoundTests
             countedRetries += cr;
             countedCycles += counted.Count;
             unanswered += cycles.Count(c => !c.Answered);
-            belowConstant += cycles.Count(c => c.Upper < 3.905 + (0.95 * c.Airtime) - 1e-9);
+            belowConstant += cycles.Count(c => c.Upper < 3.905 + (1.5 * c.Airtime) - 1e-9);
             warmUpper += warm.Sum(c => c.Upper);
             countedUpper += counted.Sum(c => c.Upper);
             maxWait = Math.Max(maxWait, counted.Select(c => c.ReplyWait).DefaultIfEmpty(0).Max());
             countedOver += counted.Count(c => c.ReplyWait > c.Upper + 1e-9);
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYGRID t2={t2:F0} prio={priority} format={format} seed={seed} warm_retries={wr}/{warm.Count} counted_retries={cr}/{counted.Count} first_upper={cycles[0].Upper:F3} last_upper={cycles[^1].Upper:F3} constant={3.905 + (0.95 * cycles[0].Airtime):F3}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"RETRYGRID t2={t2:F0} prio={priority} format={format} seed={seed} warm_retries={wr}/{warm.Count} counted_retries={cr}/{counted.Count} first_upper={cycles[0].Upper:F3} last_upper={cycles[^1].Upper:F3} constant={3.905 + (1.5 * cycles[0].Airtime):F3}"));
         }
 
         double warmRate = warmCycles == 0 ? 0 : (double)warmRetries / warmCycles;
@@ -142,7 +142,7 @@ public class RetryingHostTurnRoundTests
             // The case the final review found: the 3 s peer answers after the host's timer at the densest format, so the host retries until the figure has learned the peer.
             warmRetries.Should().BeGreaterThan(0, "the constant is too short for this peer, so the host retries while it learns");
             countedRate.Should().BeLessThan(warmRate, "the retries fall once the figure covers the peer");
-            (countedUpper / countedCycles).Should().BeGreaterThan(3.905 + (0.95 * 0.352) + 0.5, "the figure rose above the constant to cover the peer");
+            (countedUpper / countedCycles).Should().BeGreaterThan(3.905 + (1.5 * 0.352) + 0.5, "the figure rose above the constant to cover the peer");
         }
     }
 

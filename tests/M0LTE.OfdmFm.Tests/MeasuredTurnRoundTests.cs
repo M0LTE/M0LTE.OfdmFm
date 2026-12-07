@@ -328,8 +328,8 @@ public class MeasuredTurnRoundTests
         List<TransmittedEvent> sent = RetryScenario(lostFirst: true, retryAfter: 5.0, peerDelay: 0.3);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
         (sent[1].TimeOutSeconds - sent[0].TimeOutSeconds).Should().BeGreaterThan(4.5, "the retry left after the lost cycle");
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (0.95 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
-        sent[2].ReplyWaitTypicalSeconds.Should().BeApproximately(1.607 + (0.95 * sent[2].AirtimeSeconds), 2e-3);
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.5 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
+        sent[2].ReplyWaitTypicalSeconds.Should().BeApproximately(1.607 + (1.5 * sent[2].AirtimeSeconds), 2e-3);
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNLOST retry_gap={sent[1].TimeOutSeconds - sent[0].TimeOutSeconds:F3} next_upper={sent[2].ReplyWaitUpperSeconds:F3}"));
     }
 
@@ -339,7 +339,7 @@ public class MeasuredTurnRoundTests
     {
         List<TransmittedEvent> sent = RetryScenario(lostFirst: false, retryAfter: 3.0, peerDelay: 8.0);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (0.95 * sent[2].AirtimeSeconds), 2e-3);
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.5 * sent[2].AirtimeSeconds), 2e-3);
     }
 
     private static List<TransmittedEvent> RetryScenario(bool lostFirst, double retryAfter, double peerDelay)
@@ -452,8 +452,8 @@ public class MeasuredTurnRoundTests
 
     /// <summary>
     /// A peer slow enough to sit above the constants (it answers 18 s after its decode) is learned on short bursts at the slowest format and then sent a long one: the figure for the long burst carries the long burst's own decode,
-    /// so it is larger than the short burst's by the per-format decode difference (0.23 per second of airtime at that format, written here, not read from the code under test). With the figure on the constants the difference would be
-    /// 0.95 per second, and with the carry-over broken it would be nothing, so the test fails either way.
+    /// so it is larger than the short burst's by the per-format decode difference (0.40 per second of airtime at that format, written here, not read from the code under test). With the figure on the constants the difference would be
+    /// 1.5 per second, and with the carry-over broken it would be nothing, so the test fails either way.
     /// </summary>
     [Fact]
     public void A_peer_learned_on_short_bursts_then_sent_a_long_one_gets_a_figure_with_the_long_bursts_decode()
@@ -464,11 +464,11 @@ public class MeasuredTurnRoundTests
         PeerReply firstLong = replies.Last(r => r.AirtimeSeconds > 5);
         PeerReply lastShort = replies.Last(r => r.AirtimeSeconds is > 1.0 and < 3.0);
         firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 1.0, "the second burst is the long one");
-        lastShort.UpperSeconds.Should().BeGreaterThan(3.905 + (0.95 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
-        firstLong.UpperSeconds.Should().BeGreaterThan(3.905 + (0.95 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
-        double decodeDifference = 0.23 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
-        (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.05, "the long burst's figure carries the long burst's decode over the learned excess");
-        (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.05);
+        lastShort.UpperSeconds.Should().BeGreaterThan(3.905 + (1.5 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
+        firstLong.UpperSeconds.Should().BeGreaterThan(3.905 + (1.5 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
+        double decodeDifference = 0.40 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
+        (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.1, "the long burst's figure carries the long burst's decode over the learned excess");
+        (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.1, "the median of the turns moves a little when the long burst's own turn joins it");
     }
 
     /// <summary>The turn-round window uses the timed neighbour lookup, so a station unheard for ten minutes starts a new window rather than carrying turns from before the silence.</summary>

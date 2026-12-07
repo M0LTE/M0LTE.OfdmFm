@@ -25,6 +25,7 @@ public class ReceiverStagesBenchmark
         new("c first contact: format 192 (most robust), 1.5 kHz opening, 20 symbols", StandardFormats.FirstContact, 20, -200, 15, 12),
         new("d longest: format 192, 1.5 kHz opening, 252 symbols", StandardFormats.FirstContact, 252, -200, 15, 12),
         new("e densest: format 31, 10 bits, full band, 52 symbols", 31, 52, 250, 40, 48),
+        new("f densest on a steady clock: format 31, 10 bits, full band, 52 symbols", 31, 52, 100, 0, 48),
     ];
 
     private static int Reps => int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_REPS"), out int r) && r > 0 ? r : 10;

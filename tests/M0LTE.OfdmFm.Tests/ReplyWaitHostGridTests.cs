@@ -65,14 +65,14 @@ public abstract class ReplyWaitHostGridBase
         }
     }
 
-    /// <summary>The measured Pi 4 receive time from the burst's end, per second of airtime, for <paramref name="format"/>. The cases M0LTE.OfdmFm#71 measured; the densest is the default.</summary>
+    /// <summary>The measured Pi 4 receive time from the burst's end, per second of airtime, for <paramref name="format"/>. The cases measured on a Pi 4 at 0.7.8 (the slowest receive over airtime, rounded up); the dense format is the default.</summary>
     private static double MeasuredDecode(int format) => format switch
     {
-        StandardFormats.FirstContact => 0.088,
-        20 => 0.654,
-        27 => 1.126,
-        31 => 1.339,
-        _ => 1.339,
+        StandardFormats.FirstContact => 0.07,
+        20 => 0.45,
+        27 => 0.79,
+        31 => 0.78,
+        _ => 0.79,
     };
 
     private static List<Reply> Run(ReplyWaitCase scenario, int seed, double t2, SendPriority priority)

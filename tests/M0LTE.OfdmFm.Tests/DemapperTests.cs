@@ -100,9 +100,11 @@ public class DemapperTests
             // The whole-payload form gives the same values, as floats.
             var floats = new float[expected.Length];
             Demapper.DemapPayload(re, im, var, loading, symbols, floats).Should().Be(expected.Length);
+            // The float path is made in single precision: its values differ from the double path's, cast to float, by at most
+            // 3.2e-6 of the larger of 1 and the value on the payload vectors (measured); 1e-5 holds with a margin.
             for (int i = 0; i < expected.Length; i++)
             {
-                floats[i].Should().Be((float)got[i]);
+                (Math.Abs(floats[i] - (double)(float)got[i]) / Math.Max(1.0, Math.Abs(got[i]))).Should().BeLessThan(1e-5, $"format {c.GetProperty("format")} value {i}");
             }
         }
     }

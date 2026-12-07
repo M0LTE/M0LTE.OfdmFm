@@ -203,8 +203,8 @@ internal sealed class LinkLdpcStructure
         return true;
     }
 
-    /// <summary>Floats of work space <see cref="Decode"/> needs: the codeword values, then one message per edge and lifted row.</summary>
-    public int DecodeScratchLength => CodewordLength + _edgeColumn.Length * LiftingSize;
+    /// <summary>Floats of work space <see cref="Decode"/> needs: the codeword values, then one message and one difference per edge and lifted row.</summary>
+    public int DecodeScratchLength => CodewordLength + 2 * _edgeColumn.Length * LiftingSize;
 
     /// <summary>
     /// Layered normalised min-sum, as the prototype's <c>QCLDPC.decode</c> in 32-bit floats. On entry
@@ -218,7 +218,9 @@ internal sealed class LinkLdpcStructure
         int z = LiftingSize;
         int n = CodewordLength;
         Span<float> l = work[..n];
-        Span<float> r = work.Slice(n, _edgeColumn.Length * z);
+        int edges = _edgeColumn.Length * z;
+        Span<float> r = work.Slice(n, edges);
+        Span<float> q = work.Slice(n + edges, edges);
         r.Clear();
         iterations = 0;
         Span<float> min1 = z <= 1024 ? stackalloc float[z] : new float[z];
@@ -233,7 +235,7 @@ internal sealed class LinkLdpcStructure
         {
             for (int row = 0; row < Rows; row++)
             {
-                UpdateRow(l, r, row, min1, min2, negative);
+                UpdateRow(l, r, q, row, min1, min2, negative);
             }
 
             iterations = it;
@@ -249,7 +251,7 @@ internal sealed class LinkLdpcStructure
     // One layer of the layered min-sum: every lifted row of one base row at once. The lifted rows are independent (a base row has one entry in each of its columns, and
     // a shift is a permutation of a column's Z positions), so they are taken a vector of them at a time; each is worked out with the scalar loop's operations.
     // An edge's Z lifted rows read a column from its shift on and then from its start: two runs, contiguous in both the values and the messages.
-    private void UpdateRow(Span<float> l, Span<float> r, int row, Span<float> min1, Span<float> min2, Span<int> negative)
+    private void UpdateRow(Span<float> l, Span<float> r, Span<float> q, int row, Span<float> min1, Span<float> min2, Span<int> negative)
     {
         int z = LiftingSize;
         int e0 = _rowStart[row];
@@ -268,8 +270,8 @@ internal sealed class LinkLdpcStructure
             int shift = _edgeShift[e];
             int split = z - shift;
             int b = _edgeBase[e];
-            Gather(l.Slice(b + shift, split), r.Slice(e * z, split), min1[..split], min2[..split], negative[..split]);
-            Gather(l.Slice(b, shift), r.Slice((e * z) + split, shift), min1[split..], min2[split..], negative[split..]);
+            Gather(l.Slice(b + shift, split), r.Slice(e * z, split), q.Slice(e * z, split), min1[..split], min2[..split], negative[..split]);
+            Gather(l.Slice(b, shift), r.Slice((e * z) + split, shift), q.Slice((e * z) + split, shift), min1[split..], min2[split..], negative[split..]);
         }
 
         if (degree < 2)
@@ -284,39 +286,41 @@ internal sealed class LinkLdpcStructure
             int shift = _edgeShift[e];
             int split = z - shift;
             int b = _edgeBase[e];
-            Scatter(l.Slice(b + shift, split), r.Slice(e * z, split), min1[..split], min2[..split], negative[..split]);
-            Scatter(l.Slice(b, shift), r.Slice((e * z) + split, shift), min1[split..], min2[split..], negative[split..]);
+            Scatter(l.Slice(b + shift, split), r.Slice(e * z, split), q.Slice(e * z, split), min1[..split], min2[..split], negative[..split]);
+            Scatter(l.Slice(b, shift), r.Slice((e * z) + split, shift), q.Slice((e * z) + split, shift), min1[split..], min2[split..], negative[split..]);
         }
     }
 
     // The two smallest magnitudes and the parity of the signs of l - r over the edges seen so far, for each lifted row of a run.
-    private static void Gather(ReadOnlySpan<float> l, ReadOnlySpan<float> r, Span<float> min1, Span<float> min2, Span<int> negative)
+    private static void Gather(ReadOnlySpan<float> l, ReadOnlySpan<float> r, Span<float> q, Span<float> min1, Span<float> min2, Span<int> negative)
     {
         int i = 0;
         if (Vector.IsHardwareAccelerated)
         {
             for (; i + Vector<float>.Count <= l.Length; i += Vector<float>.Count)
             {
-                Vector<float> q = new Vector<float>(l[i..]) - new Vector<float>(r[i..]);
-                Vector<float> mag = Vector.Abs(q);
+                Vector<float> v = new Vector<float>(l[i..]) - new Vector<float>(r[i..]);
+                v.CopyTo(q[i..]);
+                Vector<float> mag = Vector.Abs(v);
                 var m1 = new Vector<float>(min1[i..]);
                 var m2 = new Vector<float>(min2[i..]);
                 Vector<int> lessThanFirst = Vector.LessThan(mag, m1);
                 Vector.ConditionalSelect(lessThanFirst, m1, Vector.ConditionalSelect(Vector.LessThan(mag, m2), mag, m2)).CopyTo(min2[i..]);
                 Vector.ConditionalSelect(lessThanFirst, mag, m1).CopyTo(min1[i..]);
-                (new Vector<int>(negative[i..]) ^ Vector.LessThan(q, Vector<float>.Zero)).CopyTo(negative[i..]);
+                (new Vector<int>(negative[i..]) ^ Vector.LessThan(v, Vector<float>.Zero)).CopyTo(negative[i..]);
             }
         }
 
         for (; i < l.Length; i++)
         {
-            float q = l[i] - r[i];
-            if (q < 0)
+            float qv = l[i] - r[i];
+            q[i] = qv;
+            if (qv < 0)
             {
                 negative[i] ^= -1;
             }
 
-            float mag = MathF.Abs(q);
+            float mag = MathF.Abs(qv);
             if (mag < min1[i])
             {
                 min2[i] = min1[i];
@@ -331,7 +335,7 @@ internal sealed class LinkLdpcStructure
 
     // Each lifted row of a run takes the other edges' smaller magnitude (or the second smallest where this edge holds the smallest), the sign the other edges' signs make,
     // and the normalisation; the message and the new value are stored.
-    private static void Scatter(Span<float> l, Span<float> r, ReadOnlySpan<float> min1, ReadOnlySpan<float> min2, ReadOnlySpan<int> negative)
+    private static void Scatter(Span<float> l, Span<float> r, ReadOnlySpan<float> q, ReadOnlySpan<float> min1, ReadOnlySpan<float> min2, ReadOnlySpan<int> negative)
     {
         int i = 0;
         if (Vector.IsHardwareAccelerated)
@@ -340,23 +344,23 @@ internal sealed class LinkLdpcStructure
             var alpha = new Vector<float>(Alpha);
             for (; i + Vector<float>.Count <= l.Length; i += Vector<float>.Count)
             {
-                Vector<float> q = new Vector<float>(l[i..]) - new Vector<float>(r[i..]);
-                Vector<float> m = Vector.ConditionalSelect(Vector.Equals(Vector.Abs(q), new Vector<float>(min1[i..])), new Vector<float>(min2[i..]), new Vector<float>(min1[i..]));
-                Vector<int> flip = Vector.LessThan(q, Vector<float>.Zero) ^ new Vector<int>(negative[i..]);
+                Vector<float> v = new Vector<float>(q[i..]);
+                Vector<float> m = Vector.ConditionalSelect(Vector.Equals(Vector.Abs(v), new Vector<float>(min1[i..])), new Vector<float>(min2[i..]), new Vector<float>(min1[i..]));
+                Vector<int> flip = Vector.LessThan(v, Vector<float>.Zero) ^ new Vector<int>(negative[i..]);
                 Vector<float> message = alpha * Vector.ConditionalSelect(flip, Vector.Xor(m, sign), m);
                 message.CopyTo(r[i..]);
-                (q + message).CopyTo(l[i..]);
+                (v + message).CopyTo(l[i..]);
             }
         }
 
         for (; i < l.Length; i++)
         {
-            float q = l[i] - r[i];
-            float m = MathF.Abs(q) == min1[i] ? min2[i] : min1[i];
-            bool flip = (q < 0) ^ (negative[i] != 0);
+            float qv = q[i];
+            float m = MathF.Abs(qv) == min1[i] ? min2[i] : min1[i];
+            bool flip = (qv < 0) ^ (negative[i] != 0);
             float message = Alpha * (flip ? -m : m);
             r[i] = message;
-            l[i] = q + message;
+            l[i] = qv + message;
         }
     }
 

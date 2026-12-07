@@ -204,7 +204,7 @@ public sealed class TrackedReceiver
                 // After a round that went on, the capture is already resampled along the knots it left.
                 if (!waveAlong)
                 {
-                    DelayResampler.Resample(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
+                    DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
                 }
 
                 int m = _tracker.Track(_wave.AsSpan(0, length), _reference.AsSpan(0, length), _fineTimes, _fineTau);
@@ -230,7 +230,7 @@ public sealed class TrackedReceiver
                     break;
                 }
 
-                DelayResampler.Resample(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
+                DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
                 result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
@@ -269,7 +269,9 @@ public sealed class TrackedReceiver
             }
             else
             {
-                DelayResampler.Resample(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+                // The residual goes to the ladder, which takes out a fraction of a sample; a shorter kernel is enough for
+                // that, here and in the fine track.
+                DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
             }
 
             _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);

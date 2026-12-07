@@ -51,7 +51,7 @@ public class TrackedReceiverTests
         Cases.Count(c => c.FineRan && c.Passes == c.SymbolPasses + 1).Should().BeGreaterThan(0);
     }
 
-    // The receiver's 24-tap interpolation leaves delays within 1.2e-5 s (0.6 of a sample) of the prototype's on every case, both tiers (measured); one sample, 2.1e-5 s, holds with a margin.
+    // The receiver's 24-tap interpolation leaves delays within 1.2e-5 s (0.6 of a sample) of the prototype's on every case, both tiers (measured); one sample is 2.08e-5 s, so 2.1e-5 s (just over one) holds with a margin.
     private const double Tolerance = 2.1e-5;
 
     [Theory]

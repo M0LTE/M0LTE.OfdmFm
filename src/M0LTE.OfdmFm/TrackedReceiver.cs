@@ -234,10 +234,11 @@ public sealed class TrackedReceiver
                 DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
                 bool last = ptp < Converged || round == MaxFinePasses - 1;
 
-                // A receive whose check passed has decoded the burst: its decided symbols are the transmitted ones, the reference
-                // the next round tracks against, and another receive along a slightly better curve would only decide them again.
+                // A receive whose check passed with every block satisfied has decoded the burst: its decided symbols are the transmitted
+                // ones, the reference the next round tracks against, and another receive along a slightly better curve would only decide
+                // them again. (A passed check with an unsatisfied block leaves wrong parity in the reference, so that receives on.)
                 // Until one passes, every round receives, and the round that gives the result always does.
-                if (last || !result.CheckPassed)
+                if (last || !(result.CheckPassed && result.AllBlocksSatisfied))
                 {
                     result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
                     decoded = true;

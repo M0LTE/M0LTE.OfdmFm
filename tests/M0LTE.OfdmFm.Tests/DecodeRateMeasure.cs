@@ -7,6 +7,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// Decode success of the tracked receiver per run, for comparing two builds of the receiver at each format's own threshold and on a drifting clock: set SM_RATE_PLAN to a file of lines "format symbols ppm drift snr" and
 /// run in Release: <c>dotnet run -c Release --project tests/M0LTE.OfdmFm.Tests -- -class M0LTE.OfdmFm.Tests.DecodeRateMeasure</c>.
 /// Each line is received at seeds 1 to SM_RATE_SEEDS (default 32), the seed being the noise's; one result line a run goes to the console and to the file SM_RATE_OUT.
+/// The plan used for the comparison in the pull request is docs/decode-rate-plan.txt (each line's level is a format's threshold on the drifting and steady clocks, or 30, 40 and 50 where there is none).
 /// It asserts nothing: it is a measurement.
 /// </summary>
 public class DecodeRateMeasure
@@ -41,7 +42,7 @@ public class DecodeRateMeasure
             var results = new string[seeds];
             Parallel.For(1, seeds + 1, new ParallelOptions { MaxDegreeOfParallelism = threads }, seed =>
             {
-                float[] capture = Impair(burst, ppm, drift, snr, seed);
+                float[] capture = TrackedReceiverBenchmark.Impair(burst, ppm, drift, snr, seed);
                 TrackedReceiver receiver = receivers.Value!;
                 var payload = new byte[PayloadReceiver.PayloadRoom(burst.Header)];
                 PayloadReceiveResult r = receiver.Receive(capture, TrackedReceiverBenchmark.Pad + burst.Lead, burst.Header, headerBits, payload);
@@ -62,42 +63,5 @@ public class DecodeRateMeasure
                 }
             }
         }
-    }
-
-    // As TrackedReceiverBenchmark.Impair, with the noise's seed given.
-    private static float[] Impair(TestBurst burst, double ppm, double driftPpmPerSecond, double snrDb, int seed)
-    {
-        const int Pad = TrackedReceiverBenchmark.Pad;
-        float[] audio = burst.Audio;
-        var padded = new float[audio.Length + (2 * Pad)];
-        audio.CopyTo(padded, Pad);
-        double power = 0;
-        foreach (float v in audio)
-        {
-            power += (double)v * v;
-        }
-
-        double sigma = Math.Sqrt(power / audio.Length) / Math.Pow(10, snrDb / 20);
-        int count = (int)Math.Ceiling(audio.Length / (double)BurstRenderer.SymbolSamples) + 1;
-        var knots = new double[count];
-        var delays = new double[count];
-        for (int i = 0; i < count; i++)
-        {
-            double t = i * BurstRenderer.SymbolSamples / BurstRenderer.SampleRate;
-            knots[i] = t;
-            delays[i] = (ppm * 1e-6 * t) + (driftPpmPerSecond * 1e-6 * t * t / 2);
-        }
-
-        var output = new float[padded.Length];
-        DelayResampler.Resample(padded, 0, padded.Length, knots, delays, Pad + burst.Lead, output);
-        var rng = new Random(seed);
-        for (int i = 0; i < output.Length; i++)
-        {
-            double u1 = 1.0 - rng.NextDouble();
-            double u2 = rng.NextDouble();
-            output[i] += (float)(sigma * Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2));
-        }
-
-        return output;
     }
 }

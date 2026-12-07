@@ -65,7 +65,7 @@ public static class Demapper
         return k;
     }
 
-    /// <summary>The same as <see cref="DemapSymbol(ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{byte}, Span{double})"/>, written as floats.</summary>
+    /// <summary>The same as <see cref="DemapSymbol(ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{byte}, Span{double})"/>, made in single precision and written as floats: the values differ from it by up to about 1e-5 of the larger of 1 and the value.</summary>
     public static int DemapSymbol(ReadOnlySpan<double> re, ReadOnlySpan<double> im, ReadOnlySpan<double> noiseVariance, ReadOnlySpan<byte> loading, Span<float> llr)
     {
         CheckSymbol(re, im, noiseVariance, loading);

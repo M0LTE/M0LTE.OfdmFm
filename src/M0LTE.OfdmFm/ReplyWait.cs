@@ -18,11 +18,12 @@ namespace M0LTE.OfdmFm;
 public static class ReplyWait
 {
     /// <summary>
-    /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the last payload sample: 3181 ms for a 2.376 s burst,
-    /// the densest standard format (31), from the Pi 4 table in M0LTE.OfdmFm#71. The other measured cases are 1.126 (format 27), 0.654 (format 20), 0.088 (first
-    /// contact) and 0.267 (252 symbols at a low rate); 1.339 is the worst of them.
+    /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the datagrams, for the worst standard format that decodes: 1.5 times the slowest receive measured at 0.7.8
+    /// with four bursts being received at once on a warm, thermally throttled board (dense format 27 1.00, densest 31 1.01; 0.79 and 0.78 on an idle one). Assumes a Pi 4 class peer running 0.7.8 or later: a slower machine, or
+    /// an older release (0.7.7 and before decode a dense burst 5 to 9 percent slower, 0.6.x about twice), is covered by the measured turn-round, which replaces this figure after the first reply.
+    /// The other cases, 1.5 times the slowest loaded receive over airtime: format 20 0.64, 252 symbols at a low rate 0.27, first contact 0.17; see <see cref="DecodeFactor"/>.
     /// </summary>
-    public const double PeerDecodeFactor = 1.339;
+    public const double PeerDecodeFactor = 1.5;
 
     /// <summary>The answer turn: a station just spoken to answers without the random wait within this time of the burst, seconds.</summary>
     private const double AnswerWindow = ChannelAccess.AnswerWindow / (double)BurstRenderer.SampleRate;
@@ -57,8 +58,9 @@ public static class ReplyWait
     private static double Decode(double burstAirtimeSeconds) => PeerDecodeFactor * Math.Max(0, burstAirtimeSeconds);
 
     /// <summary>
-    /// The measured Raspberry Pi 4 receive time per second of airtime for <paramref name="format"/>, from the cases M0LTE.OfdmFm#71 measured: 0.267 for a 252-symbol burst at a low rate, 0.654 at format 20, 1.126 at format 27 and 1.339 at
-    /// the densest, format 31; linear in the format's rate between them and 1.339 above 31. It carries a measured excess from the burst it answered to the current burst; it is not the floor, which is the 1.2 constants.
+    /// The Raspberry Pi 4 receive time per second of airtime for <paramref name="format"/>, 1.5 times the slowest measured with four bursts at once (0.7.8; the assumption is <see cref="PeerDecodeFactor"/>'s): 0.40 for a
+    /// 252-symbol burst at a low rate (the format's longest; its 20-symbol first contact took at worst 0.17), 0.96 at format 20, 1.5 at format 27 and the densest, format 31 (never below 1.0 there); linear in the format's rate between
+    /// them and 1.5 above 31. It carries a measured excess from the burst it answered to the current burst; it is not the floor, which is the 1.2 constants.
     /// </summary>
     internal static double DecodeFactor(int format)
     {
@@ -85,9 +87,9 @@ public static class ReplyWait
 
     private static readonly (double Rate, double Factor)[] DecodePoints =
     [
-        (StandardFormats.Rate(StandardFormats.FirstContact), 0.267),
-        (StandardFormats.Rate(20), 0.654),
-        (StandardFormats.Rate(27), 1.126),
-        (StandardFormats.Rate(31), 1.339),
+        (StandardFormats.Rate(StandardFormats.FirstContact), 0.40),
+        (StandardFormats.Rate(20), 0.96),
+        (StandardFormats.Rate(27), 1.5),
+        (StandardFormats.Rate(31), 1.5),
     ];
 }

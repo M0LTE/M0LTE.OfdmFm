@@ -155,6 +155,7 @@ public sealed class PayloadReceiver
     private readonly double[] _qhIm = new double[Carriers];
     private readonly double[] _qErr = new double[Carriers];
     private readonly double[] _qErrMedian = new double[Carriers];
+    private readonly BlockDecodeJob _blockJob = new();
     private float[] _floatScratch = new float[1024];
     private byte[] _byteScratch = new byte[1024];
 
@@ -474,7 +475,9 @@ public sealed class PayloadReceiver
         EnsureScratch(code);
         Span<byte> info = _info.AsSpan(0, infoBits);
         Span<byte> guess = _guess.AsSpan(0, coded);
-        bool all = code.Decode(flat, info, guess, _floatScratch, _byteScratch);
+
+        // The code blocks are independent once the soft values are in order: several cores decode them, with the serial decode's result bit for bit.
+        bool all = BlockDecodePool.Decode(_blockJob, code, _flat, _info, _guess, _floatScratch, _byteScratch);
 
         // The best guess at every coded bit, as the carriers a later stage rebuilds the burst from.
         Span<byte> tx = _tx.AsSpan(0, coded);

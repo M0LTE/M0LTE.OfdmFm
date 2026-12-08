@@ -1126,7 +1126,17 @@ public sealed partial class Station
             return;
         }
 
-        PayloadReceiveResult result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
+        PayloadReceiveResult result;
+        BlockDecodePool.NoteWorker(1);
+        try
+        {
+            result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
+        }
+        finally
+        {
+            BlockDecodePool.NoteWorker(-1);
+        }
+
         job.Sudden = context.Tracked.Sudden;
         job.Known = context.Tracked.KnownSymbols;
         ReadOnlySpan<double> miss = context.Tracked.Miss;

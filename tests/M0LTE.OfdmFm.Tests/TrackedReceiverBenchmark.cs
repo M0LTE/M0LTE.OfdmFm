@@ -61,6 +61,7 @@ public class TrackedReceiverBenchmark
         }
 
         File.WriteAllLines(path!, lines, System.Text.Encoding.ASCII);
+        Say($"block decodes by helper threads during the dump: {BlockDecodePool.HelperBlocks} (helper threads {BlockDecodePool.HelperThreads})");
     }
 
     private static string Describe(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)

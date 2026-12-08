@@ -146,26 +146,37 @@ internal sealed class PayloadCode
         bool all = true;
         for (int i = 0; i < _blocks.Length; i++)
         {
-            LinkLdpcCodeBlock b = _blocks[i];
-            ReadOnlySpan<float> part = soft.Slice(_codedOffset[i], b.CodedBits);
-            Span<byte> blockInfo = info.Slice(_infoOffset[i], b.InfoBits);
-            Span<byte> blockCoded = codedGuess.Slice(_codedOffset[i], b.CodedBits);
-            if (b.Decode(part, blockInfo, floats, out _))
-            {
-                b.Encode(blockInfo, blockCoded, bytes);
-            }
-            else
-            {
-                for (int j = 0; j < part.Length; j++)
-                {
-                    blockCoded[j] = part[j] < 0 ? (byte)1 : (byte)0;
-                }
-
-                all = false;
-            }
+            all &= DecodeBlock(i, soft, info, codedGuess, floats, bytes);
         }
 
         return all;
+    }
+
+    /// <summary>The code blocks this payload is split into: the units <see cref="DecodeBlock"/> decodes, which are independent of each other.</summary>
+    internal int BlockCount => _blocks.Length;
+
+    /// <summary>
+    /// Decodes block <paramref name="index"/> alone, as <see cref="Decode"/> does it: reads its part of <paramref name="soft"/> and writes only its part of <paramref name="info"/> and <paramref name="codedGuess"/>,
+    /// so blocks may be decoded on different threads at once with a scratch pair each. Returns whether the block was satisfied.
+    /// </summary>
+    internal bool DecodeBlock(int index, ReadOnlySpan<float> soft, Span<byte> info, Span<byte> codedGuess, Span<float> floats, Span<byte> bytes)
+    {
+        LinkLdpcCodeBlock b = _blocks[index];
+        ReadOnlySpan<float> part = soft.Slice(_codedOffset[index], b.CodedBits);
+        Span<byte> blockInfo = info.Slice(_infoOffset[index], b.InfoBits);
+        Span<byte> blockCoded = codedGuess.Slice(_codedOffset[index], b.CodedBits);
+        if (b.Decode(part, blockInfo, floats, out _))
+        {
+            b.Encode(blockInfo, blockCoded, bytes);
+            return true;
+        }
+
+        for (int j = 0; j < part.Length; j++)
+        {
+            blockCoded[j] = part[j] < 0 ? (byte)1 : (byte)0;
+        }
+
+        return false;
     }
 
     private void Check(ReadOnlySpan<byte> info, Span<byte> coded)

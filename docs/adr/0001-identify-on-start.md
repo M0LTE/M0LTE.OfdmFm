@@ -1,6 +1,6 @@
 # ADR 0001: Identify once on start
 
-Status: proposed, 12 December 2026. Awaiting Tom's decision.
+Status: accepted by Tom, 12 December 2026.
 
 ## Context
 

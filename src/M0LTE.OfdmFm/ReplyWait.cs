@@ -19,8 +19,8 @@ public static class ReplyWait
 {
     /// <summary>
     /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the datagrams, for the worst standard format that decodes: 1.5 times the slowest receive measured at 0.7.8
-    /// with four bursts being received at once on a warm, thermally throttled board (dense format 27 1.00, densest 31 1.01; 0.79 and 0.78 on an idle one). Assumes a Pi 4 class peer running 0.7.8 or later: a slower machine, or
-    /// an older release (0.7.7 and before decode a dense burst 5 to 9 percent slower, 0.6.x about twice), is covered by the measured turn-round, which replaces this figure after the first reply.
+    /// with four bursts being received at once on a warm, thermally throttled board (dense format 27 1.00, densest 31 1.01; 0.79 and 0.78 on an idle one). Assumes a Pi 4 class peer running 0.7.8 or later; 0.7.9 receives every fine-track round again and decodes a dense burst about 6 percent slower than
+    /// that measurement, inside the factor's margin. A slower machine, or an older release (0.6.x decodes about twice as slowly), is covered by the measured turn-round, which replaces this figure after the first reply.
     /// The other cases, 1.5 times the slowest loaded receive over airtime: format 20 0.64, 252 symbols at a low rate 0.27, first contact 0.17; see <see cref="DecodeFactor"/>.
     /// </summary>
     public const double PeerDecodeFactor = 1.5;

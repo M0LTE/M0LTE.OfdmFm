@@ -87,17 +87,85 @@ public sealed class PayloadReceiver
     internal static readonly double[] Doubts = [0.5e-6, 0.15e-6, 0.15e-6];
 
     private readonly PayloadPass _main;
+    private readonly OpeningMeasurer _opening = new();
+    private readonly Stack<PayloadPass> _pool = new();
     private PayloadPass _current;
+    private long[]? _stageTicks;
+    private int _measureCalls;
+    private int _createdPasses = 1;
+    private bool _mainLent;
 
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
     {
-        _main = new PayloadPass();
+        _main = new PayloadPass(this);
         _current = _main;
     }
 
     /// <summary>Makes a separate pass over a burst, with its own buffers, for feeding symbols while another pass is alive.</summary>
-    internal PayloadPass CreatePass() => new();
+    internal PayloadPass CreatePass() => Track(new PayloadPass(this));
+
+    /// <summary>Passes sitting idle in the pool, for tests that check abandoned receives return their passes.</summary>
+    internal int PoolCount => _pool.Count;
+
+    /// <summary>Passes made by this receiver, including the main pass and pooled ones, for the pass-leak tests.</summary>
+    internal int CreatedPasses => _createdPasses;
+
+    /// <summary>Takes a pass for a symbol-loop step: the main pass when it is free (so one-shot uses only it), else a pooled one.</summary>
+    internal PayloadPass RentPass()
+    {
+        if (!_mainLent)
+        {
+            _mainLent = true;
+            _main.StageTicks = _stageTicks;
+            return _main;
+        }
+
+        PayloadPass pass;
+        if (_pool.Count > 0)
+        {
+            pass = _pool.Pop();
+        }
+        else
+        {
+            pass = Track(new PayloadPass(this));
+            _createdPasses++;
+        }
+
+        pass.StageTicks = _stageTicks;
+        return pass;
+    }
+
+    /// <summary>Returns a pass to the receiver's pool for re-use by a later burst.</summary>
+    internal void ReturnPass(PayloadPass pass)
+    {
+        if (ReferenceEquals(pass, _main))
+        {
+            _mainLent = false;
+            return;
+        }
+
+        if (ReferenceEquals(_current, pass))
+        {
+            _current = _main;
+        }
+
+        _pool.Push(pass);
+    }
+
+    /// <summary>Whether <paramref name="pass"/> is the receiver's main pass.</summary>
+    internal bool IsMainPass(PayloadPass pass) => ReferenceEquals(pass, _main);
+
+    /// <summary>Makes <paramref name="pass"/> the pass whose results the receiver's accessors read.</summary>
+    internal void AdoptPass(PayloadPass pass) => _current = pass;
+
+    private PayloadPass Track(PayloadPass pass)
+    {
+        pass.StageTicks = _stageTicks;
+        return pass;
+    }
+
+    internal void CountMeasure() => _measureCalls++;
 
     /// <summary>
     /// The samples a burst with this header needs, counted from its first training sample (the start index of
@@ -156,8 +224,12 @@ public sealed class PayloadReceiver
     /// <summary>When set (by the benchmark or a round dump), each stage of <see cref="Prepare"/> and <see cref="Finish"/> adds its stopwatch ticks to this array at <see cref="ReceiveStage"/> indices plus <see cref="StageContext"/>'s base. Null (the default) times nothing.</summary>
     internal long[]? StageTicks
     {
-        get => _main.StageTicks;
-        set => _main.StageTicks = value;
+        get => _stageTicks;
+        set
+        {
+            _stageTicks = value;
+            _main.StageTicks = value;
+        }
     }
 
     /// <summary>Which receive context the stage ticks go to: 0 symbol loop's first attempt, 1 recovery or its rerun, 2 fine round.</summary>
@@ -170,7 +242,7 @@ public sealed class PayloadReceiver
     internal int LastUnsatisfiedBlocks => _current.LastUnsatisfiedBlocks;
 
     /// <summary>Path measurements run since this receiver was made, for tests of the measure-once path.</summary>
-    internal int MeasureCalls => _main.MeasureCalls;
+    internal int MeasureCalls => _measureCalls;
 
     /// <summary>
     /// Receives the payload of the burst whose first training sample is <paramref name="start"/> in the capture, its header
@@ -225,11 +297,11 @@ public sealed class PayloadReceiver
     /// peak limit left of it. False, with nothing written, when the header names no format or the capture does not hold the opening.
     /// </summary>
     public bool MeasureOpening(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality) =>
-        _current.MeasureOpening(capture, start, header, headerBits, quality);
+        _opening.MeasureOpening(capture, start, header, headerBits, quality);
 
     /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent).</summary>
     public bool MeasureOpening(ReadOnlySpan<float> capture, int start, FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits, Span<double> quality) =>
-        _current.MeasureOpening(capture, start, opening, driveDb, headerBits, quality);
+        _opening.MeasureOpening(capture, start, opening, driveDb, headerBits, quality);
 
     /// <summary>
     /// Whether a burst's quality collapsed part-way: something else came on the channel. <paramref name="miss"/> is each

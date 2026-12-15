@@ -101,6 +101,51 @@ public class TrackedReceiverBenchmark
         Say($"round outcome dump: {lines.Count} cases");
     }
 
+    /// <summary>
+    /// Writes every symbol pass's residuals, in symbol order as raw bit patterns, for the file SM_DUMP_PASSES names:
+    /// one line a case, for comparing builds or locating a mismatch pass by pass. Set SM_DUMP_FULL=1 to include the synthetic bursts too.
+    /// </summary>
+    [Fact]
+    public void Dump_Per_Pass_Residuals()
+    {
+        string? path = Environment.GetEnvironmentVariable("SM_DUMP_PASSES");
+        Assert.SkipWhen(string.IsNullOrEmpty(path), "set SM_DUMP_PASSES=<file> to write every symbol pass's residuals");
+        var lines = new List<string>();
+        foreach (TrackedCase c in TrackedVectors.Cases.Value)
+        {
+            lines.Add(DescribePasses(c.Name, c.Capture, c.Start, c.Header, c.HeaderBits));
+        }
+
+        if (Environment.GetEnvironmentVariable("SM_DUMP_FULL") == "1")
+        {
+            foreach ((int format, int symbols, double ppm, double drift, double snr) in new (int, int, double, double, double)[]
+            {
+                (27, 52, 250, 40, 48), (27, 52, -300, -50, 40), (27, 52, 120, 0, 36), (27, 52, 0, 0, 55), (27, 28, 300, 30, 34),
+                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (96, 36, 180, 25, 22), (192, 252, -200, 15, 12), (192, 120, 300, -40, 4),
+                (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
+            })
+            {
+                TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
+                float[] capture = Impair(burst, ppm, drift, snr);
+                var headerBits = new byte[BurstHeaderCodec.HeaderBits];
+                BurstHeaderCodec.Write(burst.Header, headerBits);
+                lines.Add(DescribePasses($"synthetic format {format} symbols {symbols} ppm {ppm} drift {drift} snr {snr}", capture, Pad + burst.Lead, burst.Header, headerBits));
+            }
+        }
+
+        File.WriteAllLines(path!, lines, System.Text.Encoding.ASCII);
+        Say($"per-pass dump: {lines.Count} cases");
+    }
+
+    private static string DescribePasses(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
+    {
+        var receiver = new TrackedReceiver { PassLog = new List<PassResiduals>() };
+        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        receiver.Receive(capture, start, header, headerBits, payload);
+        string passes = string.Join(";", (receiver.PassLog ?? []).Select(p => $"{p.Attempt}:{p.Pass}:" + string.Join(",", p.Values.Select(v => BitConverter.DoubleToInt64Bits(v).ToString("x16", CultureInfo.InvariantCulture)))));
+        return string.Join("|", name, $"passes={passes}");
+    }
+
     private static string DescribeRounds(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
         var receiver = new TrackedReceiver { RoundLog = new List<RoundOutcome>() };

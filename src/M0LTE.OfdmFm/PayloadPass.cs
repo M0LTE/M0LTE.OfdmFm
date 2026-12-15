@@ -6,15 +6,16 @@ namespace M0LTE.OfdmFm;
 /// <summary>
 /// One pass over a burst for <see cref="PayloadReceiver"/>: the opening, the channel and noise from its known symbols, and
 /// each symbol's transform and delay step in order, then the payload read, decoded and checked. A pass owns every buffer it
-/// works in, so two passes can be alive at once; begin with the header and feed the symbols in order.
+/// works in, so two passes can be alive at once; begin with the header and feed the symbols in order. TrackedReceiver keeps
+/// a pool of passes on the receiver and reuses them across bursts.
 /// </summary>
 internal sealed class PayloadPass
 {
+    private readonly PayloadReceiver? _owner;
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
 
     private readonly OpeningTransform _transform = new(MaxSymbols);
-    private readonly OpeningTransform _openingTransform = new(9);
     private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[3];
     private readonly QuadraticSmoother[] _smooth3 = new QuadraticSmoother[3];
     private readonly RunningMedian _median12 = new(12);
@@ -75,10 +76,6 @@ internal sealed class PayloadPass
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly double[] _body = new double[MaxSymbols * SymbolSamples];
-    private readonly double[] _qhRe = new double[Carriers];
-    private readonly double[] _qhIm = new double[Carriers];
-    private readonly double[] _qErr = new double[Carriers];
-    private readonly double[] _qErrMedian = new double[Carriers];
     private readonly BlockDecodeJob _blockJob = new();
     private readonly DemapJob _demapJob = new();
     private readonly MapJob _mapJob = new();
@@ -102,6 +99,7 @@ internal sealed class PayloadPass
     private int _measureCalls;
 
     private bool _begun;
+    private BurstHeader _startedHeader;
     private int _fed;
     private int _followedSymbols;
     private int _total;
@@ -152,8 +150,9 @@ internal sealed class PayloadPass
     }
 
     /// <summary>Makes a pass, with every buffer for the longest burst.</summary>
-    internal PayloadPass()
+    internal PayloadPass(PayloadReceiver? owner = null)
     {
+        _owner = owner;
         PoolScratch.Prepare();
         RealFft.Prepare();
         _demapJob.Owner = this;
@@ -197,6 +196,9 @@ internal sealed class PayloadPass
 
     /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once the symbols have been fed and followed (before <see cref="Finish"/>, and after it).</summary>
     internal ReadOnlySpan<double> FollowedDelays => _followed ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
+
+    /// <summary>The delays found so far, in symbol order, while the symbols are being fed: the opening's once its last symbol is fed, then each payload symbol's after it is fed.</summary>
+    internal ReadOnlySpan<double> FollowedDelaysSoFar => _begun && _openingFollowed ? _taus.AsSpan(0, _followedSymbols) : default;
 
     /// <summary>Each symbol's mean squared miss from its constellation points, in units of the noise expected.</summary>
     internal ReadOnlySpan<double> Miss => _valid ? _miss.AsSpan(0, _known + _payloadSymbols) : default;
@@ -259,6 +261,7 @@ internal sealed class PayloadPass
         int n = known + symbols;
         _known = known;
         _payloadSymbols = symbols;
+        _startedHeader = header;
         _spec = spec;
         _opening = opening;
         _nb = nb;
@@ -375,6 +378,68 @@ internal sealed class PayloadPass
         }
     }
 
+    /// <summary>
+    /// Feeds <paramref name="count"/> consecutive symbols in order, their samples contiguous in <paramref name="symbols"/>:
+    /// the transforms on the helper pool when helpers are free, then each symbol's delay step as <see cref="FeedSymbol"/> runs it.
+    /// </summary>
+    internal void FeedSymbols(ReadOnlySpan<float> symbols, int count)
+    {
+        if (!_begun)
+        {
+            throw new InvalidOperationException("FeedSymbols needs a pass started by Begin.");
+        }
+
+        if (count < 1 || _fed + count > _total)
+        {
+            throw new InvalidOperationException("FeedSymbols needs one or more symbols still to feed.");
+        }
+
+        if (symbols.Length < count * SymbolSamples)
+        {
+            throw new ArgumentException("The symbols need 2112 samples each.", nameof(symbols));
+        }
+
+        int first = _fed;
+        StartStage();
+        _transform.TransformRowsParallel(symbols, 0, first, count);
+        _fed = first + count;
+        MarkStage(0);
+        ReadOnlySpan<double> rawRe = _transform.Real;
+        ReadOnlySpan<double> rawIm = _transform.Imaginary;
+        for (int index = 0; index < count; index++)
+        {
+            int k = first + index;
+            if (!_openingFollowed && k + 1 == _known)
+            {
+                StartStage();
+                ChannelNoise();
+                MarkStage(1);
+                StartStage();
+                FollowBegin(_spec);
+                for (int j = 0; j < _known; j++)
+                {
+                    FollowSymbol(rawRe, rawIm, j);
+                }
+
+                _followedSymbols = _known;
+                _openingFollowed = true;
+                MarkStage(2);
+            }
+            else if (_openingFollowed && k >= _known)
+            {
+                StartStage();
+                FollowSymbol(rawRe, rawIm, k);
+                _followedSymbols = k + 1;
+                MarkStage(2);
+            }
+        }
+
+        if (_followedSymbols == _total)
+        {
+            _followed = true;
+        }
+    }
+
     private void ChannelNoise()
     {
         ReadOnlySpan<double> rawRe = _transform.Real;
@@ -400,6 +465,16 @@ internal sealed class PayloadPass
 
     private PayloadReceiveResult FinishCore(in BurstHeader header, Span<byte> payload, bool deferMeasure)
     {
+        if (!_begun || _fed != _total || !_followed)
+        {
+            throw new InvalidOperationException("Finish needs every symbol fed to a pass started by Begin.");
+        }
+
+        if (header != _startedHeader)
+        {
+            throw new InvalidOperationException("Finish's header differs from the one Begin started the pass with.");
+        }
+
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int nb = HeaderReader.OpeningCarriers(spec.Opening);
         int known = _known;
@@ -586,194 +661,6 @@ internal sealed class PayloadPass
         MarkStage(10);
         _measuredValid = true;
         return true;
-    }
-
-    /// <summary>
-    /// The quality on each carrier from a burst's opening alone, for a burst whose payload failed: the prototype's
-    /// <c>modem.opening_quality</c>. The opening's training gives the channel and the header, whose bits are known, gives what
-    /// is left over on each carrier, smoothed across neighbouring carriers. Writes 333 values into <paramref name="quality"/>,
-    /// NaN on carriers the opening does not use. The drive is the format's, and the opening is measured against what the sender's
-    /// peak limit left of it. False, with nothing written, when the header names no format or the capture does not hold the opening.
-    /// </summary>
-    internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality)
-    {
-        if ((uint)header.Format >= StandardFormats.Count)
-        {
-            return false;
-        }
-
-        FormatSpec spec = StandardFormats.Describe(header.Format);
-        return MeasureOpening(capture, start, spec.Opening, spec.DriveDb, headerBits, quality);
-    }
-
-    /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent).</summary>
-    internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits, Span<double> quality)
-    {
-        if (quality.Length < Carriers)
-        {
-            throw new ArgumentException("Need room for 333 values.", nameof(quality));
-        }
-
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
-        {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
-        }
-
-        int t = HeaderReader.TrainingSymbolCount(opening);
-        int h = HeaderReader.HeaderSymbolCount(opening);
-        int nb = HeaderReader.OpeningCarriers(opening);
-        int symbols = t + h;
-        if (start < 0 || capture.Length - start < symbols * SymbolSamples)
-        {
-            return false;
-        }
-
-        _openingTransform.Transform(capture, start, symbols);
-        ReadOnlySpan<double> yRe = _openingTransform.Real;
-        ReadOnlySpan<double> yIm = _openingTransform.Imaginary;
-        BurstGrid.BuildOpening(opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
-        if (!double.IsNaN(driveDb))
-        {
-            Limit(_knownRe, _knownIm, symbols, driveDb);
-        }
-
-        // The opening's power in its training and in its header. A receiver's attack is a common gain over the first symbols: it
-        // lifts the header above the training, and the channel from the training is then low by that much.
-        double trainingPower = 0;
-        for (int r = 0; r < t; r++)
-        {
-            int row = r * Carriers;
-            for (int c = 0; c < nb; c++)
-            {
-                double re = yRe[row + c];
-                double im = yIm[row + c];
-                trainingPower += (re * re) + (im * im);
-            }
-        }
-
-        double headerPower = 0;
-        for (int r = t; r < symbols; r++)
-        {
-            int row = r * Carriers;
-            for (int c = 0; c < nb; c++)
-            {
-                double re = yRe[row + c];
-                double im = yIm[row + c];
-                headerPower += (re * re) + (im * im);
-            }
-        }
-
-        // The channel from the training alone.
-        for (int c = 0; c < nb; c++)
-        {
-            double sr = 0;
-            double si = 0;
-            for (int r = 0; r < t; r++)
-            {
-                int at = (r * Carriers) + c;
-                sr += (yRe[at] * _knownRe[at]) + (yIm[at] * _knownIm[at]);
-                si += (yIm[at] * _knownRe[at]) - (yRe[at] * _knownIm[at]);
-            }
-
-            _rawRe[c] = sr / t;
-            _rawIm[c] = si / t;
-        }
-
-        // If the header is stronger than the training, the receiver was still coming out of its quieting over the training: take the
-        // channel up to the header's level. The attack is a gain on the whole opening, so one scale serves every carrier; the header's
-        // own fit to the corrected channel is then what is left over, the path's and the noise's.
-        double trainingMean = trainingPower / (t * (double)nb);
-        double headerMean = headerPower / (h * (double)nb);
-        if (headerMean > trainingMean * Math.Pow(10.0, AttackPowerDb / 10.0))
-        {
-            double scale = Math.Sqrt(headerMean / trainingMean);
-            for (int c = 0; c < nb; c++)
-            {
-                _rawRe[c] *= scale;
-                _rawIm[c] *= scale;
-            }
-        }
-
-        _smooth5[(int)opening].Smooth(_rawRe, _rawIm, _qhRe, _qhIm);
-        for (int c = 0; c < nb; c++)
-        {
-            double h2 = (_qhRe[c] * _qhRe[c]) + (_qhIm[c] * _qhIm[c]);
-            double d = Math.Max(h2, VarianceFloor);
-            _h2[c] = h2;
-            _hinvRe[c] = _qhRe[c] / d;
-            _hinvIm[c] = -_qhIm[c] / d;
-            _qErr[c] = 0;
-        }
-
-        // What each header symbol leaves over on each carrier, at the delay that suits it best.
-        for (int k = 0; k < h; k++)
-        {
-            int row = (t + k) * Carriers;
-            double bestCost = double.PositiveInfinity;
-            double bestDelay = 0;
-            for (int i = 0; i < QualityLadderSteps; i++)
-            {
-                double cost = 0;
-                for (int c = 0; c < nb; c++)
-                {
-                    HeaderMiss(yRe[row + c], yIm[row + c], c, QualityLadder[i], row, out double e);
-                    cost += e * _h2[c];
-                }
-
-                if (cost < bestCost)
-                {
-                    bestCost = cost;
-                    bestDelay = QualityLadder[i];
-                }
-            }
-
-            for (int c = 0; c < nb; c++)
-            {
-                HeaderMiss(yRe[row + c], yIm[row + c], c, bestDelay, row, out double e);
-                _qErr[c] += e;
-            }
-        }
-
-        // What is left over holds the header symbol's noise and the channel estimate's; the estimate's share is taken out.
-        for (int c = 0; c < nb; c++)
-        {
-            _qErr[c] /= h;
-        }
-
-        _median12.Apply(_qErr.AsSpan(0, nb), _qErrMedian.AsSpan(0, nb));
-        double power = 0;
-        for (int k = 0; k < h; k++)
-        {
-            for (int c = 0; c < nb; c++)
-            {
-                int at = ((t + k) * Carriers) + c;
-                power += (_knownRe[at] * _knownRe[at]) + (_knownIm[at] * _knownIm[at]);
-            }
-        }
-
-        power /= h * nb;
-        quality.Slice(0, Carriers).Fill(double.NaN);
-        for (int c = 0; c < nb; c++)
-        {
-            double err = _qErrMedian[c] * (t / (t + 1.0)) / power;
-            quality[c] = Math.Max((1.0 / Math.Max(err, 1e-9)) - (1.0 / (5.0 * t)), 1e-3);
-        }
-
-        return true;
-    }
-    // One header symbol's carrier c, turned by the delay, divided by the channel, against the header's symbol: the squared miss.
-    private void HeaderMiss(double yr, double yi, int c, double delay, int row, out double e)
-    {
-        double th = TwoPiF[c] * delay;
-        double cs = Math.Cos(th);
-        double sn = Math.Sin(th);
-        double ar = (yr * cs) - (yi * sn);
-        double ai = (yr * sn) + (yi * cs);
-        double zr = (ar * _hinvRe[c]) - (ai * _hinvIm[c]);
-        double zi = (ar * _hinvIm[c]) + (ai * _hinvRe[c]);
-        double dr = zr - _knownRe[row + c];
-        double di = zi - _knownIm[row + c];
-        e = (dr * dr) + (di * di);
     }
 
     private void EnsureScratch(PayloadCode code)
@@ -1078,6 +965,7 @@ internal sealed class PayloadPass
     private void Measure(FormatSpec spec, PayloadCode code, ReadOnlySpan<byte> info, int known, int n, int nb, int symbols, int perSymbol, int coded)
     {
         _measureCalls++;
+        _owner?.CountMeasure();
         Span<byte> reCoded = _guess.AsSpan(0, coded);
         code.Encode(info, reCoded, _byteScratch);
         Span<byte> tx = _tx.AsSpan(0, coded);

@@ -138,4 +138,63 @@ public class PayloadPassTests
         actualA.Should().Be(expectedA);
         actualB.Should().Be(expectedB);
     }
+
+    [Fact]
+    public void Finish_throws_on_a_partly_fed_pass_or_a_header_that_differs_from_Begin()
+    {
+        TrackedCase c = TrackedVectors.Cases.Value[8];
+        var receiver = new PayloadReceiver();
+        int room = PayloadReceiver.PayloadRoom(c.Header);
+        int n = PayloadReceiver.SamplesNeeded(c.Header) / BurstRenderer.SymbolSamples;
+        var payload = new byte[room];
+        PayloadPass partial = receiver.CreatePass();
+        partial.Begin(c.Header, c.HeaderBits, room).Should().BeTrue();
+        for (int k = 0; k < n - 1; k++)
+        {
+            partial.FeedSymbol(c.Capture.AsSpan(c.Start + (k * BurstRenderer.SymbolSamples), BurstRenderer.SymbolSamples));
+        }
+
+        Action finish = () => partial.Finish(c.Header, payload);
+        Action finishDeferred = () => partial.FinishDeferred(c.Header, payload);
+        finish.Should().Throw<InvalidOperationException>();
+        finishDeferred.Should().Throw<InvalidOperationException>();
+
+        partial.FeedSymbol(c.Capture.AsSpan(c.Start + ((n - 1) * BurstRenderer.SymbolSamples), BurstRenderer.SymbolSamples));
+        BurstHeader other = new(c.Header.Version, c.Header.Kind, c.Header.Sender, c.Header.Destination, c.Header.Format, c.Header.PayloadSymbols, c.Header.BurstNumber + 1);
+        Action wrong = () => partial.FinishDeferred(other, payload);
+        wrong.Should().Throw<InvalidOperationException>();
+        partial.FinishDeferred(c.Header, payload).Accepted.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MeasureOpening_leaves_a_deferred_pending_measure_undisturbed()
+    {
+        TrackedCase c = TrackedVectors.Cases.Value[8];
+        c.Check.Should().BeTrue();
+        int room = PayloadReceiver.PayloadRoom(c.Header);
+        var expectedPayload = new byte[room];
+        var expectedReceiver = new PayloadReceiver();
+        PayloadReceiveResult expected = expectedReceiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, expectedPayload);
+
+        var receiver = new PayloadReceiver();
+        var payload = new byte[room];
+        receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, room).Should().BeTrue();
+        PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);
+        r.CheckPassed.Should().BeTrue();
+        var opening = new double[PayloadReceiver.Carriers];
+        for (int i = 0; i < 4; i++)
+        {
+            receiver.MeasureOpening(c.Capture, c.Start, c.Header, c.HeaderBits, opening).Should().BeTrue();
+        }
+
+        receiver.MeasurePending().Should().BeTrue();
+        receiver.MeasureCalls.Should().Be(1);
+        r.Should().Be(expected);
+        payload.Should().Equal(expectedPayload);
+        Bits(receiver.Delays).Should().Be(Bits(expectedReceiver.Delays));
+        Bits(receiver.Miss).Should().Be(Bits(expectedReceiver.Miss));
+        Bits(receiver.Quality).Should().Be(Bits(expectedReceiver.Quality));
+        Bits(receiver.DecidedReal).Should().Be(Bits(expectedReceiver.DecidedReal));
+        Bits(receiver.DecidedImaginary).Should().Be(Bits(expectedReceiver.DecidedImaginary));
+    }
 }

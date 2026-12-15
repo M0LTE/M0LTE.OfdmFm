@@ -97,6 +97,7 @@ internal static class DelayResampler
         internal double* Delays;
         internal int KnotCount;
         internal int At;
+        internal int First;
         internal int N;
         internal int Lead;
 
@@ -110,13 +111,17 @@ internal static class DelayResampler
             int segment = 0;
             for (int i = start; i < end; i++)
             {
-                Output[i] = (float)CoarseSample(capture, At, i, knots, delays, Lead, ref segment);
+                Output[i] = (float)CoarseSample(capture, At, First + i, knots, delays, Lead, ref segment);
             }
         }
     }
 
     /// <summary>As <see cref="ResampleCoarse(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/>, over the helper pool when helpers are free.</summary>
-    internal static unsafe void ResampleCoarse(ReadOnlySpan<float> capture, int at, int n, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, Span<float> output, CoarseResampleJob job)
+    internal static unsafe void ResampleCoarse(ReadOnlySpan<float> capture, int at, int n, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, Span<float> output, CoarseResampleJob job) =>
+        ResampleCoarseRange(capture, at, 0, n, knots, delays, lead, output, job);
+
+    /// <summary>As <see cref="ResampleCoarse(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/> for output samples <paramref name="first"/> to <paramref name="first"/> + <paramref name="n"/> - 1, written from index 0 of <paramref name="output"/>.</summary>
+    internal static unsafe void ResampleCoarseRange(ReadOnlySpan<float> capture, int at, int first, int n, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, Span<float> output, CoarseResampleJob job)
     {
         Check(capture, n, knots, delays, output.Length);
         if (n == 0)
@@ -127,13 +132,19 @@ internal static class DelayResampler
         int chunks = (n + ParallelChunk - 1) / ParallelChunk;
         if (!BlockDecodePool.HelpersAvailable(chunks))
         {
-            ResampleCoarse(capture, at, n, knots, delays, lead, output);
+            int segment = 0;
+            for (int i = 0; i < n; i++)
+            {
+                output[i] = (float)CoarseSample(capture, at, first + i, knots, delays, lead, ref segment);
+            }
+
             return;
         }
 
         job.CaptureLength = capture.Length;
         job.KnotCount = knots.Length;
         job.At = at;
+        job.First = first;
         job.N = n;
         job.Lead = lead;
         fixed (float* cp = capture)

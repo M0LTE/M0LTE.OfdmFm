@@ -21,6 +21,10 @@ namespace M0LTE.OfdmFm;
 /// <para>The resampled capture is rounded to float for the receiver, which reads floats. One instance per receiver; not
 /// thread-safe. Every buffer for the longest burst is allocated by the constructor, so a call allocates nothing once the code
 /// plans for the burst's shape are cached.</para>
+/// <para>A receive is fed its capture in order and advanced through the symbol-loop passes as a pipeline: each pass's symbol
+/// k runs once the previous pass has reached symbol k+2 and the capture around it has arrived. The passes come from a pool
+/// on <see cref="PayloadReceiver"/> and are reused across bursts; the one-shot <see cref="Receive"/> feeds the whole capture
+/// and runs the same pipeline to the end.</para>
 /// </remarks>
 public sealed class TrackedReceiver
 {
@@ -71,6 +75,11 @@ public sealed class TrackedReceiver
     private readonly double[] _fineTau;
     private readonly double[] _trial;
 
+    private readonly PassNode[] _nodes = new PassNode[RecoveryPasses];
+    private readonly byte[] _streamHeaderBits = new byte[BurstHeaderCodec.HeaderBits];
+    private float[] _streamCapture = [];
+    private byte[] _streamPayload = [];
+
     private bool _valid;
     private int _symbols;
     private int _passes;
@@ -81,6 +90,55 @@ public sealed class TrackedReceiver
     private long _stageMark;
     private string _firstCheckStage = "none";
 
+    private bool _streamActive;
+    private bool _symbolLoopDone;
+    private bool _allFed;
+    private BurstHeader _streamHeader;
+    private int _streamStart;
+    private int _streamAt;
+    private int _streamCaptureLength;
+    private int _streamCaptureFed;
+    private int _streamPayloadRoom;
+    private int _streamSymbols;
+    private int _streamPayloadWritten;
+    private PayloadPass? _heldResultPass;
+
+    private int _loopStage;
+    private bool _attemptActive;
+    private bool _attemptDone;
+    private int _attempt;
+    private double _attemptRelaxation;
+    private double _attemptCap;
+    private int _attemptMaxPasses;
+    private bool _attemptRecovery;
+    private int _attemptNodeCount;
+    private bool _attemptSettled;
+    private bool _attemptDrifting;
+    private PayloadReceiveResult _attemptResult;
+    private int _attemptUnsatisfied;
+    private int _attemptPasses;
+
+    private int _firstAttemptPasses;
+    private bool _firstAttemptSettled;
+    private bool _firstAttemptDrifting;
+    private PayloadReceiveResult _loopResult;
+    private int _finalPasses;
+
+    private sealed class PassNode
+    {
+        internal PayloadPass? Pass;
+        internal readonly double[] Tau = new double[MaxSymbols];
+        internal readonly double[] Curve = new double[MaxSymbols];
+        internal int CurveReady;
+        internal int Fed;
+        internal int TauReady;
+        internal int P;
+        internal bool Ended;
+        internal bool Last;
+        internal bool Converged;
+        internal double Largest;
+    }
+
     /// <summary>When set (by the slice 1 benchmark), each receive adds the stopwatch ticks of each <see cref="ReceiveStage"/> to this array. Null (the default) times nothing.</summary>
     internal long[]? StageTicks
     {
@@ -89,6 +147,13 @@ public sealed class TrackedReceiver
         {
             _stageTicks = value;
             _receiver.StageTicks = value;
+            for (int i = 0; i < _nodes.Length; i++)
+            {
+                if (_nodes[i].Pass is { } pass)
+                {
+                    pass.StageTicks = value;
+                }
+            }
         }
     }
 
@@ -102,11 +167,20 @@ public sealed class TrackedReceiver
     /// <summary>When set, each accepted call records its per-round outcomes here (cleared at the start of the call), for the per-round outcome dump.</summary>
     internal List<RoundOutcome>? RoundLog { get; set; }
 
+    /// <summary>When set, each accepted call records every symbol pass's residuals here (cleared at the start of the call), for the per-pass dump and schedule tests.</summary>
+    internal List<PassResiduals>? PassLog { get; set; }
+
     /// <summary>The first stage at which the last accepted call's check passed: none, symbol loop, symbol loop recovery, symbol loop rerun, or fine round 1 to 3.</summary>
     internal string FirstCheckStage => _firstCheckStage;
 
     /// <summary>Path measurements run on the underlying receiver since this receiver was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _receiver.MeasureCalls;
+
+    /// <summary>Passes currently idle in the underlying receiver's pool, for tests that abandoned receives return them.</summary>
+    internal int PooledPasses => _receiver.PoolCount;
+
+    /// <summary>Payload passes made by the underlying receiver, for the pass-leak tests.</summary>
+    internal int PassesCreated => _receiver.CreatedPasses;
 
     private void BeginStage()
     {
@@ -136,6 +210,10 @@ public sealed class TrackedReceiver
         _fineTimes = new double[blocks];
         _fineTau = new double[blocks];
         _trial = new double[blocks];
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            _nodes[i] = new PassNode();
+        }
     }
 
     /// <summary>Whether the last call computed anything (it was accepted).</summary>
@@ -198,10 +276,13 @@ public sealed class TrackedReceiver
     {
         _valid = false;
         RoundLog?.Clear();
+        PassLog?.Clear();
         _firstCheckStage = "none";
+        AbortStream();
         int need = PayloadReceiver.SamplesNeeded(header);
         if (need < 0)
         {
+            _receiver.StageContext = 0;
             return _receiver.Receive(capture, start, header, headerBits, payload);
         }
 
@@ -212,123 +293,776 @@ public sealed class TrackedReceiver
             return _receiver.Receive(capture, -1, header, headerBits, payload);
         }
 
-        FormatSpec spec = StandardFormats.Describe(header.Format);
-        int n = need / SymbolSamples;
-        int length = Lead + need;
-        int at = start - Lead;
-        for (int i = 0; i < n; i++)
+        BeginStream(start, capture.Length, header, headerBits, payload.Length);
+        FeedCapture(capture);
+        return FinishStream(payload);
+    }
+
+    /// <summary>
+    /// Begins a streaming receive of the burst at <paramref name="start"/> in a capture of <paramref name="captureLength"/>
+    /// samples: feed the capture in order with <see cref="FeedCapture"/>, advance the symbol-loop pipeline with
+    /// <see cref="StepPipeline"/>, and finish with <see cref="FinishStream"/> once every sample has been fed.
+    /// </summary>
+    internal void BeginStream(int start, int captureLength, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
+    {
+        _valid = false;
+        RoundLog?.Clear();
+        PassLog?.Clear();
+        _firstCheckStage = "none";
+        AbortStream();
+        if (!PayloadReceiver.Readable(header))
         {
-            _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
+            throw new InvalidOperationException("BeginStream needs a readable data header.");
         }
 
-        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, attempt: 1, recovery: false, out bool settled, out bool drifting, out int passes);
-        RecordLoopCheck(1, result.CheckPassed);
-
-        // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
-        // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
-        // curve runs away and the payload fails. The first pass says whether the clock is moving: with no curve applied yet,
-        // a clock that moves leaves a residual that climbs steadily in one direction past the ladder's reach, where noise
-        // leaves it scattered. A second attempt takes each pass's step relaxed and capped at what the tracker already calls a
-        // believable correction, which converges. It runs only where the clock was seen to move, and only where it decodes,
-        // so a steady clock and a burst too weak to read are both untouched.
-        if (!settled && drifting && !result.CheckPassed)
+        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
         {
-            int first = passes;
-            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, attempt: 2, recovery: true, out _, out _, out int more);
-            RecordLoopCheck(2, recovered.CheckPassed);
-            if (recovered.CheckPassed)
+            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+        }
+
+        int room = PayloadCodec.Capacity(header.Format, header.PayloadSymbols);
+        if (payloadRoom < room)
+        {
+            throw new ArgumentException($"Need room for {room} payload bytes.", "payload");
+        }
+
+        int need = PayloadReceiver.SamplesNeeded(header);
+        if (start < 0 || captureLength - start < need || captureLength < 1)
+        {
+            throw new ArgumentException("The capture does not hold the burst.", nameof(captureLength));
+        }
+
+        _streamHeader = header;
+        headerBits.Slice(0, BurstHeaderCodec.HeaderBits).CopyTo(_streamHeaderBits);
+        _streamStart = start;
+        _streamAt = start - Lead;
+        _streamCaptureLength = captureLength;
+        _streamCaptureFed = 0;
+        _streamPayloadRoom = payloadRoom;
+        _streamPayloadWritten = 0;
+        _streamSymbols = need / SymbolSamples;
+        _allFed = false;
+        _streamActive = true;
+        _symbolLoopDone = false;
+        _loopStage = 1;
+        try
+        {
+            if (_streamCapture.Length < captureLength)
             {
-                result = recovered;
-                passes = first + more;
+                _streamCapture = new float[captureLength];
+            }
+
+            if (_streamPayload.Length < payloadRoom)
+            {
+                _streamPayload = new byte[payloadRoom];
+            }
+
+            for (int i = 0; i < _streamSymbols; i++)
+            {
+                _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
+            }
+
+            StartAttempt(1, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: false);
+        }
+        catch
+        {
+            AbortStream();
+            throw;
+        }
+    }
+
+    /// <summary>Feeds the next samples of a streaming receive's capture, in order.</summary>
+    internal void FeedCapture(ReadOnlySpan<float> chunk)
+    {
+        if (!_streamActive)
+        {
+            throw new InvalidOperationException("BeginStream first.");
+        }
+
+        try
+        {
+            if (chunk.Length > _streamCaptureLength - _streamCaptureFed)
+            {
+                throw new ArgumentException("The capture length has been exceeded.", nameof(chunk));
+            }
+
+            chunk.CopyTo(_streamCapture.AsSpan(_streamCaptureFed));
+            _streamCaptureFed += chunk.Length;
+            if (_streamCaptureFed == _streamCaptureLength)
+            {
+                _allFed = true;
+            }
+        }
+        catch
+        {
+            AbortStream();
+            throw;
+        }
+    }
+
+    /// <summary>Advances the symbol-loop pipeline by one ready cell; false when nothing is ready (more audio is needed) or the symbol loop is done.</summary>
+    internal bool StepPipeline(Random? schedule = null)
+    {
+        if (!_streamActive)
+        {
+            throw new InvalidOperationException("BeginStream first.");
+        }
+
+        try
+        {
+            return StepPipelineCore(schedule);
+        }
+        catch
+        {
+            AbortStream();
+            throw;
+        }
+    }
+
+    private bool StepPipelineCore(Random? schedule)
+    {
+        if (_symbolLoopDone)
+        {
+            return false;
+        }
+
+        if (!_attemptActive)
+        {
+            if (_loopStage == 3)
+            {
+                if (!_allFed)
+                {
+                    return false;
+                }
+
+                _loopStage = 4;
+                StartAttempt(2, RecoveryRelaxation, Believable, RecoveryPasses, recovery: true);
+            }
+            else if (_loopStage == 5)
+            {
+                StartAttempt(3, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
             }
             else
             {
-                // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, attempt: 3, recovery: true, out _, out _, out passes);
-                RecordLoopCheck(3, result.CheckPassed);
+                return false;
             }
         }
 
-        _symbols = n;
-        _symbolPasses = passes;
-        _fineRan = spec.ConstellationBits > 2;
-        _knotCount = n;
-        if (_fineRan)
+        bool did = StepAttempt(schedule);
+        if (_attemptDone)
         {
-            _times.AsSpan(0, n).CopyTo(_knots);
-            _curve.AsSpan(0, n).CopyTo(_along);
-            bool waveAlong = false;
-            for (int round = 0; round < MaxFinePasses; round++)
-            {
-                BeginStage();
-                BuildReference(header, headerBits, spec, n);
-                MarkStage(ReceiveStage.FineReference);
-
-                // After a round that went on, the capture is already resampled along the knots it left.
-                if (!waveAlong)
-                {
-                    BeginStage();
-                    DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
-                    MarkStage(ReceiveStage.FineResample);
-                }
-
-                int m = _tracker.Track(_wave.AsSpan(0, length), _reference.AsSpan(0, length), _fineTimes, _fineTau);
-                passes++;
-                if (m == 0)
-                {
-                    RecordFineRound(round + 1, 0, 0, true, false, false, 0);
-                    break;
-                }
-
-                double low = _fineTau[0];
-                double high = _fineTau[0];
-                int segment = 0;
-                for (int i = 0; i < m; i++)
-                {
-                    low = Math.Min(low, _fineTau[i]);
-                    high = Math.Max(high, _fineTau[i]);
-                    _trial[i] = DelayResampler.Interpolate(_fineTimes[i], _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), ref segment) + _fineTau[i];
-                }
-
-                double ptp = high - low;
-                if (ptp > Believable)
-                {
-                    RecordFineRound(round + 1, m, ptp, false, false, false, 0);
-                    break;
-                }
-
-                BeginStage();
-                DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave, _resampleJob);
-                MarkStage(ReceiveStage.FineResample);
-                _receiver.StageContext = 2;
-                result = _receiver.ReceiveDeferred(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
-                RecordFineRound(round + 1, m, ptp, true, true, result.CheckPassed, _receiver.LastUnsatisfiedBlocks);
-                _fineTimes.AsSpan(0, m).CopyTo(_knots);
-                _trial.AsSpan(0, m).CopyTo(_along);
-                _knotCount = m;
-                waveAlong = true;
-                if (ptp < Converged)
-                {
-                    break;
-                }
-            }
+            _attemptDone = false;
+            OnAttemptDone();
         }
 
-        if (result.CheckPassed)
-        {
-            _receiver.MeasurePending();
-        }
-
-        _passes = passes;
-        _valid = true;
-        return result;
+        return did;
     }
 
-    private void RecordLoopCheck(int attempt, bool passed)
+    /// <summary>Completes a streaming receive once all its capture has been fed: runs the rest of the symbol loop, the fine track and the final measurement, and copies the payload out.</summary>
+    internal PayloadReceiveResult FinishStream(Span<byte> payload)
+    {
+        if (!_streamActive)
+        {
+            throw new InvalidOperationException("BeginStream first.");
+        }
+
+        try
+        {
+            if (!_allFed)
+            {
+                throw new InvalidOperationException("FinishStream needs the whole capture fed.");
+            }
+
+            while (StepPipeline(null))
+            {
+            }
+
+            if (!_symbolLoopDone)
+            {
+                throw new InvalidOperationException("The symbol loop did not complete.");
+            }
+
+            PayloadReceiveResult result = _loopResult;
+            int n = _streamSymbols;
+            int passes = _finalPasses;
+            FormatSpec spec = StandardFormats.Describe(_streamHeader.Format);
+            _symbols = n;
+            _symbolPasses = _finalPasses;
+            _fineRan = spec.ConstellationBits > 2;
+            _knotCount = n;
+            if (_fineRan)
+            {
+                _times.AsSpan(0, n).CopyTo(_knots);
+                _curve.AsSpan(0, n).CopyTo(_along);
+                bool waveAlong = false;
+                for (int round = 0; round < MaxFinePasses; round++)
+                {
+                    BeginStage();
+                    BuildReference(_streamHeader, _streamHeaderBits, spec, n);
+                    MarkStage(ReceiveStage.FineReference);
+
+                    // After a round that went on, the capture is already resampled along the knots it left.
+                    if (!waveAlong)
+                    {
+                        BeginStage();
+                        DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + PayloadReceiver.SamplesNeeded(_streamHeader), _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
+                        MarkStage(ReceiveStage.FineResample);
+                    }
+
+                    int m = _tracker.Track(_wave.AsSpan(0, Lead + (n * SymbolSamples)), _reference.AsSpan(0, Lead + (n * SymbolSamples)), _fineTimes, _fineTau);
+                    passes++;
+                    if (m == 0)
+                    {
+                        RecordFineRound(round + 1, 0, 0, true, false, false, 0);
+                        break;
+                    }
+
+                    double low = _fineTau[0];
+                    double high = _fineTau[0];
+                    int segment = 0;
+                    for (int i = 0; i < m; i++)
+                    {
+                        low = Math.Min(low, _fineTau[i]);
+                        high = Math.Max(high, _fineTau[i]);
+                        _trial[i] = DelayResampler.Interpolate(_fineTimes[i], _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), ref segment) + _fineTau[i];
+                    }
+
+                    double ptp = high - low;
+                    if (ptp > Believable)
+                    {
+                        RecordFineRound(round + 1, m, ptp, false, false, false, 0);
+                        break;
+                    }
+
+                    BeginStage();
+                    DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + (n * SymbolSamples), _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave, _resampleJob);
+                    MarkStage(ReceiveStage.FineResample);
+                    _receiver.StageContext = 2;
+                    result = _receiver.ReceiveDeferred(_wave.AsSpan(0, Lead + (n * SymbolSamples)), Lead, _streamHeader, _streamHeaderBits, _streamPayload.AsSpan(0, _streamPayloadRoom));
+                    ReleaseHeldResultPass();
+                    if (result.CheckPassed)
+                    {
+                        _streamPayloadWritten = result.PayloadBytes;
+                    }
+
+                    RecordFineRound(round + 1, m, ptp, true, true, result.CheckPassed, _receiver.LastUnsatisfiedBlocks);
+                    _fineTimes.AsSpan(0, m).CopyTo(_knots);
+                    _trial.AsSpan(0, m).CopyTo(_along);
+                    _knotCount = m;
+                    waveAlong = true;
+                    if (ptp < Converged)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (result.CheckPassed)
+            {
+                _receiver.MeasurePending();
+            }
+
+            int written = result.CheckPassed ? result.PayloadBytes : _streamPayloadWritten;
+            if (written > 0)
+            {
+                if (payload.Length < written)
+                {
+                    throw new ArgumentException("The payload span is too small.", nameof(payload));
+                }
+
+                _streamPayload.AsSpan(0, written).CopyTo(payload);
+            }
+
+            _passes = passes;
+            _valid = true;
+            _streamActive = false;
+            return result;
+        }
+        catch
+        {
+            AbortStream();
+            throw;
+        }
+    }
+
+    private void ReleaseHeldResultPass()
+    {
+        if (_heldResultPass is { } pass)
+        {
+            _heldResultPass = null;
+            _receiver.ReturnPass(pass);
+        }
+    }
+
+    private void AbortStream()
+    {
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            PassNode node = _nodes[i];
+            if (node.Pass is { } pass)
+            {
+                node.Pass = null;
+                _receiver.ReturnPass(pass);
+            }
+
+            node.CurveReady = 0;
+            node.Fed = 0;
+            node.TauReady = 0;
+            node.P = 0;
+            node.Ended = false;
+            node.Last = false;
+            node.Converged = false;
+            node.Largest = 0;
+        }
+
+        ReleaseHeldResultPass();
+        _attemptActive = false;
+        _attemptDone = false;
+        _attemptNodeCount = 0;
+        _attemptPasses = 0;
+        _symbolLoopDone = false;
+        _streamActive = false;
+        _allFed = false;
+        _loopStage = 0;
+    }
+
+    private void StartAttempt(int attempt, double relaxation, double cap, int maxPasses, bool recovery)
+    {
+        _attempt = attempt;
+        _attemptRelaxation = relaxation;
+        _attemptCap = cap;
+        _attemptMaxPasses = maxPasses;
+        _attemptRecovery = recovery;
+        _attemptNodeCount = 0;
+        _attemptSettled = false;
+        _attemptDrifting = false;
+        _attemptPasses = 0;
+        _attemptDone = false;
+        _attemptActive = true;
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            PassNode node = _nodes[i];
+            if (node.Pass is { } pass)
+            {
+                node.Pass = null;
+                _receiver.ReturnPass(pass);
+            }
+
+            node.CurveReady = 0;
+            node.Fed = 0;
+            node.TauReady = 0;
+            node.P = 0;
+            node.Ended = false;
+            node.Last = false;
+            node.Converged = false;
+            node.Largest = 0;
+        }
+
+        CreateNode(0);
+    }
+
+    private void CreateNode(int p)
+    {
+        PassNode node = _nodes[p];
+        node.P = p;
+        node.Pass = _receiver.RentPass();
+        node.CurveReady = 0;
+        node.Fed = 0;
+        node.TauReady = 0;
+        node.Ended = false;
+        node.Last = false;
+        node.Converged = false;
+        node.Largest = 0;
+        if (p == 0)
+        {
+            node.Curve.AsSpan(0, _streamSymbols).Clear();
+        }
+
+        node.Pass.StageContext = _attemptRecovery ? 1 : 0;
+        if (!node.Pass.Begin(_streamHeader, _streamHeaderBits, _streamPayloadRoom))
+        {
+            throw new InvalidOperationException("The header could not begin a payload pass.");
+        }
+
+        _attemptNodeCount = p + 1;
+    }
+
+    // Makes the next pass only when the previous one is known not to be the last and the new pass can already start
+    // (the previous pass has reached symbol 2 for the new pass's symbol 0); the one-shot path therefore rents one pass.
+    private bool TryCreateNextNode()
+    {
+        if (_attemptNodeCount >= _attemptMaxPasses)
+        {
+            return false;
+        }
+
+        int p = _attemptNodeCount;
+        PassNode pred = _nodes[p - 1];
+        if (pred.Ended)
+        {
+            if (pred.Last)
+            {
+                return false;
+            }
+
+            CreateNode(p);
+            return true;
+        }
+
+        if (pred.P >= _attemptMaxPasses - 1)
+        {
+            return false;
+        }
+
+        bool needed = pred.P < LeastSymbolPasses - 1;
+        if (!needed)
+        {
+            for (int i = 0; i < pred.TauReady && i < _streamSymbols; i++)
+            {
+                if (!(Math.Abs(pred.Tau[i]) < Settle))
+                {
+                    needed = true;
+                    break;
+                }
+            }
+        }
+
+        if (!needed)
+        {
+            return false;
+        }
+
+        int neededTau = Math.Min(2, _streamSymbols - 1);
+        if (pred.TauReady <= neededTau)
+        {
+            return false;
+        }
+
+        CreateNode(p);
+        return true;
+    }
+
+    private bool StepAttempt(Random? schedule)
+    {
+        TryCreateNextNode();
+        int n = _streamSymbols;
+        int chosen = -1;
+        int seen = 0;
+        for (int p = 0; p < _attemptNodeCount; p++)
+        {
+            PassNode node = _nodes[p];
+            if (node.Ended || node.Fed >= n || !CanFeed(node, node.Fed))
+            {
+                continue;
+            }
+
+            seen++;
+            if (schedule is null)
+            {
+                if (chosen < 0)
+                {
+                    chosen = p;
+                }
+            }
+            else if (schedule.Next(seen) == 0)
+            {
+                chosen = p;
+            }
+        }
+
+        if (chosen < 0)
+        {
+            return false;
+        }
+
+        PassNode picked = _nodes[chosen];
+        int k = picked.Fed;
+        int count = 1;
+        int max = n - k;
+        while (count < max && CanFeed(picked, k + count))
+        {
+            count++;
+        }
+
+        if (schedule is not null && count > 1)
+        {
+            count = schedule.Next(1, count + 1);
+        }
+
+        FeedNode(picked, k, count);
+        return true;
+    }
+
+    private void FeedNode(PassNode node, int k, int count)
+    {
+        int n = _streamSymbols;
+        int firstSample = Lead + (k * SymbolSamples);
+        int samples = count * SymbolSamples;
+        ReceiveStage resampleStage = _attemptRecovery ? ReceiveStage.RecoveryResample : ReceiveStage.SymbolResample;
+        BeginStage();
+        if (node.P == 0)
+        {
+            Span<float> outWave = _wave.AsSpan(0, samples);
+            int at = _streamAt;
+            int length = _streamCaptureLength;
+            float[] capture = _streamCapture;
+            for (int i = 0; i < samples; i++)
+            {
+                int index = at + firstSample + i;
+                index = index < 0 ? 0 : index >= length ? length - 1 : index;
+                outWave[i] = capture[index] + 0.0f;
+            }
+        }
+        else
+        {
+            DelayResampler.ResampleCoarseRange(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, firstSample, samples, _times.AsSpan(0, n), node.Curve.AsSpan(0, n), Lead, _wave.AsSpan(0, samples), _resampleJob);
+        }
+
+        MarkStage(resampleStage);
+        if (count == 1)
+        {
+            node.Pass!.FeedSymbol(_wave.AsSpan(0, SymbolSamples));
+        }
+        else
+        {
+            node.Pass!.FeedSymbols(_wave.AsSpan(0, samples), count);
+        }
+
+        node.Fed += count;
+        ReadOnlySpan<double> sofar = node.Pass.FollowedDelaysSoFar;
+        for (int i = node.TauReady; i < sofar.Length; i++)
+        {
+            node.Tau[i] = sofar[i];
+        }
+
+        if (sofar.Length > node.TauReady)
+        {
+            node.TauReady = sofar.Length;
+        }
+
+        if (node.Fed == n)
+        {
+            EndPassNode(node);
+        }
+    }
+
+    private bool CanFeed(PassNode node, int k)
+    {
+        int n = _streamSymbols;
+        if (k < 0 || k >= n || node.Ended || node.Pass is null)
+        {
+            return false;
+        }
+
+        int jLo = Math.Max(k - 1, 0);
+        int jHi = Math.Min(k + 1, n - 1);
+        double dMax = 0;
+        if (node.P > 0)
+        {
+            for (int j = jLo; j <= jHi; j++)
+            {
+                if (!EnsureCurve(node, j))
+                {
+                    return false;
+                }
+            }
+
+            dMax = node.Curve[jLo];
+            for (int j = jLo + 1; j <= jHi; j++)
+            {
+                if (node.Curve[j] > dMax)
+                {
+                    dMax = node.Curve[j];
+                }
+            }
+        }
+
+        double rate = BurstRenderer.SampleRate;
+        int i1 = Lead + (k * SymbolSamples) + SymbolSamples - 1;
+        double hiPos = _streamAt + (double)i1 + (dMax * rate);
+        int baseHi = (int)Math.Floor(hiPos);
+        int half = DelayResampler.CoarseTaps / 2;
+        int rawHi = baseHi + half;
+        int hiC = Math.Clamp(rawHi + 1, 0, _streamCaptureLength - 1);
+        return _streamCaptureFed >= hiC + 1;
+    }
+
+    private bool EnsureCurve(PassNode node, int j)
+    {
+        int n = _streamSymbols;
+        if (node.P == 0)
+        {
+            node.Curve[j] = 0;
+            return true;
+        }
+
+        PassNode parent = _nodes[node.P - 1];
+        while (node.CurveReady <= j)
+        {
+            int e = node.CurveReady;
+            int maxTauIndex = Math.Min(e + 1, n - 1);
+            if (parent.TauReady <= maxTauIndex)
+            {
+                return false;
+            }
+
+            if (!EnsureCurve(parent, e))
+            {
+                return false;
+            }
+
+            int lo = Math.Max(e - 1, 0);
+            int hi = Math.Min(e + 1, n - 1);
+            double a = parent.Tau[lo];
+            double b = parent.Tau[e];
+            double c = parent.Tau[hi];
+            double median = Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+            node.Curve[e] = parent.Curve[e] + Capped(median, _attemptRelaxation, _attemptCap);
+            node.CurveReady++;
+        }
+
+        return true;
+    }
+
+    private void EndPassNode(PassNode node)
+    {
+        int n = _streamSymbols;
+        node.Ended = true;
+        double largest = 0;
+        for (int i = 0; i < n; i++)
+        {
+            largest = Math.Max(largest, Math.Abs(node.Tau[i]));
+        }
+
+        bool converged = node.P >= LeastSymbolPasses - 1 && largest < Settle;
+        bool last = node.P == _attemptMaxPasses - 1 || converged;
+        node.Largest = largest;
+        node.Converged = converged;
+        node.Last = last;
+        if (converged)
+        {
+            _attemptSettled = true;
+        }
+
+        if (node.P == 0)
+        {
+            _attemptDrifting = Climbs(node.Tau.AsSpan(0, n));
+        }
+
+        _attemptPasses = node.P + 1;
+        RoundLog?.Add(new RoundOutcome(RoundKind.SymbolPass, _attempt, node.P + 1, largest, converged, 0, true, 0, false, false, 0));
+        if (PassLog is { } passes)
+        {
+            passes.Add(new PassResiduals(_attempt, node.P + 1, node.Tau.AsSpan(0, n).ToArray()));
+        }
+
+        if (last)
+        {
+            ComputeFinalCurve(node);
+            PayloadReceiveResult result = node.Pass!.FinishDeferred(_streamHeader, _streamPayload.AsSpan(0, _streamPayloadRoom));
+            if (result.CheckPassed)
+            {
+                _streamPayloadWritten = result.PayloadBytes;
+            }
+
+            _attemptUnsatisfied = node.Pass.LastUnsatisfiedBlocks;
+            PayloadPass finished = node.Pass!;
+            _receiver.AdoptPass(finished);
+            if (_heldResultPass is { } old && !ReferenceEquals(old, finished))
+            {
+                _receiver.ReturnPass(old);
+            }
+
+            if (_receiver.IsMainPass(finished))
+            {
+                _heldResultPass = null;
+                _receiver.ReturnPass(finished);
+            }
+            else
+            {
+                _heldResultPass = finished;
+            }
+
+            node.Pass = null;
+            _attemptResult = result;
+            _attemptDone = true;
+            _attemptActive = false;
+        }
+        else
+        {
+            PayloadPass pass = node.Pass!;
+            node.Pass = null;
+            _receiver.ReturnPass(pass);
+        }
+    }
+
+    private void ComputeFinalCurve(PassNode node)
+    {
+        int n = _streamSymbols;
+        for (int j = 0; j < n; j++)
+        {
+            if (!EnsureCurve(node, j))
+            {
+                throw new InvalidOperationException("The settled curve is not ready.");
+            }
+
+            // The last pass adds each symbol's own residual to the curve, not the three-point median.
+            _curve[j] = node.Curve[j] + Capped(node.Tau[j], _attemptRelaxation, _attemptCap);
+        }
+    }
+
+    private void OnAttemptDone()
+    {
+        if (_attempt == 1)
+        {
+            RecordLoopCheck(1, _attemptResult.CheckPassed, _attemptUnsatisfied);
+            _firstAttemptPasses = _attemptPasses;
+            _firstAttemptSettled = _attemptSettled;
+            _firstAttemptDrifting = _attemptDrifting;
+            if (!_firstAttemptSettled && _firstAttemptDrifting && !_attemptResult.CheckPassed)
+            {
+                _loopStage = 3;
+                ReleaseHeldResultPass();
+            }
+            else
+            {
+                _loopResult = _attemptResult;
+                _finalPasses = _attemptPasses;
+                _symbolLoopDone = true;
+                _loopStage = 6;
+            }
+        }
+        else if (_attempt == 2)
+        {
+            RecordLoopCheck(2, _attemptResult.CheckPassed, _attemptUnsatisfied);
+            if (_attemptResult.CheckPassed)
+            {
+                _loopResult = _attemptResult;
+                _finalPasses = _firstAttemptPasses + _attemptPasses;
+                _symbolLoopDone = true;
+                _loopStage = 6;
+            }
+            else
+            {
+                _loopStage = 5;
+                ReleaseHeldResultPass();
+            }
+        }
+        else
+        {
+            RecordLoopCheck(3, _attemptResult.CheckPassed, _attemptUnsatisfied);
+            _loopResult = _attemptResult;
+            _finalPasses = _attemptPasses;
+            _symbolLoopDone = true;
+            _loopStage = 6;
+        }
+    }
+
+    private void RecordLoopCheck(int attempt, bool passed, int unsatisfied)
     {
         if (RoundLog is { } rounds)
         {
-            rounds.Add(new RoundOutcome(RoundKind.SymbolLoopCheck, attempt, 0, 0, false, 0, true, 0, true, passed, _receiver.LastUnsatisfiedBlocks));
+            rounds.Add(new RoundOutcome(RoundKind.SymbolLoopCheck, attempt, 0, 0, false, 0, true, 0, true, passed, unsatisfied));
         }
 
         if (passed && _firstCheckStage == "none")
@@ -348,83 +1082,6 @@ public sealed class TrackedReceiver
         {
             _firstCheckStage = FineRoundNames[round - 1];
         }
-    }
-
-    // The per-symbol loop: resample the capture along the curve, take each symbol's residual delay, and move the curve by
-    // it (the median of three, a symbol that stands apart from both neighbours pulled back), until no symbol moves more
-    // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
-    // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
-    // the loop as it always was, and a pinned ladder cannot run the curve away.
-    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, int attempt, bool recovery, out bool settled, out bool drifting, out int passes)
-    {
-        _curve.AsSpan(0, n).Clear();
-        PayloadReceiveResult result = default;
-        settled = false;
-        drifting = false;
-        passes = 0;
-        int stageContext = recovery ? 1 : 0;
-        ReceiveStage resampleStage = recovery ? ReceiveStage.RecoveryResample : ReceiveStage.SymbolResample;
-        _receiver.StageContext = stageContext;
-        for (int p = 0; p < maxPasses; p++)
-        {
-            BeginStage();
-            if (IsZero(_curve.AsSpan(0, n)))
-            {
-                // A zero curve is a pure copy: the sinc's only non-zero tap is its centre, which is 1.
-                DelayResampler.Copy(capture, at, length, _wave);
-            }
-            else
-            {
-                // The residual goes to the ladder, which takes out a fraction of a sample; a shorter kernel is enough for
-                // that, here and in the fine track.
-                DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave, _resampleJob);
-            }
-
-            MarkStage(resampleStage);
-            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
-            passes = p + 1;
-            ReadOnlySpan<double> tau = _receiver.FollowedDelays;
-            if (p == 0)
-            {
-                drifting = Climbs(tau);
-            }
-            double largest = 0;
-            for (int i = 0; i < n; i++)
-            {
-                largest = Math.Max(largest, Math.Abs(tau[i]));
-            }
-
-            bool last = p == maxPasses - 1;
-            bool converged = p >= LeastSymbolPasses - 1 && largest < Settle;
-            if (converged)
-            {
-                settled = true;
-                last = true;
-            }
-
-            RoundLog?.Add(new RoundOutcome(RoundKind.SymbolPass, attempt, p + 1, largest, converged, 0, true, 0, false, false, 0));
-
-            if (last)
-            {
-                result = _receiver.FinishDeferred(header, payload);
-                for (int i = 0; i < n; i++)
-                {
-                    _curve[i] += Capped(tau[i], relaxation, cap);
-                }
-
-                break;
-            }
-
-            for (int i = 0; i < n; i++)
-            {
-                double a = tau[Math.Max(i - 1, 0)];
-                double b = tau[i];
-                double c = tau[Math.Min(i + 1, n - 1)];
-                _curve[i] += Capped(Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
-            }
-        }
-
-        return result;
     }
 
     // Whether the first pass's residual says the far clock moved during the burst: it climbs (or falls) steadily and ends
@@ -464,19 +1121,6 @@ public sealed class TrackedReceiver
         }
 
         return steps >= 8 && same * 10 >= steps * 9;
-    }
-
-    private static bool IsZero(ReadOnlySpan<double> curve)
-    {
-        for (int i = 0; i < curve.Length; i++)
-        {
-            if (curve[i] != 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static double Capped(double value, double relaxation, double cap)

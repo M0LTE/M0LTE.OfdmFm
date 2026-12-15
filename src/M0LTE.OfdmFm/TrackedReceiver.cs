@@ -52,6 +52,8 @@ public sealed class TrackedReceiver
 
     private readonly PayloadReceiver _receiver = new();
     private readonly BlockTracker _tracker = new(MaxSamples);
+    private readonly DelayResampler.CoarseResampleJob _resampleJob = new();
+    private readonly BurstTransformJob _referenceTransformJob = new();
     private readonly float[] _wave = new float[MaxSamples];
     private readonly double[] _reference = new double[MaxSamples];
     private readonly double[] _gridRe = new double[MaxSymbols * Carriers];
@@ -127,6 +129,7 @@ public sealed class TrackedReceiver
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public TrackedReceiver()
     {
+        PoolScratch.Prepare();
         int blocks = _tracker.MaxBlocks;
         _knots = new double[blocks];
         _along = new double[blocks];
@@ -265,7 +268,7 @@ public sealed class TrackedReceiver
                 if (!waveAlong)
                 {
                     BeginStage();
-                    DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
+                    DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
                     MarkStage(ReceiveStage.FineResample);
                 }
 
@@ -295,7 +298,7 @@ public sealed class TrackedReceiver
                 }
 
                 BeginStage();
-                DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
+                DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave, _resampleJob);
                 MarkStage(ReceiveStage.FineResample);
                 _receiver.StageContext = 2;
                 result = _receiver.ReceiveDeferred(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
@@ -374,7 +377,7 @@ public sealed class TrackedReceiver
             {
                 // The residual goes to the ladder, which takes out a fraction of a sample; a shorter kernel is enough for
                 // that, here and in the fine track.
-                DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
+                DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave, _resampleJob);
             }
 
             MarkStage(resampleStage);
@@ -492,7 +495,7 @@ public sealed class TrackedReceiver
         BurstGrid.BuildOpening(opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
-        BurstGrid.Transform(_gridRe, _gridIm, n, _fftRe, _fftIm, _body);
+        BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);
         _reference.AsSpan(0, Lead).Clear();
         _body.AsSpan(0, n * SymbolSamples).CopyTo(_reference.AsSpan(Lead));
     }

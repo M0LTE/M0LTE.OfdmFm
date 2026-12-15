@@ -85,6 +85,25 @@ internal static class BurstGrid
         return body.AsSpan(0, symbols * BurstRenderer.SymbolSamples);
     }
 
+    /// <summary>
+    /// As <see cref="Transform(ReadOnlySpan{double}, ReadOnlySpan{double}, int, double[], double[], double[])"/>, with each
+    /// symbol's inverse transform on the helper pool when helpers are free. The grid, body and scratch arrays are the
+    /// caller's, unchanged; only the parallel path uses the job and its per-thread transform scratch.
+    /// </summary>
+    internal static Span<double> TransformParallel(double[] gridRe, double[] gridIm, int symbols, double[] fftRe, double[] fftIm, double[] body, BurstTransformJob job)
+    {
+        if (!BlockDecodePool.HelpersAvailable(symbols))
+        {
+            return Transform(gridRe, gridIm, symbols, fftRe, fftIm, body);
+        }
+
+        job.GridRe = gridRe;
+        job.GridIm = gridIm;
+        job.Body = body;
+        BlockDecodePool.Run(job, symbols);
+        return body.AsSpan(0, symbols * BurstRenderer.SymbolSamples);
+    }
+
     /// <summary>The factor a body is scaled by to reach the drive's level: the full-drive level times the drive, over the body's root mean square.</summary>
     public static double Level(ReadOnlySpan<double> body, double driveDb)
     {

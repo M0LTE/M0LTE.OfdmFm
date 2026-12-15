@@ -82,6 +82,73 @@ internal static class DelayResampler
         }
     }
 
+    private const int ParallelChunk = 512;
+
+    /// <summary>
+    /// One chunk of output samples for a coarse resample on a helper pool thread: every output sample depends only on the
+    /// capture and the curve, so samples split into disjoint chunks and each is computed exactly as the serial loop does.
+    /// </summary>
+    internal sealed unsafe class CoarseResampleJob : PoolJob
+    {
+        internal float* Capture;
+        internal int CaptureLength;
+        internal float* Output;
+        internal double* Knots;
+        internal double* Delays;
+        internal int KnotCount;
+        internal int At;
+        internal int N;
+        internal int Lead;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            int start = index * ParallelChunk;
+            int end = Math.Min(start + ParallelChunk, N);
+            var capture = new ReadOnlySpan<float>(Capture, CaptureLength);
+            var knots = new ReadOnlySpan<double>(Knots, KnotCount);
+            var delays = new ReadOnlySpan<double>(Delays, KnotCount);
+            int segment = 0;
+            for (int i = start; i < end; i++)
+            {
+                Output[i] = (float)CoarseSample(capture, At, i, knots, delays, Lead, ref segment);
+            }
+        }
+    }
+
+    /// <summary>As <see cref="ResampleCoarse(ReadOnlySpan{float}, int, int, ReadOnlySpan{double}, ReadOnlySpan{double}, int, Span{float})"/>, over the helper pool when helpers are free.</summary>
+    internal static unsafe void ResampleCoarse(ReadOnlySpan<float> capture, int at, int n, ReadOnlySpan<double> knots, ReadOnlySpan<double> delays, int lead, Span<float> output, CoarseResampleJob job)
+    {
+        Check(capture, n, knots, delays, output.Length);
+        if (n == 0)
+        {
+            return;
+        }
+
+        int chunks = (n + ParallelChunk - 1) / ParallelChunk;
+        if (!BlockDecodePool.HelpersAvailable(chunks))
+        {
+            ResampleCoarse(capture, at, n, knots, delays, lead, output);
+            return;
+        }
+
+        job.CaptureLength = capture.Length;
+        job.KnotCount = knots.Length;
+        job.At = at;
+        job.N = n;
+        job.Lead = lead;
+        fixed (float* cp = capture)
+        fixed (float* op = output)
+        fixed (double* kp = knots)
+        fixed (double* dp = delays)
+        {
+            job.Capture = cp;
+            job.Output = op;
+            job.Knots = kp;
+            job.Delays = dp;
+            BlockDecodePool.Run(job, chunks);
+        }
+    }
+
     /// <summary>
     /// The zero-delay case without the interpolation: output sample <c>i</c> is the capture at <c>at + i</c>, rounded to a
     /// float, with reads outside the capture taking its first or last sample. This is exactly

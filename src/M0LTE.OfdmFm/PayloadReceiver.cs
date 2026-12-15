@@ -157,6 +157,10 @@ public sealed class PayloadReceiver
     private readonly double[] _qErr = new double[Carriers];
     private readonly double[] _qErrMedian = new double[Carriers];
     private readonly BlockDecodeJob _blockJob = new();
+    private readonly DemapJob _demapJob = new();
+    private readonly MapJob _mapJob = new();
+    private readonly BurstTransformJob _limitTransformJob = new();
+    private readonly LimitFftJob _limitFftJob = new();
     private float[] _floatScratch = new float[1024];
     private byte[] _byteScratch = new byte[1024];
 
@@ -210,7 +214,10 @@ public sealed class PayloadReceiver
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
     {
+        PoolScratch.Prepare();
         RealFft.Prepare();
+        _demapJob.Owner = this;
+        _mapJob.Owner = this;
         for (int o = 0; o < 3; o++)
         {
             int nb = HeaderReader.OpeningCarriers((FormatOpening)o);
@@ -414,7 +421,7 @@ public sealed class PayloadReceiver
         _loading.AsSpan().Clear();
         _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
 
-        _transform.Transform(capture, start, n);
+        _transform.TransformParallel(capture, start, n);
         MarkStage(0);
         ReadOnlySpan<double> rawRe = _transform.Real;
         ReadOnlySpan<double> rawIm = _transform.Imaginary;
@@ -456,28 +463,44 @@ public sealed class PayloadReceiver
         StartStage();
         int perSymbol = spec.Carriers * spec.ConstellationBits;
         int coded = symbols * perSymbol;
-        for (int s = 0; s < symbols; s++)
-        {
-            int at = (known + s) * Carriers;
-            int o = s * Carriers;
-            for (int c = 0; c < Carriers; c++)
-            {
-                double yr = _corrRe[at + c];
-                double yi = _corrIm[at + c];
-                _zRe[o + c] = (yr * _hinvRe[c]) - (yi * _hinvIm[c]);
-                _zIm[o + c] = (yr * _hinvIm[c]) + (yi * _hinvRe[c]);
-            }
-        }
-
-        for (int c = 0; c < Carriers; c++)
-        {
-            _noise[c] = _var[c] / Math.Max(_h2[c], VarianceFloor);
-        }
-
+        Span<float> llr = _llr.AsSpan(0, coded);
         ReadOnlySpan<double> zRe = _zRe.AsSpan(0, symbols * Carriers);
         ReadOnlySpan<double> zIm = _zIm.AsSpan(0, symbols * Carriers);
-        Span<float> llr = _llr.AsSpan(0, coded);
-        Demapper.DemapPayload(zRe, zIm, _noise, _loading, symbols, llr);
+        if (BlockDecodePool.HelpersAvailable(symbols))
+        {
+            for (int c = 0; c < Carriers; c++)
+            {
+                _noise[c] = _var[c] / Math.Max(_h2[c], VarianceFloor);
+            }
+
+            _demapJob.Owner = this;
+            _demapJob.Known = known;
+            _demapJob.PerSymbol = perSymbol;
+            BlockDecodePool.Run(_demapJob, symbols);
+        }
+        else
+        {
+            for (int s = 0; s < symbols; s++)
+            {
+                int at = (known + s) * Carriers;
+                int o = s * Carriers;
+                for (int c = 0; c < Carriers; c++)
+                {
+                    double yr = _corrRe[at + c];
+                    double yi = _corrIm[at + c];
+                    _zRe[o + c] = (yr * _hinvRe[c]) - (yi * _hinvIm[c]);
+                    _zIm[o + c] = (yr * _hinvIm[c]) + (yi * _hinvRe[c]);
+                }
+            }
+
+            for (int c = 0; c < Carriers; c++)
+            {
+                _noise[c] = _var[c] / Math.Max(_h2[c], VarianceFloor);
+            }
+
+            Demapper.DemapPayload(zRe, zIm, _noise, _loading, symbols, llr);
+        }
+
         MarkStage(3);
 
         // The tone guard: carriers whose scatter about the nearest decided points is far above its neighbours' get the variance they show.
@@ -549,9 +572,22 @@ public sealed class PayloadReceiver
         // The best guess at every coded bit, as the carriers a later stage rebuilds the burst from.
         Span<byte> tx = _tx.AsSpan(0, coded);
         _interleaver.Interleave<byte>(guess, tx);
-        for (int s = 0; s < symbols; s++)
+        if (BlockDecodePool.HelpersAvailable(symbols))
         {
-            Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _decidedRe.AsSpan(s * Carriers, Carriers), _decidedIm.AsSpan(s * Carriers, Carriers));
+            _mapJob.Owner = this;
+            _mapJob.Bits = _tx;
+            _mapJob.OutRe = _decidedRe;
+            _mapJob.OutIm = _decidedIm;
+            _mapJob.Base = 0;
+            _mapJob.PerSymbol = perSymbol;
+            BlockDecodePool.Run(_mapJob, symbols);
+        }
+        else
+        {
+            for (int s = 0; s < symbols; s++)
+            {
+                Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _decidedRe.AsSpan(s * Carriers, Carriers), _decidedIm.AsSpan(s * Carriers, Carriers));
+            }
         }
 
         MarkStage(8);
@@ -1323,10 +1359,23 @@ public sealed class PayloadReceiver
         _interleaver.Interleave<byte>(reCoded, tx);
         _knownRe.AsSpan(0, known * Carriers).CopyTo(_refRe);
         _knownIm.AsSpan(0, known * Carriers).CopyTo(_refIm);
-        for (int s = 0; s < symbols; s++)
+        if (BlockDecodePool.HelpersAvailable(symbols))
         {
-            int at = (known + s) * Carriers;
-            Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _refRe.AsSpan(at, Carriers), _refIm.AsSpan(at, Carriers));
+            _mapJob.Owner = this;
+            _mapJob.Bits = _tx;
+            _mapJob.OutRe = _refRe;
+            _mapJob.OutIm = _refIm;
+            _mapJob.Base = known * Carriers;
+            _mapJob.PerSymbol = perSymbol;
+            BlockDecodePool.Run(_mapJob, symbols);
+        }
+        else
+        {
+            for (int s = 0; s < symbols; s++)
+            {
+                int at = (known + s) * Carriers;
+                Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _refRe.AsSpan(at, Carriers), _refIm.AsSpan(at, Carriers));
+            }
         }
 
         Limit(_refRe, _refIm, n, spec.DriveDb);
@@ -1360,12 +1409,22 @@ public sealed class PayloadReceiver
     // drive's level, clipped, and transformed back, in the grid's own units (divided by the scale).
     private void Limit(double[] gridRe, double[] gridIm, int symbols, double driveDb)
     {
-        Span<double> body = BurstGrid.Transform(gridRe, gridIm, symbols, _fftRe, _fftIm, _body);
+        Span<double> body = BurstGrid.TransformParallel(gridRe, gridIm, symbols, _fftRe, _fftIm, _body, _limitTransformJob);
         double c = BurstGrid.Level(body, driveDb);
         for (int i = 0; i < body.Length; i++)
         {
             double v = body[i] * c;
             body[i] = v > BurstRenderer.PeakLimit ? BurstRenderer.PeakLimit : v < -BurstRenderer.PeakLimit ? -BurstRenderer.PeakLimit : v;
+        }
+
+        if (BlockDecodePool.HelpersAvailable(symbols))
+        {
+            _limitFftJob.Body = _body;
+            _limitFftJob.GridRe = gridRe;
+            _limitFftJob.GridIm = gridIm;
+            _limitFftJob.Scale = c;
+            BlockDecodePool.Run(_limitFftJob, symbols);
+            return;
         }
 
         for (int s = 0; s < symbols; s++)
@@ -1378,6 +1437,68 @@ public sealed class PayloadReceiver
             {
                 gridRe[at + k] = _fftRe[BurstRenderer.FirstBin + k] / c;
                 gridIm[at + k] = _fftIm[BurstRenderer.FirstBin + k] / c;
+            }
+        }
+    }
+
+    private sealed class DemapJob : PoolJob
+    {
+        internal PayloadReceiver Owner = null!;
+        internal int Known;
+        internal int PerSymbol;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            int s = index;
+            int at = (Known + s) * Carriers;
+            int o = s * Carriers;
+            for (int c = 0; c < Carriers; c++)
+            {
+                double yr = Owner._corrRe[at + c];
+                double yi = Owner._corrIm[at + c];
+                Owner._zRe[o + c] = (yr * Owner._hinvRe[c]) - (yi * Owner._hinvIm[c]);
+                Owner._zIm[o + c] = (yr * Owner._hinvIm[c]) + (yi * Owner._hinvRe[c]);
+            }
+
+            Demapper.DemapSymbol(Owner._zRe.AsSpan(o, Carriers), Owner._zIm.AsSpan(o, Carriers), Owner._noise, Owner._loading, Owner._llr.AsSpan(s * PerSymbol, PerSymbol));
+        }
+    }
+
+    private sealed class MapJob : PoolJob
+    {
+        internal PayloadReceiver Owner = null!;
+        internal byte[] Bits = [];
+        internal double[] OutRe = [];
+        internal double[] OutIm = [];
+        internal int Base;
+        internal int PerSymbol;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            int at = Base + (index * Carriers);
+            Constellation.MapSymbol(Bits.AsSpan(index * PerSymbol, PerSymbol), Owner._loading, OutRe.AsSpan(at, Carriers), OutIm.AsSpan(at, Carriers));
+        }
+    }
+
+    private sealed class LimitFftJob : PoolJob
+    {
+        internal double[] Body = [];
+        internal double[] GridRe = [];
+        internal double[] GridIm = [];
+        internal double Scale;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            double[] re = scratch.FftRe;
+            double[] im = scratch.FftIm;
+            Body.AsSpan((index * SymbolSamples) + BurstRenderer.CyclicPrefix, BurstRenderer.FftSize).CopyTo(re);
+            Array.Clear(im);
+            RealFft.Forward(re, im);
+            int at = index * Carriers;
+            for (int k = 0; k < Carriers; k++)
+            {
+                GridRe[at + k] = re[BurstRenderer.FirstBin + k] / Scale;
+                GridIm[at + k] = im[BurstRenderer.FirstBin + k] / Scale;
             }
         }
     }

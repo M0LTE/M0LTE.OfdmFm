@@ -11,6 +11,7 @@ internal sealed class OpeningTransform
     private readonly double[] _im = new double[BurstRenderer.FftSize];
     private readonly double[] _outRe;
     private readonly double[] _outIm;
+    private readonly SymbolTransformJob _job = new();
     private int _symbols;
 
     /// <summary>Makes a transform with room for <paramref name="maxSymbols"/> symbols.</summary>
@@ -36,16 +37,7 @@ internal sealed class OpeningTransform
     /// </summary>
     public void Transform(ReadOnlySpan<float> capture, int start, int symbols)
     {
-        if (symbols < 1 || symbols * BurstRenderer.Carriers > _outRe.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(symbols));
-        }
-
-        if (start < 0 || capture.Length - start < symbols * BurstRenderer.SymbolSamples)
-        {
-            throw new ArgumentException("The capture does not hold the symbols.", nameof(capture));
-        }
-
+        Check(capture, start, symbols);
         for (int k = 0; k < symbols; k++)
         {
             ReadOnlySpan<float> body = capture.Slice(start + (k * BurstRenderer.SymbolSamples) + BurstRenderer.CyclicPrefix, BurstRenderer.FftSize);
@@ -61,5 +53,41 @@ internal sealed class OpeningTransform
         }
 
         _symbols = symbols;
+    }
+
+    /// <summary>As <see cref="Transform(ReadOnlySpan{float}, int, int)"/>, with each symbol's transform on the helper pool when helpers are free.</summary>
+    internal unsafe void TransformParallel(ReadOnlySpan<float> capture, int start, int symbols)
+    {
+        Check(capture, start, symbols);
+        if (!BlockDecodePool.HelpersAvailable(symbols))
+        {
+            Transform(capture, start, symbols);
+            return;
+        }
+
+        _job.Start = start;
+        _job.CaptureLength = capture.Length;
+        _job.OutputRe = _outRe;
+        _job.OutputIm = _outIm;
+        fixed (float* cp = capture)
+        {
+            _job.Capture = cp;
+            BlockDecodePool.Run(_job, symbols);
+        }
+
+        _symbols = symbols;
+    }
+
+    private void Check(ReadOnlySpan<float> capture, int start, int symbols)
+    {
+        if (symbols < 1 || symbols * BurstRenderer.Carriers > _outRe.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(symbols));
+        }
+
+        if (start < 0 || capture.Length - start < symbols * BurstRenderer.SymbolSamples)
+        {
+            throw new ArgumentException("The capture does not hold the symbols.", nameof(capture));
+        }
     }
 }

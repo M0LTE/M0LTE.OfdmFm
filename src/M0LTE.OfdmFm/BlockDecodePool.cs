@@ -45,6 +45,8 @@ internal abstract class PoolJob
     internal int Helpers;
     internal int Failed;
     internal Exception? Fault;
+    internal bool ThrowInHelper;
+    internal bool ForceHelpers;
     internal readonly ManualResetEventSlim Done = new(false, 64);
 
     internal abstract void Run(int index, PoolScratch scratch, bool helper);
@@ -62,7 +64,6 @@ internal sealed class BlockDecodeJob : PoolJob
     internal byte[] Guess = [];
     internal int Blocks;
     internal int Unsatisfied;
-    internal bool ThrowInHelper;
 
     internal override void Run(int index, PoolScratch scratch, bool helper)
     {
@@ -107,6 +108,20 @@ internal static class BlockDecodePool
     private static int _started;
     private static readonly int _helpers = Math.Clamp(Environment.ProcessorCount - 1, 0, MaxHelperThreads);
 
+    [ThreadStatic]
+    private static int? _helperLimitOverride;
+
+    /// <summary>
+    /// For a test on this thread: null keeps the normal pool gating; 0 forces every pooled loop to run on the calling
+    /// thread; a positive value forces up to that many helpers to join despite busy workers. Helpers see what the caller
+    /// asks for through the job's <see cref="PoolJob.ForceHelpers"/>, so the override never leaks across threads.
+    /// </summary>
+    internal static int? HelperLimitOverride
+    {
+        get => _helperLimitOverride;
+        set => _helperLimitOverride = value;
+    }
+
     /// <summary>Blocks decoded by helper threads since the process began: above zero only if helpers really took part.</summary>
     internal static long HelperBlocks => Interlocked.Read(ref _helperBlocks);
 
@@ -125,6 +140,11 @@ internal static class BlockDecodePool
         if (tasks <= 1 || _helpers == 0)
         {
             return false;
+        }
+
+        if (_helperLimitOverride is { } forced)
+        {
+            return forced > 0;
         }
 
         int busy = Math.Max(Volatile.Read(ref _workers), Volatile.Read(ref _active));
@@ -187,8 +207,23 @@ internal static class BlockDecodePool
 
         job.Tasks = tasks;
         int helpers = Math.Min(Math.Min(_helpers, helperLimit), tasks - 1);
+        bool force = false;
+        if (_helperLimitOverride is { } forced)
+        {
+            if (forced <= 0)
+            {
+                helpers = 0;
+            }
+            else
+            {
+                helpers = Math.Min(helpers, forced);
+                force = true;
+            }
+        }
+
+        job.ForceHelpers = force;
         int busy = Math.Max(Volatile.Read(ref _workers), Volatile.Read(ref _active));
-        if (helpers <= 0 || busy >= Cores)
+        if (helpers <= 0 || (!force && busy >= Cores))
         {
             job.Failed = 0;
             job.Fault = null;
@@ -305,13 +340,14 @@ internal static class BlockDecodePool
     private static void Leave() => Interlocked.Decrement(ref _active);
 
     // A helper takes a place only while the busy threads (the greater of the host workers receiving and the callers running jobs) and the working helpers are fewer than the processors.
-    private static bool TryEnterHelper()
+    // A forced job (a test override) skips the busy check, but never more helper threads than exist.
+    private static bool TryEnterHelper(bool force)
     {
         while (true)
         {
             int helpers = Volatile.Read(ref _helperActive);
             int busy = Math.Max(Volatile.Read(ref _workers), Volatile.Read(ref _active));
-            if (busy + helpers >= Cores)
+            if (force ? helpers >= _helpers : busy + helpers >= Cores)
             {
                 return false;
             }
@@ -386,7 +422,7 @@ internal static class BlockDecodePool
     {
         try
         {
-            if (job is BlockDecodeJob { ThrowInHelper: true })
+            if (job.ThrowInHelper)
             {
                 throw new InvalidOperationException("helper fault injected by a test");
             }
@@ -406,75 +442,11 @@ internal static class BlockDecodePool
                 }
             }
 
-            if (TryEnterHelper())
+            if (TryEnterHelper(job.ForceHelpers))
             {
                 try
                 {
                     Work(job, scratch, helper: true);
-                }
-                finally
-                {
-                    Interlocked.Decrement(ref _helperActive);
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            if (Volatile.Read(ref job.Fault) is null)
-            {
-                Volatile.Write(ref job.Fault, e);
-            }
-
-            Interlocked.Exchange(ref job.Failed, 1);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref job.Helpers);
-        }
-    }
-
-    /// <summary>
-    /// A helper's turn on a decode job with the given scratch pair (for the fault test): grows its scratch and decodes blocks.
-    /// Anything that goes wrong is handed to the caller on the job, never thrown on the helper thread.
-    /// </summary>
-    internal static void HelperRun(BlockDecodeJob job, ref float[] floats, ref byte[] bytes)
-    {
-        try
-        {
-            if (job.ThrowInHelper)
-            {
-                throw new InvalidOperationException("helper fault injected by a test");
-            }
-
-            PayloadCode code = job.Code!;
-            if (floats.Length < code.DecodeScratchLength)
-            {
-                floats = new float[code.DecodeScratchLength];
-            }
-
-            if (bytes.Length < code.ScratchLength)
-            {
-                bytes = new byte[code.ScratchLength];
-            }
-
-            if (TryEnterHelper())
-            {
-                try
-                {
-                    PoolScratch scratch = PoolScratch.Current;
-                    float[] oldFloats = scratch.DecodeFloats;
-                    byte[] oldBytes = scratch.DecodeBytes;
-                    scratch.DecodeFloats = floats;
-                    scratch.DecodeBytes = bytes;
-                    try
-                    {
-                        Work(job, scratch, helper: true);
-                    }
-                    finally
-                    {
-                        scratch.DecodeFloats = oldFloats;
-                        scratch.DecodeBytes = oldBytes;
-                    }
                 }
                 finally
                 {

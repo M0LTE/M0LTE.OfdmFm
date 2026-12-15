@@ -104,25 +104,114 @@ public class BlockDecodePoolTests
     }
 
     [Fact]
-    public void A_fault_in_a_helper_outside_a_block_is_handed_to_the_job_not_thrown()
+    public void A_helper_fault_on_a_block_decode_is_handed_to_the_caller()
     {
+        Assert.SkipWhen(BlockDecodePool.HelperThreads == 0, "one processor: no helper thread");
         var rig = new Rig(27, 52, 1.0, 11);
-        BlockDecodeJob job = rig.Job;
-        job.Code = rig.Code;
-        job.ThrowInHelper = true;
-        job.Failed = 0;
-        job.Fault = null;
-        job.Helpers = 1;
-        float[] floats = [];
-        byte[] bytes = [];
-        BlockDecodePool.HelperRun(job, ref floats, ref bytes);
-        job.Fault.Should().BeOfType<InvalidOperationException>();
-        job.Failed.Should().Be(1);
-        job.Helpers.Should().Be(0);
-        job.ThrowInHelper = false;
-        job.Fault = null;
-        job.Code = null;
+        rig.Code.BlockCount.Should().BeGreaterThan(2);
+        for (int i = 0; i < 4; i++)
+        {
+            rig.Decode(int.MaxValue);
+        }
+
+        InvalidOperationException? caught = null;
+        try
+        {
+            BlockDecodePool.HelperLimitOverride = int.MaxValue;
+            for (int attempt = 0; attempt < 50 && caught is null; attempt++)
+            {
+                rig.Job.ThrowInHelper = true;
+                rig.Job.Failed = 0;
+                rig.Job.Fault = null;
+                try
+                {
+                    rig.Decode(int.MaxValue);
+                }
+                catch (InvalidOperationException e)
+                {
+                    caught = e;
+                }
+                finally
+                {
+                    rig.Job.ThrowInHelper = false;
+                    rig.Job.Fault = null;
+                }
+            }
+        }
+        finally
+        {
+            BlockDecodePool.HelperLimitOverride = null;
+        }
+
+        caught.Should().NotBeNull("a helper took the decode job on the production path and threw");
+        caught!.Message.Should().Be("helper fault injected by a test");
+        rig.Job.Helpers.Should().Be(0);
+        rig.Job.Failed.Should().Be(1);
         rig.Decode(int.MaxValue).Should().BeTrue("the pool still decodes after a helper's fault");
+    }
+
+    private sealed class FaultingTaskJob : PoolJob
+    {
+        internal readonly int[] Ran = new int[24];
+        internal bool FaultInHelperTask;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            double sum = 0;
+            for (int i = 0; i < 50000; i++)
+            {
+                sum += Math.Sqrt(i + index);
+            }
+
+            if (FaultInHelperTask && helper && !double.IsNaN(sum))
+            {
+                throw new InvalidOperationException("pooled task fault injected by a test");
+            }
+
+            Ran[index] = 1;
+        }
+    }
+
+    [Fact]
+    public void A_fault_in_a_pooled_task_other_than_a_block_decode_is_handed_to_the_caller()
+    {
+        Assert.SkipWhen(BlockDecodePool.HelperThreads == 0, "one processor: no helper thread");
+        var job = new FaultingTaskJob { FaultInHelperTask = true };
+        InvalidOperationException? caught = null;
+        try
+        {
+            BlockDecodePool.HelperLimitOverride = int.MaxValue;
+            for (int attempt = 0; attempt < 30 && caught is null; attempt++)
+            {
+                Array.Clear(job.Ran);
+                job.Failed = 0;
+                job.Fault = null;
+                try
+                {
+                    BlockDecodePool.Run(job, job.Ran.Length);
+                }
+                catch (InvalidOperationException e)
+                {
+                    caught = e;
+                }
+            }
+        }
+        finally
+        {
+            BlockDecodePool.HelperLimitOverride = null;
+        }
+
+        caught.Should().NotBeNull("a helper ran a pooled task other than a block decode and its fault reached the caller");
+        caught!.Message.Should().Be("pooled task fault injected by a test");
+        job.Failed.Should().Be(1);
+        job.Fault.Should().BeOfType<InvalidOperationException>();
+        job.Ran.Should().Contain(1, "the caller's tasks still ran");
+        job.Fault = null;
+        job.Failed = 0;
+        job.FaultInHelperTask = false;
+        Array.Clear(job.Ran);
+        BlockDecodePool.Run(job, job.Ran.Length);
+        job.Ran.Should().OnlyContain(x => x == 1, "the pool still runs pooled tasks after a task fault");
     }
 
     [Fact]

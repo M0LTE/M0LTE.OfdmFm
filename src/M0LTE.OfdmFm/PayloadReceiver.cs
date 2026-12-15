@@ -168,6 +168,11 @@ public sealed class PayloadReceiver
     private int _guarded;
     private long _stageMark;
     private int _stageBase = 1;
+    private bool _measurePending;
+    private int _pendingFormat;
+    private int _pendingInfoBits;
+    private int _pendingCoded;
+    private int _measureCalls;
 
     /// <summary>When set (by the benchmark or a round dump), each stage of <see cref="Prepare"/> and <see cref="Finish"/> adds its stopwatch ticks to this array at <see cref="ReceiveStage"/> indices plus <see cref="StageContext"/>'s base. Null (the default) times nothing.</summary>
     internal long[]? StageTicks { get; set; }
@@ -180,6 +185,9 @@ public sealed class PayloadReceiver
 
     /// <summary>The blocks the last decode left unsatisfied.</summary>
     internal int LastUnsatisfiedBlocks { get; private set; }
+
+    /// <summary>Path measurements run since this receiver was made, for tests of the measure-once path.</summary>
+    internal int MeasureCalls => _measureCalls;
 
     private void StartStage()
     {
@@ -338,14 +346,21 @@ public sealed class PayloadReceiver
     /// version 0 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
-    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
+    public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
+        ReceiveCore(capture, start, header, headerBits, payload, deferMeasure: false);
+
+    // As Receive, but leaves the path measurement pending for the caller to run once on the receive it keeps.
+    internal PayloadReceiveResult ReceiveDeferred(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
+        ReceiveCore(capture, start, header, headerBits, payload, deferMeasure: true);
+
+    private PayloadReceiveResult ReceiveCore(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, bool deferMeasure)
     {
         if (!Prepare(capture, start, header, headerBits, payload.Length))
         {
             return default;
         }
 
-        return Finish(header, payload);
+        return deferMeasure ? FinishDeferred(header, payload) : Finish(header, payload);
     }
 
     /// <summary>
@@ -358,6 +373,7 @@ public sealed class PayloadReceiver
         _valid = false;
         _followed = false;
         _measuredValid = false;
+        _measurePending = false;
         _guarded = 0;
         LastUnsatisfiedBlocks = 0;
         if (!Readable(header))
@@ -423,7 +439,12 @@ public sealed class PayloadReceiver
     }
 
     /// <summary>The second half of <see cref="Receive"/>, for the burst <see cref="Prepare"/> last took in: the payload read, decoded and checked, and the path measured.</summary>
-    internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload)
+    internal PayloadReceiveResult Finish(in BurstHeader header, Span<byte> payload) => FinishCore(header, payload, deferMeasure: false);
+
+    // As Finish, leaving a passing check's path measurement to MeasurePending so a caller that receives several times measures only the receive it keeps.
+    internal PayloadReceiveResult FinishDeferred(in BurstHeader header, Span<byte> payload) => FinishCore(header, payload, deferMeasure: true);
+
+    private PayloadReceiveResult FinishCore(in BurstHeader header, Span<byte> payload, bool deferMeasure)
     {
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int nb = HeaderReader.OpeningCarriers(spec.Opening);
@@ -539,12 +560,49 @@ public sealed class PayloadReceiver
         MarkStage(9);
         if (passed)
         {
-            Measure(spec, code, info, known, n, nb, symbols, perSymbol, coded);
-            _measuredValid = true;
+            if (deferMeasure)
+            {
+                _measurePending = true;
+                _pendingFormat = header.Format;
+                _pendingInfoBits = infoBits;
+                _pendingCoded = coded;
+            }
+            else
+            {
+                Measure(spec, code, info, known, n, nb, symbols, perSymbol, coded);
+                _measuredValid = true;
+            }
         }
 
-        MarkStage(10);
+        if (!deferMeasure)
+        {
+            MarkStage(10);
+        }
+
         return new PayloadReceiveResult(true, all, passed, passed ? length : 0, hot);
+    }
+
+    /// <summary>Measures the path against the last receive when <see cref="FinishDeferred"/> passed; true when it did.</summary>
+    internal bool MeasurePending()
+    {
+        if (!_valid || !_measurePending)
+        {
+            return false;
+        }
+
+        _measurePending = false;
+        FormatSpec spec = StandardFormats.Describe(_pendingFormat);
+        int nb = HeaderReader.OpeningCarriers(spec.Opening);
+        int known = _known;
+        int symbols = _payloadSymbols;
+        int n = known + symbols;
+        int perSymbol = spec.Carriers * spec.ConstellationBits;
+        PayloadCode code = _codes.Get(_pendingInfoBits, _pendingCoded);
+        StartStage();
+        Measure(spec, code, _info.AsSpan(0, _pendingInfoBits), known, n, nb, symbols, perSymbol, _pendingCoded);
+        MarkStage(10);
+        _measuredValid = true;
+        return true;
     }
 
     /// <summary>
@@ -1258,6 +1316,7 @@ public sealed class PayloadReceiver
     // the channel and the noise on every carrier.
     private void Measure(FormatSpec spec, PayloadCode code, ReadOnlySpan<byte> info, int known, int n, int nb, int symbols, int perSymbol, int coded)
     {
+        _measureCalls++;
         Span<byte> reCoded = _guess.AsSpan(0, coded);
         code.Encode(info, reCoded, _byteScratch);
         Span<byte> tx = _tx.AsSpan(0, coded);

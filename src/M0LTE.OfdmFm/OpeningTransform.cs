@@ -98,6 +98,7 @@ internal sealed class OpeningTransform
         }
 
         _job.Start = start;
+        _job.RowOffset = 0;
         _job.CaptureLength = capture.Length;
         _job.OutputRe = _outRe;
         _job.OutputIm = _outIm;
@@ -108,6 +109,44 @@ internal sealed class OpeningTransform
         }
 
         _symbols = symbols;
+    }
+
+    /// <summary>
+    /// As <see cref="TransformSymbol"/> for consecutive symbols starting at row <paramref name="firstRow"/>, on the helper pool
+    /// when helpers are free and more than one symbol is asked for. The output row count stays as set by <see cref="BeginSymbols"/>.
+    /// </summary>
+    internal unsafe void TransformRowsParallel(ReadOnlySpan<float> capture, int start, int firstRow, int count)
+    {
+        if (firstRow < 0 || count < 1 || firstRow + count > _symbols)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count));
+        }
+
+        if (start < 0 || capture.Length - start < count * BurstRenderer.SymbolSamples)
+        {
+            throw new ArgumentException("The capture does not hold the symbols.", nameof(capture));
+        }
+
+        if (!BlockDecodePool.HelpersAvailable(count))
+        {
+            for (int k = 0; k < count; k++)
+            {
+                TransformOne(capture, start + (k * BurstRenderer.SymbolSamples), firstRow + k);
+            }
+
+            return;
+        }
+
+        _job.Start = start;
+        _job.RowOffset = firstRow;
+        _job.CaptureLength = capture.Length;
+        _job.OutputRe = _outRe;
+        _job.OutputIm = _outIm;
+        fixed (float* cp = capture)
+        {
+            _job.Capture = cp;
+            BlockDecodePool.Run(_job, count);
+        }
     }
 
     private void Check(ReadOnlySpan<float> capture, int start, int symbols)

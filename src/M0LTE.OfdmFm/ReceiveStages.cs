@@ -77,6 +77,9 @@ internal readonly record struct RoundOutcome(
     bool CheckPassed,
     int UnsatisfiedBlocks);
 
+/// <summary>One pass's residuals, in symbol order, for the per-pass dump and the random-schedule identity tests.</summary>
+internal sealed record PassResiduals(int Attempt, int Pass, double[] Values);
+
 internal static class ReceiveStageInfo
 {
     /// <summary>Whether the stage's work can move before the burst's last sample (or, for a Finish stage, is streamable for the candidate last pass).</summary>

@@ -10,6 +10,7 @@ internal sealed unsafe class SymbolTransformJob : PoolJob
     internal float* Capture;
     internal int CaptureLength;
     internal int Start;
+    internal int RowOffset;
     internal double[] OutputRe = [];
     internal double[] OutputIm = [];
 
@@ -26,7 +27,7 @@ internal sealed unsafe class SymbolTransformJob : PoolJob
         }
 
         RealFft.Forward(re, im);
-        int at = index * BurstRenderer.Carriers;
+        int at = (RowOffset + index) * BurstRenderer.Carriers;
         for (int c = 0; c < BurstRenderer.Carriers; c++)
         {
             OutputRe[at + c] = re[BurstRenderer.FirstBin + c];

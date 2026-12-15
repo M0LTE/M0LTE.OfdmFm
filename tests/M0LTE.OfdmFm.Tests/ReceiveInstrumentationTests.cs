@@ -49,6 +49,28 @@ public class ReceiveInstrumentationTests
     }
 
     [Fact]
+    public void A_fine_round_first_receive_allocates_nothing_with_instrumentation_off()
+    {
+        const int format = 27;
+        const int symbols = 52;
+        int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
+        TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, room)], symbols: symbols);
+        float[] capture = TrackedReceiverBenchmark.Impair(burst, 250, 40, 48);
+        int start = TrackedReceiverBenchmark.Pad + burst.Lead;
+        var headerBits = new byte[BurstHeaderCodec.HeaderBits];
+        BurstHeaderCodec.Write(burst.Header, headerBits);
+        var payload = new byte[PayloadReceiver.PayloadRoom(burst.Header)];
+        var receiver = new TrackedReceiver();
+        for (int i = 0; i < 5; i++)
+        {
+            receiver.Receive(capture, start, burst.Header, headerBits, payload);
+        }
+
+        receiver.FirstCheckStage.Should().Be("fine round 1", "this case first passes its check in a fine round");
+        AllocationMeasure.Minimum(() => receiver.Receive(capture, start, burst.Header, headerBits, payload)).Should().Be(0);
+    }
+
+    [Fact]
     public void A_second_instrumented_receive_allocates_nothing()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];

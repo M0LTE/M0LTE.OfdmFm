@@ -20,6 +20,7 @@ public class StationLatencyTests
 
         long receivingEnd = -1;
         long queuedSample = -1;
+        long workerStartSample = -1;
         long receiveDoneSample = -1;
         long receivedSample = -1;
         int queued = 0;
@@ -38,7 +39,7 @@ public class StationLatencyTests
         {
             if (!job.IsHeader && job.Start == start)
             {
-                receiveDoneSample = station.SampleCount;
+                workerStartSample = station.SampleCount;
             }
         };
         station.ReceiveDone = s =>
@@ -71,7 +72,8 @@ public class StationLatencyTests
         received.Should().Be(1);
         queuedSample.Should().BeGreaterThanOrEqualTo(receivingEnd + Station.PostPadSamples, "the post pad is in before the job is queued");
         queuedSample.Should().BeLessThan(receivingEnd + Station.PostPadSamples + block + 1, "and the next block boundary queues it");
-        receiveDoneSample.Should().BeGreaterThanOrEqualTo(queuedSample);
+        workerStartSample.Should().BeGreaterThanOrEqualTo(queuedSample);
+        receiveDoneSample.Should().BeGreaterThanOrEqualTo(workerStartSample);
         receivedSample.Should().BeGreaterThanOrEqualTo(receiveDoneSample);
     }
 }

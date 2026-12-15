@@ -48,6 +48,8 @@ public sealed class TrackedReceiver
     private const double Believable = 60e-6;
     private const double Converged = 0.3e-6;
 
+    private static readonly string[] FineRoundNames = ["fine round 1", "fine round 2", "fine round 3"];
+
     private readonly PayloadReceiver _receiver = new();
     private readonly BlockTracker _tracker = new(MaxSamples);
     private readonly float[] _wave = new float[MaxSamples];
@@ -333,7 +335,7 @@ public sealed class TrackedReceiver
 
         if (passed && _firstCheckStage == "none")
         {
-            _firstCheckStage = "fine round " + round.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _firstCheckStage = FineRoundNames[round - 1];
         }
     }
 

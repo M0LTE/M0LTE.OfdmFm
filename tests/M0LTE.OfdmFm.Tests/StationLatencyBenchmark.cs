@@ -10,6 +10,8 @@ namespace M0LTE.OfdmFm.Tests;
 /// <c>dotnet run -c Release --project tests/M0LTE.OfdmFm.Tests -- -class M0LTE.OfdmFm.Tests.StationLatencyBenchmark</c>
 /// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there). SM_BENCH_REPS sets the replays of each case (default 3), SM_BENCH_CASE keeps the cases whose name contains it,
 /// SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3). It asserts nothing about time.
+/// The replay cuts its last feed block at the burst's last sample and pushes one full block of silence once the receive is done, so the replayed-clock
+/// queue and apply intervals are one block each by construction, not measured block-phase latencies; the wall-clock intervals are the measurements.
 /// </summary>
 public class StationLatencyBenchmark
 {

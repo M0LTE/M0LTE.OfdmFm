@@ -34,9 +34,13 @@ internal sealed class BlockTracker
     // Blocks whose grid searches share one pass over the steering table.
     private const int Tile = 32;
 
+    // Bins of the channel and power sums pooled into one task, a cache line of doubles apart, so tasks do not share a line.
+    private const int BinChunk = 8;
+
     private static readonly double[] Window = BuildWindow();
     private static readonly int FirstBin;
     private static readonly int Bins;
+    private static readonly int BinTasks;
     private static readonly double[] Hz;
 
     // The steering table, grouped by as many grid delays as a vector holds: [((chunk * Bins) + bin) * Lanes + lane] is the steering of delay chunk * Lanes + lane
@@ -80,6 +84,8 @@ internal sealed class BlockTracker
     private readonly int[] _need = new int[Tile];
     private readonly double[] _rotRe;
     private readonly double[] _rotIm;
+    private readonly long[] _searchedByBlock;
+    private readonly BlockTrackerJob _job = new();
 
     static BlockTracker()
     {
@@ -102,6 +108,7 @@ internal sealed class BlockTracker
 
         FirstBin = first;
         Bins = count;
+        BinTasks = (Bins + BinChunk - 1) / BinChunk;
         Hz = new double[Bins];
         for (int b = 0; b < Bins; b++)
         {
@@ -138,8 +145,11 @@ internal sealed class BlockTracker
     /// <summary>Makes a tracker with room for a burst of <paramref name="maxSamples"/> samples (lead-in included).</summary>
     public BlockTracker(int maxSamples)
     {
+        PoolScratch.Prepare();
+        _job.Owner = this;
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSamples, Block);
         _maxBlocks = ((maxSamples - Block) / Hop) + 1;
+        _searchedByBlock = new long[_maxBlocks];
         _starts = new int[_maxBlocks];
         _energy = new double[_maxBlocks];
         _sorted = new double[_maxBlocks];
@@ -186,6 +196,10 @@ internal sealed class BlockTracker
             _mark = now;
         }
     }
+
+    internal static int BinCount => Bins;
+
+    internal static int GridChunkCount => Chunks;
 
     /// <summary>Most blocks a call can return.</summary>
     public int MaxBlocks => _maxBlocks;
@@ -264,40 +278,38 @@ internal sealed class BlockTracker
         }
 
         Mark(0);
-        for (int blk = 0; blk < m; blk++)
+        bool parallel = BlockDecodePool.HelpersAvailable(m);
+        if (parallel)
         {
-            int s = _starts[blk];
-            for (int j = 0; j < Block; j++)
+            WindowedTransformsParallel(m, capture, reference);
+        }
+        else
+        {
+            for (int blk = 0; blk < m; blk++)
             {
-                _fftRe[j] = Window[j] * reference[s + j];
-                _fftIm[j] = 0;
-            }
+                int s = _starts[blk];
+                for (int j = 0; j < Block; j++)
+                {
+                    _fftRe[j] = Window[j] * reference[s + j];
+                    _fftIm[j] = 0;
+                }
 
-            RealFft.Forward(_fftRe, _fftIm);
-            Array.Copy(_fftRe, FirstBin, _xRe, blk * Bins, Bins);
-            Array.Copy(_fftIm, FirstBin, _xIm, blk * Bins, Bins);
-            for (int j = 0; j < Block; j++)
-            {
-                _fftRe[j] = Window[j] * capture[s + j];
-                _fftIm[j] = 0;
-            }
+                RealFft.Forward(_fftRe, _fftIm);
+                Array.Copy(_fftRe, FirstBin, _xRe, blk * Bins, Bins);
+                Array.Copy(_fftIm, FirstBin, _xIm, blk * Bins, Bins);
+                for (int j = 0; j < Block; j++)
+                {
+                    _fftRe[j] = Window[j] * capture[s + j];
+                    _fftIm[j] = 0;
+                }
 
-            RealFft.Forward(_fftRe, _fftIm);
-            Array.Copy(_fftRe, FirstBin, _yRe, blk * Bins, Bins);
-            Array.Copy(_fftIm, FirstBin, _yIm, blk * Bins, Bins);
+                RealFft.Forward(_fftRe, _fftIm);
+                Array.Copy(_fftRe, FirstBin, _yRe, blk * Bins, Bins);
+                Array.Copy(_fftIm, FirstBin, _yIm, blk * Bins, Bins);
+            }
         }
 
         Mark(1);
-        Array.Clear(_px);
-        for (int blk = 0; blk < m; blk++)
-        {
-            int o = blk * Bins;
-            for (int b = 0; b < Bins; b++)
-            {
-                _px[b] += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
-            }
-        }
-
         _gain.AsSpan(0, m).Fill(1.0);
 
         // The bootstrap channel, from the blocks around the middle of the burst (its first symbols occupy only the bottom of the band).
@@ -305,129 +317,199 @@ internal sealed class BlockTracker
         int span = Math.Max(4, (int)(0.04 * SampleRate / Hop));
         int from = Math.Max(0, mid - (span / 2));
         int to = Math.Min(m, mid + (span / 2));
-        Array.Clear(_sumRe);
-        Array.Clear(_sumIm);
-        Array.Clear(_cRe);
-        for (int blk = from; blk < to; blk++)
+        parallel = BlockDecodePool.HelpersAvailable(m);
+        if (parallel)
         {
-            int o = blk * Bins;
+            _job.Mode = 1;
+            _job.M = m;
+            _job.From = from;
+            _job.To = to;
+            BlockDecodePool.Run(_job, BinTasks);
+        }
+        else
+        {
+            Array.Clear(_px);
+            for (int blk = 0; blk < m; blk++)
+            {
+                int o = blk * Bins;
+                for (int b = 0; b < Bins; b++)
+                {
+                    _px[b] += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
+                }
+            }
+
+            Array.Clear(_sumRe);
+            Array.Clear(_sumIm);
+            Array.Clear(_cRe);
+            for (int blk = from; blk < to; blk++)
+            {
+                int o = blk * Bins;
+                for (int b = 0; b < Bins; b++)
+                {
+                    // Y * conj(X)
+                    _sumRe[b] += (_yRe[o + b] * _xRe[o + b]) + (_yIm[o + b] * _xIm[o + b]);
+                    _sumIm[b] += (_yIm[o + b] * _xRe[o + b]) - (_yRe[o + b] * _xIm[o + b]);
+                    _cRe[b] += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
+                }
+            }
+
             for (int b = 0; b < Bins; b++)
             {
-                // Y * conj(X)
-                _sumRe[b] += (_yRe[o + b] * _xRe[o + b]) + (_yIm[o + b] * _xIm[o + b]);
-                _sumIm[b] += (_yIm[o + b] * _xRe[o + b]) - (_yRe[o + b] * _xIm[o + b]);
-                _cRe[b] += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
+                double d = Math.Max(_cRe[b], 1e-30);
+                _hRe[b] = _sumRe[b] / d;
+                _hIm[b] = _sumIm[b] / d;
             }
-        }
-
-        for (int b = 0; b < Bins; b++)
-        {
-            double d = Math.Max(_cRe[b], 1e-30);
-            _hRe[b] = _sumRe[b] / d;
-            _hIm[b] = _sumIm[b] / d;
         }
 
         // Each block's delay by a grid search of the correlation of what is left after the channel with a delay's steering.
         Mark(2);
-        GridSearch(m);
+        if (BlockDecodePool.HelpersAvailable(m))
+        {
+            GridSearchParallel(m);
+        }
+        else
+        {
+            GridSearch(m);
+        }
+
         Mark(3);
 
         // The rotation of each bin of each block by its delay: cosine and sine of 2 pi f tau for the current delays. The gain step's rotation by the new delay
         // is the next round's, with its sine's sign changed (cosine is even and sine odd, exactly), so each is worked out once.
-        for (int blk = 0; blk < m; blk++)
+        parallel = BlockDecodePool.HelpersAvailable(m);
+        if (parallel)
         {
-            int o = blk * Bins;
-            double tau = _tau[blk];
-            for (int b = 0; b < Bins; b++)
+            _job.Mode = 3;
+            _job.M = m;
+            BlockDecodePool.Run(_job, m);
+        }
+        else
+        {
+            for (int blk = 0; blk < m; blk++)
             {
-                double angle = 2 * Math.PI * Hz[b] * tau;
-                (double sin, double cos) = Math.SinCos(angle);
-                _rotRe[o + b] = cos;
-                _rotIm[o + b] = sin;
+                int o = blk * Bins;
+                double tau = _tau[blk];
+                for (int b = 0; b < Bins; b++)
+                {
+                    double angle = 2 * Math.PI * Hz[b] * tau;
+                    (double sin, double cos) = Math.SinCos(angle);
+                    _rotRe[o + b] = cos;
+                    _rotIm[o + b] = sin;
+                }
             }
         }
 
         for (int iteration = 0; iteration < Iterations; iteration++)
         {
             // H over all blocks, with each block's delay taken out and its gain divided out.
-            Array.Clear(_sumRe);
-            Array.Clear(_sumIm);
-            for (int blk = 0; blk < m; blk++)
+            parallel = BlockDecodePool.HelpersAvailable(m);
+            if (parallel)
             {
-                int o = blk * Bins;
-                double gain = _gain[blk];
+                _job.Mode = 4;
+                _job.M = m;
+                BlockDecodePool.Run(_job, BinTasks);
+            }
+            else
+            {
+                Array.Clear(_sumRe);
+                Array.Clear(_sumIm);
+                for (int blk = 0; blk < m; blk++)
+                {
+                    int o = blk * Bins;
+                    double gain = _gain[blk];
+                    for (int b = 0; b < Bins; b++)
+                    {
+                        double rr = _rotRe[o + b];
+                        double ri = _rotIm[o + b];
+                        double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
+                        double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
+                        _sumRe[b] += ((pr * _xRe[o + b]) + (pi * _xIm[o + b])) / gain;
+                        _sumIm[b] += ((pi * _xRe[o + b]) - (pr * _xIm[o + b])) / gain;
+                    }
+                }
+
                 for (int b = 0; b < Bins; b++)
                 {
-                    double rr = _rotRe[o + b];
-                    double ri = _rotIm[o + b];
-                    double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
-                    double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
-                    _sumRe[b] += ((pr * _xRe[o + b]) + (pi * _xIm[o + b])) / gain;
-                    _sumIm[b] += ((pi * _xRe[o + b]) - (pr * _xIm[o + b])) / gain;
+                    double d = Math.Max(_px[b], 1e-30);
+                    _hRe[b] = _sumRe[b] / d;
+                    _hIm[b] = _sumIm[b] / d;
                 }
-            }
-
-            for (int b = 0; b < Bins; b++)
-            {
-                double d = Math.Max(_px[b], 1e-30);
-                _hRe[b] = _sumRe[b] / d;
-                _hIm[b] = _sumIm[b] / d;
             }
 
             Mark(4);
 
             // Each block's residual phase fitted against frequency through the origin.
-            for (int blk = 0; blk < m; blk++)
+            parallel = BlockDecodePool.HelpersAvailable(m);
+            if (parallel)
             {
-                int o = blk * Bins;
-                double tau = _tau[blk];
-                double num = 0;
-                double den = 0;
-                for (int b = 0; b < Bins; b++)
+                _job.Mode = 5;
+                _job.M = m;
+                BlockDecodePool.Run(_job, m);
+            }
+            else
+            {
+                for (int blk = 0; blk < m; blk++)
                 {
-                    double rr = _rotRe[o + b];
-                    double ri = _rotIm[o + b];
-                    double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
-                    double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
-                    double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
-                    double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
-                    double cr = (pr * hxRe) + (pi * hxIm);
-                    double ci = (pi * hxRe) - (pr * hxIm);
-                    double w = Math.Sqrt((cr * cr) + (ci * ci));
-                    double ang = Math.Atan2(ci, cr);
-                    num += w * ang * Hz[b];
-                    den += w * Hz[b] * Hz[b];
-                }
+                    int o = blk * Bins;
+                    double tau = _tau[blk];
+                    double num = 0;
+                    double den = 0;
+                    for (int b = 0; b < Bins; b++)
+                    {
+                        double rr = _rotRe[o + b];
+                        double ri = _rotIm[o + b];
+                        double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
+                        double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
+                        double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
+                        double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
+                        double cr = (pr * hxRe) + (pi * hxIm);
+                        double ci = (pi * hxRe) - (pr * hxIm);
+                        double w = Math.Sqrt((cr * cr) + (ci * ci));
+                        double ang = Math.Atan2(ci, cr);
+                        num += w * ang * Hz[b];
+                        den += w * Hz[b] * Hz[b];
+                    }
 
-                _tau[blk] = tau - (num / den / (2 * Math.PI));
+                    _tau[blk] = tau - (num / den / (2 * Math.PI));
+                }
             }
 
             Mark(5);
 
             // Each block's gain against the channel and its new delay.
-            for (int blk = 0; blk < m; blk++)
+            parallel = BlockDecodePool.HelpersAvailable(m);
+            if (parallel)
             {
-                int o = blk * Bins;
-                double tau = _tau[blk];
-                double cross = 0;
-                double power = 0;
-                for (int b = 0; b < Bins; b++)
+                _job.Mode = 6;
+                _job.M = m;
+                BlockDecodePool.Run(_job, m);
+            }
+            else
+            {
+                for (int blk = 0; blk < m; blk++)
                 {
-                    double angle = -2 * Math.PI * Hz[b] * tau;
-                    (double sin, double cos) = Math.SinCos(angle);
-                    double rr = cos;
-                    double ri = sin;
-                    _rotRe[o + b] = rr;
-                    _rotIm[o + b] = -ri;
-                    double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
-                    double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
-                    double refRe = (hxRe * rr) - (hxIm * ri);
-                    double refIm = (hxRe * ri) + (hxIm * rr);
-                    cross += (_yRe[o + b] * refRe) + (_yIm[o + b] * refIm);
-                    power += (refRe * refRe) + (refIm * refIm);
-                }
+                    int o = blk * Bins;
+                    double tau = _tau[blk];
+                    double cross = 0;
+                    double power = 0;
+                    for (int b = 0; b < Bins; b++)
+                    {
+                        double angle = -2 * Math.PI * Hz[b] * tau;
+                        (double sin, double cos) = Math.SinCos(angle);
+                        double rr = cos;
+                        double ri = sin;
+                        _rotRe[o + b] = rr;
+                        _rotIm[o + b] = -ri;
+                        double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
+                        double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
+                        double refRe = (hxRe * rr) - (hxIm * ri);
+                        double refIm = (hxRe * ri) + (hxIm * rr);
+                        cross += (_yRe[o + b] * refRe) + (_yIm[o + b] * refIm);
+                        power += (refRe * refRe) + (refIm * refIm);
+                    }
 
-                _gain[blk] = cross / Math.Max(power, 1e-30);
+                    _gain[blk] = cross / Math.Max(power, 1e-30);
+                }
             }
 
             Mark(6);
@@ -448,6 +530,372 @@ internal sealed class BlockTracker
 
         Mark(7);
         return m;
+    }
+
+    internal sealed unsafe class BlockTrackerJob : PoolJob
+    {
+        internal BlockTracker Owner = null!;
+        internal int Mode;
+        internal float* Capture;
+        internal double* Reference;
+        internal int M;
+        internal int From;
+        internal int To;
+
+        internal override void Run(int index, PoolScratch scratch, bool helper)
+        {
+            switch (Mode)
+            {
+                case 0:
+                    Owner.WindowTransform(index, scratch, Capture, Reference);
+                    break;
+                case 1:
+                    Owner.PowerBootstrapChunk(index, M, From, To);
+                    break;
+                case 2:
+                    Owner.GridSearchBlock(index, scratch);
+                    break;
+                case 3:
+                    Owner.RotateInitialBlock(index);
+                    break;
+                case 4:
+                    Owner.ChannelChunk(index, M);
+                    break;
+                case 5:
+                    Owner.DelayFitBlock(index);
+                    break;
+                default:
+                    Owner.GainBlock(index);
+                    break;
+            }
+        }
+    }
+
+    private unsafe void WindowedTransformsParallel(int m, ReadOnlySpan<float> capture, ReadOnlySpan<double> reference)
+    {
+        _job.Mode = 0;
+        _job.M = m;
+        fixed (float* cp = capture)
+        fixed (double* rp = reference)
+        {
+            _job.Capture = cp;
+            _job.Reference = rp;
+            BlockDecodePool.Run(_job, m);
+        }
+    }
+
+    private unsafe void WindowTransform(int blk, PoolScratch scratch, float* capture, double* reference)
+    {
+        int s = _starts[blk];
+        int o = blk * Bins;
+        double[] re = scratch.BlockRe;
+        double[] im = scratch.BlockIm;
+        for (int j = 0; j < Block; j++)
+        {
+            re[j] = Window[j] * reference[s + j];
+            im[j] = 0;
+        }
+
+        RealFft.Forward(re, im);
+        Array.Copy(re, FirstBin, _xRe, o, Bins);
+        Array.Copy(im, FirstBin, _xIm, o, Bins);
+        for (int j = 0; j < Block; j++)
+        {
+            re[j] = Window[j] * capture[s + j];
+            im[j] = 0;
+        }
+
+        RealFft.Forward(re, im);
+        Array.Copy(re, FirstBin, _yRe, o, Bins);
+        Array.Copy(im, FirstBin, _yIm, o, Bins);
+    }
+
+    private void PowerBootstrapChunk(int chunk, int m, int from, int to)
+    {
+        int start = chunk * BinChunk;
+        int end = Math.Min(start + BinChunk, Bins);
+        for (int b = start; b < end; b++)
+        {
+            double px = 0;
+            for (int blk = 0; blk < m; blk++)
+            {
+                int o = blk * Bins;
+                px += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
+            }
+
+            _px[b] = px;
+            double sr = 0;
+            double si = 0;
+            double c = 0;
+            for (int blk = from; blk < to; blk++)
+            {
+                int o = blk * Bins;
+                sr += (_yRe[o + b] * _xRe[o + b]) + (_yIm[o + b] * _xIm[o + b]);
+                si += (_yIm[o + b] * _xRe[o + b]) - (_yRe[o + b] * _xIm[o + b]);
+                c += (_xRe[o + b] * _xRe[o + b]) + (_xIm[o + b] * _xIm[o + b]);
+            }
+
+            _sumRe[b] = sr;
+            _sumIm[b] = si;
+            _cRe[b] = c;
+            double d = Math.Max(c, 1e-30);
+            _hRe[b] = sr / d;
+            _hIm[b] = si / d;
+        }
+    }
+
+    private void RotateInitialBlock(int blk)
+    {
+        int o = blk * Bins;
+        double tau = _tau[blk];
+        for (int b = 0; b < Bins; b++)
+        {
+            double angle = 2 * Math.PI * Hz[b] * tau;
+            (double sin, double cos) = Math.SinCos(angle);
+            _rotRe[o + b] = cos;
+            _rotIm[o + b] = sin;
+        }
+    }
+
+    private void ChannelChunk(int chunk, int m)
+    {
+        int start = chunk * BinChunk;
+        int end = Math.Min(start + BinChunk, Bins);
+        for (int b = start; b < end; b++)
+        {
+            double sr = 0;
+            double si = 0;
+            for (int blk = 0; blk < m; blk++)
+            {
+                int o = blk * Bins;
+                double gain = _gain[blk];
+                double rr = _rotRe[o + b];
+                double ri = _rotIm[o + b];
+                double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
+                double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
+                sr += ((pr * _xRe[o + b]) + (pi * _xIm[o + b])) / gain;
+                si += ((pi * _xRe[o + b]) - (pr * _xIm[o + b])) / gain;
+            }
+
+            _sumRe[b] = sr;
+            _sumIm[b] = si;
+            double d = Math.Max(_px[b], 1e-30);
+            _hRe[b] = sr / d;
+            _hIm[b] = si / d;
+        }
+    }
+
+    private void DelayFitBlock(int blk)
+    {
+        int o = blk * Bins;
+        double tau = _tau[blk];
+        double num = 0;
+        double den = 0;
+        for (int b = 0; b < Bins; b++)
+        {
+            double rr = _rotRe[o + b];
+            double ri = _rotIm[o + b];
+            double pr = (_yRe[o + b] * rr) - (_yIm[o + b] * ri);
+            double pi = (_yRe[o + b] * ri) + (_yIm[o + b] * rr);
+            double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
+            double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
+            double cr = (pr * hxRe) + (pi * hxIm);
+            double ci = (pi * hxRe) - (pr * hxIm);
+            double w = Math.Sqrt((cr * cr) + (ci * ci));
+            double ang = Math.Atan2(ci, cr);
+            num += w * ang * Hz[b];
+            den += w * Hz[b] * Hz[b];
+        }
+
+        _tau[blk] = tau - (num / den / (2 * Math.PI));
+    }
+
+    private void GainBlock(int blk)
+    {
+        int o = blk * Bins;
+        double tau = _tau[blk];
+        double cross = 0;
+        double power = 0;
+        for (int b = 0; b < Bins; b++)
+        {
+            double angle = -2 * Math.PI * Hz[b] * tau;
+            (double sin, double cos) = Math.SinCos(angle);
+            double rr = cos;
+            double ri = sin;
+            _rotRe[o + b] = rr;
+            _rotIm[o + b] = -ri;
+            double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
+            double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
+            double refRe = (hxRe * rr) - (hxIm * ri);
+            double refIm = (hxRe * ri) + (hxIm * rr);
+            cross += (_yRe[o + b] * refRe) + (_yIm[o + b] * refIm);
+            power += (refRe * refRe) + (refIm * refIm);
+        }
+
+        _gain[blk] = cross / Math.Max(power, 1e-30);
+    }
+
+    // The same grid search as GridSearch, one block per task: each block writes only its own delay and sums its bins in
+    // bin order, and its pruning depends only on its own chunks, so every delay is exactly the scalar loop's.
+    private void GridSearchParallel(int m)
+    {
+        _job.Mode = 2;
+        _job.M = m;
+        BlockDecodePool.Run(_job, m);
+        long searched = 0;
+        for (int i = 0; i < m; i++)
+        {
+            searched += _searchedByBlock[i];
+        }
+
+        ChunksSearched += searched;
+        ChunksPossible += (long)m * Chunks;
+    }
+
+    private void GridSearchBlock(int blk, PoolScratch scratch)
+    {
+        int lanes = Lanes;
+        int top = ExhaustiveGridSearch ? 1 : Math.Max(1, 32 / lanes);
+        double[] cRe = scratch.SearchRe;
+        double[] cIm = scratch.SearchIm;
+        double[] mag = scratch.SearchMag;
+        bool[] done = scratch.SearchDone;
+        int o = blk * Bins;
+        double sum = 0;
+        double slope = 0;
+        for (int b = 0; b < Bins; b++)
+        {
+            double hxRe = (_hRe[b] * _xRe[o + b]) - (_hIm[b] * _xIm[o + b]);
+            double hxIm = (_hRe[b] * _xIm[o + b]) + (_hIm[b] * _xRe[o + b]);
+            double re = (_yRe[o + b] * hxRe) + (_yIm[o + b] * hxIm);
+            double im = (_yIm[o + b] * hxRe) - (_yRe[o + b] * hxIm);
+            cRe[b] = re;
+            cIm[b] = im;
+            double m = Math.Sqrt((re * re) + (im * im));
+            sum += m;
+            slope += m * SpreadOmega[b];
+        }
+
+        Array.Clear(done, 0, Chunks);
+        double best = -1;
+        int grid = 0;
+        long searched = 0;
+        for (int stride = top; stride >= 1; stride >>= 1)
+        {
+            bool prune = stride != top;
+            int step = prune ? 2 * stride : stride;
+            for (int chunk = prune ? stride : 0; chunk < Chunks; chunk += step)
+            {
+                if (!prune || InTheRunningBlock(chunk, mag, done, sum, slope, best))
+                {
+                    searched++;
+                    SearchBlockChunk(chunk, cRe, cIm, mag, done, ref best, ref grid);
+                }
+            }
+        }
+
+        _tau[blk] = Grid[grid];
+        _searchedByBlock[blk] = searched;
+    }
+
+    private bool InTheRunningBlock(int chunk, double[] mag, bool[] done, double abs, double slope, double best)
+    {
+        int lanes = Lanes;
+        int left = chunk - 1;
+        while (left >= 0 && !done[left])
+        {
+            left--;
+        }
+
+        int right = chunk + 1;
+        while (right < Chunks && !done[right])
+        {
+            right++;
+        }
+
+        double worst = 0;
+        for (int l = 0; l < lanes; l++)
+        {
+            int g = (chunk * lanes) + l;
+            if (g >= GridSteps)
+            {
+                break;
+            }
+
+            double bound = double.PositiveInfinity;
+            if (left >= 0)
+            {
+                for (int k = 0; k < lanes; k++)
+                {
+                    int a = (left * lanes) + k;
+                    double v = mag[a] + (slope * (Grid[g] - Grid[a]));
+                    if (v < bound)
+                    {
+                        bound = v;
+                    }
+                }
+            }
+
+            if (right < Chunks)
+            {
+                for (int k = 0; k < lanes; k++)
+                {
+                    int a = (right * lanes) + k;
+                    if (a >= GridSteps)
+                    {
+                        break;
+                    }
+
+                    double v = mag[a] + (slope * (Grid[a] - Grid[g]));
+                    if (v < bound)
+                    {
+                        bound = v;
+                    }
+                }
+            }
+
+            if (!(bound <= worst))
+            {
+                worst = bound;
+            }
+        }
+
+        return !((worst + (1e-9 * abs)) * (1 + 1e-9) < Math.Sqrt(best));
+    }
+
+    private void SearchBlockChunk(int chunk, double[] cRe, double[] cIm, double[] mag, bool[] done, ref double best, ref int grid)
+    {
+        int lanes = Lanes;
+        int table = chunk * Bins * lanes;
+        Vector<double> re = Vector<double>.Zero, im = Vector<double>.Zero;
+        for (int b = 0; b < Bins; b++)
+        {
+            var sr = new Vector<double>(SteerRe, table + (b * lanes));
+            var si = new Vector<double>(SteerIm, table + (b * lanes));
+            var cr = new Vector<double>(cRe[b]);
+            var ci = new Vector<double>(cIm[b]);
+            re += (cr * sr) - (ci * si);
+            im += (cr * si) + (ci * sr);
+        }
+
+        done[chunk] = true;
+        Vector<double> power = (re * re) + (im * im);
+        for (int l = 0; l < lanes; l++)
+        {
+            int g = (chunk * lanes) + l;
+            if (g >= GridSteps)
+            {
+                break;
+            }
+
+            double p = power[l];
+            mag[g] = Math.Sqrt(p);
+            if (p > best || (p == best && g < grid))
+            {
+                best = p;
+                grid = g;
+            }
+        }
     }
 
     // Each block's delay by a grid search. The correlation at each delay is summed over the bins in bin order, one delay to a lane, so every sum is

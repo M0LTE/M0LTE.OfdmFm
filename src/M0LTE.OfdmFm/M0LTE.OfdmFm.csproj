@@ -7,6 +7,8 @@
     <PackageTags>ofdm;fm;modem;ldpc;adaptive;amateur-radio;ham-radio;packet-radio</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The pooled loops pin the caller's spans while helper threads work on them; no public API is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

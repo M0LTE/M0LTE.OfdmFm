@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace M0LTE.OfdmFm;
 
 /// <summary>
@@ -46,6 +48,8 @@ public sealed class TrackedReceiver
     private const double Believable = 60e-6;
     private const double Converged = 0.3e-6;
 
+    private static readonly string[] FineRoundNames = ["fine round 1", "fine round 2", "fine round 3"];
+
     private readonly PayloadReceiver _receiver = new();
     private readonly BlockTracker _tracker = new(MaxSamples);
     private readonly float[] _wave = new float[MaxSamples];
@@ -71,6 +75,51 @@ public sealed class TrackedReceiver
     private int _symbolPasses;
     private bool _fineRan;
     private int _knotCount;
+    private long[]? _stageTicks;
+    private long _stageMark;
+    private string _firstCheckStage = "none";
+
+    /// <summary>When set (by the slice 1 benchmark), each receive adds the stopwatch ticks of each <see cref="ReceiveStage"/> to this array. Null (the default) times nothing.</summary>
+    internal long[]? StageTicks
+    {
+        get => _stageTicks;
+        set
+        {
+            _stageTicks = value;
+            _receiver.StageTicks = value;
+        }
+    }
+
+    /// <summary>When set, the fine track's block tracker adds its eight phase timings to this array (see <see cref="BlockTracker.PhaseTicks"/>).</summary>
+    internal long[]? TrackerPhaseTicks
+    {
+        get => _tracker.PhaseTicks;
+        set => _tracker.PhaseTicks = value;
+    }
+
+    /// <summary>When set, each accepted call records its per-round outcomes here (cleared at the start of the call), for the per-round outcome dump.</summary>
+    internal List<RoundOutcome>? RoundLog { get; set; }
+
+    /// <summary>The first stage at which the last accepted call's check passed: none, symbol loop, symbol loop recovery, symbol loop rerun, or fine round 1 to 3.</summary>
+    internal string FirstCheckStage => _firstCheckStage;
+
+    private void BeginStage()
+    {
+        if (_stageTicks is not null)
+        {
+            _stageMark = Stopwatch.GetTimestamp();
+        }
+    }
+
+    private void MarkStage(ReceiveStage stage)
+    {
+        if (_stageTicks is { } ticks)
+        {
+            long now = Stopwatch.GetTimestamp();
+            ticks[(int)stage] += now - _stageMark;
+            _stageMark = now;
+        }
+    }
 
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public TrackedReceiver()
@@ -142,6 +191,8 @@ public sealed class TrackedReceiver
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
     {
         _valid = false;
+        RoundLog?.Clear();
+        _firstCheckStage = "none";
         int need = PayloadReceiver.SamplesNeeded(header);
         if (need < 0)
         {
@@ -151,6 +202,7 @@ public sealed class TrackedReceiver
         if (start < 0 || capture.Length - start < need)
         {
             // Refused as the receiver refuses it (it also clears its own last result and checks the arguments).
+            _receiver.StageContext = 0;
             return _receiver.Receive(capture, -1, header, headerBits, payload);
         }
 
@@ -163,7 +215,8 @@ public sealed class TrackedReceiver
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
-        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out bool settled, out bool drifting, out int passes);
+        PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, attempt: 1, recovery: false, out bool settled, out bool drifting, out int passes);
+        RecordLoopCheck(1, result.CheckPassed);
 
         // Each pass's residual is measured by a ladder of +/-10 us (PayloadReceiver.Follow). A far clock moving faster than
         // that pins the ladder at its ends, so the loop leans on its extrapolation of the drift and does not settle: the
@@ -175,7 +228,8 @@ public sealed class TrackedReceiver
         if (!settled && drifting && !result.CheckPassed)
         {
             int first = passes;
-            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, out _, out _, out int more);
+            PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, RecoveryRelaxation, Believable, RecoveryPasses, attempt: 2, recovery: true, out _, out _, out int more);
+            RecordLoopCheck(2, recovered.CheckPassed);
             if (recovered.CheckPassed)
             {
                 result = recovered;
@@ -184,7 +238,8 @@ public sealed class TrackedReceiver
             else
             {
                 // Nothing gained: run the first attempt again so its curve and the receiver's state are the ones left behind.
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, out _, out _, out passes);
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, MaxSymbolPasses, attempt: 3, recovery: true, out _, out _, out passes);
+                RecordLoopCheck(3, result.CheckPassed);
             }
         }
 
@@ -199,18 +254,23 @@ public sealed class TrackedReceiver
             bool waveAlong = false;
             for (int round = 0; round < MaxFinePasses; round++)
             {
+                BeginStage();
                 BuildReference(header, headerBits, spec, n);
+                MarkStage(ReceiveStage.FineReference);
 
                 // After a round that went on, the capture is already resampled along the knots it left.
                 if (!waveAlong)
                 {
+                    BeginStage();
                     DelayResampler.ResampleCoarse(capture, at, length, _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave);
+                    MarkStage(ReceiveStage.FineResample);
                 }
 
                 int m = _tracker.Track(_wave.AsSpan(0, length), _reference.AsSpan(0, length), _fineTimes, _fineTau);
                 passes++;
                 if (m == 0)
                 {
+                    RecordFineRound(round + 1, 0, 0, true, false, false, 0);
                     break;
                 }
 
@@ -227,11 +287,16 @@ public sealed class TrackedReceiver
                 double ptp = high - low;
                 if (ptp > Believable)
                 {
+                    RecordFineRound(round + 1, m, ptp, false, false, false, 0);
                     break;
                 }
 
+                BeginStage();
                 DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
+                MarkStage(ReceiveStage.FineResample);
+                _receiver.StageContext = 2;
                 result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                RecordFineRound(round + 1, m, ptp, true, true, result.CheckPassed, _receiver.LastUnsatisfiedBlocks);
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
                 _knotCount = m;
@@ -248,20 +313,50 @@ public sealed class TrackedReceiver
         return result;
     }
 
+    private void RecordLoopCheck(int attempt, bool passed)
+    {
+        if (RoundLog is { } rounds)
+        {
+            rounds.Add(new RoundOutcome(RoundKind.SymbolLoopCheck, attempt, 0, 0, false, 0, true, 0, true, passed, _receiver.LastUnsatisfiedBlocks));
+        }
+
+        if (passed && _firstCheckStage == "none")
+        {
+            _firstCheckStage = attempt switch { 1 => "symbol loop", 2 => "symbol loop recovery", _ => "symbol loop rerun" };
+        }
+    }
+
+    private void RecordFineRound(int round, int blocks, double span, bool believed, bool checkRan, bool passed, int unsatisfied)
+    {
+        if (RoundLog is { } rounds)
+        {
+            rounds.Add(new RoundOutcome(RoundKind.FineRound, 0, round, 0, false, span, believed, blocks, checkRan, passed, unsatisfied));
+        }
+
+        if (passed && _firstCheckStage == "none")
+        {
+            _firstCheckStage = FineRoundNames[round - 1];
+        }
+    }
+
     // The per-symbol loop: resample the capture along the curve, take each symbol's residual delay, and move the curve by
     // it (the median of three, a symbol that stands apart from both neighbours pulled back), until no symbol moves more
     // than Settle after three passes or the passes run out. The payload is read once, from the last pass's capture.
     // `relaxation` scales each pass's step and `cap` bounds it (samples give way to seconds): with 1 and infinity this is
     // the loop as it always was, and a pinned ladder cannot run the curve away.
-    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, out bool settled, out bool drifting, out int passes)
+    private PayloadReceiveResult SymbolLoop(ReadOnlySpan<float> capture, int at, int length, int n, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload, double relaxation, double cap, int maxPasses, int attempt, bool recovery, out bool settled, out bool drifting, out int passes)
     {
         _curve.AsSpan(0, n).Clear();
         PayloadReceiveResult result = default;
         settled = false;
         drifting = false;
         passes = 0;
+        int stageContext = recovery ? 1 : 0;
+        ReceiveStage resampleStage = recovery ? ReceiveStage.RecoveryResample : ReceiveStage.SymbolResample;
+        _receiver.StageContext = stageContext;
         for (int p = 0; p < maxPasses; p++)
         {
+            BeginStage();
             if (IsZero(_curve.AsSpan(0, n)))
             {
                 // A zero curve is a pure copy: the sinc's only non-zero tap is its centre, which is 1.
@@ -274,6 +369,7 @@ public sealed class TrackedReceiver
                 DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave);
             }
 
+            MarkStage(resampleStage);
             _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
@@ -288,11 +384,14 @@ public sealed class TrackedReceiver
             }
 
             bool last = p == maxPasses - 1;
-            if (p >= LeastSymbolPasses - 1 && largest < Settle)
+            bool converged = p >= LeastSymbolPasses - 1 && largest < Settle;
+            if (converged)
             {
                 settled = true;
                 last = true;
             }
+
+            RoundLog?.Add(new RoundOutcome(RoundKind.SymbolPass, attempt, p + 1, largest, converged, 0, true, 0, false, false, 0));
 
             if (last)
             {

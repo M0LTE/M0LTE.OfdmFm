@@ -209,6 +209,15 @@ public sealed partial class Station
     /// <summary>A test's hook, called by a worker just before it runs a job (it may block, to hold the job until the test lets it go).</summary>
     internal Action<JobStart>? JobStarting { get; set; }
 
+    /// <summary>A test's hook, called on the audio thread just after a known burst's receive job has been copied and queued; the argument is the burst's first sample.</summary>
+    internal Action<long>? BurstQueued { get; set; }
+
+    /// <summary>A test's hook, called on the worker just after a burst's receive job has finished (its result stored); the argument is the burst's first sample.</summary>
+    internal Action<long>? ReceiveDone { get; set; }
+
+    /// <summary>A test's hook, called by a worker just after it has run a job to completion (before the next job is taken).</summary>
+    internal Action<JobStart>? JobFinished { get; set; }
+
     /// <summary>
     /// A test's seam: while set, no burst's receive job is taken (header reads still are), so that a verdict can be made to arrive as late as the test likes without any real time passing. Setting it back and calling
     /// <see cref="DeliverResults"/> (or pushing) lets the held receives run, inline or on a worker. Audio thread.
@@ -963,6 +972,7 @@ public sealed partial class Station
                 }
             }
 
+            BurstQueued?.Invoke(r.Start);
             if (droppedSender != 0 && WantsFlow())
             {
                 Flow(TraceText.DroppedBurst(StationName(droppedSender)));
@@ -1021,7 +1031,8 @@ public sealed partial class Station
         WorkerContext context = RentContext();
         try
         {
-            JobStarting?.Invoke(new JobStart(header, header ? candidate.Index : burst!.Start));
+            var jobStart = new JobStart(header, header ? candidate.Index : burst!.Start);
+            JobStarting?.Invoke(jobStart);
             if (header)
             {
                 RunHeaderRead(context, candidate);
@@ -1030,6 +1041,8 @@ public sealed partial class Station
             {
                 RunReceive(context, burst!);
             }
+
+            JobFinished?.Invoke(jobStart);
         }
         catch
         {
@@ -1123,6 +1136,7 @@ public sealed partial class Station
                 r.State = BurstState.Done;
             }
 
+            ReceiveDone?.Invoke(r.Start);
             return;
         }
 
@@ -1182,6 +1196,8 @@ public sealed partial class Station
         {
             r.State = BurstState.Done;
         }
+
+        ReceiveDone?.Invoke(r.Start);
     }
 
     /// <summary>

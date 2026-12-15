@@ -62,8 +62,83 @@ public class ReceiveLatencyBenchmark
 
             Array.Sort(times);
             double airtime = burst.Length / 48000.0;
-            TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, check {result.CheckPassed}, passes {receiver.Passes}: best {times[0]:F0} ms ({times[0] / (airtime * 1000):F3} of airtime), median {times[reps / 2]:F0} ms ({times[reps / 2] / (airtime * 1000):F3}), worst {times[^1]:F0} ms");
+            TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, check {result.CheckPassed}, passes {receiver.Passes}, first check {receiver.FirstCheckStage}: best {times[0]:F0} ms ({times[0] / (airtime * 1000):F3} of airtime), median {times[reps / 2]:F0} ms ({times[reps / 2] / (airtime * 1000):F3}), worst {times[^1]:F0} ms");
+            Stages(c, burst, capture, start, headerBits, payload, airtime, reps);
         }
+    }
+
+    private static void Stages(Case c, TestBurst burst, float[] capture, int start, byte[] headerBits, byte[] payload, double airtime, int reps)
+    {
+        var stageTicks = new long[(int)ReceiveStage.Count];
+        var phaseTicks = new long[8];
+        var staged = new TrackedReceiver
+        {
+            StageTicks = stageTicks,
+            TrackerPhaseTicks = phaseTicks,
+            RoundLog = new List<RoundOutcome>(),
+        };
+        PayloadReceiveResult result = default;
+        for (int i = 0; i < 2; i++)
+        {
+            result = staged.Receive(capture, start, burst.Header, headerBits, payload);
+        }
+
+        Array.Clear(stageTicks);
+        Array.Clear(phaseTicks);
+        long w0 = Stopwatch.GetTimestamp();
+        for (int i = 0; i < reps; i++)
+        {
+            result = staged.Receive(capture, start, burst.Header, headerBits, payload);
+        }
+
+        double wall = Stopwatch.GetElapsedTime(w0).TotalMilliseconds / reps;
+        double scale = 1000.0 / (Stopwatch.Frequency * reps);
+        double ToMs(ReceiveStage s) => stageTicks[(int)s] * scale;
+        TrackedReceiverBenchmark.Say($"[{c.Name}] stages, {reps} receives averaged, check {result.CheckPassed}, passes {staged.Passes} ({staged.SymbolPasses} symbol, {staged.Passes - staged.SymbolPasses} fine), first check {staged.FirstCheckStage}, instrumented wall {wall:F1} ms ({wall / (airtime * 1000):F3} of airtime)");
+        double accounted = 0;
+
+        TrackedReceiverBenchmark.Say("  could run during arrival:");
+        foreach (ReceiveStage s in new[] { ReceiveStage.SymbolResample, ReceiveStage.SymbolTransform, ReceiveStage.SymbolChannelNoise, ReceiveStage.SymbolFollow, ReceiveStage.SymbolDemap, ReceiveStage.SymbolScatter })
+        {
+            double ms = ToMs(s);
+            accounted += ms;
+            TrackedReceiverBenchmark.Say($"    {ReceiveStageInfo.Name(s),-52} {ms,8:F2} ms  {ms / (airtime * 1000),7:F3} of airtime  ({ms / wall,6:P1} of receive)");
+        }
+
+        TrackedReceiverBenchmark.Say("  after the last sample:");
+        foreach (ReceiveStage s in Enum.GetValues<ReceiveStage>())
+        {
+            if (s == ReceiveStage.Count || ReceiveStageInfo.DuringArrival(s))
+            {
+                continue;
+            }
+
+            double ms = ToMs(s);
+            if (ms <= 0)
+            {
+                continue;
+            }
+
+            accounted += ms;
+            TrackedReceiverBenchmark.Say($"    {ReceiveStageInfo.Name(s),-52} {ms,8:F2} ms  {ms / (airtime * 1000),7:F3} of airtime  ({ms / wall,6:P1} of receive)");
+        }
+
+        string[] phaseNames = ["energies and selection", "windowed transforms", "power and bootstrap channel", "grid search", "channel over all blocks (3 rounds)", "delay fit (3 rounds)", "gain (3 rounds)", "rest"];
+        double phases = 0;
+        for (int i = 0; i < phaseTicks.Length; i++)
+        {
+            double ms = phaseTicks[i] * scale;
+            phases += ms;
+        }
+
+        if (phases > 0)
+        {
+            TrackedReceiverBenchmark.Say($"    {"fine round: block tracker (all phases)",-52} {phases,8:F2} ms  {phases / (airtime * 1000),7:F3} of airtime  ({phases / wall,6:P1} of receive)");
+            TrackedReceiverBenchmark.Say("      phases: " + string.Join(", ", phaseNames.Select((n, i) => $"{n} {phaseTicks[i] * scale:F2}")));
+            accounted += phases;
+        }
+
+        TrackedReceiverBenchmark.Say($"  total accounted {accounted:F1} ms ({accounted / (airtime * 1000):F3} of airtime), unaccounted {wall - accounted:F1} ms");
     }
 
     /// <summary>

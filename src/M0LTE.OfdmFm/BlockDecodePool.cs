@@ -14,6 +14,7 @@ internal sealed class BlockDecodeJob
     internal int Next;
     internal int Remaining;
     internal int Failed;
+    internal int Unsatisfied;
     internal int Helpers;
     internal Exception? Fault;
 
@@ -68,9 +69,12 @@ internal static class BlockDecodePool
         int helpers = Math.Min(Math.Min(_helpers, helperLimit), blocks - 1);
         if (helpers <= 0)
         {
-            return code.Decode(soft.AsSpan(0, code.CodedBits), info.AsSpan(0, code.InfoBits), guess.AsSpan(0, code.CodedBits), floats, bytes);
+            bool serialAll = code.DecodeCounted(soft.AsSpan(0, code.CodedBits), info.AsSpan(0, code.InfoBits), guess.AsSpan(0, code.CodedBits), floats, bytes, out int serialUnsatisfied);
+            job.Unsatisfied = serialUnsatisfied;
+            return serialAll;
         }
 
+        job.Unsatisfied = 0;
         EnsureStarted();
         job.Code = code;
         job.Soft = soft;
@@ -155,6 +159,7 @@ internal static class BlockDecodePool
 
                 if (!code.DecodeBlock(i, job.Soft, job.Info, job.Guess, floats, bytes))
                 {
+                    Interlocked.Increment(ref job.Unsatisfied);
                     Interlocked.Exchange(ref job.Failed, 1);
                 }
             }

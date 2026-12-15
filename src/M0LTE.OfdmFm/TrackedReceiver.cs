@@ -100,6 +100,7 @@ public sealed class TrackedReceiver
     private int _streamCaptureFed;
     private int _streamPayloadRoom;
     private int _streamSymbols;
+    private int _streamSymbolsFed;
     private int _streamPayloadWritten;
     private PayloadPass? _heldResultPass;
 
@@ -175,6 +176,12 @@ public sealed class TrackedReceiver
 
     /// <summary>Path measurements run on the underlying receiver since this receiver was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _receiver.MeasureCalls;
+
+    /// <summary>Whether a streaming receive has begun and not been finished or aborted.</summary>
+    internal bool StreamActive => _streamActive;
+
+    /// <summary>Symbol cells fed into the streaming pipeline since <see cref="BeginStream"/>, for tests of the per-step cap.</summary>
+    internal int SymbolsFed => _streamSymbolsFed;
 
     /// <summary>Passes currently idle in the underlying receiver's pool, for tests that abandoned receives return them.</summary>
     internal int PooledPasses => _receiver.PoolCount;
@@ -301,7 +308,7 @@ public sealed class TrackedReceiver
     /// <summary>
     /// Begins a streaming receive of the burst at <paramref name="start"/> in a capture of <paramref name="captureLength"/>
     /// samples: feed the capture in order with <see cref="FeedCapture"/>, advance the symbol-loop pipeline with
-    /// <see cref="StepPipeline"/>, and finish with <see cref="FinishStream"/> once every sample has been fed.
+    /// <see cref="StepPipeline(Random?)"/>, and finish with <see cref="FinishStream"/> once every sample has been fed.
     /// </summary>
     internal void BeginStream(int start, int captureLength, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
     {
@@ -341,6 +348,7 @@ public sealed class TrackedReceiver
         _streamPayloadRoom = payloadRoom;
         _streamPayloadWritten = 0;
         _streamSymbols = need / SymbolSamples;
+        _streamSymbolsFed = 0;
         _allFed = false;
         _streamActive = true;
         _symbolLoopDone = false;
@@ -401,16 +409,28 @@ public sealed class TrackedReceiver
     }
 
     /// <summary>Advances the symbol-loop pipeline by one ready cell; false when nothing is ready (more audio is needed) or the symbol loop is done.</summary>
-    internal bool StepPipeline(Random? schedule = null)
+    internal bool StepPipeline(Random? schedule = null) => StepPipeline(int.MaxValue, schedule);
+
+    /// <summary>
+    /// Advances the symbol-loop pipeline by ready cells, feeding at most <paramref name="maxSymbols"/> symbols before returning;
+    /// false when nothing was ready (more audio is needed) or the symbol loop is done. A bounded step lets a worker yield between
+    /// small pieces of receive work.
+    /// </summary>
+    internal bool StepPipeline(int maxSymbols, Random? schedule = null)
     {
         if (!_streamActive)
         {
             throw new InvalidOperationException("BeginStream first.");
         }
 
+        if (maxSymbols <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxSymbols));
+        }
+
         try
         {
-            return StepPipelineCore(schedule);
+            return StepPipelineCore(maxSymbols, schedule);
         }
         catch
         {
@@ -419,7 +439,7 @@ public sealed class TrackedReceiver
         }
     }
 
-    private bool StepPipelineCore(Random? schedule)
+    private bool StepPipelineCore(int maxSymbols, Random? schedule)
     {
         if (_symbolLoopDone)
         {
@@ -448,7 +468,13 @@ public sealed class TrackedReceiver
             }
         }
 
-        bool did = StepAttempt(schedule);
+        int budget = maxSymbols;
+        bool did = false;
+        while (budget > 0 && StepAttempt(schedule, ref budget))
+        {
+            did = true;
+        }
+
         if (_attemptDone)
         {
             _attemptDone = false;
@@ -594,7 +620,8 @@ public sealed class TrackedReceiver
         }
     }
 
-    private void AbortStream()
+    /// <summary>Abandons a streaming receive, returning every pass it rented to the pool. Safe to call when no stream is active.</summary>
+    internal void AbortStream()
     {
         for (int i = 0; i < _nodes.Length; i++)
         {
@@ -742,7 +769,7 @@ public sealed class TrackedReceiver
         return true;
     }
 
-    private bool StepAttempt(Random? schedule)
+    private bool StepAttempt(Random? schedule, ref int budget)
     {
         TryCreateNextNode();
         int n = _streamSymbols;
@@ -789,7 +816,13 @@ public sealed class TrackedReceiver
             count = schedule.Next(1, count + 1);
         }
 
+        if (count > budget)
+        {
+            count = budget;
+        }
+
         FeedNode(picked, k, count);
+        budget -= count;
         return true;
     }
 
@@ -829,6 +862,7 @@ public sealed class TrackedReceiver
         }
 
         node.Fed += count;
+        _streamSymbolsFed += count;
         ReadOnlySpan<double> sofar = node.Pass.FollowedDelaysSoFar;
         for (int i = node.TauReady; i < sofar.Length; i++)
         {
@@ -867,12 +901,19 @@ public sealed class TrackedReceiver
                 }
             }
 
-            dMax = node.Curve[jLo];
-            for (int j = jLo + 1; j <= jHi; j++)
+            bool any = false;
+            for (int j = jLo; j <= jHi; j++)
             {
-                if (node.Curve[j] > dMax)
+                double value = node.Curve[j];
+                if (double.IsNaN(value))
                 {
-                    dMax = node.Curve[j];
+                    continue;
+                }
+
+                if (!any || value > dMax)
+                {
+                    dMax = value;
+                    any = true;
                 }
             }
         }

@@ -34,7 +34,6 @@ internal sealed class ReceiveRig : IDisposable
     private readonly int _workers;
     private volatile bool _stop;
     private int _inRun;
-    private int _completed;
     private int _parked;
 
     /// <summary>Makes a rig. <paramref name="workers"/> 0 is an inline station; more start that many worker threads. <paramref name="park"/> holds each receive job until released.</summary>
@@ -212,12 +211,6 @@ internal sealed class ReceiveRig : IDisposable
             {
                 while (Station.RunOne())
                 {
-                    if (t_receive)
-                    {
-                        Interlocked.Increment(ref _completed);
-                    }
-
-                    _changed.Release();
                 }
             }
             finally
@@ -228,12 +221,8 @@ internal sealed class ReceiveRig : IDisposable
         }
     }
 
-    [ThreadStatic]
-    private static bool t_receive;
-
     private void OnJobStarting(Station.JobStart job)
     {
-        t_receive = !job.IsHeader;
         if (job.IsHeader || !_park)
         {
             return;
@@ -321,10 +310,9 @@ internal sealed class ReceiveRig : IDisposable
                 _parked--;
             }
 
-            int before = Volatile.Read(ref _completed);
             ReleasedOrder.Add(s);
             gate.Release();
-            while (Volatile.Read(ref _completed) == before)
+            while (Volatile.Read(ref _inRun) != Volatile.Read(ref _parked))
             {
                 if (!_changed.Wait(Safety))
                 {

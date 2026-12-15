@@ -89,25 +89,38 @@ public sealed class PayloadReceiver
     private readonly PayloadPass _main;
     private readonly OpeningMeasurer _opening = new();
     private readonly Stack<PayloadPass> _pool = new();
-    private readonly List<PayloadPass> _passes = new();
     private PayloadPass _current;
     private long[]? _stageTicks;
     private int _measureCalls;
+    private int _createdPasses = 1;
+    private bool _mainLent;
 
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
     {
         _main = new PayloadPass(this);
-        _passes.Add(_main);
         _current = _main;
     }
 
     /// <summary>Makes a separate pass over a burst, with its own buffers, for feeding symbols while another pass is alive.</summary>
     internal PayloadPass CreatePass() => Track(new PayloadPass(this));
 
-    /// <summary>Takes a pass from the receiver's pool, or makes one when the pool is empty, for a symbol-loop pass.</summary>
+    /// <summary>Passes sitting idle in the pool, for tests that check abandoned receives return their passes.</summary>
+    internal int PoolCount => _pool.Count;
+
+    /// <summary>Passes made by this receiver, including the main pass and pooled ones, for the pass-leak tests.</summary>
+    internal int CreatedPasses => _createdPasses;
+
+    /// <summary>Takes a pass for a symbol-loop step: the main pass when it is free (so one-shot uses only it), else a pooled one.</summary>
     internal PayloadPass RentPass()
     {
+        if (!_mainLent)
+        {
+            _mainLent = true;
+            _main.StageTicks = _stageTicks;
+            return _main;
+        }
+
         PayloadPass pass;
         if (_pool.Count > 0)
         {
@@ -116,6 +129,7 @@ public sealed class PayloadReceiver
         else
         {
             pass = Track(new PayloadPass(this));
+            _createdPasses++;
         }
 
         pass.StageTicks = _stageTicks;
@@ -127,7 +141,8 @@ public sealed class PayloadReceiver
     {
         if (ReferenceEquals(pass, _main))
         {
-            throw new InvalidOperationException("The main pass is not pooled.");
+            _mainLent = false;
+            return;
         }
 
         if (ReferenceEquals(_current, pass))
@@ -138,12 +153,14 @@ public sealed class PayloadReceiver
         _pool.Push(pass);
     }
 
+    /// <summary>Whether <paramref name="pass"/> is the receiver's main pass.</summary>
+    internal bool IsMainPass(PayloadPass pass) => ReferenceEquals(pass, _main);
+
     /// <summary>Makes <paramref name="pass"/> the pass whose results the receiver's accessors read.</summary>
     internal void AdoptPass(PayloadPass pass) => _current = pass;
 
     private PayloadPass Track(PayloadPass pass)
     {
-        _passes.Add(pass);
         pass.StageTicks = _stageTicks;
         return pass;
     }
@@ -211,10 +228,7 @@ public sealed class PayloadReceiver
         set
         {
             _stageTicks = value;
-            for (int i = 0; i < _passes.Count; i++)
-            {
-                _passes[i].StageTicks = value;
-            }
+            _main.StageTicks = value;
         }
     }
 

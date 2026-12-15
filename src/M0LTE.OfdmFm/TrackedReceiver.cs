@@ -103,6 +103,9 @@ public sealed class TrackedReceiver
     /// <summary>The first stage at which the last accepted call's check passed: none, symbol loop, symbol loop recovery, symbol loop rerun, or fine round 1 to 3.</summary>
     internal string FirstCheckStage => _firstCheckStage;
 
+    /// <summary>Path measurements run on the underlying receiver since this receiver was made, for tests of the measure-once path.</summary>
+    internal int MeasureCalls => _receiver.MeasureCalls;
+
     private void BeginStage()
     {
         if (_stageTicks is not null)
@@ -295,7 +298,7 @@ public sealed class TrackedReceiver
                 DelayResampler.ResampleCoarse(capture, at, length, _fineTimes.AsSpan(0, m), _trial.AsSpan(0, m), Lead, _wave);
                 MarkStage(ReceiveStage.FineResample);
                 _receiver.StageContext = 2;
-                result = _receiver.Receive(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
+                result = _receiver.ReceiveDeferred(_wave.AsSpan(0, length), Lead, header, headerBits, payload);
                 RecordFineRound(round + 1, m, ptp, true, true, result.CheckPassed, _receiver.LastUnsatisfiedBlocks);
                 _fineTimes.AsSpan(0, m).CopyTo(_knots);
                 _trial.AsSpan(0, m).CopyTo(_along);
@@ -306,6 +309,11 @@ public sealed class TrackedReceiver
                     break;
                 }
             }
+        }
+
+        if (result.CheckPassed)
+        {
+            _receiver.MeasurePending();
         }
 
         _passes = passes;
@@ -395,7 +403,7 @@ public sealed class TrackedReceiver
 
             if (last)
             {
-                result = _receiver.Finish(header, payload);
+                result = _receiver.FinishDeferred(header, payload);
                 for (int i = 0; i < n; i++)
                 {
                     _curve[i] += Capped(tau[i], relaxation, cap);

@@ -613,3 +613,32 @@ namespace M0LTE.OfdmFm
         public long Id { get; init; }
     }
 }
+namespace M0LTE.OfdmFm.Hosting
+{
+    public static class LinkTuner
+    {
+        public const int MostFrames = 32;
+        public static readonly System.TimeSpan BurstCeiling;
+        public static readonly System.TimeSpan BurstOverhead;
+        public static readonly System.TimeSpan FirstContactT1;
+        public static M0LTE.OfdmFm.Hosting.Tuning Compute(M0LTE.OfdmFm.Hosting.LinkView link, int frameBytes) { }
+        public static M0LTE.OfdmFm.Hosting.Tuning Compute(M0LTE.OfdmFm.LinkStateEvent link, int frameBytes) { }
+        public static System.TimeSpan Timer(double replyWaitUpperSeconds, double? backBitsPerSecond, int frameBytes) { }
+    }
+    public readonly struct LinkView : System.IEquatable<M0LTE.OfdmFm.Hosting.LinkView>
+    {
+        public LinkView(bool Located, double? OutBitsPerSecond, double? BackBitsPerSecond, int BurstRoomBytes, double? ReplyWaitUpperSeconds) { }
+        public double? BackBitsPerSecond { get; init; }
+        public int BurstRoomBytes { get; init; }
+        public bool Located { get; init; }
+        public double? OutBitsPerSecond { get; init; }
+        public double? ReplyWaitUpperSeconds { get; init; }
+        public static M0LTE.OfdmFm.Hosting.LinkView From(M0LTE.OfdmFm.LinkStateEvent link) { }
+    }
+    public readonly struct Tuning : System.IEquatable<M0LTE.OfdmFm.Hosting.Tuning>
+    {
+        public Tuning(int K, System.TimeSpan T1V) { }
+        public int K { get; init; }
+        public System.TimeSpan T1V { get; init; }
+    }
+}

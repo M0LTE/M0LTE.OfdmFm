@@ -40,19 +40,51 @@ internal sealed class OpeningTransform
         Check(capture, start, symbols);
         for (int k = 0; k < symbols; k++)
         {
-            ReadOnlySpan<float> body = capture.Slice(start + (k * BurstRenderer.SymbolSamples) + BurstRenderer.CyclicPrefix, BurstRenderer.FftSize);
-            for (int j = 0; j < BurstRenderer.FftSize; j++)
-            {
-                _re[j] = body[j];
-                _im[j] = 0;
-            }
-
-            RealFft.Forward(_re, _im);
-            Array.Copy(_re, BurstRenderer.FirstBin, _outRe, k * BurstRenderer.Carriers, BurstRenderer.Carriers);
-            Array.Copy(_im, BurstRenderer.FirstBin, _outIm, k * BurstRenderer.Carriers, BurstRenderer.Carriers);
+            TransformOne(capture, start + (k * BurstRenderer.SymbolSamples), k);
         }
 
         _symbols = symbols;
+    }
+
+    /// <summary>Prepares the output for <paramref name="symbols"/> symbol rows, to be filled one at a time with <see cref="TransformSymbol"/>.</summary>
+    internal void BeginSymbols(int symbols)
+    {
+        if (symbols < 1 || symbols * BurstRenderer.Carriers > _outRe.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(symbols));
+        }
+
+        _symbols = symbols;
+    }
+
+    /// <summary>Transforms one symbol into its row <paramref name="index"/>: the 2112 samples starting with its cyclic prefix, at <paramref name="start"/> in <paramref name="capture"/>.</summary>
+    internal void TransformSymbol(ReadOnlySpan<float> capture, int start, int index)
+    {
+        if (index < 0 || index >= _symbols)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        if (start < 0 || capture.Length - start < BurstRenderer.SymbolSamples)
+        {
+            throw new ArgumentException("The capture does not hold the symbol.", nameof(capture));
+        }
+
+        TransformOne(capture, start, index);
+    }
+
+    private void TransformOne(ReadOnlySpan<float> capture, int start, int index)
+    {
+        ReadOnlySpan<float> body = capture.Slice(start + BurstRenderer.CyclicPrefix, BurstRenderer.FftSize);
+        for (int j = 0; j < BurstRenderer.FftSize; j++)
+        {
+            _re[j] = body[j];
+            _im[j] = 0;
+        }
+
+        RealFft.Forward(_re, _im);
+        Array.Copy(_re, BurstRenderer.FirstBin, _outRe, index * BurstRenderer.Carriers, BurstRenderer.Carriers);
+        Array.Copy(_im, BurstRenderer.FirstBin, _outIm, index * BurstRenderer.Carriers, BurstRenderer.Carriers);
     }
 
     /// <summary>As <see cref="Transform(ReadOnlySpan{float}, int, int)"/>, with each symbol's transform on the helper pool when helpers are free.</summary>

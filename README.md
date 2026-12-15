@@ -50,7 +50,7 @@ Extracted from [pdn-soundmodem](https://github.com/packet-net/pdn-soundmodem); s
 | `LinkAddress` (1 to 32 opaque bytes, and its 4-byte `Key`), `HostTag`, `SendPriority`, `SendResult`, `*Event` types | The host interface's argument, result and event types. |
 | `Interleaver`, `Constellation`, `Demapper` | The pieces of the chain, usable on their own. |
 
-Version 0.8.0 adds the `M0LTE.OfdmFm.Hosting` namespace: `LinkTuner`, with `LinkView` and `Tuning`, turns what the modem says about a link into its window and acknowledgement timer. The tuner takes one host frame's byte size as an input, so the AX.25 sizes stay with the caller.
+The `M0LTE.OfdmFm.Hosting` namespace has `LinkTuner`, with `LinkView` and `Tuning`, turns what the modem says about a link into its window and acknowledgement timer. The tuner takes one host frame's byte size as an input, so the AX.25 sizes stay with the caller.
 
 ## Build and test
 

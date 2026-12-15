@@ -26,7 +26,7 @@ public class LinkTunerTests
     {
         At(12.5, 12.5, burstRoomBytes: 3574).K.Should().Be(12, "3574 bytes hold 12 frames of 275");
         At(26.1, 26.1, burstRoomBytes: 7456).K.Should().Be(27, "7456 bytes hold 27 frames of 275");
-        At(70.4, 70.4, burstRoomBytes: 44).K.Should().Be(1, "first contact carries less than one frame");
+        At(70.4, 70.4, burstRoomBytes: 44).K.Should().Be(1, "first contact carries less than one full frame");
     }
 
     [Fact]
@@ -130,5 +130,21 @@ public class LinkTunerTests
         }
 
         return Math.Max(0, PayloadCodec.Capacity(format, symbols) - 4 - PayloadCodec.AddressBlockSize(1, false));
+    }
+
+    [Fact]
+    public void The_frame_size_is_the_callers()
+    {
+        LinkTuner.Compute(new LinkView(true, 70400, 70400, 1020, 2.203), 100).K.Should().Be(10, "1020 bytes hold 10 frames of 100 and their two-byte lengths");
+        LinkTuner.Timer(2.0, 1000, 1000).Should().BeGreaterThan(LinkTuner.Timer(2.0, 1000, 100), "at 1 kbit/s a 1002-byte frame outlasts the 2.5 s ceiling, a 102-byte one does not");
+    }
+
+    [Fact]
+    public void A_frame_size_below_one_byte_is_refused()
+    {
+        Action compute = () => LinkTuner.Compute(new LinkView(true, 70400, 70400, 4096, 2.203), 0);
+        Action timer = () => LinkTuner.Timer(2.0, 70400, 0);
+        compute.Should().Throw<ArgumentOutOfRangeException>();
+        timer.Should().Throw<ArgumentOutOfRangeException>();
     }
 }

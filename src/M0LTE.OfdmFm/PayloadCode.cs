@@ -125,7 +125,11 @@ internal sealed class PayloadCode
     /// satisfied, the signs of its soft values (a negative value is a 1) where it was not. <paramref name="floats"/> needs
     /// <see cref="DecodeScratchLength"/> floats and <paramref name="bytes"/> <see cref="ScratchLength"/> bytes.
     /// </summary>
-    public bool Decode(ReadOnlySpan<float> soft, Span<byte> info, Span<byte> codedGuess, Span<float> floats, Span<byte> bytes)
+    public bool Decode(ReadOnlySpan<float> soft, Span<byte> info, Span<byte> codedGuess, Span<float> floats, Span<byte> bytes) =>
+        DecodeCounted(soft, info, codedGuess, floats, bytes, out _);
+
+    /// <summary>As <see cref="Decode(ReadOnlySpan{float}, Span{byte}, Span{byte}, Span{float}, Span{byte})"/>, also returning how many blocks were not satisfied.</summary>
+    internal bool DecodeCounted(ReadOnlySpan<float> soft, Span<byte> info, Span<byte> codedGuess, Span<float> floats, Span<byte> bytes, out int unsatisfied)
     {
         if (soft.Length != CodedBits)
         {
@@ -144,9 +148,15 @@ internal sealed class PayloadCode
         }
 
         bool all = true;
+        unsatisfied = 0;
         for (int i = 0; i < _blocks.Length; i++)
         {
-            all &= DecodeBlock(i, soft, info, codedGuess, floats, bytes);
+            bool ok = DecodeBlock(i, soft, info, codedGuess, floats, bytes);
+            all &= ok;
+            if (!ok)
+            {
+                unsatisfied++;
+            }
         }
 
         return all;

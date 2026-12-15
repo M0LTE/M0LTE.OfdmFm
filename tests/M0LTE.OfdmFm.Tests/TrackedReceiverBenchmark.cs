@@ -64,6 +64,60 @@ public class TrackedReceiverBenchmark
         Say($"block decodes by helper threads during the dump: {BlockDecodePool.HelperBlocks} (helper threads {BlockDecodePool.HelperThreads})");
     }
 
+    /// <summary>
+    /// Writes each receive's per-round outcomes to the file SM_DUMP_ROUNDS names: every symbol pass's largest residual and whether it settled,
+    /// the check after each symbol-loop attempt, every fine round's correction span, check and unsatisfied blocks, and the first stage at which
+    /// the check passed. Set SM_DUMP_FULL=1 to include the synthetic bursts too, as <see cref="Dump_Everything_Received"/> does.
+    /// </summary>
+    [Fact]
+    public void Dump_Round_Outcomes()
+    {
+        string? path = Environment.GetEnvironmentVariable("SM_DUMP_ROUNDS");
+        Assert.SkipWhen(string.IsNullOrEmpty(path), "set SM_DUMP_ROUNDS=<file> to write each receive's per-round outcomes, for comparing or bench capture analysis");
+        var lines = new List<string>();
+        foreach (TrackedCase c in TrackedVectors.Cases.Value)
+        {
+            lines.Add(DescribeRounds(c.Name, c.Capture, c.Start, c.Header, c.HeaderBits));
+        }
+
+        if (Environment.GetEnvironmentVariable("SM_DUMP_FULL") == "1")
+        {
+            foreach ((int format, int symbols, double ppm, double drift, double snr) in new (int, int, double, double, double)[]
+            {
+                (27, 52, 250, 40, 48), (27, 52, -300, -50, 40), (27, 52, 120, 0, 36), (27, 52, 0, 0, 55), (27, 28, 300, 30, 34),
+                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (96, 36, 180, 25, 22), (192, 252, -200, 15, 12), (192, 120, 300, -40, 4),
+                (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
+            })
+            {
+                TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
+                float[] capture = Impair(burst, ppm, drift, snr);
+                var headerBits = new byte[BurstHeaderCodec.HeaderBits];
+                BurstHeaderCodec.Write(burst.Header, headerBits);
+                lines.Add(DescribeRounds($"synthetic format {format} symbols {symbols} ppm {ppm} drift {drift} snr {snr}", capture, Pad + burst.Lead, burst.Header, headerBits));
+            }
+        }
+
+        File.WriteAllLines(path!, lines, System.Text.Encoding.ASCII);
+        Say($"round outcome dump: {lines.Count} cases");
+    }
+
+    private static string DescribeRounds(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
+    {
+        var receiver = new TrackedReceiver { RoundLog = new List<RoundOutcome>() };
+        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        PayloadReceiveResult r = receiver.Receive(capture, start, header, headerBits, payload);
+        string rounds = string.Join(";", (receiver.RoundLog ?? []).Select(FormatRound));
+        return string.Join("|", name, $"accepted={r.Accepted}", $"check={r.CheckPassed}", $"all={r.AllBlocksSatisfied}", $"passes={receiver.Passes}",
+            $"symbolPasses={receiver.SymbolPasses}", $"firstCheck={receiver.FirstCheckStage}", $"rounds={rounds}");
+    }
+
+    private static string FormatRound(RoundOutcome r) => r.Kind switch
+    {
+        RoundKind.SymbolPass => string.Create(CultureInfo.InvariantCulture, $"sym{r.Attempt}p{r.Index}:largestUs={r.LargestResidual * 1e6:R}:settled={r.Settled}"),
+        RoundKind.SymbolLoopCheck => string.Create(CultureInfo.InvariantCulture, $"loop{r.Attempt}:check={r.CheckPassed}:unsatisfied={r.UnsatisfiedBlocks}"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"fine{r.Index}:blocks={r.Blocks}:spanUs={r.CorrectionSpan * 1e6:R}:believed={r.Believed}:checked={r.Checked}:check={r.CheckPassed}:unsatisfied={r.UnsatisfiedBlocks}"),
+    };
+
     private static string Describe(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
         var receiver = new TrackedReceiver();

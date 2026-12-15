@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -165,6 +166,38 @@ public sealed class PayloadReceiver
     private int _known;
     private int _payloadSymbols;
     private int _guarded;
+    private long _stageMark;
+    private int _stageBase = 1;
+
+    /// <summary>When set (by the benchmark or a round dump), each stage of <see cref="Prepare"/> and <see cref="Finish"/> adds its stopwatch ticks to this array at <see cref="ReceiveStage"/> indices plus <see cref="StageContext"/>'s base. Null (the default) times nothing.</summary>
+    internal long[]? StageTicks { get; set; }
+
+    /// <summary>Which receive context the stage ticks go to: 0 symbol loop's first attempt, 1 recovery or its rerun, 2 fine round.</summary>
+    internal int StageContext
+    {
+        set => _stageBase = value switch { 0 => 1, 1 => 13, _ => 26 };
+    }
+
+    /// <summary>The blocks the last decode left unsatisfied.</summary>
+    internal int LastUnsatisfiedBlocks { get; private set; }
+
+    private void StartStage()
+    {
+        if (StageTicks is not null)
+        {
+            _stageMark = Stopwatch.GetTimestamp();
+        }
+    }
+
+    private void MarkStage(int offset)
+    {
+        if (StageTicks is { } ticks)
+        {
+            long now = Stopwatch.GetTimestamp();
+            ticks[_stageBase + offset] += now - _stageMark;
+            _stageMark = now;
+        }
+    }
 
     /// <summary>Makes a receiver, with every buffer for the longest burst.</summary>
     public PayloadReceiver()
@@ -326,6 +359,7 @@ public sealed class PayloadReceiver
         _followed = false;
         _measuredValid = false;
         _guarded = 0;
+        LastUnsatisfiedBlocks = 0;
         if (!Readable(header))
         {
             return false;
@@ -358,12 +392,14 @@ public sealed class PayloadReceiver
         _payloadSymbols = symbols;
 
         // The opening as known symbols, at the format's level gain, and the format's loading.
+        StartStage();
         double gain = Math.Sqrt((double)spec.Carriers / nb);
         BurstGrid.BuildOpening(opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         _loading.AsSpan().Clear();
         _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
 
         _transform.Transform(capture, start, n);
+        MarkStage(0);
         ReadOnlySpan<double> rawRe = _transform.Real;
         ReadOnlySpan<double> rawIm = _transform.Imaginary;
 
@@ -379,7 +415,9 @@ public sealed class PayloadReceiver
             _hinvIm[c] = -_hIm[c] / d;
         }
 
+        MarkStage(1);
         Follow(rawRe, rawIm, spec, known, n);
+        MarkStage(2);
         _followed = true;
         return true;
     }
@@ -394,6 +432,7 @@ public sealed class PayloadReceiver
         int n = known + symbols;
 
         // Equalise the payload symbols and read them: soft values, then the tone guard, then soft values again.
+        StartStage();
         int perSymbol = spec.Carriers * spec.ConstellationBits;
         int coded = symbols * perSymbol;
         for (int s = 0; s < symbols; s++)
@@ -418,6 +457,7 @@ public sealed class PayloadReceiver
         ReadOnlySpan<double> zIm = _zIm.AsSpan(0, symbols * Carriers);
         Span<float> llr = _llr.AsSpan(0, coded);
         Demapper.DemapPayload(zRe, zIm, _noise, _loading, symbols, llr);
+        MarkStage(3);
 
         // The tone guard: carriers whose scatter about the nearest decided points is far above its neighbours' get the variance they show.
         for (int i = 0; i < coded; i++)
@@ -444,6 +484,7 @@ public sealed class PayloadReceiver
             _scatter[c] = sum / symbols;
         }
 
+        MarkStage(4);
         _median8.Apply(_scatter, _scatterMedian);
         int hot = 0;
         for (int c = 0; c < Carriers; c++)
@@ -467,10 +508,13 @@ public sealed class PayloadReceiver
             Demapper.DemapCarriers(zRe, zIm, _noise, _loading, symbols, _isHot, llr);
         }
 
+        MarkStage(5);
+
         // Decode, block by block.
         int infoBits = StandardFormats.InfoBits(header.Format, symbols);
         Span<float> flat = _flat.AsSpan(0, coded);
         _interleaver.Deinterleave<float>(llr, flat);
+        MarkStage(6);
         PayloadCode code = _codes.Get(infoBits, coded);
         EnsureScratch(code);
         Span<byte> info = _info.AsSpan(0, infoBits);
@@ -478,6 +522,8 @@ public sealed class PayloadReceiver
 
         // The code blocks are independent once the soft values are in order: several cores decode them, with the serial decode's result bit for bit.
         bool all = BlockDecodePool.Decode(_blockJob, code, _flat, _info, _guess, _floatScratch, _byteScratch);
+        LastUnsatisfiedBlocks = _blockJob.Unsatisfied;
+        MarkStage(7);
 
         // The best guess at every coded bit, as the carriers a later stage rebuilds the burst from.
         Span<byte> tx = _tx.AsSpan(0, coded);
@@ -487,14 +533,17 @@ public sealed class PayloadReceiver
             Constellation.MapSymbol(tx.Slice(s * perSymbol, perSymbol), _loading, _decidedRe.AsSpan(s * Carriers, Carriers), _decidedIm.AsSpan(s * Carriers, Carriers));
         }
 
+        MarkStage(8);
         _valid = true;
         bool passed = PayloadCodec.TryDecode(info, header.Sender, header.Destination, header.BurstNumber, payload, out int length);
+        MarkStage(9);
         if (passed)
         {
             Measure(spec, code, info, known, n, nb, symbols, perSymbol, coded);
             _measuredValid = true;
         }
 
+        MarkStage(10);
         return new PayloadReceiveResult(true, all, passed, passed ? length : 0, hot);
     }
 

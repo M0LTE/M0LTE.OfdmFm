@@ -188,7 +188,7 @@ public class RetryingHostTurnRoundTests
 
         a.Station.Received += e =>
         {
-            if (e.Protocol == LinkProtocol.Ax25Frame && e.FromKey == SimRig.Address(2).Key)
+            if (e.Protocol == LinkProtocol.Ax25Frame && e.From?.Key == SimRig.Address(2).Key)
             {
                 got = true;
             }
@@ -196,7 +196,7 @@ public class RetryingHostTurnRoundTests
 
         b.Station.Received += e =>
         {
-            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key || e.Datagram.Length == 0)
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.From?.Key != SimRig.Address(1).Key || e.Datagram.Length == 0)
             {
                 return;
             }

@@ -252,7 +252,7 @@ internal static class HostileScenarios
             rig.Run(7);
         }
 
-        int format = a.Transmitted[^1].Event.Format;
+        int format = a.Transmitted[^1].Event.Format!.Value;
         rig.Stations[1].Adaptation.TryGetNeighbour(1, out LinkNeighbour? atB).Should().BeTrue();
         int length = 200;
         while (PayloadCodec.SymbolsFor(format, 4 + PayloadCodec.AddressBlockSize(1, false) + 2 + length) is { } s && s < 24 && length < 20000)
@@ -365,7 +365,7 @@ internal static class HostileScenarios
         rig.Stations[0].Adaptation.TryGetNeighbour(3, out LinkNeighbour? aOfC);
         int? supported = aOfC?.Recommended;
         return new Overheard(
-            measures, rec, first.Format, expected, first.RateBitsPerSecond, rec is { } rr ? StandardFormats.Rate(rr) * 1000.0 : 0, supported is { } sf ? StandardFormats.Rate(sf) * 1000.0 : 0, supported,
+            measures, rec, first.Format!.Value, expected, first.RateBitsPerSecond, rec is { } rr ? StandardFormats.Rate(rr) * 1000.0 : 0, supported is { } sf ? StandardFormats.Rate(sf) * 1000.0 : 0, supported,
             a.Received.Any(x => x.Sender == 3), true, StandardFormats.FirstContact, rig.Channel.Log);
     }
 
@@ -399,7 +399,7 @@ internal static class HostileScenarios
         }
 
         return new Broadcast(
-            gainsDb, decoded, copies, [.. rig.Nodes.Select(n => n.PathReports.Count)], [.. rig.Nodes.Select(n => n.ModemSent.Count)], rig.Nodes[0].NotDecoded.Count, rig.Nodes[0].Transmitted.Count, rig.Nodes[0].Transmitted[0].Event.Format, rig.Channel.Log);
+            gainsDb, decoded, copies, [.. rig.Nodes.Select(n => n.PathReports.Count)], [.. rig.Nodes.Select(n => n.ModemSent.Count)], rig.Nodes[0].NotDecoded.Count, rig.Nodes[0].Transmitted.Count, rig.Nodes[0].Transmitted[0].Event.Format!.Value, rig.Channel.Log);
     }
 
     public static string Describe(Broadcast r) =>

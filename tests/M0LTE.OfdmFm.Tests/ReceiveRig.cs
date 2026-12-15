@@ -55,7 +55,7 @@ internal sealed class ReceiveRig : IDisposable
         Station.Received += e =>
         {
             Datagrams.Add((Station.HearingSender, e.Addressing != Addressing.ToThisStation, e.Datagram.ToArray()));
-            Log.Add(string.Create(CultureInfo.InvariantCulture, $"rx from {Station.HearingSender} key {e.FromKey:X8} proto {e.Protocol:X2} {e.Addressing} for {(e.ForKey is { } k ? k.ToString("X8", CultureInfo.InvariantCulture) : "-")} q {e.QualityDb:R} data {Convert.ToHexString(e.Datagram.Span)}"));
+            Log.Add(string.Create(CultureInfo.InvariantCulture, $"rx from {Station.HearingSender} key {(e.From is { } f ? f.Key.ToString("X8", CultureInfo.InvariantCulture) : "-")} proto {e.Protocol:X2} {e.Addressing} for {(e.For is { } a ? a.Key.ToString("X8", CultureInfo.InvariantCulture) : "-")} q {e.QualityDb?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} data {Convert.ToHexString(e.Datagram.Span)}"));
         };
         Station.PathReport += e => Log.Add(string.Create(CultureInfo.InvariantCulture, $"path {Text(e.Address)} fmt {e.RecommendedFormat?.ToString(CultureInfo.InvariantCulture) ?? "-"} failed {e.Failed}"));
         Station.LinkState += e => Log.Add(string.Create(CultureInfo.InvariantCulture, $"link {Text(e.Address)} located {e.Located} fmt {e.Format?.ToString(CultureInfo.InvariantCulture) ?? "-"} rate {e.RateBitsPerSecond?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} told {e.RecommendedRateBitsPerSecond?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} room {e.DatagramRoom} {e.Knowledge} age {e.AgeSeconds:R} gone {e.Gone}"));

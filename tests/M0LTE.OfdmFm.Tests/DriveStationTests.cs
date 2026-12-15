@@ -75,7 +75,7 @@ public class DriveStationTests
 
         rig.RunTo(239);
         int driveBefore = rig.Stations[1].DriveAdviceFor(1) ?? 0;
-        int rateBefore = rig.Nodes[0].Transmitted[^1].Event.Format;
+        int rateBefore = rig.Nodes[0].Transmitted[^1].Event.Format!.Value;
 
         for (double at = 240; at < 360; at += 3)
         {
@@ -87,7 +87,7 @@ public class DriveStationTests
         rig.Run(30);
         int driveAfter = rig.Stations[1].DriveAdviceFor(1) ?? 0;
         driveAfter.Should().Be(driveBefore, "a level step is not a reason to change the drive");
-        StandardFormats.Rate(rig.Nodes[0].Transmitted[^1].Event.Format).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(rateBefore), "the rate did not fall at the step");
+        StandardFormats.Rate(rig.Nodes[0].Transmitted[^1].Event.Format!.Value).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(rateBefore), "the rate did not fall at the step");
     }
 
     [Fact]

@@ -125,7 +125,7 @@ public class StationExchangeTests
 
         // Unpack the burst as it went on air: a header for everyone, and a payload that is the leading block (empty, for now) and the datagram behind its length, with no prelude in front.
         audio.Should().NotBeNull();
-        FormatOpening opening = StandardFormats.Describe(sent.Format).Opening;
+        FormatOpening opening = StandardFormats.Describe(sent.Format!.Value).Opening;
         BurstCandidate found = BurstFinder.Find(audio, opening).Single();
         var headerReader = new HeaderReader();
         headerReader.TryRead(audio, found.Index, opening, out BurstHeader header).Should().BeTrue();

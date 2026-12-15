@@ -2323,6 +2323,7 @@ public sealed partial class Station
                 HearingSender = sender;
                 double db = MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers);
                 Addressing addressing = mine ? Addressing.ToThisStation : forKey is null ? Addressing.ToEveryone : Addressing.ForAddressNotYetLocated;
+                LinkAddress? forAddress = forKey is uint askedKey ? LinkAddress.FromKey(askedKey) : null;
                 int run = 0;
                 int left = 0;
                 uint fromKey = 0;
@@ -2339,7 +2340,7 @@ public sealed partial class Station
 
                     left--;
                     int offset = (int)Unsafe.ByteOffset(ref MemoryMarshal.GetReference(payload), ref MemoryMarshal.GetReference(datagram));
-                    Received?.Invoke(new ReceivedEvent(job.Payload.AsMemory(offset, datagram.Length), fromKey, protocol, addressing, forKey, db));
+                    Received?.Invoke(new ReceivedEvent(job.Payload.AsMemory(offset, datagram.Length), LinkAddress.FromKey(fromKey), protocol, addressing, forAddress, db));
                 }
             }
 

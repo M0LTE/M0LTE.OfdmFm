@@ -273,7 +273,7 @@ public class MeasuredTurnRoundTests
         };
         b.Station.Received += e =>
         {
-            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key)
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.From?.Key != SimRig.Address(1).Key)
             {
                 return;
             }
@@ -356,7 +356,7 @@ public class MeasuredTurnRoundTests
         int received = 0;
         b.Station.Received += e =>
         {
-            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key)
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.From?.Key != SimRig.Address(1).Key)
             {
                 return;
             }
@@ -514,7 +514,7 @@ public class MeasuredTurnRoundTests
         void ScheduleReply(TransmittedEvent origin, long tag, double delay, bool counted)
         {
             origins[tag] = (origin, counted);
-            double due = origin.TimeOutSeconds + delay + (MeasuredDecode(origin.Format) * origin.AirtimeSeconds);
+            double due = origin.TimeOutSeconds + delay + (MeasuredDecode(origin.Format!.Value) * origin.AirtimeSeconds);
             long at = Math.Max(b.Station.SampleCount, (long)(due * Rate));
             rig.Channel.ScheduleAt(at, () => b.Station.Send(SimRig.Datagram((int)tag, 15), SimRig.Address(1), SimRig.Address(2), LinkProtocol.Ax25Frame, new HostTag(tag), reportWanted: false, priority));
             if (busyFor > 0 && !busySet)
@@ -564,7 +564,7 @@ public class MeasuredTurnRoundTests
 
         b.Station.Received += e =>
         {
-            if (e.Protocol != LinkProtocol.Ax25Frame || e.FromKey != SimRig.Address(1).Key || e.Datagram.Length == 0)
+            if (e.Protocol != LinkProtocol.Ax25Frame || e.From?.Key != SimRig.Address(1).Key || e.Datagram.Length == 0)
             {
                 return;
             }

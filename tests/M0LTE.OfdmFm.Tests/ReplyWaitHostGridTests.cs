@@ -102,7 +102,7 @@ public abstract class ReplyWaitHostGridBase
             long heard = b.Station.SampleCount;
             TransmittedEvent last = a.Transmitted.Last(t => t.Event.TimeOutSeconds * Rate <= heard).Event;
             double since = last.TimeOutSeconds;
-            double decode = MeasuredDecode(last.Format) * last.AirtimeSeconds;
+            double decode = MeasuredDecode(last.Format!.Value) * last.AirtimeSeconds;
             long due = heard + (long)((t2 + decode) * Rate);
             long tag = nextTag++;
             rrSince[tag] = (since, ReplyWait.Upper(last.AirtimeSeconds));

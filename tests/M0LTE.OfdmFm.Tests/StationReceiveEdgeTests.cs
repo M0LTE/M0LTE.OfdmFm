@@ -328,7 +328,7 @@ public class StationReceiveEdgeTests
                 names.Should().BeEmpty("the host has sent to no address, so there is none to tell it about");
             }
 
-            received.Should().ContainSingle().Which.Should().Match<ReceivedEvent>(e => e.Addressing == Addressing.ToThisStation && e.ForKey == null);
+            received.Should().ContainSingle().Which.Should().Match<ReceivedEvent>(e => e.Addressing == Addressing.ToThisStation && e.For == null);
         }
     }
 

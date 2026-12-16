@@ -276,10 +276,26 @@ public sealed partial class Station
     private long _served;
     private int _burstNumber;
 
+    /// <summary>How long after delivering datagrams to the host, with more already queued for the sender, the answer is held for the host to add to them: 250 ms (#106).</summary>
+    internal const int ReplySettleAfterDelivery = 12000;
+
+    /// <summary>How long after the first datagram the host sends in a reply turn the answer is held for the rest of what its stack hands over: 150 ms (#106).</summary>
+    internal const int ReplySettleAfterSend = 7200;
+
+    /// <summary>The sample before which a data burst that goes straight on in a reply turn is not built, so that the host can finish handing over what it wants to send (#106). Valid while <see cref="_settleClear"/> is the channel's current clear stamp.</summary>
+    private long _settleUntil;
+
+    /// <summary>The clear-period stamp the hold belongs to: when the channel has been busy since, the hold has lapsed.</summary>
+    private long _settleClear = -1;
+
+    /// <summary>True once a Send in this turn has set the hold: later Sends of the turn do not move it.</summary>
+    private bool _settleSendSeen;
+
     private void InitialiseSend()
     {
         _onAnswerTimer = OnAnswerTimer;
         _access.Prepare = PrepareBurst;
+        _access.NotBefore = ReplyHoldFor;
         InitialiseReports();
     }
 
@@ -686,7 +702,52 @@ public sealed partial class Station
             Detail(_spokenToReport[number] ? TraceText.GoingStraightOn(StationName(number)) : TraceText.GoingStraightOnAfterData(StationName(number)));
         }
 
+        HoldReply(number, end, now + ReplySettleAfterSend, fromSend: true);
         _access.GoStraightOn();
+    }
+
+    /// <summary>
+    /// Holds the data burst of a reply turn until <paramref name="settle"/>, never past the end of the answer window that began at <paramref name="spokenEnd"/>, so that what the host hands over in one run of its stack
+    /// goes in one burst (#106). The hold belongs to the clear period the channel is in; a new one starts afresh. A Send in the turn sets it once (<paramref name="fromSend"/>).
+    /// </summary>
+    private void HoldReply(int number, long spokenEnd, long settle, bool fromSend)
+    {
+        long clear = _access.ClearSince;
+        if (_settleClear != clear)
+        {
+            _settleClear = clear;
+            _settleUntil = 0;
+            _settleSendSeen = false;
+        }
+
+        if (fromSend)
+        {
+            if (_settleSendSeen)
+            {
+                return;
+            }
+
+            _settleSendSeen = true;
+        }
+
+        long until = Math.Max(_settleUntil, Math.Min(settle, spokenEnd + ChannelAccess.AnswerWindow));
+        if (until > _settleUntil && WantsDetail())
+        {
+            Detail(TraceText.HoldingReply(StationName(number), (until - SampleCount) / (double)SampleRate));
+        }
+
+        _settleUntil = until;
+    }
+
+    /// <summary>The earliest sample the data request may be granted at: the reply hold, while it applies (see <see cref="HoldReply"/>), else 0. No hold for an expedited datagram, for a burst already built, or once the channel has been busy.</summary>
+    private long ReplyHoldFor(ChannelAccess.Request request)
+    {
+        if (!ReferenceEquals(request, _data) || _burst.Built || _expeditedCount > 0 || _settleClear != _access.ClearSince || !_access.StraightOn)
+        {
+            return 0;
+        }
+
+        return _settleUntil;
     }
 
     /// <summary>

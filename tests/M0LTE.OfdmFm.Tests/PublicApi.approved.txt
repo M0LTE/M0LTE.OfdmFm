@@ -416,13 +416,13 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct ReceivedEvent : System.IEquatable<M0LTE.OfdmFm.ReceivedEvent>
     {
-        public ReceivedEvent(System.ReadOnlyMemory<byte> Datagram, uint FromKey, byte Protocol, M0LTE.OfdmFm.Addressing Addressing, uint? ForKey, double QualityDb) { }
+        public ReceivedEvent(System.ReadOnlyMemory<byte> Datagram, M0LTE.OfdmFm.LinkAddress? From, byte Protocol, M0LTE.OfdmFm.Addressing Addressing, M0LTE.OfdmFm.LinkAddress? For, double? QualityDb) { }
         public M0LTE.OfdmFm.Addressing Addressing { get; init; }
         public System.ReadOnlyMemory<byte> Datagram { get; init; }
-        public uint? ForKey { get; init; }
-        public uint FromKey { get; init; }
+        public M0LTE.OfdmFm.LinkAddress? For { get; init; }
+        public M0LTE.OfdmFm.LinkAddress? From { get; init; }
         public byte Protocol { get; init; }
-        public double QualityDb { get; init; }
+        public double? QualityDb { get; init; }
     }
     public readonly struct ReceivingEvent : System.IEquatable<M0LTE.OfdmFm.ReceivingEvent>
     {
@@ -597,11 +597,11 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct TransmittedEvent : System.IEquatable<M0LTE.OfdmFm.TransmittedEvent>
     {
-        public TransmittedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds, double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds) { }
+        public TransmittedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.LinkAddress Address, int Burst, int? Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds, double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds) { }
         public M0LTE.OfdmFm.LinkAddress Address { get; init; }
         public double AirtimeSeconds { get; init; }
         public int Burst { get; init; }
-        public int Format { get; init; }
+        public int? Format { get; init; }
         public double RateBitsPerSecond { get; init; }
         public double ReplyWaitTypicalSeconds { get; init; }
         public double ReplyWaitUpperSeconds { get; init; }

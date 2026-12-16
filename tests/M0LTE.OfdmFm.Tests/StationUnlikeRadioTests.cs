@@ -43,7 +43,7 @@ public class StationUnlikeRadioTests
                     lost.Add(index);
                 }
 
-                if (StandardFormats.Describe(e.Format).TopHz > 3000)
+                if (StandardFormats.Describe(e.Format!.Value).TopHz > 3000)
                 {
                     wide++;
                 }
@@ -51,7 +51,7 @@ public class StationUnlikeRadioTests
                 index++;
             }
 
-            return (from.Transmitted.Count, string.Join(",", lost), wide, from.Transmitted[^1].Event.Format);
+            return (from.Transmitted.Count, string.Join(",", lost), wide, from.Transmitted[^1].Event.Format!.Value);
         }
 
         var toNarrow = Direction(rig.Nodes[0], rig.Nodes[1]);

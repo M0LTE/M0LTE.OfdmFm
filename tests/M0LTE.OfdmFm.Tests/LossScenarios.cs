@@ -280,7 +280,7 @@ internal static class LossScenarios
             var formatByEnd = new Dictionary<long, int>();
             foreach ((long clock, TransmittedEvent e) in n.Transmitted)
             {
-                formatByEnd[clock] = e.Format;
+                formatByEnd[clock] = e.Format!.Value;
             }
 
             int lone = 0;
@@ -335,7 +335,7 @@ internal static class LossScenarios
                 int? previous = null;
                 foreach (IGrouping<long, (long Clock, TransmittedEvent Event)> burst in toAddress.GroupBy(t => t.Clock).OrderBy(g => g.Key))
                 {
-                    int format = burst.First().Event.Format;
+                    int format = burst.First().Event.Format!.Value;
                     if (format == StandardFormats.FirstContact && previous is { } before && before != StandardFormats.FirstContact)
                     {
                         falls++;

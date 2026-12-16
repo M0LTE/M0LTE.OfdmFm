@@ -305,7 +305,7 @@ internal static class UnlikeRadioCase
         {
             if (bursts.Count == 0 || bursts[^1].End != end)
             {
-                bursts.Add((end, e.Format, []));
+                bursts.Add((end, e.Format!.Value, []));
             }
 
             bursts[^1].Tags.Add((int)e.Tag.Value);

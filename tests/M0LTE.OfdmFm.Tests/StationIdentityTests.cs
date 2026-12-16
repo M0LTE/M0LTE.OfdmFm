@@ -140,7 +140,7 @@ public class StationIdentityTests
                 rig.Run(6);
             }
 
-            _settledFormat = rig.Nodes[0].Transmitted[^1].Event.Format;
+            _settledFormat = rig.Nodes[0].Transmitted[^1].Event.Format!.Value;
         }
 
         return _settledFormat;

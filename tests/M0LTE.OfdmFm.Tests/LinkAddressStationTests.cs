@@ -204,7 +204,7 @@ public class LinkAddressStationTests
         rig.Run(14);
         SimReceived first = b.Received.Should().ContainSingle().Subject;
         first.Addressing.Should().Be(Addressing.ForAddressNotYetLocated);
-        first.ForKey.Should().Be(S(2).Key);
+        first.For.Should().Be(LinkAddress.FromKey(S(2).Key));
         first.Sender.Should().Be(1);
         a.Transmitted.Single().Event.Address.Should().Be(S(2));
         a.Transmitted.Single().Event.Format.Should().Be(StandardFormats.FirstContact);
@@ -251,7 +251,7 @@ public class LinkAddressStationTests
         {
             SimReceived got = rig.Nodes[listener].Received.Should().ContainSingle().Subject;
             got.Addressing.Should().Be(Addressing.ToEveryone);
-            got.ForKey.Should().BeNull();
+            got.For.Should().BeNull();
             rig.Stations[listener].LocatedNow(S(1)).Should().Be(1, "a broadcast says where its sender's address lives, like any data burst");
         }
 
@@ -271,7 +271,7 @@ public class LinkAddressStationTests
         rig.Run(14);
         SimReceived atC = c.Received.Should().ContainSingle().Subject;
         atC.Addressing.Should().Be(Addressing.ForAddressNotYetLocated, "the modem does not filter: the host is told the burst was for an address, and which");
-        atC.ForKey.Should().Be(S(2).Key, "the key of S2, so a host that is not S2 can ignore it");
+        atC.For.Should().Be(LinkAddress.FromKey(S(2).Key), "the key of S2, so a host that is not S2 can ignore it");
         atC.Data.Should().Equal(SimRig.Datagram(100, 30));
 
         rig.Send(2, 1, 200).Should().Be(SendResult.Accepted);
@@ -319,7 +319,7 @@ public class LinkAddressStationTests
         rig.Channel.Link(b, a).Gain = 1.0;
         rig.Run(40);
         b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
-        b.Received.Last().ForKey.Should().BeNull("an addressed burst carries no For");
+        b.Received.Last().For.Should().BeNull("an addressed burst carries no For");
         rig.Send(1, 2, 20).Should().Be(SendResult.Accepted);
         rig.Run(14);
         b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
@@ -386,7 +386,7 @@ public class LinkAddressStationTests
         rig.RunTo(90);
 
         b.Received.Select(r => r.Data).Should().BeEquivalentTo(Enumerable.Range(10, 3).Select(t => SimRig.Datagram(t, 40)), o => o.WithStrictOrdering());
-        b.Received.Should().OnlyContain(r => r.Addressing == Addressing.ForAddressNotYetLocated && r.ForKey == S(2).Key);
+        b.Received.Should().OnlyContain(r => r.Addressing == Addressing.ForAddressNotYetLocated && r.For == LinkAddress.FromKey(S(2).Key));
         a.Transmitted.Select(t => t.Event.Tag.Value).Should().Equal(10L, 11L, 12L);
         a.Transmitted.Should().OnlyContain(t => t.Event.Format == StandardFormats.FirstContact);
         a.Dropped.Should().BeEmpty();

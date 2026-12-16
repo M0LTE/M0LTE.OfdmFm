@@ -137,7 +137,7 @@ public class StationReportTests
         SimNode b = rig.Nodes[1];
         int before = a.Transmitted.Count;
         int received = b.Received.Count;
-        int atSettled = a.Transmitted[^1].Event.Format;
+        int atSettled = a.Transmitted[^1].Event.Format!.Value;
         long reportsBefore = Count(b);
         rig.Channel.Link(a, b).Gain *= SimChannel.Db(-10);
         var lost = new List<long>();
@@ -477,7 +477,7 @@ public class StationReportTests
             rig.Run(6);
         }
 
-        int settled = a.Transmitted[^1].Event.Format;
+        int settled = a.Transmitted[^1].Event.Format!.Value;
         rig.Stations[0].Adaptation.TryGetNeighbour(2, out _).Should().BeTrue();
         rig.Channel.Link(a, b).Gain = 0;
         rig.Channel.Link(b, a).Gain = 0;
@@ -489,7 +489,7 @@ public class StationReportTests
             rig.Run(10);
         }
 
-        int[] duringCut = [.. a.Transmitted.Skip(cutStart).Select(t => t.Event.Format)];
+        int[] duringCut = [.. a.Transmitted.Skip(cutStart).Select(t => t.Event.Format!.Value)];
         int locatedAtEndOfCut = rig.Stations[0].LocatedNow(SimRig.Address(2));
         long queriesDuringCut = rig.Stations[0].QueriesSent - queriesBefore;
         rig.Channel.Link(a, b).Gain = 1.0;
@@ -505,7 +505,7 @@ public class StationReportTests
             rig.Run(3);
         }
 
-        int[] afterRestore = [.. a.Transmitted.Skip(restoreAt).Select(t => t.Event.Format)];
+        int[] afterRestore = [.. a.Transmitted.Skip(restoreAt).Select(t => t.Event.Format!.Value)];
         Console.WriteLine($"cut and restored: settled at format {settled} ({Kbit(StandardFormats.Rate(settled) * 1000):F1} kbit/s); queries into the cut {queriesDuringCut}; formats during the cut {string.Join(",", duringCut)}; after restoring {string.Join(",", afterRestore)} ({string.Join(" ", a.Transmitted.Skip(restoreAt).Select(t => Kbit(t.Event.RateBitsPerSecond).ToString("F1", CultureInfo.InvariantCulture)))} kbit/s)");
 
         // A burst that goes unanswered sends a query and leaves the format alone: the format does not fall into the cut. The address stays located, so the datagrams wait for the path rather than going to everyone. The first bursts into the cut go before the station knows it is cut and are lost; the rest wait and are delivered.
@@ -554,7 +554,7 @@ public class StationReportTests
                 rig.Run(0.1);
             }
 
-            format = rig.Nodes[0].Transmitted.Single(t => t.Clock == start + burst.Length).Event.Format;
+            format = rig.Nodes[0].Transmitted.Single(t => t.Clock == start + burst.Length).Event.Format!.Value;
         }
 
         // Pass 2: the same run, with a burst of noise at 26 dB over the wanted signal. With loseHeader the noise covers the opening and the header, so the header is never read and a query follows. Without it the noise covers the header only, the header is read and the payload fails: the failed report answers, no query is owed, and the traffic carries on.
@@ -614,11 +614,11 @@ public class StationReportTests
 
         if (loseHeader)
         {
-            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format.Should().BeGreaterThanOrEqualTo(format, "the query answer may be faster");
+            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format!.Value.Should().BeGreaterThanOrEqualTo(format, "the query answer may be faster");
         }
         else
         {
-            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format.Should().BeLessThanOrEqualTo(format, "the failed report may be slower");
+            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format!.Value.Should().BeLessThanOrEqualTo(format, "the failed report may be slower");
         }
     }
 

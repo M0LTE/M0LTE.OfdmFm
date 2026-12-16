@@ -157,7 +157,7 @@ internal static class LossGroundTruth
                 long from = d.At + BurstRenderer.DefaultLeadSamples;
                 long until = d.At + d.Length;
                 double noiseScale = NoiseScale(rig, y);
-                double need = FormatNeed.MinGain(first.Format) * noiseScale;
+                double need = FormatNeed.MinGain(first.Format!.Value) * noiseScale;
                 bool impulse = y.ImpulseOverlaps(from, until);
                 bool foreign = y.ForeignOverlaps(from, until);
                 LossCause? cause = null;
@@ -185,7 +185,7 @@ internal static class LossGroundTruth
                     }
                 }
 
-                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Start + tx.Length, tx.Length, first.Format, decoded, cause, impulse, foreign, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
+                fates.Add(new BurstFate(x.Index, to, tx.Start, tx.Start + tx.Length, tx.Length, first.Format!.Value, decoded, cause, impulse, foreign, 20 * Math.Log10(d.Gain), 20 * Math.Log10(need)));
             }
         }
 

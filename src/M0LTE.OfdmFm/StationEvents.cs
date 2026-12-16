@@ -7,13 +7,13 @@ namespace M0LTE.OfdmFm;
 /// <param name="Tag">The host's tag on the datagram.</param>
 /// <param name="Address">The link address it was for (<see cref="LinkAddress.Everyone"/> for a datagram sent to everyone).</param>
 /// <param name="Burst">The burst number it went in.</param>
-/// <param name="Format">The standard format it went at.</param>
+/// <param name="Format">The format it went at, an opaque number the modem chooses, or null if it has none.</param>
 /// <param name="RateBitsPerSecond">That format's rate, bit/s.</param>
 /// <param name="AirtimeSeconds">How long the burst was on air.</param>
 /// <param name="TimeOutSeconds">When the burst left the audio device, on the sample clock.</param>
 /// <param name="ReplyWaitTypicalSeconds">The typical reply wait for this burst: from <paramref name="TimeOutSeconds"/> to the first sample of a prompt reply, including the neighbour's decode of this burst. Once the neighbour's turn-round has been measured this is the median of the recent measured excess over the decode estimate, plus this burst's decode estimate, never below the per-format 1.2 constant for this burst; until then it is that constant.</param>
 /// <param name="ReplyWaitUpperSeconds">The upper reply wait for this burst: the same with the longer notice time used when no carrier indication is supplied and the ordinary access wait a reply that misses the first slot pays, or the high of the recent measured excess plus this burst's decode estimate once one has been measured, never below the per-format 1.2 upper constant (3.905 s plus the decode). A retry before an answer leaves the gap an upper bound, never a short one. Never below <paramref name="ReplyWaitTypicalSeconds"/>.</param>
-public readonly record struct TransmittedEvent(HostTag Tag, LinkAddress Address, int Burst, int Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds,
+public readonly record struct TransmittedEvent(HostTag Tag, LinkAddress Address, int Burst, int? Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds,
     double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds);
 
 /// <summary>A datagram that will not go out.</summary>
@@ -30,18 +30,18 @@ public enum Addressing
     /// <summary>To everyone, for no address in particular: a broadcast.</summary>
     ToEveryone = 1,
 
-    /// <summary>To everyone, for one address the sender had not located (<see cref="ReceivedEvent.ForKey"/> is its key). The modem does not filter on it: the datagram may be for one of the host's addresses or for another station's.</summary>
+    /// <summary>To everyone, for one address the sender had not located (<see cref="ReceivedEvent.For"/> is that address, known only by its key). The modem does not filter on it: the datagram may be for one of the host's addresses or for another station's.</summary>
     ForAddressNotYetLocated = 2,
 }
 
 /// <summary>A datagram arrived.</summary>
 /// <param name="Datagram">The datagram.</param>
-/// <param name="FromKey">The key of the link address it was sent from (compare <see cref="LinkAddress.Key"/>), from its run in the burst. A host that can answer by key alone gives it to <see cref="LinkAddress.FromKey"/>.</param>
+/// <param name="From">The link address it was sent from, key-only when only its key is known, or null when the modem does not know one.</param>
 /// <param name="Protocol">Its protocol byte (see <see cref="LinkProtocol"/>). The modem does nothing with it but carry it: a host ignores datagrams of a protocol it does not speak.</param>
 /// <param name="Addressing">How its burst was addressed.</param>
-/// <param name="ForKey">The key of the address a burst for an address not yet located is for (compare <see cref="LinkAddress.Key"/>), else null.</param>
-/// <param name="QualityDb">How well the burst was received, dB.</param>
-public readonly record struct ReceivedEvent(ReadOnlyMemory<byte> Datagram, uint FromKey, byte Protocol, Addressing Addressing, uint? ForKey, double QualityDb);
+/// <param name="For">The address a burst for an address not yet located is for, key-only when only its key is known, else null.</param>
+/// <param name="QualityDb">How well the burst was received, dB, or null when the modem does not measure it.</param>
+public readonly record struct ReceivedEvent(ReadOnlyMemory<byte> Datagram, LinkAddress? From, byte Protocol, Addressing Addressing, LinkAddress? For, double? QualityDb);
 
 /// <summary>
 /// The header of a burst from another station has been read: it is receiving from that neighbour until the stated end of the burst's audio. Raised when the header is read, on the audio thread,

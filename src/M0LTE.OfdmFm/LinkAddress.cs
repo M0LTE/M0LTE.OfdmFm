@@ -35,7 +35,7 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
     }
 
     /// <summary>
-    /// An address known only by its <see cref="Key"/>, as a host has when it answers a datagram whose sender it knows from <see cref="ReceivedEvent.FromKey"/> alone. <see cref="Station.Send"/> and <see cref="Station.Cancel(LinkAddress)"/> take it
+    /// An address known only by its <see cref="Key"/>, as <see cref="ReceivedEvent.From"/> gives the sender of a datagram, so a host can answer it with that address as it stands. <see cref="Station.Send"/> and <see cref="Station.Cancel(LinkAddress)"/> take it
     /// in place of the full address: the station keeps one queue for each key, so it reaches the same place. It has no bytes, and is equal only to another made from the same key (the events a station raises carry the address
     /// that first made the queue, whichever form that was).
     /// </summary>
@@ -74,7 +74,7 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
 
     /// <summary>
     /// The key the address travels as on the air: the payload's own CRC-32 (polynomial 0x04C11DB7, started at all ones, most significant bit first, nothing reflected or inverted) run over the address's bytes,
-    /// each byte most significant bit first. Sent most significant byte first. A host compares it with the For key of a <see cref="ReceivedEvent"/> to tell whether a datagram was meant for one of its addresses.
+    /// each byte most significant bit first. Sent most significant byte first. A host compares it with the key of a <see cref="ReceivedEvent"/>'s For address to tell whether a datagram was meant for one of its addresses.
     /// </summary>
     /// <exception cref="InvalidOperationException">The address is <see cref="Everyone"/> or empty: they have no key.</exception>
     public uint Key

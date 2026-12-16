@@ -75,7 +75,7 @@ public class LinkAddressRunsAndAnswersTests
         runs.Sum(r => r.Count).Should().Be(6, "the counts add up to the datagrams");
 
         // The receiving host gets each datagram with the key and protocol of its run.
-        rig.Nodes[1].Received.Select(r => (r.Data[0], r.FromKey, r.Protocol)).Should().Equal(
+        rig.Nodes[1].Received.Select(r => (r.Data[0], r.From?.Key, r.Protocol)).Should().Equal(
             ((byte)10, x.Key, LinkProtocol.Ip), ((byte)11, x.Key, LinkProtocol.Ip), ((byte)12, x.Key, LinkProtocol.Arp), ((byte)13, y.Key, LinkProtocol.Arp), ((byte)14, y.Key, LinkProtocol.Arp), ((byte)15, x.Key, LinkProtocol.Ip));
     }
 
@@ -101,7 +101,7 @@ public class LinkAddressRunsAndAnswersTests
         // 300 one-byte datagrams from one address: a recorded burst to everyone, built the way a station builds it, is read as 300 datagrams; the run builder starts a second run at 255.
         using var rig = new ReceiveRig(0);
         var seen = new List<(uint Key, byte Protocol)>();
-        rig.Station.Received += e => seen.Add((e.FromKey, e.Protocol));
+        rig.Station.Received += e => seen.Add((e.From!.Value.Key, e.Protocol));
         byte[][] grams = [.. Enumerable.Range(0, 300).Select(i => new[] { (byte)i })];
         var b = new StreamBuilder().Silence(1.2);
         b.Add(TestBurst.Data(7, 0, 31, grams, null, 0, 0, from: [LinkAddress.FromAscii("BIG").Key]));
@@ -130,16 +130,37 @@ public class LinkAddressRunsAndAnswersTests
         rig.Push(b.ToArray(), () => 4800);
         rig.Finish();
 
-        got.Select(e => (e.Datagram.Span[0], e.FromKey, e.Protocol, e.Addressing)).Should().Equal(
+        got.Select(e => (e.Datagram.Span[0], e.From?.Key, e.Protocol, e.Addressing)).Should().Equal(
             ((byte)1, k1, LinkProtocol.Ip, Addressing.ToThisStation),
             ((byte)2, k1, LinkProtocol.Ip, Addressing.ToThisStation),
             ((byte)3, k2, LinkProtocol.NetRom, Addressing.ToThisStation),
             ((byte)4, k1, LinkProtocol.Ax25Frame, Addressing.ToThisStation),
             ((byte)5, k2, LinkProtocol.Arp, Addressing.ForAddressNotYetLocated));
-        got[4].ForKey.Should().Be(LinkAddress.FromAscii("SOMEONE").Key);
-        got[0].ForKey.Should().BeNull();
+        got[4].For.Should().Be(LinkAddress.FromKey(LinkAddress.FromAscii("SOMEONE").Key));
+        got[0].For.Should().BeNull();
         rig.Station.LocatedNow(LinkAddress.FromAscii("ONE")).Should().Be(7);
         rig.Station.LocatedNow(LinkAddress.FromAscii("TWO")).Should().Be(8);
+    }
+
+    [Fact]
+    public void A_Datagram_From_A_Station_Known_Only_By_Its_Key_Arrives_With_A_Key_Only_From()
+    {
+        using var rig = new ReceiveRig(0);
+        var got = new List<ReceivedEvent>();
+        rig.Station.Received += e => got.Add(e with { Datagram = e.Datagram.ToArray() });
+        LinkAddress sender = LinkAddress.FromAscii("SENDER");
+        LinkAddress addressee = LinkAddress.FromAscii("ADDRESSEE");
+        var b = new StreamBuilder().Silence(1.2);
+        b.Add(TestBurst.Data(7, 0, 12, [[1, 1]], null, 1, 12, from: [sender.Key], protocols: [LinkProtocol.Ip], forKey: addressee.Key));
+        b.Silence(2.5).Noise(0.01, 3);
+        rig.Push(b.ToArray(), () => 4800);
+        rig.Finish();
+
+        ReceivedEvent received = got.Should().ContainSingle().Subject;
+        received.From.Should().Be(LinkAddress.FromKey(sender.Key), "the station knows the sender only by its key");
+        received.From!.Value.IsKeyOnly.Should().BeTrue();
+        received.From.Value.Key.Should().Be(sender.Key);
+        received.For.Should().Be(LinkAddress.FromKey(addressee.Key));
     }
 
     [Theory]
@@ -196,16 +217,16 @@ public class LinkAddressRunsAndAnswersTests
         rig.Send(1, 2, 100).Should().Be(SendResult.Accepted);
         rig.Run(14);
         SimReceived first = b.Received.Should().ContainSingle().Subject;
-        first.FromKey.Should().Be(S(1).Key);
+        first.From.Should().Be(LinkAddress.FromKey(S(1).Key));
 
         // B's host knows the sender of that datagram only by its key, and answers to it.
-        LinkAddress sender = LinkAddress.FromKey(first.FromKey);
+        LinkAddress sender = first.From!.Value;
         rig.Stations[1].Send(SimRig.Datagram(200, 30), sender, S(2), LinkProtocol.NoLayer3, new HostTag(200)).Should().Be(SendResult.Accepted);
         rig.Run(14);
 
         SimReceived reply = a.Received.Should().ContainSingle().Subject;
         reply.Addressing.Should().Be(Addressing.ToThisStation, "B had learned where that key lives from the burst's From, so the reply is addressed");
-        reply.FromKey.Should().Be(S(2).Key);
+        reply.From.Should().Be(LinkAddress.FromKey(S(2).Key));
         b.Transmitted.Single().Event.Address.Should().Be(sender);
         rig.Stations[1].LocatedNow(sender).Should().Be(1);
 
@@ -363,7 +384,7 @@ public class LinkAddressRunsAndAnswersTests
         rig.Run(20);
         b.ModemSent.Should().BeEmpty("the reply carried the address, so no announcement was needed");
         rig.Stations[1].ReportsCovered.Should().BeGreaterThan(0);
-        a.Received.Should().ContainSingle().Which.FromKey.Should().Be(S(2).Key);
+        a.Received.Should().ContainSingle().Which.From.Should().Be(LinkAddress.FromKey(S(2).Key));
         rig.Stations[0].LocatedNow(S(2)).Should().Be(2, "learned from the reply's From, as from any burst");
         rig.Stations[1].AnnouncementsOwed.Should().Be(0);
     }
@@ -454,7 +475,7 @@ public class LinkAddressRunsAndAnswersTests
         rig.Push(b.ToArray(), () => 4800);
         rig.Finish();
 
-        got.Select(e => (e.Datagram.Span[0], e.FromKey, e.Protocol)).Should().Equal(((byte)1, real, LinkProtocol.Ip), ((byte)2, real, LinkProtocol.Ip), ((byte)3, real, LinkProtocol.Arp));
+        got.Select(e => (e.Datagram.Span[0], e.From?.Key, e.Protocol)).Should().Equal(((byte)1, real, LinkProtocol.Ip), ((byte)2, real, LinkProtocol.Ip), ((byte)3, real, LinkProtocol.Arp));
         rig.Station.LocatedNow(LinkAddress.FromAscii("ANNOUNCED")).Should().Be(8, "learned from the first announcement at 7, then from the second burst's run at 8: the latest wins");
         rig.Station.LocatedNow(LinkAddress.FromAscii("REAL")).Should().Be(8);
     }

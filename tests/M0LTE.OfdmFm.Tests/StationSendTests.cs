@@ -436,7 +436,7 @@ public class StationSendTests
         a.Send(new byte[12], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: 100);
         rig.RunTo(30);
         // Both datagrams are in burst 0 at format 100: one burst, two Transmitted events.
-        rig.Nodes[0].Transmitted.Select(t => (t.Event.Burst, t.Event.Format)).Should().Equal(new[] { (0, 100), (0, 100) });
+        rig.Nodes[0].Transmitted.Select(t => (t.Event.Burst, t.Event.Format)).Should().Equal(new[] { ((int)0, (int?)100), ((int)0, (int?)100) });
     }
 
     [Fact]

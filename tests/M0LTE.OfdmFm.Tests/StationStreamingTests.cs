@@ -47,7 +47,7 @@ public class StationStreamingTests
         {
             byte[] data = e.Datagram.ToArray();
             datagrams.Add((station.HearingSender, e.Addressing != Addressing.ToThisStation, data));
-            lines.Add(string.Create(CultureInfo.InvariantCulture, $"rx {station.HearingSender} from {e.FromKey:X8} proto {e.Protocol:X2} {e.Addressing} for {(e.ForKey is { } k ? k.ToString("X8", CultureInfo.InvariantCulture) : "-")} q {Bits(e.QualityDb)} data {Convert.ToHexString(data)}"));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"rx {station.HearingSender} from {(e.From is { } f ? f.Key.ToString("X8", CultureInfo.InvariantCulture) : "-")} proto {e.Protocol:X2} {e.Addressing} for {(e.For is { } a ? a.Key.ToString("X8", CultureInfo.InvariantCulture) : "-")} q {(e.QualityDb is { } q ? Bits(q) : "-")} data {Convert.ToHexString(data)}"));
         };
         station.PathReport += e => lines.Add(string.Create(CultureInfo.InvariantCulture, $"path {Convert.ToHexString(e.Address.Bytes)} fmt {e.RecommendedFormat?.ToString(CultureInfo.InvariantCulture) ?? "-"} failed {e.Failed}"));
         station.LinkState += e => lines.Add(string.Create(CultureInfo.InvariantCulture, $"link {Convert.ToHexString(e.Address.Bytes)} located {e.Located} fmt {e.Format?.ToString(CultureInfo.InvariantCulture) ?? "-"} rate {e.RateBitsPerSecond?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} told {e.RecommendedRateBitsPerSecond?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} room {e.DatagramRoom} {e.Knowledge} age {Bits(e.AgeSeconds)} gone {e.Gone}"));

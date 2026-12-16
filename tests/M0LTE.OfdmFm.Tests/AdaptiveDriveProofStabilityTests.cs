@@ -92,7 +92,7 @@ public class AdaptiveDriveProofStabilityTests
             Traffic(rig, 4, 240);
             rig.RunTo(239);
             int driveBefore = rig.Stations[1].DriveAdviceFor(1) ?? 0;
-            int rateBefore = rig.Nodes[0].Transmitted[^1].Event.Format;
+            int rateBefore = rig.Nodes[0].Transmitted[^1].Event.Format!.Value;
 
             // The step itself must not move the drive. Measure it before ten bursts at the new rate can have held, so a
             // later trial gain is not attributed to the step; a rate change resets the ten-burst hold.
@@ -103,7 +103,7 @@ public class AdaptiveDriveProofStabilityTests
             Traffic(rig, 252, 360);
             rig.Run(30);
             int driveAfter = rig.Stations[1].DriveAdviceFor(1) ?? 0;
-            int rateAfter = rig.Nodes[0].Transmitted[^1].Event.Format;
+            int rateAfter = rig.Nodes[0].Transmitted[^1].Event.Format!.Value;
             (int rises, int falls, int bars, _) = rig.Stations[1].DriveHistoryFor(1);
             Say(string.Create(CultureInfo.InvariantCulture, $"DRIVESTEP seed {seed} drive {driveBefore} atstep {driveAtStep} to {driveAfter} lastoffset {rig.Stations[0].LastDriveOffsetTo(2)} rate {StandardFormats.Rate(rateBefore):F2} to {StandardFormats.Rate(rateAfter):F2} kbit/s rises {rises} falls {falls} bars {bars} trials {rig.Stations[0].DriveTrialsTotalTo(2)}"));
             driveAfter.Should().BeGreaterThanOrEqualTo(driveBefore, $"seed {seed}: after the step, a later trial may raise the drive on proof but none may take it back");

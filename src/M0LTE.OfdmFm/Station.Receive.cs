@@ -39,8 +39,7 @@ public sealed partial class Station
     /// <summary>Symbol cells a worker feeds in one streaming receive slice; a bounded step keeps header reads and the audio thread moving.</summary>
     internal const int StreamStepSymbols = 4;
 
-    /// <summary>Most bursts that may stream at once. A streaming burst holds one worker receiver for its whole capture; the bound is the worker threads the station has seen (at most four, the queue bound).</summary>
-    internal const int MaxStreamingBursts = MaxQueuedBursts;
+    private static readonly int DefaultWorkerCount = Math.Clamp(Environment.ProcessorCount - 1, 2, 3);
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Frame = StreamingBurstDetector.TransformSize;
@@ -68,7 +67,12 @@ public sealed partial class Station
     private readonly List<BurstRecord> _jobQueue = [];
     private readonly Stack<WorkerContext> _freeContexts = new();
     private readonly List<BurstRecord> _capturing = [];
-    private readonly HashSet<int> _workerThreads = [];
+    private readonly List<BurstRecord> _streams = [];
+    private readonly HeaderReader _headerReader = new();
+    private readonly float[] _headerScratch = new float[HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
+    private int _workerCount = DefaultWorkerCount;
+    private int _contextsCreated;
+    private int _peakContexts;
     private int _streamingCount;
     private long _streamedBursts;
 
@@ -159,6 +163,7 @@ public sealed partial class Station
         public bool Streaming;
         public bool StreamStarted;
         public bool StreamBusy;
+        public int StreamSlices;
     }
 
     /// <summary>A burst's audio and the room for its result. Pooled: the arrays only grow.</summary>
@@ -194,12 +199,10 @@ public sealed partial class Station
         public WorkerContext? StreamContext;
     }
 
-    /// <summary>What one thread running a job needs. Large, so made on first use and kept.</summary>
+    /// <summary>One receiver and its pass pool. At most <see cref="WorkerCount"/> exist; streams and one-shot jobs rent them and return them.</summary>
     private sealed class WorkerContext
     {
-        public readonly HeaderReader Reader = new();
         public readonly TrackedReceiver Tracked = new();
-        public readonly float[] Scratch = new float[HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
     }
 
     /// <summary>Why a header that read was noted and not acted on.</summary>
@@ -227,7 +230,8 @@ public sealed partial class Station
     /// <summary>A job a worker is about to run, for a test's hook.</summary>
     /// <param name="IsHeader">True for a header read, false for a burst's receive.</param>
     /// <param name="Start">The candidate's index or the burst's first sample.</param>
-    internal readonly record struct JobStart(bool IsHeader, long Start);
+    /// <param name="IsStream">True when it is a streaming receive.</param>
+    internal readonly record struct JobStart(bool IsHeader, long Start, bool IsStream = false);
 
     /// <summary>One call into the adaptation rules, as made, for a test's hook.</summary>
     internal readonly record struct AdaptationCall(bool IsReport, int Sender, int Dest, int Format, bool Decoded, double[] Quality, double Now, double? FootingDb, bool Sudden, LinkReport? TheirReport, int? Capability, LinkReport? Returned, LossClass Loss = LossClass.Unknown);
@@ -338,8 +342,62 @@ public sealed partial class Station
         }
     }
 
+    /// <summary>
+    /// The number of worker threads the host runs for this station, 1 or more. Bounds how many bursts may stream at once and how many
+    /// receiver contexts the worker pool may make (a streaming burst and a one-shot job each hold one). Set it before the first Push; the
+    /// default is 3 on a multi-core host (2 on a small one).
+    /// </summary>
+    public int WorkerCount
+    {
+        get => Volatile.Read(ref _workerCount);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            Volatile.Write(ref _workerCount, value);
+        }
+    }
+
     /// <summary>Test seam: false makes every burst take the one-shot receive path, for comparing the two paths. True by default.</summary>
     internal bool StreamBursts { get; set; } = true;
+
+    /// <summary>Test seam: called on the audio thread where an inline station runs jobs, for a test's synchronised worker thread(s) to take them.</summary>
+    internal Action? WorkerSynchronize { get; set; }
+
+    /// <summary>Test seam: when it returns true for a burst's start, its receive throws after starting so the failure path is exercised.</summary>
+    internal Func<long, bool>? ReceiveFault { get; set; }
+
+    /// <summary>Test seam: called on the worker just before a streaming receive runs its final FinishStream, so a test can hold it there.</summary>
+    internal Action<long>? StreamCompleting { get; set; }
+
+    /// <summary>Test seam: when true, results are applied at a detector frame's end only, as an inline station does, so a foreground worker run can be compared with an inline one sample for sample.</summary>
+    internal bool ApplyResultsAtFrameEnds { get; set; }
+
+    /// <summary>Test seam: when positive, each streaming burst runs at most this many worker slices before being left behind until the seam is cleared.</summary>
+    internal int StreamSliceHold { get; set; }
+
+    /// <summary>Most worker receiver contexts ever made at once, for tests that the pool is bounded by <see cref="WorkerCount"/>.</summary>
+    internal int PeakWorkerContexts
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _peakContexts;
+            }
+        }
+    }
+
+    /// <summary>Worker receiver contexts made so far, for tests of the bound.</summary>
+    internal int WorkerContextsCreated
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _contextsCreated;
+            }
+        }
+    }
 
     /// <summary>Bursts whose streaming receive has been taken by a worker, for tests that prove the streaming path ran.</summary>
     internal long StreamedBursts
@@ -412,24 +470,36 @@ public sealed partial class Station
         {
             lock (_gate)
             {
-                if (_headerPhase == HeaderPhase.Released || _jobQueue.Count > 0)
+                if (_headerPhase == HeaderPhase.Released)
                 {
                     return true;
                 }
 
-                if (_inline || _receivesHeld)
+                if (_inline)
                 {
-                    return false;
+                    return _jobQueue.Count > 0;
                 }
 
-                foreach (BurstRecord r in _bursts)
+                if (_receivesHeld)
                 {
-                    if (r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy)
+                    return _jobQueue.Count > 0;
+                }
+
+                bool freeContext = HasFreeContextLocked();
+                if (_jobQueue.Count > 0 && freeContext)
+                {
+                    return true;
+                }
+
+                foreach (BurstRecord r in _streams)
+                {
+                    if (r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && freeContext)
                     {
                         return true;
                     }
 
-                    if (r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job))
+                    if (r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job)
+                        && (StreamSliceHold <= 0 || r.StreamSlices < StreamSliceHold))
                     {
                         return true;
                     }
@@ -443,8 +513,8 @@ public sealed partial class Station
     /// <summary>
     /// Runs one job or one bounded slice of a streaming receive if work is waiting and returns true; false if none was. A header read is taken before a stream slice, since a read is short and the pause of the threshold estimate waits on it;
     /// receives go oldest first. A streaming receive runs in slices of <see cref="StreamStepSymbols"/> symbols as the audio arrives, so it yields between slices; a one-shot receive cannot be interrupted, so a host should run at least two workers.
-    /// Safe to call from any number of threads at the same time, the audio thread's included between its own calls. Receivers are made on first use and kept on a pool; a stream holds one for its burst, and at most the worker threads the station has seen (up to <see cref="MaxStreamingBursts"/>)
-    /// stream at once; further bursts fall back to the one-shot queue after their end. It raises no event and calls nothing outside the library; its result is applied by the audio thread (see <see cref="DeliverResults"/>).
+    /// Safe to call from any number of threads at the same time, the audio thread's included between its own calls. Receiver contexts come from a pool bounded by <see cref="WorkerCount"/>: a stream holds one for its burst and a one-shot job rents one while it runs, so streams and jobs together never exceed the configured workers; at most <see cref="WorkerCount"/>
+    /// bursts stream at once and further bursts fall back to the one-shot queue after their end. Works oldest burst first across stream slices and queued receives. It raises no event and calls nothing outside the library; its result is applied by the audio thread (see <see cref="DeliverResults"/>).
     /// </summary>
     public bool RunOne() => RunJob();
 
@@ -724,6 +794,10 @@ public sealed partial class Station
                 {
                     RunJob();
                 }
+                else
+                {
+                    WorkerSynchronize?.Invoke();
+                }
 
                 continue;
             }
@@ -737,6 +811,10 @@ public sealed partial class Station
             while (RunJob())
             {
             }
+        }
+        else
+        {
+            WorkerSynchronize?.Invoke();
         }
 
         SettleUnconfirmed();
@@ -952,6 +1030,7 @@ public sealed partial class Station
         record.Streaming = false;
         record.StreamStarted = false;
         record.StreamBusy = false;
+        record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
@@ -1108,6 +1187,55 @@ public sealed partial class Station
         _lastMark = from;
     }
 
+    private bool HasFreeContextLocked() => _freeContexts.Count > 0 || _contextsCreated < WorkerCount;
+
+    private WorkerContext? RentContextLocked()
+    {
+        if (_freeContexts.Count > 0)
+        {
+            return _freeContexts.Pop();
+        }
+
+        if (_contextsCreated >= WorkerCount)
+        {
+            return null;
+        }
+
+        _contextsCreated++;
+        if (_contextsCreated > _peakContexts)
+        {
+            _peakContexts = _contextsCreated;
+        }
+
+        return new WorkerContext();
+    }
+
+    private void AddStreamLocked(BurstRecord r)
+    {
+        int at = 0;
+        while (at < _streams.Count && (Older(_streams[at], r) || _streams[at].Sequence == r.Sequence))
+        {
+            at++;
+        }
+
+        _streams.Insert(at, r);
+    }
+
+    private void RemoveStreamLocked(BurstRecord r)
+    {
+        if (!r.Streaming)
+        {
+            return;
+        }
+
+        _streams.Remove(r);
+        r.Streaming = false;
+        _streamingCount--;
+    }
+
+    private static bool Older(BurstRecord a, BurstRecord b) =>
+        a.Start < b.Start || (a.Start == b.Start && a.Sequence < b.Sequence);
+
     /// <summary>Makes a receive job of each known burst whose last sample (and its pad) is in the ring.</summary>
     private void CompleteBursts()
     {
@@ -1131,9 +1259,8 @@ public sealed partial class Station
                     }
 
                     // No worker took the stream before the burst ended: fall back to the one-shot queued path, as before.
-                    r.Streaming = false;
                     r.StreamBusy = false;
-                    _streamingCount--;
+                    RemoveStreamLocked(r);
                 }
 
                 pendingJob = r.Job;
@@ -1240,7 +1367,7 @@ public sealed partial class Station
 
         lock (_gate)
         {
-            if (_workerThreads.Count == 0 || _streamingCount >= Math.Min(MaxStreamingBursts, _workerThreads.Count))
+            if (_streamingCount >= WorkerCount)
             {
                 return;
             }
@@ -1283,14 +1410,14 @@ public sealed partial class Station
         bool accepted = false;
         lock (_gate)
         {
-            if (StreamBursts && !_inline && !_receivesHeld && _workerThreads.Count > 0
-                && _streamingCount < Math.Min(MaxStreamingBursts, _workerThreads.Count) && r.State == BurstState.Known && !r.Streaming)
+            if (StreamBursts && !_inline && !_receivesHeld && _streamingCount < WorkerCount && r.State == BurstState.Known && !r.Streaming)
             {
                 r.Streaming = true;
                 r.StreamStarted = false;
                 r.StreamBusy = false;
                 r.Job = job;
                 _streamingCount++;
+                AddStreamLocked(r);
                 accepted = true;
             }
         }
@@ -1383,175 +1510,240 @@ public sealed partial class Station
 
     private bool RunJob()
     {
-        BurstRecord? burst = null;
         Candidate candidate = default;
         bool header = false;
-        BurstRecord? streamRecord = null;
-        bool streamStart = false;
+        BurstRecord? queued = null;
+        WorkerContext? queuedContext = null;
+        BurstRecord? stream = null;
         WorkerContext? streamContext = null;
+        bool streamStart = false;
         lock (_gate)
         {
-            if (!_inline && _workerThreads.Add(Environment.CurrentManagedThreadId))
-            {
-                // A new worker thread; the streaming bound follows the workers seen.
-            }
-
             if (_headerPhase == HeaderPhase.Released)
             {
                 _headerPhase = HeaderPhase.Running;
                 candidate = _headerCandidate;
                 header = true;
             }
-            else
+            else if (_inline)
             {
-                if (!_inline && !_receivesHeld)
-                {
-                    for (int i = 0; i < _bursts.Count; i++)
-                    {
-                        BurstRecord r = _bursts[i];
-                        if (r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && r.Job is { } startJob)
-                        {
-                            r.State = BurstState.Running;
-                            r.StreamStarted = true;
-                            r.StreamBusy = true;
-                            startJob.StreamContext = RentContextLocked();
-                            streamRecord = r;
-                            streamContext = startJob.StreamContext;
-                            streamStart = true;
-                            _streamedBursts++;
-                            break;
-                        }
-
-                        if (r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job))
-                        {
-                            r.StreamBusy = true;
-                            streamRecord = r;
-                            streamContext = job.StreamContext;
-                            streamStart = false;
-                            break;
-                        }
-                    }
-                }
-
-                if (streamRecord is null && _jobQueue.Count > 0 && !_receivesHeld)
-                {
-                    burst = _jobQueue[0];
-                    _jobQueue.RemoveAt(0);
-                    burst.State = BurstState.Running;
-                }
-                else if (streamRecord is null)
+                if (_jobQueue.Count == 0 || _receivesHeld)
                 {
                     return false;
                 }
+
+                queued = _jobQueue[0];
+                _jobQueue.RemoveAt(0);
+                queued.State = BurstState.Running;
+                queuedContext = RentContextLocked();
+                if (queuedContext is null)
+                {
+                    queued.State = BurstState.Queued;
+                    _jobQueue.Insert(0, queued);
+                    return false;
+                }
+            }
+            else if (!_receivesHeld)
+            {
+                bool free = HasFreeContextLocked();
+                BurstRecord? queuedHead = _jobQueue.Count > 0 && free ? _jobQueue[0] : null;
+                BurstRecord? best = null;
+                bool bestPending = false;
+                foreach (BurstRecord r in _streams)
+                {
+                    bool pending = r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && free;
+                    bool active = r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job)
+                        && (StreamSliceHold <= 0 || r.StreamSlices < StreamSliceHold);
+                    if (!pending && !active)
+                    {
+                        continue;
+                    }
+
+                    if (best is null || Older(r, best))
+                    {
+                        best = r;
+                        bestPending = pending;
+                    }
+                }
+
+                if (queuedHead is not null && (best is null || Older(queuedHead, best)))
+                {
+                    queued = queuedHead;
+                    _jobQueue.RemoveAt(0);
+                    queued.State = BurstState.Running;
+                    queuedContext = RentContextLocked();
+                    if (queuedContext is null)
+                    {
+                        queued.State = BurstState.Queued;
+                        _jobQueue.Insert(0, queued);
+                        return false;
+                    }
+                }
+                else if (best is not null)
+                {
+                    stream = best;
+                    if (bestPending)
+                    {
+                        stream.State = BurstState.Running;
+                        stream.StreamStarted = true;
+                        stream.StreamBusy = true;
+                        stream.Job!.StreamContext = RentContextLocked();
+                        if (stream.Job.StreamContext is null)
+                        {
+                            stream.State = BurstState.Known;
+                            stream.StreamStarted = false;
+                            stream.StreamBusy = false;
+                            return false;
+                        }
+
+                        streamContext = stream.Job.StreamContext;
+                        streamStart = true;
+                        _streamedBursts++;
+                    }
+                    else
+                    {
+                        stream.StreamBusy = true;
+                        streamContext = stream.Job!.StreamContext;
+                        streamStart = false;
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
             }
         }
 
         if (header)
         {
-            WorkerContext context = RentContext();
-            try
-            {
-                var jobStart = new JobStart(true, candidate.Index);
-                JobStarting?.Invoke(jobStart);
-                RunHeaderRead(context, candidate);
-                JobFinished?.Invoke(jobStart);
-            }
-            catch
-            {
-                // Settle the job as failed so that the audio thread is not left waiting for it, then let the caller see the fault.
-                lock (_gate)
-                {
-                    _headerStatus = HeaderStatus.Unreadable;
-                    _headerPhase = HeaderPhase.Done;
-                }
-
-                throw;
-            }
-            finally
-            {
-                lock (_gate)
-                {
-                    _freeContexts.Push(context);
-                }
-            }
-
-            return true;
+            return RunHeaderJob(candidate);
         }
 
-        if (burst is not null)
+        if (queued is not null)
         {
-            WorkerContext context = RentContext();
-            try
-            {
-                var jobStart = new JobStart(false, burst.Start);
-                JobStarting?.Invoke(jobStart);
-                RunReceive(context, burst);
-                JobFinished?.Invoke(jobStart);
-            }
-            catch
-            {
-                lock (_gate)
-                {
-                    burst.Job!.Decoded = false;
-                    burst.Job.HasQuality = false;
-                    burst.State = BurstState.Done;
-                }
-
-                throw;
-            }
-            finally
-            {
-                lock (_gate)
-                {
-                    _freeContexts.Push(context);
-                }
-            }
-
-            return true;
+            return RunQueuedJob(queued, queuedContext!);
         }
 
-        BurstRecord stream = streamRecord!;
-        BurstJob streamJob = stream.Job!;
-        WorkerContext streamCtx = streamContext!;
-        long streamStartSample = stream.Start;
+        return RunStreamJob(stream!, streamStart, streamContext!);
+    }
+
+    private bool RunHeaderJob(Candidate candidate)
+    {
         try
         {
-            var jobStart = new JobStart(false, streamStartSample);
+            var jobStart = new JobStart(true, candidate.Index);
+            JobStarting?.Invoke(jobStart);
+            RunHeaderRead(candidate);
+            JobFinished?.Invoke(jobStart);
+        }
+        catch
+        {
+            // Settle the job as failed so that the audio thread is not left waiting for it, then let the caller see the fault.
+            lock (_gate)
+            {
+                _headerStatus = HeaderStatus.Unreadable;
+                _headerPhase = HeaderPhase.Done;
+            }
+
+            throw;
+        }
+
+        return true;
+    }
+
+    private bool RunQueuedJob(BurstRecord burst, WorkerContext context)
+    {
+        try
+        {
+            var jobStart = new JobStart(false, burst.Start);
+            JobStarting?.Invoke(jobStart);
+            RunReceive(context, burst);
+            JobFinished?.Invoke(jobStart);
+        }
+        catch
+        {
+            lock (_gate)
+            {
+                burst.Job!.Decoded = false;
+                burst.Job.HasQuality = false;
+                burst.State = BurstState.Done;
+            }
+
+            throw;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _freeContexts.Push(context);
+            }
+        }
+
+        return true;
+    }
+
+    private bool RunStreamJob(BurstRecord stream, bool streamStart, WorkerContext context)
+    {
+        BurstJob job = stream.Job!;
+        long streamStartSample = stream.Start;
+        StreamSliceResult slice;
+        try
+        {
+            var jobStart = new JobStart(false, streamStartSample, IsStream: true);
             if (streamStart)
             {
                 JobStarting?.Invoke(jobStart);
             }
 
-            StreamSliceResult slice = AdvanceStream(stream, streamJob, streamCtx);
+            slice = AdvanceStream(stream, job, context);
             if (slice.Finished)
             {
                 JobFinished?.Invoke(jobStart);
                 return true;
             }
-
-            lock (_gate)
-            {
-                stream.StreamBusy = false;
-            }
-
-            return slice.Progressed;
         }
         catch
         {
-            FailStream(stream, streamJob, streamCtx);
+            FailStream(stream, job, context);
             throw;
         }
-    }
 
-    private WorkerContext RentContext()
-    {
         lock (_gate)
         {
-            return RentContextLocked();
+            stream.StreamBusy = false;
+            stream.StreamSlices++;
         }
-    }
 
-    private WorkerContext RentContextLocked() => _freeContexts.Count > 0 ? _freeContexts.Pop() : new WorkerContext();
+        if (slice.Progressed)
+        {
+            return true;
+        }
+
+        BurstRecord? queued = null;
+        WorkerContext? queuedContext = null;
+        lock (_gate)
+        {
+            if (!_inline && !_receivesHeld && _jobQueue.Count > 0 && HasFreeContextLocked())
+            {
+                queued = _jobQueue[0];
+                _jobQueue.RemoveAt(0);
+                queued.State = BurstState.Running;
+                queuedContext = RentContextLocked();
+                if (queuedContext is null)
+                {
+                    queued.State = BurstState.Queued;
+                    _jobQueue.Insert(0, queued);
+                    return false;
+                }
+            }
+        }
+
+        return queued is null ? false : RunQueuedJob(queued, queuedContext!);
+    }
 
     private StreamSliceResult AdvanceStream(BurstRecord r, BurstJob job, WorkerContext context)
     {
@@ -1586,6 +1778,12 @@ public sealed partial class Station
             bool complete = Volatile.Read(ref job.CaptureComplete) != 0;
             if (complete && fed >= job.Length && !stepped)
             {
+                if (ReceiveFault?.Invoke(r.Start) == true)
+                {
+                    throw new InvalidOperationException("Injected receive fault.");
+                }
+
+                StreamCompleting?.Invoke(r.Start);
                 PayloadReceiveResult result = context.Tracked.FinishStream(job.Payload);
                 StoreReceiveResult(r, job, context, job.Samples.AsSpan(0, job.Length), result);
                 CompleteStream(r, job, context);
@@ -1608,12 +1806,7 @@ public sealed partial class Station
             Volatile.Write(ref job.StreamFinished, 1);
             job.StreamContext = null;
             r.StreamBusy = false;
-            if (r.Streaming)
-            {
-                r.Streaming = false;
-                _streamingCount--;
-            }
-
+            RemoveStreamLocked(r);
             r.State = BurstState.Done;
             _freeContexts.Push(context);
         }
@@ -1629,12 +1822,7 @@ public sealed partial class Station
             job.StreamContext = null;
             Volatile.Write(ref job.Abandoned, 1);
             Volatile.Write(ref job.StreamFinished, 1);
-            if (r.Streaming)
-            {
-                r.Streaming = false;
-                _streamingCount--;
-            }
-
+            RemoveStreamLocked(r);
             r.StreamBusy = false;
             r.State = BurstState.Done;
             if (owned)
@@ -1669,11 +1857,7 @@ public sealed partial class Station
             }
 
             r.StreamBusy = false;
-            if (r.Streaming)
-            {
-                r.Streaming = false;
-                _streamingCount--;
-            }
+            RemoveStreamLocked(r);
         }
 
         if (context is not null)
@@ -1688,19 +1872,19 @@ public sealed partial class Station
         RemoveCapturing(r);
     }
 
-    private void RunHeaderRead(WorkerContext context, Candidate c)
+    private void RunHeaderRead(Candidate c)
     {
         int n = HeaderReader.OpeningSamples(c.Opening);
         HeaderStatus status;
         BurstHeader read = default;
-        if (!TryRingCopy(c.Index, context.Scratch.AsSpan(0, n)))
+        if (!TryRingCopy(c.Index, _headerScratch.AsSpan(0, n)))
         {
             status = HeaderStatus.Lost;
         }
         else
         {
             Interlocked.Increment(ref _headerReads);
-            status = context.Reader.TryRead(context.Scratch, 0, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            status = _headerReader.TryRead(_headerScratch, 0, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
         }
 
         lock (_gate)
@@ -1709,7 +1893,7 @@ public sealed partial class Station
             _headerRead = read;
             if (status == HeaderStatus.Read)
             {
-                context.Reader.Bits[..HeaderBitCount].CopyTo(_headerBits);
+                _headerReader.Bits[..HeaderBitCount].CopyTo(_headerBits);
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -1738,6 +1922,11 @@ public sealed partial class Station
 
             ReceiveDone?.Invoke(r.Start);
             return;
+        }
+
+        if (ReceiveFault?.Invoke(r.Start) == true)
+        {
+            throw new InvalidOperationException("Injected receive fault.");
         }
 
         PayloadReceiveResult result;
@@ -1840,9 +2029,9 @@ public sealed partial class Station
 
     private void ApplyReadyResults()
     {
-        if (_inline && SampleCount != _boundary)
+        if ((_inline || ApplyResultsAtFrameEnds) && SampleCount != _boundary)
         {
-            // An inline station applies its results at a frame's end only, so that the same audio gives the same events at the same samples however it is cut into blocks (a station with workers applies them as they come).
+            // An inline station (and a test's frame-end comparison run) applies its results at a frame's end only, so that the same audio gives the same events at the same samples however it is cut into blocks (a station with workers applies them as they come).
             return;
         }
 
@@ -1950,11 +2139,7 @@ public sealed partial class Station
                         {
                             streamContext = job.StreamContext;
                             job.StreamContext = null;
-                            if (r.Streaming)
-                            {
-                                r.Streaming = false;
-                                _streamingCount--;
-                            }
+                            RemoveStreamLocked(r);
                         }
 
                         if (streamContext is not null)
@@ -1970,12 +2155,11 @@ public sealed partial class Station
                         ReturnJob(job);
                         r.Job = null;
                     }
-                    else if (r.Streaming)
+                    else
                     {
                         lock (_gate)
                         {
-                            r.Streaming = false;
-                            _streamingCount--;
+                            RemoveStreamLocked(r);
                         }
 
                         RemoveCapturing(r);

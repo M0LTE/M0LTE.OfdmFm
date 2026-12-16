@@ -3,8 +3,12 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>Several inline stations, numbered 1 up and named "S1", "S2" and so on, on one <see cref="SimChannel"/>, each given the address of every other, as if a conversation had located them (or as <c>locates</c> says: station i has station j's address located when it returns true), all pairs connected. Each is given its identity unless <c>identified</c> says false for its number.</summary>
-internal sealed class SimRig
+internal sealed class SimRig : IDisposable
 {
+    private readonly List<SyncedWorkers> _synced = [];
+
+    private static int StreamingWorkers => int.TryParse(Environment.GetEnvironmentVariable("SM_STREAM_WORKERS"), out int w) && w > 0 ? w : 0;
+
     /// <summary>The first-contact format's rate, bit/s.</summary>
     public static readonly double FirstContactRate = StandardFormats.Rate(StandardFormats.FirstContact) * 1000.0;
 
@@ -16,9 +20,17 @@ internal sealed class SimRig
             // The seam fixes each station's number (its index unless <numbers> says) and id, so that the scenarios keep their flows; <randomNumbers> makes the stations take their own, as a host's would.
             var random = new Random((seed * 100) + i);
             Randoms.Add(random);
+            int streamWorkers = StreamingWorkers;
             Station s = randomNumbers
-                ? new(random, runJobsInline: true)
-                : new(numbers?[i - 1] ?? i, ids?[i - 1] ?? (0xC0DE0000u | (uint)(numbers?[i - 1] ?? i)), random, runJobsInline: true);
+                ? new(random, runJobsInline: streamWorkers == 0)
+                : new(numbers?[i - 1] ?? i, ids?[i - 1] ?? (0xC0DE0000u | (uint)(numbers?[i - 1] ?? i)), random, runJobsInline: streamWorkers == 0);
+            if (streamWorkers > 0)
+            {
+                s.WorkerCount = streamWorkers;
+                s.StreamBursts = true;
+                s.ApplyResultsAtFrameEnds = true;
+                _synced.Add(new SyncedWorkers(s, streamWorkers));
+            }
             s.DriveEnabled = drive;
             if (occupiedBandwidthKhz is double cap)
             {
@@ -96,6 +108,16 @@ internal sealed class SimRig
 
     /// <summary>Runs until the clock reads <paramref name="seconds"/>.</summary>
     public void RunTo(double seconds) => Channel.Run((long)(seconds * 48000));
+
+    public void Dispose()
+    {
+        foreach (SyncedWorkers synced in _synced)
+        {
+            synced.Dispose();
+        }
+
+        _synced.Clear();
+    }
 
     /// <summary>A datagram of <paramref name="length"/> bytes whose content depends on <paramref name="tag"/>.</summary>
     public static byte[] Datagram(int tag, int length) => TestBurst.Datagram(tag, length);

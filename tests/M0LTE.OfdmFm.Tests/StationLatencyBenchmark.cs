@@ -35,7 +35,9 @@ public class StationLatencyBenchmark
         double DoneToRaisedWallMs,
         double EndToRaisedWallMs,
         bool Datagram,
-        bool Streamed);
+        bool Streamed,
+        double CpuReceptionMs,
+        double CpuReceptionCores);
 
     private sealed class ReplayState : IDisposable
     {
@@ -92,6 +94,8 @@ public class StationLatencyBenchmark
             TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}, {(streamed ? "streamed" : "one-shot")}: median over {reps} replays");
             TrackedReceiverBenchmark.Say($"  last sample to receive done {Med(m => m.EndToDoneWallMs):F1} ms wall; done to applied {Med(m => m.DoneToRaisedWallMs):F1} ms wall");
             TrackedReceiverBenchmark.Say($"  last sample to applied {Med(m => m.EndToRaisedWallMs):F1} ms wall ({Med(m => m.EndToRaisedWallMs) / (airtime * 1000):F3} of airtime)");
+            double cores = Med(m => m.CpuReceptionCores);
+            TrackedReceiverBenchmark.Say($"  CPU during reception {Med(m => m.CpuReceptionMs):F0} ms CPU over the arriving capture, {cores:F2} cores ({cores * 100.0:F0}% of one core, {cores / Environment.ProcessorCount * 100.0:F0}% of {Environment.ProcessorCount} cores)");
         }
     }
 
@@ -100,6 +104,7 @@ public class StationLatencyBenchmark
         long endSample = start + PayloadReceiver.SamplesNeeded(burst.Header);
         var station = new Station(1, new Random(1), runJobsInline: false).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        SetWorkerCount(station, workers);
         using var wake = new SemaphoreSlim(0);
         station.WorkAvailable += () => wake.Release();
         using var state = new ReplayState();
@@ -188,8 +193,12 @@ public class StationLatencyBenchmark
 
         var silence = new float[Block];
         int at = 0;
-        long tEnd = 0;
+        bool endStamped = false;
         long origin = Stopwatch.GetTimestamp();
+        double endAtTicks = origin + (endSample * (double)Stopwatch.Frequency / 48000.0);
+        var process = Process.GetCurrentProcess();
+        double cpuStart = process.TotalProcessorTime.TotalSeconds;
+        double cpuEnd = 0;
         while (!state.Raised)
         {
             if (Stopwatch.GetElapsedTime(origin).TotalSeconds > 300)
@@ -216,9 +225,10 @@ public class StationLatencyBenchmark
             }
 
             station.Push(piece);
-            if (tEnd == 0 && at >= endSample)
+            if (!endStamped && at >= endSample)
             {
-                tEnd = Stopwatch.GetTimestamp();
+                endStamped = true;
+                cpuEnd = process.TotalProcessorTime.TotalSeconds;
             }
 
             PumpHeaders(station, state);
@@ -239,7 +249,7 @@ public class StationLatencyBenchmark
             }
         }
 
-        if (tEnd == 0)
+        if (!endStamped)
         {
             throw new TimeoutException("The station replay did not reach the burst's last sample.");
         }
@@ -255,14 +265,30 @@ public class StationLatencyBenchmark
             t.Join(TimeSpan.FromSeconds(30));
         }
 
-        double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
-        bool streamed = station.StreamedBursts > 0;
+        double ToMs(double ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        bool streamed = WasStreamed(station);
+        double receptionWallMs = (endAtTicks - origin) * 1000.0 / Stopwatch.Frequency;
+        double cpuMs = (cpuEnd - cpuStart) * 1000.0;
+        double cores = receptionWallMs > 0 ? cpuMs / receptionWallMs : 0;
         return new Milestones(
-            ToMs(state.TDone - tEnd),
+            ToMs(state.TDone - endAtTicks),
             ToMs(state.TRaised - state.TDone),
-            ToMs(state.TRaised - tEnd),
+            ToMs(state.TRaised - endAtTicks),
             state.Datagram,
-            streamed);
+            streamed,
+            cpuMs,
+            cores);
+    }
+
+    private static void SetWorkerCount(Station station, int workers)
+    {
+        typeof(Station).GetProperty("WorkerCount")?.SetValue(station, workers);
+    }
+
+    private static bool WasStreamed(Station station)
+    {
+        var property = typeof(Station).GetProperty("StreamedBursts", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        return property?.GetValue(station) is long count && count > 0;
     }
 
     private static void Pace(long origin, long sample)

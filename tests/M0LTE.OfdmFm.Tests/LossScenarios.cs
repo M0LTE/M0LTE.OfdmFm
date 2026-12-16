@@ -209,7 +209,7 @@ internal static class LossScenarios
     /// <summary>Runs one scenario at one seed.</summary>
     public static LossRun Run(LossSpec spec, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false)
     {
-        SimRig rig = HostileScenarios.Make(spec.Stations, seed, HostileScenarios.Default, false, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
+        using SimRig rig = HostileScenarios.Make(spec.Stations, seed, HostileScenarios.Default, false, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         rig.Channel.RecordDeliveries = true;
         if (occupiedBandwidthKhz is not null)
         {

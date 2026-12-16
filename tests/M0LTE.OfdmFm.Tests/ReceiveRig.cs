@@ -34,6 +34,7 @@ internal sealed class ReceiveRig : IDisposable
     private readonly int _workers;
     private volatile bool _stop;
     private int _inRun;
+    private int _completed;
     private int _parked;
 
     /// <summary>Makes a rig. <paramref name="workers"/> 0 is an inline station; more start that many worker threads. <paramref name="park"/> holds each receive job until released.</summary>
@@ -42,6 +43,10 @@ internal sealed class ReceiveRig : IDisposable
         _workers = workers;
         _park = park && workers > 0;
         Station = new Station(number, new Random(5), runJobsInline: workers == 0).WithIdentity("M0LTE");
+        if (workers > 0)
+        {
+            Station.WorkerCount = workers;
+        }
 
         // A listening station: the carrier indication is held set, so the channel is never free and the station never keys. Step 6 sends lone reports, and a station that sent them would call the rules (ReportFor, Choose)
         // in ways the tests that replay the recorded calls by hand do not know of.
@@ -62,6 +67,12 @@ internal sealed class ReceiveRig : IDisposable
         {
             Station.WorkAvailable += () => _wake.Release();
             Station.JobStarting = OnJobStarting;
+            Station.StreamCompleting = OnStreamCompleting;
+            Station.ReceiveDone = _ =>
+            {
+                Interlocked.Increment(ref _completed);
+                _changed.Release();
+            };
 
             for (int i = 0; i < workers; i++)
             {
@@ -223,15 +234,30 @@ internal sealed class ReceiveRig : IDisposable
 
     private void OnJobStarting(Station.JobStart job)
     {
-        if (job.IsHeader || !_park)
+        if (job.IsHeader || job.IsStream || !_park)
         {
             return;
         }
 
+        Park(job.Start);
+    }
+
+    private void OnStreamCompleting(long start)
+    {
+        if (!_park)
+        {
+            return;
+        }
+
+        Park(start);
+    }
+
+    private void Park(long start)
+    {
         var gate = new SemaphoreSlim(0);
         lock (_parkLock)
         {
-            _parkedGates[job.Start] = gate;
+            _parkedGates[start] = gate;
             _parked++;
         }
 
@@ -310,9 +336,10 @@ internal sealed class ReceiveRig : IDisposable
                 _parked--;
             }
 
+            int before = Volatile.Read(ref _completed);
             ReleasedOrder.Add(s);
             gate.Release();
-            while (Volatile.Read(ref _inRun) != Volatile.Read(ref _parked))
+            while (Volatile.Read(ref _completed) == before)
             {
                 if (!_changed.Wait(Safety))
                 {

@@ -7,6 +7,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// Station-level proof that streaming bursts as they arrive gives the same datagrams and reported figures as the one-shot path, on a fake
 /// clock with realistic audio block sizes, and that stream slots and pass pools stay bounded across bursts that finish, fall back or drop.
 /// </summary>
+[Collection("Station streaming")]
 public class StationStreamingTests
 {
     private sealed record RunLog(List<string> Lines, List<(int Sender, bool Everyone, byte[] Data)> Datagrams, long Streamed, long Applied, long Dropped, long Lost);
@@ -37,6 +38,7 @@ public class StationStreamingTests
     {
         var station = new Station(1, new Random(5)).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        station.WorkerCount = 1;
         station.StreamBursts = streaming;
         var lines = new List<string>();
         var datagrams = new List<(int Sender, bool Everyone, byte[] Data)>();
@@ -174,6 +176,7 @@ public class StationStreamingTests
 
         var station = new Station(1, new Random(5)).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        station.WorkerCount = 1;
         var starts = new List<Station.JobStart>();
         station.JobStarting = job => starts.Add(job);
         int at = 0;
@@ -244,6 +247,7 @@ public class StationStreamingTests
         float[] samples = b.ToArray();
         var station = new Station(1, new Random(5)).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        station.WorkerCount = 1;
         int at = 0;
         while (at < samples.Length)
         {
@@ -259,8 +263,9 @@ public class StationStreamingTests
         }
 
         station.BurstsDropped.Should().Be(count - 4);
+        station.BurstsQueued.Should().Be(Station.MaxQueuedBursts);
         station.StreamsInProgress.Should().Be(0, "every pending stream fell back when its burst ended");
-        station.IdleReceiverPassesCreated.Should().Be(1, "only the receiver's main pass exists; no streaming pass was rented for a burst dropped from the queue");
+        station.IdleReceiverPassesCreated.Should().Be(0, "no receiver context was made for a burst that never streamed");
         station.IdleReceiverPooledPasses.Should().Be(0);
         Drain(station);
         station.StreamsInProgress.Should().Be(0);
@@ -282,6 +287,7 @@ public class StationStreamingTests
         float[] samples = b.ToArray();
         var station = new Station(1, new Random(5)).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        station.WorkerCount = 1;
         station.StreamBursts = true;
         int at = 0;
         int warmCreated = -1;

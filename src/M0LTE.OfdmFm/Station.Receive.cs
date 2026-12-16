@@ -2316,6 +2316,8 @@ public sealed partial class Station
                             Detail(TraceText.GoingStraightOnAfterData(StationName(sender)));
                         }
 
+                        // What is queued is not built before the host has had the time to add to it (#106): the burst's datagrams were only just handed over, and its stack answers a little later.
+                        HoldReply(sender, r.End, SampleCount + ReplySettleAfterDelivery, fromSend: false);
                         _access.GoStraightOn();
                     }
                 }
@@ -2460,6 +2462,7 @@ public sealed partial class Station
                 Detail(TraceText.GoingStraightOn(StationName(h.Sender)));
             }
 
+            HoldReply(h.Sender, r.End, SampleCount + ReplySettleAfterDelivery, fromSend: false);
             _access.GoStraightOn();
         }
 

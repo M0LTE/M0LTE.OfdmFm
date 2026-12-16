@@ -399,6 +399,12 @@ internal sealed class ChannelAccess
     /// </summary>
     public Func<Request, bool>? Urgent { get; set; }
 
+    /// <summary>
+    /// Asked for the head of the queue when its time is worked out: the earliest sample it may be granted at, whatever the rules say (0 or a sample already past: no limit). The owner uses it to hold a reply for the host to
+    /// finish handing over what it wants to send. It may change while a request waits; the owner calls <see cref="Update"/> when it does. Null: no limit.
+    /// </summary>
+    public Func<Request, long>? NotBefore { get; set; }
+
     /// <summary>Told of what the rules decide, for the station's trace. Null: nothing is told. Called with a value and nothing built; the listener decides whether anyone wants it.</summary>
     public Action<AccessNote>? Note { get; set; }
 
@@ -1044,6 +1050,12 @@ internal sealed class ChannelAccess
 
     /// <summary>The sample at which the head of the queue may go, if the channel stays clear.</summary>
     private long TargetFor(Request request)
+    {
+        long target = RulesTargetFor(request);
+        return NotBefore is null ? target : Math.Max(target, NotBefore(request));
+    }
+
+    private long RulesTargetFor(Request request)
     {
         long clear = ClearSince;
         long turnEnd = ReplyDeadline();

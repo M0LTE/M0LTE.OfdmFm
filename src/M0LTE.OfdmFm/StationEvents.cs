@@ -30,7 +30,7 @@ public enum Addressing
     /// <summary>To everyone, for no address in particular: a broadcast.</summary>
     ToEveryone = 1,
 
-    /// <summary>To everyone, for one address the sender had not located (<see cref="ReceivedEvent.For"/> is its key). The modem does not filter on it: the datagram may be for one of the host's addresses or for another station's.</summary>
+    /// <summary>To everyone, for one address the sender had not located (<see cref="ReceivedEvent.For"/> is that address, known only by its key). The modem does not filter on it: the datagram may be for one of the host's addresses or for another station's.</summary>
     ForAddressNotYetLocated = 2,
 }
 

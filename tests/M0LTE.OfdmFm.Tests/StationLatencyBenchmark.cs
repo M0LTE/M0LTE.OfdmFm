@@ -9,8 +9,9 @@ namespace M0LTE.OfdmFm.Tests;
 /// <see cref="Station.BurstFinished"/>). Pacing lets a streaming receive run behind the arriving audio as it does in a live station.
 /// Set SM_BENCH=1 and run it in Release:
 /// <c>dotnet run -c Release --project tests/M0LTE.OfdmFm.Tests -- -class M0LTE.OfdmFm.Tests.StationLatencyBenchmark</c>
-/// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there). SM_BENCH_REPS sets the replays of each case (default 3), SM_BENCH_CASE keeps the cases whose name contains it,
-/// SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3), and SM_BENCH_NOPACE=1 pushes the blocks as fast as possible instead of paced to the sample clock.
+/// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there, with one REPLAY line for the untimed warm-up and for every timed replay). SM_BENCH_REPS sets the replays of each case (default 3),
+/// SM_BENCH_CASE keeps the cases whose name contains it, SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3), SM_BENCH_AT_ONCE runs that many paced replays together on the same burst for a loaded board
+/// (default 1, one replay at a time), and SM_BENCH_NOPACE=1 pushes the blocks as fast as possible instead of paced to the sample clock. One replay a case runs untimed first to warm the path and the JIT.
 /// It asserts nothing about time.
 /// </summary>
 public class StationLatencyBenchmark
@@ -67,7 +68,9 @@ public class StationLatencyBenchmark
         int reps = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_REPS"), out int r) && r > 0 ? r : 3;
         int workers = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_WORKERS"), out int w) && w > 0 ? w : Math.Clamp(Environment.ProcessorCount - 1, 2, 3);
         bool pace = Environment.GetEnvironmentVariable("SM_BENCH_NOPACE") != "1";
-        TrackedReceiverBenchmark.Say($"station latency: {reps} replays a case, {workers} workers, {Block}-sample blocks, {(pace ? "real-time paced" : "unpaced")}, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}, load {File.ReadAllText("/proc/loadavg").Trim()}");
+        int atOnce = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_AT_ONCE"), out int a) && a > 0 ? a : 1;
+        bool raw = Environment.GetEnvironmentVariable("SM_BENCH_OUT") is { Length: > 0 };
+        TrackedReceiverBenchmark.Say($"station latency: {reps} replays a case, {workers} workers, {Block}-sample blocks, {(pace ? "real-time paced" : "unpaced")}, {atOnce} at once, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}, load {File.ReadAllText("/proc/loadavg").Trim()}");
         string? only = Environment.GetEnvironmentVariable("SM_BENCH_CASE");
         foreach (Case c in Cases)
         {
@@ -82,24 +85,77 @@ public class StationLatencyBenchmark
             int start = TrackedReceiverBenchmark.Pad + burst.Lead;
             double airtime = burst.Length / 48000.0;
 
-            var runs = new List<Milestones>();
-            for (int i = 0; i < reps; i++)
+            void Raw(string phase, int index, Milestones m)
             {
-                runs.Add(Replay(burst, capture, start, workers, pace));
+                if (raw)
+                {
+                    TrackedReceiverBenchmark.Say($"REPLAY case={c.Name} mode={(atOnce == 1 ? "idle" : "loaded")} phase={phase} index={index} at_once={atOnce} last_sample_to_applied_ms={m.EndToRaisedWallMs:F3} ratio={m.EndToRaisedWallMs / (airtime * 1000):F6} last_sample_to_done_ms={m.EndToDoneWallMs:F3} done_to_applied_ms={m.DoneToRaisedWallMs:F3} datagram={m.Datagram} streamed={m.Streamed}");
+                }
+            }
+
+            // Warm the path and the JIT before the timed bursts, as #83's loaded method warmed each receiver.
+            Raw("warmup", 0, Replay(burst, capture, start, workers, pace));
+            var runs = new List<Milestones>();
+            if (atOnce == 1)
+            {
+                for (int i = 0; i < reps; i++)
+                {
+                    Milestones m = Replay(burst, capture, start, workers, pace);
+                    runs.Add(m);
+                    Raw("timed", i, m);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < reps; i++)
+                {
+                    var round = new Milestones[atOnce];
+                    using var barrier = new Barrier(atOnce);
+                    var threads = new Thread[atOnce];
+                    for (int t = 0; t < atOnce; t++)
+                    {
+                        int n = t;
+                        threads[n] = new Thread(() => round[n] = Replay(burst, capture, start, workers, pace, barrier)) { IsBackground = true, Name = "station latency replay " + n };
+                        threads[n].Start();
+                    }
+
+                    foreach (Thread t in threads)
+                    {
+                        t.Join();
+                    }
+
+                    for (int t = 0; t < atOnce; t++)
+                    {
+                        runs.Add(round[t]);
+                        Raw("timed", (i * atOnce) + t, round[t]);
+                    }
+                }
             }
 
             double Med(Func<Milestones, double> pick) => runs.Select(pick).Order().ElementAt(runs.Count / 2);
             bool datagram = runs[0].Datagram;
             bool streamed = runs[0].Streamed;
-            TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}, {(streamed ? "streamed" : "one-shot")}: median over {reps} replays");
-            TrackedReceiverBenchmark.Say($"  last sample to receive done {Med(m => m.EndToDoneWallMs):F1} ms wall; done to applied {Med(m => m.DoneToRaisedWallMs):F1} ms wall");
-            TrackedReceiverBenchmark.Say($"  last sample to applied {Med(m => m.EndToRaisedWallMs):F1} ms wall ({Med(m => m.EndToRaisedWallMs) / (airtime * 1000):F3} of airtime)");
-            double cores = Med(m => m.CpuReceptionCores);
-            TrackedReceiverBenchmark.Say($"  CPU during reception {Med(m => m.CpuReceptionMs):F0} ms CPU over the arriving capture, {cores:F2} cores ({cores * 100.0:F0}% of one core, {cores / Environment.ProcessorCount * 100.0:F0}% of {Environment.ProcessorCount} cores)");
+            if (atOnce == 1)
+            {
+                TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}, {(streamed ? "streamed" : "one-shot")}: median over {reps} replays");
+                TrackedReceiverBenchmark.Say($"  last sample to receive done {Med(m => m.EndToDoneWallMs):F1} ms wall; done to applied {Med(m => m.DoneToRaisedWallMs):F1} ms wall");
+                TrackedReceiverBenchmark.Say($"  last sample to applied {Med(m => m.EndToRaisedWallMs):F1} ms wall ({Med(m => m.EndToRaisedWallMs) / (airtime * 1000):F3} of airtime)");
+                double[] applied = runs.Select(m => m.EndToRaisedWallMs).Order().ToArray();
+                TrackedReceiverBenchmark.Say($"  last sample to applied over {runs.Count} replays: best {applied[0]:F1} ms ({applied[0] / (airtime * 1000):F3} of airtime), median {applied[applied.Length / 2]:F1} ms, worst {applied[^1]:F1} ms ({applied[^1] / (airtime * 1000):F3})");
+                double cores = Med(m => m.CpuReceptionCores);
+                TrackedReceiverBenchmark.Say($"  CPU during reception {Med(m => m.CpuReceptionMs):F0} ms CPU over the arriving capture, {cores:F2} cores ({cores * 100.0:F0}% of one core, {cores / Environment.ProcessorCount * 100.0:F0}% of {Environment.ProcessorCount} cores)");
+            }
+            else
+            {
+                double[] applied = runs.Select(m => m.EndToRaisedWallMs).Order().ToArray();
+                double worst = applied[^1];
+                TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}, {(streamed ? "streamed" : "one-shot")}: {atOnce} bursts at once, {runs.Count} replays");
+                TrackedReceiverBenchmark.Say($"  last sample to applied: best {applied[0]:F1} ms ({applied[0] / (airtime * 1000):F3} of airtime), median {applied[applied.Length / 2]:F1} ms ({applied[applied.Length / 2] / (airtime * 1000):F3}), worst {worst:F1} ms ({worst / (airtime * 1000):F3})");
+            }
         }
     }
 
-    private static Milestones Replay(TestBurst burst, float[] capture, int start, int workers, bool pace)
+    private static Milestones Replay(TestBurst burst, float[] capture, int start, int workers, bool pace, Barrier? startBarrier = null)
     {
         long endSample = start + PayloadReceiver.SamplesNeeded(burst.Header);
         var station = new Station(1, new Random(1), runJobsInline: false).WithIdentity("M0LTE");
@@ -194,6 +250,7 @@ public class StationLatencyBenchmark
         var silence = new float[Block];
         int at = 0;
         bool endStamped = false;
+        startBarrier?.SignalAndWait();
         long origin = Stopwatch.GetTimestamp();
         double endAtTicks = origin + (endSample * (double)Stopwatch.Frequency / 48000.0);
         var process = Process.GetCurrentProcess();

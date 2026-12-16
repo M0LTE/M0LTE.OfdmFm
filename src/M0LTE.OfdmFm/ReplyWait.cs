@@ -18,12 +18,12 @@ namespace M0LTE.OfdmFm;
 public static class ReplyWait
 {
     /// <summary>
-    /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the datagrams, for the worst standard format that decodes: 1.5 times the slowest receive measured at 0.7.8
-    /// with four bursts being received at once on a warm, thermally throttled board (dense format 27 1.00, densest 31 1.01; 0.79 and 0.78 on an idle one). Assumes a Pi 4 class peer running 0.7.8 or later; 0.7.9 receives every fine-track round again and decodes a dense burst about 6 percent slower than
-    /// that measurement, inside the factor's margin. A slower machine, or an older release (0.6.x decodes about twice as slowly), is covered by the measured turn-round, which replaces this figure after the first reply.
-    /// The other cases, 1.5 times the slowest loaded receive over airtime: format 20 0.64, 252 symbols at a low rate 0.27, first contact 0.17; see <see cref="DecodeFactor"/>.
+    /// How many seconds a Raspberry Pi 4 takes to decode a second of burst audio, measured from the burst's end to the datagrams, for the worst standard format that decodes: 1.40, 1.5 times the slowest receive measured at 0.8.0
+    /// with four bursts being received at once on a warm board and streaming receive on (dense format 27 0.933; densest 31 0.817 light drift, 0.566 steady; 0.352 and 0.301 on an idle one). Assumes a Pi 4 class peer running 0.7.16 or later: a 0.7.8 to 0.7.15 Pi 4 peer
+    /// is still inside 1.40 before the first reply; a 0.6.x peer decodes about twice as slowly and can answer later than these figures until the measured turn-round replaces them after the first reply. PeerDecodeFactor is a const, so a caller compiled against an older library keeps the old value until recompiled.
+    /// The other cases, 1.5 times the slowest loaded receive over airtime: format 20 0.554, first contact 0.140, 252 symbols at a low rate 0.026; see <see cref="DecodeFactor"/>.
     /// </summary>
-    public const double PeerDecodeFactor = 1.5;
+    public const double PeerDecodeFactor = 1.40;
 
     /// <summary>The answer turn: a station just spoken to answers without the random wait within this time of the burst, seconds.</summary>
     private const double AnswerWindow = ChannelAccess.AnswerWindow / (double)BurstRenderer.SampleRate;
@@ -58,9 +58,9 @@ public static class ReplyWait
     private static double Decode(double burstAirtimeSeconds) => PeerDecodeFactor * Math.Max(0, burstAirtimeSeconds);
 
     /// <summary>
-    /// The Raspberry Pi 4 receive time per second of airtime for <paramref name="format"/>, 1.5 times the slowest measured with four bursts at once (0.7.8; the assumption is <see cref="PeerDecodeFactor"/>'s): 0.40 for a
-    /// 252-symbol burst at a low rate (the format's longest; its 20-symbol first contact took at worst 0.17), 0.96 at format 20, 1.5 at format 27 and the densest, format 31 (never below 1.0 there); linear in the format's rate between
-    /// them and 1.5 above 31. It carries a measured excess from the burst it answered to the current burst; it is not the floor, which is the 1.2 constants.
+    /// The Raspberry Pi 4 receive time per second of airtime for <paramref name="format"/>, 1.5 times the slowest measured with four bursts at once and streaming receive on (0.8.0; the assumption is <see cref="PeerDecodeFactor"/>'s): 0.21 at the slowest format
+    /// (its 20-symbol first contact took at worst 0.140; a 252-symbol low-rate burst 0.026), 0.83 at format 20, 1.40 at format 27 and 1.23 at the densest, format 31; linear in the format's rate between them and 1.40 above 31.
+    /// It carries a measured excess from the burst it answered to the current burst; it is not the floor, which is the 1.2 constants.
     /// </summary>
     internal static double DecodeFactor(int format)
     {
@@ -87,9 +87,9 @@ public static class ReplyWait
 
     private static readonly (double Rate, double Factor)[] DecodePoints =
     [
-        (StandardFormats.Rate(StandardFormats.FirstContact), 0.40),
-        (StandardFormats.Rate(20), 0.96),
-        (StandardFormats.Rate(27), 1.5),
-        (StandardFormats.Rate(31), 1.5),
+        (StandardFormats.Rate(StandardFormats.FirstContact), 0.21),
+        (StandardFormats.Rate(20), 0.83),
+        (StandardFormats.Rate(27), 1.40),
+        (StandardFormats.Rate(31), 1.23),
     ];
 }

@@ -9,9 +9,9 @@ namespace M0LTE.OfdmFm.Tests;
 /// <see cref="Station.BurstFinished"/>). Pacing lets a streaming receive run behind the arriving audio as it does in a live station.
 /// Set SM_BENCH=1 and run it in Release:
 /// <c>dotnet run -c Release --project tests/M0LTE.OfdmFm.Tests -- -class M0LTE.OfdmFm.Tests.StationLatencyBenchmark</c>
-/// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there). SM_BENCH_REPS sets the replays of each case (default 3), SM_BENCH_CASE keeps the cases whose name contains it,
-/// SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3), SM_BENCH_AT_ONCE runs that many paced replays together on the same burst for a loaded board (default 1, one replay at a time),
-/// and SM_BENCH_NOPACE=1 pushes the blocks as fast as possible instead of paced to the sample clock.
+/// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there, with one REPLAY line for the untimed warm-up and for every timed replay). SM_BENCH_REPS sets the replays of each case (default 3),
+/// SM_BENCH_CASE keeps the cases whose name contains it, SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3), SM_BENCH_AT_ONCE runs that many paced replays together on the same burst for a loaded board
+/// (default 1, one replay at a time), and SM_BENCH_NOPACE=1 pushes the blocks as fast as possible instead of paced to the sample clock. One replay a case runs untimed first to warm the path and the JIT.
 /// It asserts nothing about time.
 /// </summary>
 public class StationLatencyBenchmark
@@ -69,6 +69,7 @@ public class StationLatencyBenchmark
         int workers = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_WORKERS"), out int w) && w > 0 ? w : Math.Clamp(Environment.ProcessorCount - 1, 2, 3);
         bool pace = Environment.GetEnvironmentVariable("SM_BENCH_NOPACE") != "1";
         int atOnce = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_AT_ONCE"), out int a) && a > 0 ? a : 1;
+        bool raw = Environment.GetEnvironmentVariable("SM_BENCH_OUT") is { Length: > 0 };
         TrackedReceiverBenchmark.Say($"station latency: {reps} replays a case, {workers} workers, {Block}-sample blocks, {(pace ? "real-time paced" : "unpaced")}, {atOnce} at once, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}, load {File.ReadAllText("/proc/loadavg").Trim()}");
         string? only = Environment.GetEnvironmentVariable("SM_BENCH_CASE");
         foreach (Case c in Cases)
@@ -84,18 +85,28 @@ public class StationLatencyBenchmark
             int start = TrackedReceiverBenchmark.Pad + burst.Lead;
             double airtime = burst.Length / 48000.0;
 
+            void Raw(string phase, int index, Milestones m)
+            {
+                if (raw)
+                {
+                    TrackedReceiverBenchmark.Say($"REPLAY case={c.Name} mode={(atOnce == 1 ? "idle" : "loaded")} phase={phase} index={index} at_once={atOnce} last_sample_to_applied_ms={m.EndToRaisedWallMs:F3} ratio={m.EndToRaisedWallMs / (airtime * 1000):F6} last_sample_to_done_ms={m.EndToDoneWallMs:F3} done_to_applied_ms={m.DoneToRaisedWallMs:F3} datagram={m.Datagram} streamed={m.Streamed}");
+                }
+            }
+
+            // Warm the path and the JIT before the timed bursts, as #83's loaded method warmed each receiver.
+            Raw("warmup", 0, Replay(burst, capture, start, workers, pace));
             var runs = new List<Milestones>();
             if (atOnce == 1)
             {
                 for (int i = 0; i < reps; i++)
                 {
-                    runs.Add(Replay(burst, capture, start, workers, pace));
+                    Milestones m = Replay(burst, capture, start, workers, pace);
+                    runs.Add(m);
+                    Raw("timed", i, m);
                 }
             }
             else
             {
-                // Warm the path and the JIT before the timed bursts, as #83's loaded method warmed each receiver.
-                Replay(burst, capture, start, workers, pace);
                 for (int i = 0; i < reps; i++)
                 {
                     var round = new Milestones[atOnce];
@@ -113,7 +124,11 @@ public class StationLatencyBenchmark
                         t.Join();
                     }
 
-                    runs.AddRange(round);
+                    for (int t = 0; t < atOnce; t++)
+                    {
+                        runs.Add(round[t]);
+                        Raw("timed", (i * atOnce) + t, round[t]);
+                    }
                 }
             }
 

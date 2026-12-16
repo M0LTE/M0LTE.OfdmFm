@@ -36,6 +36,7 @@ internal sealed class ReceiveRig : IDisposable
     private int _inRun;
     private int _completed;
     private int _parked;
+    private int _parkedStreams;
 
     /// <summary>Makes a rig. <paramref name="workers"/> 0 is an inline station; more start that many worker threads. <paramref name="park"/> holds each receive job until released.</summary>
     public ReceiveRig(int workers, bool park = false, int number = 1)
@@ -43,6 +44,10 @@ internal sealed class ReceiveRig : IDisposable
         _workers = workers;
         _park = park && workers > 0;
         Station = new Station(number, new Random(5), runJobsInline: workers == 0).WithIdentity("M0LTE");
+        if (workers > 0)
+        {
+            Station.WorkerCount = workers;
+        }
 
         // A listening station: the carrier indication is held set, so the channel is never free and the station never keys. Step 6 sends lone reports, and a station that sent them would call the rules (ReportFor, Choose)
         // in ways the tests that replay the recorded calls by hand do not know of.
@@ -63,6 +68,12 @@ internal sealed class ReceiveRig : IDisposable
         {
             Station.WorkAvailable += () => _wake.Release();
             Station.JobStarting = OnJobStarting;
+            Station.StreamCompleting = OnStreamCompleting;
+            Station.ReceiveDone = _ =>
+            {
+                Interlocked.Increment(ref _completed);
+                _changed.Release();
+            };
 
             for (int i = 0; i < workers; i++)
             {
@@ -106,6 +117,9 @@ internal sealed class ReceiveRig : IDisposable
 
     /// <summary>The first sample of each burst whose parked receive job was let go, in the order they were let go.</summary>
     public List<long> ReleasedOrder { get; } = [];
+
+    /// <summary>Streamed bursts parked at their final step (StreamCompleting), for tests that streams were held behind.</summary>
+    public int ParkedStreams => Volatile.Read(ref _parkedStreams);
 
     /// <summary>The calls made on the adaptation rules, in order.</summary>
     public List<Station.AdaptationCall> Calls { get; } = [];
@@ -212,12 +226,6 @@ internal sealed class ReceiveRig : IDisposable
             {
                 while (Station.RunOne())
                 {
-                    if (t_receive)
-                    {
-                        Interlocked.Increment(ref _completed);
-                    }
-
-                    _changed.Release();
                 }
             }
             finally
@@ -228,21 +236,33 @@ internal sealed class ReceiveRig : IDisposable
         }
     }
 
-    [ThreadStatic]
-    private static bool t_receive;
-
     private void OnJobStarting(Station.JobStart job)
     {
-        t_receive = !job.IsHeader;
-        if (job.IsHeader || !_park)
+        if (job.IsHeader || job.IsStream || !_park)
         {
             return;
         }
 
+        Park(job.Start);
+    }
+
+    private void OnStreamCompleting(long start)
+    {
+        if (!_park)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _parkedStreams);
+        Park(start);
+    }
+
+    private void Park(long start)
+    {
         var gate = new SemaphoreSlim(0);
         lock (_parkLock)
         {
-            _parkedGates[job.Start] = gate;
+            _parkedGates[start] = gate;
             _parked++;
         }
 

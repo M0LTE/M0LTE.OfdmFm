@@ -524,6 +524,7 @@ namespace M0LTE.OfdmFm
         public long SampleCount { get; }
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }
+        public int WorkerCount { get; set; }
         public static double MinimumOccupiedBandwidthKhz { get; }
         public event System.Action<M0LTE.OfdmFm.BurstFinishedEvent>? BurstFinished;
         public event System.Action<M0LTE.OfdmFm.BurstNotDecodedEvent>? BurstNotDecoded;

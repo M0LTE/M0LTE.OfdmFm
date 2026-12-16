@@ -138,6 +138,31 @@ public class PipelinedReceiveTests
     }
 
     [Fact]
+    public void StepPipeline_feeds_at_most_the_capped_number_of_symbols_per_call()
+    {
+        TrackedCase c = TrackedVectors.Cases.Value[8];
+        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var receiver = new TrackedReceiver();
+        receiver.BeginStream(c.Start, c.Capture.Length, c.Header, c.HeaderBits, payload.Length);
+        receiver.FeedCapture(c.Capture);
+        int before = receiver.SymbolsFed;
+        before.Should().Be(0);
+        int calls = 0;
+        while (receiver.StepPipeline(1))
+        {
+            calls++;
+            int now = receiver.SymbolsFed;
+            (now - before).Should().Be(1, $"call {calls}");
+            before = now;
+        }
+
+        calls.Should().BeGreaterThan(1);
+        receiver.SymbolsFed.Should().Be(calls);
+        PayloadReceiveResult result = receiver.FinishStream(payload);
+        result.Accepted.Should().BeTrue();
+    }
+
+    [Fact]
     public void A_warm_streamed_pipeline_allocates_nothing()
     {
         // The long dense case has 8 symbol passes and enough symbols for all eight to be alive at once behind the arriving audio.

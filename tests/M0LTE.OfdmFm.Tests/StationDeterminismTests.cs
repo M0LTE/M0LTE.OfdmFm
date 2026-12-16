@@ -3,7 +3,7 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>What a run of a stream through a station gave: every event and call as text in order, and the rules' state.</summary>
-internal sealed record RunOutcome(List<string> Log, string Neighbours, List<long> ReleasedOrder);
+internal sealed record RunOutcome(List<string> Log, string Neighbours, List<long> ReleasedOrder, int ParkedStreams, long Streamed);
 
 internal static class Runs
 {
@@ -30,7 +30,7 @@ internal static class Runs
         rig.SendTo(2, 3); // the host has sent to the addresses at the two stations that talk to this one, so what is known of them is told
         rig.Push(samples, block, settleHeaders: workers > 0);
         rig.Finish();
-        return new RunOutcome(rig.Log, ReceiveRig.Neighbours(rig.Station.Adaptation), rig.ReleasedOrder);
+        return new RunOutcome(rig.Log, ReceiveRig.Neighbours(rig.Station.Adaptation), rig.ReleasedOrder, rig.ParkedStreams, rig.Station.StreamedBursts);
     }
 
     /// <summary>Runs the full stream <paramref name="times"/> times with this many workers and this release order, each compared with the baseline; a run that lets jobs go out of order must show that it did.</summary>
@@ -44,6 +44,8 @@ internal static class Runs
             if (order != ReleaseOrder.Natural)
             {
                 outcome.ReleasedOrder.Should().NotBeInAscendingOrder("the jobs finished out of the order the bursts began in");
+                outcome.Streamed.Should().BeGreaterThan(0, "streamed bursts ran in the reversed or shuffled run");
+                outcome.ParkedStreams.Should().BeGreaterThan(0, "streamed bursts were parked at their last step in the reversed or shuffled run");
             }
         }
     }

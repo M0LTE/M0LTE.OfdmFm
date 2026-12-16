@@ -72,11 +72,13 @@ public class RealRadioCorpusTests
         string? dump = Environment.GetEnvironmentVariable("SM_CORPUS_OUT");
         var dumpLines = new List<string>();
         var failures = new List<string>();
+        int workers = int.TryParse(Environment.GetEnvironmentVariable("SM_STREAM_WORKERS"), out int w) && w > 0 ? w : 0;
+        long streamed = 0;
         foreach (Capture capture in Captures)
         {
             try
             {
-                Replay(capture, dump is null ? null : dumpLines);
+                streamed += Replay(capture, dump is null ? null : dumpLines, workers);
             }
             catch (Exception e)
             {
@@ -85,6 +87,12 @@ public class RealRadioCorpusTests
         }
 
         failures.Should().BeEmpty(string.Join("\n", failures));
+        if (workers > 0)
+        {
+            streamed.Should().BeGreaterThan(0, "the threaded streaming path ran");
+            Console.WriteLine($"corpus threaded streaming workers {workers}: {streamed} bursts streamed");
+        }
+
         if (dump is { Length: > 0 })
         {
             File.WriteAllLines(dump, dumpLines, Encoding.ASCII);
@@ -92,11 +100,11 @@ public class RealRadioCorpusTests
         }
     }
 
-    private static void Replay(Capture capture, List<string>? dump)
+    private static long Replay(Capture capture, List<string>? dump, int workers)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Recordings", "real-radio", capture.Name + ".wav");
         float[] audio = BenchRecording.ReadWav(path);
-        BenchRecording r = BenchRecording.Play(audio);
+        BenchRecording r = BenchRecording.Play(audio, workers: workers);
         if (dump is not null)
         {
             dump.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"CLIP {capture.Name} received={r.Received} identified={r.Identified} payloads={r.Payloads.Count}"));
@@ -142,7 +150,7 @@ public class RealRadioCorpusTests
         {
             r.Identified.Should().Be(1, "the identification is decoded");
             r.Received.Should().Be(0, "an identification carries no datagram");
-            return;
+            return r.StreamedBursts;
         }
 
         if (capture.Decoded)
@@ -152,10 +160,11 @@ public class RealRadioCorpusTests
             string text = r.Payloads[0];
             text.Should().Contain(capture.TextFragment!);
             Encoding.UTF8.GetByteCount(text).Should().Be(capture.DatagramBytes, "the datagram is the length the send log gives");
-            return;
+            return r.StreamedBursts;
         }
 
         r.Received.Should().Be(0, "this burst did not decode when the corpus was taken, and the baseline says it still does not");
         r.Payloads.Should().BeEmpty();
+        return r.StreamedBursts;
     }
 }

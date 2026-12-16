@@ -4,14 +4,14 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// Replays a burst's capture in 30 ms blocks through a <see cref="Station"/> with workers, on the replayed sample clock with no real-time sleeps, and prints the wall-clock and replayed-clock latencies
-/// from the burst's last sample to the job queued, the worker start, the receive done and the result applied to the host (<see cref="Station.Received"/> or, for a burst that failed, <see cref="Station.BurstFinished"/>).
+/// Replays a burst's capture in 30 ms blocks through a <see cref="Station"/> with workers, paced to the replayed sample clock in real time, and prints the wall-clock
+/// time from the burst's last sample to the receive done and to the result applied to the host (<see cref="Station.Received"/> or, for a burst that failed,
+/// <see cref="Station.BurstFinished"/>). Pacing lets a streaming receive run behind the arriving audio as it does in a live station.
 /// Set SM_BENCH=1 and run it in Release:
 /// <c>dotnet run -c Release --project tests/M0LTE.OfdmFm.Tests -- -class M0LTE.OfdmFm.Tests.StationLatencyBenchmark</c>
 /// (the output goes to the console and, when SM_BENCH_OUT names a file, is appended there). SM_BENCH_REPS sets the replays of each case (default 3), SM_BENCH_CASE keeps the cases whose name contains it,
-/// SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3). It asserts nothing about time.
-/// The replay cuts its last feed block at the burst's last sample and pushes one full block of silence once the receive is done, so the replayed-clock
-/// queue and apply intervals are one block each by construction, not measured block-phase latencies; the wall-clock intervals are the measurements.
+/// SM_BENCH_WORKERS sets the worker threads (default the host's 2 or 3), and SM_BENCH_NOPACE=1 pushes the blocks as fast as possible instead of paced to the sample clock.
+/// It asserts nothing about time.
 /// </summary>
 public class StationLatencyBenchmark
 {
@@ -31,14 +31,13 @@ public class StationLatencyBenchmark
     ];
 
     private sealed record Milestones(
-        double EndToQueuedWallMs,
-        double QueuedToStartWallMs,
-        double StartToDoneWallMs,
+        double EndToDoneWallMs,
         double DoneToRaisedWallMs,
         double EndToRaisedWallMs,
-        double EndToQueuedClockMs,
-        double DoneToRaisedClockMs,
-        bool Datagram);
+        bool Datagram,
+        bool Streamed,
+        double CpuReceptionMs,
+        double CpuReceptionCores);
 
     private sealed class ReplayState : IDisposable
     {
@@ -46,15 +45,8 @@ public class StationLatencyBenchmark
         public readonly AutoResetEvent HeaderFinished = new(false);
         public readonly ManualResetEventSlim DoneEvent = new(false);
         public readonly ManualResetEventSlim RaisedEvent = new(false);
-        public long TQueued;
-        public long TStart;
         public long TDone;
         public long TRaised;
-        public long QueuedSample;
-        public long RaisedSample;
-        public long SampleAtDone;
-        public long BurstStart = -1;
-        public bool Started;
         public volatile bool Done;
         public volatile bool Raised;
         public bool Datagram;
@@ -74,7 +66,8 @@ public class StationLatencyBenchmark
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_BENCH") != "1", "set SM_BENCH=1 to time the receive per format through a station (prints figures, asserts none)");
         int reps = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_REPS"), out int r) && r > 0 ? r : 3;
         int workers = int.TryParse(Environment.GetEnvironmentVariable("SM_BENCH_WORKERS"), out int w) && w > 0 ? w : Math.Clamp(Environment.ProcessorCount - 1, 2, 3);
-        TrackedReceiverBenchmark.Say($"station latency: {reps} replays a case, {workers} workers, {Block}-sample blocks, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}, load {File.ReadAllText("/proc/loadavg").Trim()}");
+        bool pace = Environment.GetEnvironmentVariable("SM_BENCH_NOPACE") != "1";
+        TrackedReceiverBenchmark.Say($"station latency: {reps} replays a case, {workers} workers, {Block}-sample blocks, {(pace ? "real-time paced" : "unpaced")}, cores {Environment.ProcessorCount}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, {Environment.Version}, load {File.ReadAllText("/proc/loadavg").Trim()}");
         string? only = Environment.GetEnvironmentVariable("SM_BENCH_CASE");
         foreach (Case c in Cases)
         {
@@ -92,23 +85,26 @@ public class StationLatencyBenchmark
             var runs = new List<Milestones>();
             for (int i = 0; i < reps; i++)
             {
-                runs.Add(Replay(burst, capture, start, workers));
+                runs.Add(Replay(burst, capture, start, workers, pace));
             }
 
             double Med(Func<Milestones, double> pick) => runs.Select(pick).Order().ElementAt(runs.Count / 2);
             bool datagram = runs[0].Datagram;
-            TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}: median over {reps} replays, wall / replayed clock");
-            TrackedReceiverBenchmark.Say($"  end to queued {Med(m => m.EndToQueuedWallMs):F1} ms wall, {Med(m => m.EndToQueuedClockMs):F1} ms replayed clock; queued to worker start {Med(m => m.QueuedToStartWallMs):F1} ms wall");
-            TrackedReceiverBenchmark.Say($"  worker start to receive done {Med(m => m.StartToDoneWallMs):F1} ms wall; done to applied {Med(m => m.DoneToRaisedWallMs):F1} ms wall, {Med(m => m.DoneToRaisedClockMs):F1} ms replayed clock");
-            TrackedReceiverBenchmark.Say($"  end to applied {Med(m => m.EndToRaisedWallMs):F1} ms wall ({Med(m => m.EndToRaisedWallMs) / (airtime * 1000):F3} of airtime)");
+            bool streamed = runs[0].Streamed;
+            TrackedReceiverBenchmark.Say($"[{c.Name}] airtime {airtime:F3} s, {(datagram ? "Received" : "BurstFinished failed, no datagram")}, {(streamed ? "streamed" : "one-shot")}: median over {reps} replays");
+            TrackedReceiverBenchmark.Say($"  last sample to receive done {Med(m => m.EndToDoneWallMs):F1} ms wall; done to applied {Med(m => m.DoneToRaisedWallMs):F1} ms wall");
+            TrackedReceiverBenchmark.Say($"  last sample to applied {Med(m => m.EndToRaisedWallMs):F1} ms wall ({Med(m => m.EndToRaisedWallMs) / (airtime * 1000):F3} of airtime)");
+            double cores = Med(m => m.CpuReceptionCores);
+            TrackedReceiverBenchmark.Say($"  CPU during reception {Med(m => m.CpuReceptionMs):F0} ms CPU over the arriving capture, {cores:F2} cores ({cores * 100.0:F0}% of one core, {cores / Environment.ProcessorCount * 100.0:F0}% of {Environment.ProcessorCount} cores)");
         }
     }
 
-    private static Milestones Replay(TestBurst burst, float[] capture, int start, int workers)
+    private static Milestones Replay(TestBurst burst, float[] capture, int start, int workers, bool pace)
     {
         long endSample = start + PayloadReceiver.SamplesNeeded(burst.Header);
         var station = new Station(1, new Random(1), runJobsInline: false).WithIdentity("M0LTE");
         station.SetExternalBusy(true);
+        SetWorkerCount(station, workers);
         using var wake = new SemaphoreSlim(0);
         station.WorkAvailable += () => wake.Release();
         using var state = new ReplayState();
@@ -140,38 +136,6 @@ public class StationLatencyBenchmark
             threads[i].Start();
         }
 
-        station.BurstQueued = s =>
-        {
-            lock (state.Gate)
-            {
-                if (state.BurstStart < 0)
-                {
-                    state.BurstStart = s;
-                    state.TQueued = Stopwatch.GetTimestamp();
-                    state.QueuedSample = station.SampleCount;
-                }
-
-                Monitor.PulseAll(state.Gate);
-            }
-        };
-        station.JobStarting = job =>
-        {
-            if (job.IsHeader)
-            {
-                return;
-            }
-
-            lock (state.Gate)
-            {
-                if (!state.Started)
-                {
-                    state.Started = true;
-                    state.TStart = Stopwatch.GetTimestamp();
-                }
-
-                Monitor.PulseAll(state.Gate);
-            }
-        };
         station.ReceiveDone = _ =>
         {
             lock (state.Gate)
@@ -201,7 +165,6 @@ public class StationLatencyBenchmark
                 if (!state.Raised)
                 {
                     state.TRaised = Stopwatch.GetTimestamp();
-                    state.RaisedSample = station.SampleCount;
                     state.Datagram = true;
                     state.Raised = true;
                 }
@@ -218,7 +181,6 @@ public class StationLatencyBenchmark
                 if (!state.Raised)
                 {
                     state.TRaised = Stopwatch.GetTimestamp();
-                    state.RaisedSample = station.SampleCount;
                     state.Datagram = false;
                     state.Raised = true;
                 }
@@ -231,64 +193,65 @@ public class StationLatencyBenchmark
 
         var silence = new float[Block];
         int at = 0;
-        long tEnd = 0;
-        while (at < endSample)
+        bool endStamped = false;
+        long origin = Stopwatch.GetTimestamp();
+        double endAtTicks = origin + (endSample * (double)Stopwatch.Frequency / 48000.0);
+        var process = Process.GetCurrentProcess();
+        double cpuStart = process.TotalProcessorTime.TotalSeconds;
+        double cpuEnd = 0;
+        while (!state.Raised)
         {
-            int n = (int)Math.Min(Block, endSample - at);
-            station.Push(capture.AsSpan(at, n));
-            at += n;
-            if (at >= endSample)
+            if (Stopwatch.GetElapsedTime(origin).TotalSeconds > 300)
             {
-                tEnd = Stopwatch.GetTimestamp();
+                throw new TimeoutException("The station replay did not apply its result.");
             }
 
-            PumpHeaders(station, state);
-        }
-
-        // The post pad and the next block boundary queue the job.
-        for (int guard = 0; guard < 2000 && state.BurstStart < 0 && !state.Raised; guard++)
-        {
+            ReadOnlySpan<float> piece;
             if (at < capture.Length)
             {
                 int n = Math.Min(Block, capture.Length - at);
-                station.Push(capture.AsSpan(at, n));
+                piece = capture.AsSpan(at, n);
                 at += n;
             }
             else
             {
-                station.Push(silence);
+                piece = silence;
+                at += Block;
+            }
+
+            if (pace)
+            {
+                Pace(origin, at);
+            }
+
+            station.Push(piece);
+            if (!endStamped && at >= endSample)
+            {
+                endStamped = true;
+                cpuEnd = process.TotalProcessorTime.TotalSeconds;
             }
 
             PumpHeaders(station, state);
+
+            if (!pace && at >= capture.Length && !state.Raised)
+            {
+                station.DeliverResults();
+                if (!state.Done && !state.Raised)
+                {
+                    state.DoneEvent.Wait(TimeSpan.FromSeconds(120));
+                }
+
+                if (!state.Raised)
+                {
+                    station.Push(silence);
+                    PumpHeaders(station, state);
+                }
+            }
         }
 
-        if (state.BurstStart < 0)
+        if (!endStamped)
         {
-            throw new TimeoutException("The station replay did not queue the burst.");
-        }
-
-        if (!state.Done && !state.Raised)
-        {
-            state.DoneEvent.Wait(TimeSpan.FromSeconds(120));
-        }
-
-        long sampleAtDone = station.SampleCount;
-
-        // One Push after the receive is done applies the result on the audio thread. Keep pushing silence on the replayed clock until it does.
-        for (int guard = 0; guard < 2000 && !state.Raised; guard++)
-        {
-            station.Push(silence);
-            PumpHeaders(station, state);
-        }
-
-        if (!state.Raised)
-        {
-            throw new TimeoutException("The station replay did not apply its result in 2000 silence blocks.");
-        }
-
-        lock (state.Gate)
-        {
-            state.SampleAtDone = sampleAtDone;
+            throw new TimeoutException("The station replay did not reach the burst's last sample.");
         }
 
         state.Stop = true;
@@ -302,17 +265,52 @@ public class StationLatencyBenchmark
             t.Join(TimeSpan.FromSeconds(30));
         }
 
-        double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
-        long actualEnd = state.BurstStart >= 0 ? state.BurstStart + (endSample - start) : endSample;
+        double ToMs(double ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        bool streamed = WasStreamed(station);
+        double receptionWallMs = (endAtTicks - origin) * 1000.0 / Stopwatch.Frequency;
+        double cpuMs = (cpuEnd - cpuStart) * 1000.0;
+        double cores = receptionWallMs > 0 ? cpuMs / receptionWallMs : 0;
         return new Milestones(
-            ToMs(state.TQueued - tEnd),
-            ToMs(state.TStart - state.TQueued),
-            ToMs(state.TDone - state.TStart),
+            ToMs(state.TDone - endAtTicks),
             ToMs(state.TRaised - state.TDone),
-            ToMs(state.TRaised - tEnd),
-            (state.QueuedSample - actualEnd) * 1000.0 / 48000.0,
-            (state.RaisedSample - state.SampleAtDone) * 1000.0 / 48000.0,
-            state.Datagram);
+            ToMs(state.TRaised - endAtTicks),
+            state.Datagram,
+            streamed,
+            cpuMs,
+            cores);
+    }
+
+    private static void SetWorkerCount(Station station, int workers)
+    {
+        typeof(Station).GetProperty("WorkerCount")?.SetValue(station, workers);
+    }
+
+    private static bool WasStreamed(Station station)
+    {
+        var property = typeof(Station).GetProperty("StreamedBursts", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        return property?.GetValue(station) is long count && count > 0;
+    }
+
+    private static void Pace(long origin, long sample)
+    {
+        double target = origin + (sample * (double)Stopwatch.Frequency / 48000.0);
+        while (true)
+        {
+            double remainMs = (target - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency;
+            if (remainMs <= 0)
+            {
+                return;
+            }
+
+            if (remainMs > 1.0)
+            {
+                Thread.Sleep(1);
+            }
+            else
+            {
+                Thread.Yield();
+            }
+        }
     }
 
     private static void PumpHeaders(Station station, ReplayState state)

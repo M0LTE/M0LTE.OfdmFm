@@ -130,7 +130,8 @@ internal static class DelayResampler
         }
 
         int chunks = (n + ParallelChunk - 1) / ParallelChunk;
-        if (!BlockDecodePool.HelpersAvailable(chunks))
+        // Small resamples (one symbol at a time in a streaming receive) cost more to dispatch to helpers than to run here.
+        if (chunks < 8 || !BlockDecodePool.HelpersAvailable(chunks))
         {
             int segment = 0;
             for (int i = 0; i < n; i++)

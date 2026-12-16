@@ -59,6 +59,9 @@ internal sealed class BenchRecording
     /// <summary>The samples played.</summary>
     public long Length { get; private set; }
 
+    /// <summary>Bursts whose streaming receive ran when <see cref="Play"/> was given worker threads.</summary>
+    public long StreamedBursts { get; private set; }
+
     /// <summary>Candidates the detector gave, all told.</summary>
     public long CandidatesSeen { get; private set; }
 
@@ -67,10 +70,18 @@ internal sealed class BenchRecording
     /// worker runs them: after each block, as if a worker took them up at once, so that a header read is taken in at the next block, as on a station with worker threads.
     /// </summary>
     /// <param name="carrier">Null: no carrier indication, detection alone. Otherwise the indication the host gives from the start, held there.</param>
-    public static BenchRecording Play(float[] audio, bool inline = true, bool? carrier = null, int seed = 1)
+    public static BenchRecording Play(float[] audio, bool inline = true, bool? carrier = null, int seed = 1, int workers = 0)
     {
         var r = new BenchRecording();
-        var station = new Station(new Random(seed), runJobsInline: inline) { TraceLevel = TraceLevel.Detail };
+        bool runsInline = inline && workers == 0;
+        var station = new Station(new Random(seed), runJobsInline: runsInline) { TraceLevel = TraceLevel.Detail };
+        SyncedWorkers? synced = null;
+        if (workers > 0)
+        {
+            station.WorkerCount = workers;
+            station.ApplyResultsAtFrameEnds = true;
+            synced = new SyncedWorkers(station, workers);
+        }
         if (carrier is { } c)
         {
             station.SetExternalBusy(c);
@@ -112,7 +123,7 @@ internal sealed class BenchRecording
         {
             int n = Math.Min(Block, audio.Length - at);
             station.Push(audio.AsSpan(at, n));
-            if (!inline)
+            if (!runsInline && synced is null)
             {
                 station.RunPending();
             }
@@ -129,6 +140,8 @@ internal sealed class BenchRecording
             }
         }
 
+        r.StreamedBursts = station.StreamedBursts;
+        synced?.Dispose();
         r.Length = audio.Length;
         r.CandidatesSeen = station.CandidatesSeen;
         r.CameToNothing = station.CandidatesCameToNothing;

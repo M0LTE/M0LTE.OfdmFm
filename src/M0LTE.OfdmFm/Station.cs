@@ -28,8 +28,10 @@ internal enum TransmitState
 /// </para>
 /// <para>
 /// <b>Receiving.</b> <see cref="Push"/> keeps the last 16.4 s of audio in a ring, feeds the streaming detector for the three openings, and queues what it finds as jobs: a header read for each
-/// candidate (one at a time, in the order the candidates came), then, for each burst whose header read and whose last sample is in the ring, a receive of its payload. <see cref="Push"/> itself does no
-/// header read and no receive. Jobs are run by <see cref="RunOne"/> and <see cref="RunPending"/> on threads the caller owns, or inside <see cref="Push"/> when the station was made with <c>runJobsInline</c>.
+/// candidate (one at a time, in the order the candidates came), then a receive of each known burst's payload. A known data or identification burst with a free streaming receiver begins receiving
+/// from its start as its audio arrives: the audio thread appends each block to the burst's capture and workers advance the pipelined receiver in bounded slices. If no streaming receiver is free it
+/// falls back to the one-shot queue after its last sample plus pad, as before. <see cref="Push"/> itself does no header read and no receive. Jobs are run by <see cref="RunOne"/> and
+/// <see cref="RunPending"/> on threads the caller owns, or inside <see cref="Push"/> when the station was made with <c>runJobsInline</c> (an inline station takes the one-shot path).
 /// Whatever order jobs finish in, their results are applied in the order the bursts started, on the thread that calls <see cref="Push"/>, <see cref="Skip"/> or <see cref="DeliverResults"/>,
 /// so the same audio gives the same events and the same adaptation state whether jobs run inline, on one worker or on several, and in whatever block sizes it was pushed.
 /// </para>
@@ -66,9 +68,9 @@ internal enum TransmitState
 /// <see cref="Send"/>, <see cref="Cancel(HostTag)"/>, <see cref="Cancel(LinkAddress)"/> and <see cref="Snapshot"/>, the internal <c>Enqueue</c> and the properties
 /// <see cref="SampleCount"/>, <see cref="Seconds"/>, <see cref="ChannelOccupancy"/> and <see cref="KeyUpLeads"/>; the caller must serialise every call to them on one station (one thread, or a lock: a host that sends from other threads takes the lock its audio thread takes around <see cref="Push"/>), events are raised on the thread that made the call that
 /// caused them, and an event handler must not call any of these members (they throw <see cref="InvalidOperationException"/>, as they do from a timer action).
-/// The <i>worker</i> members are <see cref="RunOne"/>, <see cref="RunPending"/> and <see cref="HasWork"/>; they may be called from any number of threads at the same time, and from the audio thread too when it is not inside a call of its own (a single-threaded host can run its own jobs between pushes),
-/// each call using its own pair of receivers (made on first use, one pair for each thread running a job at that moment, and kept). The <see cref="WorkAvailable"/> event is raised on the audio thread
-/// and its handler must only signal. A worker call never raises an event, never calls the adaptation rules and never touches the clock or anything else the audio thread owns.
+/// The <i>worker</i> members are <see cref="RunOne"/>, <see cref="RunPending"/> and <see cref="HasWork"/>; they may be called from any number of threads at the same time, and from the audio thread too when it is not inside a call of its own (a single-threaded host can run its own jobs between pushes).
+/// Receiver contexts and their pass pools come from a pool bounded by <see cref="WorkerCount"/> (the number of worker threads the host runs, set before the first Push): a streaming burst holds one for its whole capture and a one-shot receive rents one while it runs, so streams and jobs together never exceed the configured workers. The <see cref="WorkAvailable"/> event is raised on the audio thread
+/// and its handler must only signal. A worker call never raises an event, never calls the adaptation rules and never touches the clock; it shares the burst records under the station's gate only.
 /// Forbidden: two audio-thread members running at once on one station, any of them called from an event handler or a timer action, and expecting an inline station to give workers anything to do
 /// (its <see cref="HasWork"/> is false and <see cref="RunOne"/> returns false).
 /// </para>

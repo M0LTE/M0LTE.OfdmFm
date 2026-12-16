@@ -36,6 +36,7 @@ internal sealed class ReceiveRig : IDisposable
     private int _inRun;
     private int _completed;
     private int _parked;
+    private int _parkedStreams;
 
     /// <summary>Makes a rig. <paramref name="workers"/> 0 is an inline station; more start that many worker threads. <paramref name="park"/> holds each receive job until released.</summary>
     public ReceiveRig(int workers, bool park = false, int number = 1)
@@ -116,6 +117,9 @@ internal sealed class ReceiveRig : IDisposable
 
     /// <summary>The first sample of each burst whose parked receive job was let go, in the order they were let go.</summary>
     public List<long> ReleasedOrder { get; } = [];
+
+    /// <summary>Streamed bursts parked at their final step (StreamCompleting), for tests that streams were held behind.</summary>
+    public int ParkedStreams => Volatile.Read(ref _parkedStreams);
 
     /// <summary>The calls made on the adaptation rules, in order.</summary>
     public List<Station.AdaptationCall> Calls { get; } = [];
@@ -249,6 +253,7 @@ internal sealed class ReceiveRig : IDisposable
             return;
         }
 
+        Interlocked.Increment(ref _parkedStreams);
         Park(start);
     }
 

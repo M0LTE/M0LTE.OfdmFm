@@ -343,10 +343,16 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// The number of worker threads the host runs for this station, 1 or more. Bounds how many bursts may stream at once and how many
-    /// receiver contexts the worker pool may make (a streaming burst and a one-shot job each hold one). Set it before the first Push; the
-    /// default is 3 on a multi-core host (2 on a small one).
+    /// The number of worker threads the host runs for this station. Bounds how many bursts may stream at once and how many receiver
+    /// contexts the worker pool may make (a streaming burst and a one-shot job each hold one). Set it before the first Push. The default
+    /// is 3 on a multi-core host (2 on a small one).
+    /// <para>
+    /// Raising it while the station runs applies to later choices. Lowering it stops new streams and stops new contexts being made, but
+    /// does not shrink the contexts already in the pool (the pool stays at the highest count it reached), so contexts already made are
+    /// reused and the total context count can remain above the new value; set it before the first Push for the pool to match it.
+    /// </para>
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public int WorkerCount
     {
         get => Volatile.Read(ref _workerCount);
@@ -1832,8 +1838,14 @@ public sealed partial class Station
                 job.HasOpeningQuality = false;
                 job.PayloadBytes = 0;
                 job.Sudden = false;
-                context.Tracked.AbortStream();
-                _freeContexts.Push(context);
+                try
+                {
+                    context.Tracked.AbortStream();
+                }
+                finally
+                {
+                    _freeContexts.Push(context);
+                }
             }
         }
     }

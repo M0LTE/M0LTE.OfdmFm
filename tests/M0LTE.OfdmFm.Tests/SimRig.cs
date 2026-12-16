@@ -7,7 +7,7 @@ internal sealed class SimRig : IDisposable
 {
     private readonly List<SyncedWorkers> _synced = [];
 
-    private static int StreamingWorkers => int.TryParse(Environment.GetEnvironmentVariable("SM_STREAM_WORKERS"), out int w) && w > 0 ? w : 0;
+    internal static int StreamingWorkers => int.TryParse(Environment.GetEnvironmentVariable("SM_STREAM_WORKERS"), out int w) && w > 0 ? w : 0;
 
     /// <summary>The first-contact format's rate, bit/s.</summary>
     public static readonly double FirstContactRate = StandardFormats.Rate(StandardFormats.FirstContact) * 1000.0;

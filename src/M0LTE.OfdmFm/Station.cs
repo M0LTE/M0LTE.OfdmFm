@@ -66,8 +66,9 @@ internal enum TransmitState
 /// <b>Threads.</b> A station has no threads of its own. Two groups of members exist.
 /// The <i>audio-thread</i> members are <see cref="Push"/>, <see cref="Skip"/>, <see cref="DeliverResults"/>, <see cref="TransmitStarted"/>, <see cref="TransmitEnded"/>, <see cref="TransmitRefused"/>, <see cref="SetExternalBusy"/>, the host's operations
 /// <see cref="Send"/>, <see cref="Cancel(HostTag)"/>, <see cref="Cancel(LinkAddress)"/> and <see cref="Snapshot"/>, the internal <c>Enqueue</c> and the properties
-/// <see cref="SampleCount"/>, <see cref="Seconds"/>, <see cref="ChannelOccupancy"/> and <see cref="KeyUpLeads"/>; the caller must serialise every call to them on one station (one thread, or a lock: a host that sends from other threads takes the lock its audio thread takes around <see cref="Push"/>), events are raised on the thread that made the call that
-/// caused them, and an event handler must not call any of these members (they throw <see cref="InvalidOperationException"/>, as they do from a timer action).
+/// <see cref="SampleCount"/>, <see cref="Seconds"/>, <see cref="NowSeconds"/>, <see cref="ChannelOccupancy"/> and <see cref="KeyUpLeads"/>; the caller must serialise every call to them on one station (one thread, or a lock: a host that sends from other threads takes the lock its audio thread takes around <see cref="Push"/>), events are raised on the thread that made the call that
+/// caused them, and an event handler must not call any of these members except <see cref="NowSeconds"/> (the others throw <see cref="InvalidOperationException"/>, as they do from a timer action; <see cref="NowSeconds"/> only reads the clock and is safe from a handler).
+/// Station implements <see cref="IPacketModem"/> for a caller that serialises its calls on one station, as <c>OfdmFmStationHost</c> in pdn-soundmodem does; that host also gives the close behaviour the interface contract asks for.
 /// The <i>worker</i> members are <see cref="RunOne"/>, <see cref="RunPending"/> and <see cref="HasWork"/>; they may be called from any number of threads at the same time, and from the audio thread too when it is not inside a call of its own (a single-threaded host can run its own jobs between pushes).
 /// Receiver contexts and their pass pools come from a pool bounded by <see cref="WorkerCount"/> (the number of worker threads the host runs, set before the first Push): a streaming burst holds one for its whole capture and a one-shot receive rents one while it runs, so streams and jobs together never exceed the configured workers. The <see cref="WorkAvailable"/> event is raised on the audio thread
 /// and its handler must only signal. A worker call never raises an event, never calls the adaptation rules and never touches the clock; it shares the burst records under the station's gate only.
@@ -91,7 +92,7 @@ internal enum TransmitState
 /// Clash for the later id when the earlier was heard inside ten minutes. No member of the host interface shows a number or an id. A burst built before a move is built again. See docs/station-numbers.md.
 /// </para>
 /// </summary>
-public sealed partial class Station
+public sealed partial class Station : IPacketModem
 {
     /// <summary>The sample rate the clock counts at, Hz.</summary>
     public const int SampleRate = 48000;
@@ -192,6 +193,12 @@ public sealed partial class Station
 
     /// <summary>The sample clock in seconds: <see cref="SampleCount"/> over <see cref="SampleRate"/>.</summary>
     public double Seconds => SampleCount / (double)SampleRate;
+
+    /// <summary>What the station can do as an <see cref="IPacketModem"/>: <see cref="ModemCapabilities.AdaptiveModem"/>, every field true.</summary>
+    public ModemCapabilities Capabilities => ModemCapabilities.AdaptiveModem;
+
+    /// <summary>The station's clock in seconds, the same clock as <see cref="ReceivingEvent.ExpectedEndSeconds"/>: <see cref="Seconds"/>. Safe to call from an event handler: it only reads the clock and raises nothing.</summary>
+    public double NowSeconds => Seconds;
 
     /// <summary>Raised to ask the audio layer to transmit.</summary>
     public event Action<TransmitRequestEvent>? TransmitRequest;

@@ -459,6 +459,10 @@ public sealed partial class Station
         }
     }
 
+    /// <summary>The interface's <see cref="IPacketModem.Send"/>: <see cref="Send"/> with no format forced.</summary>
+    SendResult IPacketModem.Send(ReadOnlyMemory<byte> datagram, LinkAddress to, LinkAddress from, byte protocol, HostTag tag, bool reportWanted, SendPriority priority) =>
+        Send(datagram, to, from, protocol, tag, reportWanted, priority, format: null);
+
     /// <summary>
     /// Drops every queued datagram with this tag and raises <see cref="Dropped"/> (<see cref="DropReason.Cancelled"/>) for each, and returns how many. A datagram already in a burst that has been built, whether handed to the audio layer,
     /// on air, or taken back and waiting to be handed over again, is not recalled. Audio thread, serialised with <see cref="Push"/>.

@@ -20,6 +20,8 @@ A proposed `Station`, one per radio channel. Settings: the random source, whethe
 - Out to the audio layer: events `TransmitRequest` (id, samples, earliest receive-sample) and `WithdrawRequest` (id), for a request not yet keyed when the channel turns busy.
 - Out to the host, all raised by the library: `Transmitted` (on `TransmitEnded`), `Dropped`, `Received`, `PathReport`, `BurstNotDecoded`, `LinkState`, `ChannelBusy`, `ChannelOccupancyReported`, `Congestion`, `ModemSent`; `ChannelOccupancy` for a host that samples rather than waits. Added, proposed: `IdentificationDue` (H). Added 5 December 2026 (link-tuneables 2.1): `Receiving` when a burst's header has been read, carrying the sender as a link address when one is known (empty when not) and the end of its audio the header states (which can be in the past when it is raised), and `BurstFinished` once for each `Receiving`, after its last datagram or when it failed to decode, was dropped from the decode queue or its audio was lost, saying whether it decoded. A host may hold a retry timer for that neighbour from one to the other.
 
+Since 0.8.0 the host interface's types (`LinkAddress`, `HostTag`, `SendResult`, the events and the rest) come from the modem-neutral package Packet.ModemHost (packet-net/modem-host, whose `docs/contract.md` is the contract), and `Station` implements its `IPacketModem`.
+
 ## C. Streaming burst detection
 
 `BurstFinder.Find` correlates a whole recording by FFT, takes its threshold from the median of the whole recording's correlation, and keeps peaks that are the largest within a symbol either side. The streaming form, for each of the three openings:

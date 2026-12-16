@@ -512,7 +512,7 @@ public class LinkAddressStationTests
     [Fact]
     public void No_Public_Member_Of_The_Host_Interface_Mentions_A_Station_Number_Or_Id()
     {
-        Type[] hostTypes = [.. typeof(Station).Assembly.GetExportedTypes().Where(t => t == typeof(Station) || t == typeof(LinkAddress) || t == typeof(HostTag) || t.Name.EndsWith("Event", StringComparison.Ordinal)
+        Type[] hostTypes = [.. typeof(Station).Assembly.GetExportedTypes().Concat(typeof(ReceivedEvent).Assembly.GetExportedTypes()).Where(t => t == typeof(Station) || t == typeof(LinkAddress) || t == typeof(HostTag) || t.Name.EndsWith("Event", StringComparison.Ordinal)
             || t == typeof(SendResult) || t == typeof(SendPriority) || t == typeof(DropReason) || t == typeof(LinkKnowledge) || t == typeof(Addressing) || t == typeof(IdentityResult) || t == typeof(ModemSentKind))];
         hostTypes.Should().Contain(typeof(ReceivedEvent)).And.Contain(typeof(IdentifiedEvent)).And.Contain(typeof(LinkStateEvent));
 

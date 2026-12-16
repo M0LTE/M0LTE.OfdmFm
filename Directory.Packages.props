@@ -5,6 +5,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The modem-neutral host interface, published from packet-net/modem-host. -->
+    <PackageVersion Include="Packet.ModemHost" Version="0.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Testing: xUnit v3 on Microsoft Testing Platform, as in pdn-soundmodem, where these
          tests were written. -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

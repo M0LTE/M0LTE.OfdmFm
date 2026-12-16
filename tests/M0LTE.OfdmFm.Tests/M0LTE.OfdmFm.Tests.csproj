@@ -16,4 +16,8 @@
     <ProjectReference Include="../../src/M0LTE.OfdmFm/M0LTE.OfdmFm.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Packet.ModemHost" />
+  </ItemGroup>
+
 </Project>

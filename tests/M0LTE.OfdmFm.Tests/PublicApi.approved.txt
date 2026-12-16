@@ -1,11 +1,5 @@
 namespace M0LTE.OfdmFm
 {
-    public enum Addressing
-    {
-        ToThisStation = 0,
-        ToEveryone = 1,
-        ForAddressNotYetLocated = 2,
-    }
     public readonly struct BurstCandidate : System.IEquatable<M0LTE.OfdmFm.BurstCandidate>
     {
         public BurstCandidate(int Index, double Peak) { }
@@ -20,12 +14,6 @@ namespace M0LTE.OfdmFm
         public static System.Collections.Generic.List<M0LTE.OfdmFm.BurstCandidate> Find(System.ReadOnlySpan<float> capture, M0LTE.OfdmFm.FormatOpening opening, out double threshold, double? fixedThreshold = default, double factor = 7, double least = 0.1) { }
         public static int ReferenceLength(M0LTE.OfdmFm.FormatOpening opening) { }
         public static int TrainingSymbolCount(M0LTE.OfdmFm.FormatOpening opening) { }
-    }
-    public readonly struct BurstFinishedEvent : System.IEquatable<M0LTE.OfdmFm.BurstFinishedEvent>
-    {
-        public BurstFinishedEvent(M0LTE.OfdmFm.LinkAddress From, bool Decoded) { }
-        public bool Decoded { get; init; }
-        public M0LTE.OfdmFm.LinkAddress From { get; init; }
     }
     public readonly struct BurstHeader : System.IEquatable<M0LTE.OfdmFm.BurstHeader>
     {
@@ -58,12 +46,6 @@ namespace M0LTE.OfdmFm
         Identification = 2,
         Sounding = 3,
     }
-    public readonly struct BurstNotDecodedEvent : System.IEquatable<M0LTE.OfdmFm.BurstNotDecodedEvent>
-    {
-        public BurstNotDecodedEvent(M0LTE.OfdmFm.LinkAddress Address, System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.HostTag> Tags) { }
-        public M0LTE.OfdmFm.LinkAddress Address { get; init; }
-        public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.HostTag> Tags { get; init; }
-    }
     public sealed class BurstRenderer
     {
         public const int Carriers = 333;
@@ -80,38 +62,12 @@ namespace M0LTE.OfdmFm
         public int SamplesFor(int format, int payloadSymbols) { }
         public int SoundingSamples(int steps) { }
     }
-    public readonly struct ChannelBusyEvent : System.IEquatable<M0LTE.OfdmFm.ChannelBusyEvent>
-    {
-        public ChannelBusyEvent(bool Busy) { }
-        public bool Busy { get; init; }
-    }
-    public readonly struct ChannelOccupancyEvent : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancyEvent>
-    {
-        public ChannelOccupancyEvent(double TimeSeconds, M0LTE.OfdmFm.ChannelOccupancyShare LastMinute, M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes) { }
-        public M0LTE.OfdmFm.ChannelOccupancyShare LastMinute { get; init; }
-        public M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes { get; init; }
-        public double TimeSeconds { get; init; }
-    }
-    public readonly struct ChannelOccupancyShare : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancyShare>
-    {
-        public ChannelOccupancyShare(double Busy, double Own, double OthersRead, double Unreadable) { }
-        public double Busy { get; init; }
-        public double OthersRead { get; init; }
-        public double Own { get; init; }
-        public double Unreadable { get; init; }
-    }
     public readonly struct ChannelOccupancySnapshot : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancySnapshot>
     {
-        public ChannelOccupancySnapshot(double TimeSeconds, M0LTE.OfdmFm.ChannelOccupancyShare LastMinute, M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes) { }
-        public M0LTE.OfdmFm.ChannelOccupancyShare LastMinute { get; init; }
-        public M0LTE.OfdmFm.ChannelOccupancyShare LastTenMinutes { get; init; }
+        public ChannelOccupancySnapshot(double TimeSeconds, Packet.ModemHost.ChannelOccupancyShare LastMinute, Packet.ModemHost.ChannelOccupancyShare LastTenMinutes) { }
+        public Packet.ModemHost.ChannelOccupancyShare LastMinute { get; init; }
+        public Packet.ModemHost.ChannelOccupancyShare LastTenMinutes { get; init; }
         public double TimeSeconds { get; init; }
-    }
-    public readonly struct CongestionEvent : System.IEquatable<M0LTE.OfdmFm.CongestionEvent>
-    {
-        public CongestionEvent(M0LTE.OfdmFm.LinkAddress Address, bool Writable) { }
-        public M0LTE.OfdmFm.LinkAddress Address { get; init; }
-        public bool Writable { get; init; }
     }
     public sealed class Constellation
     {
@@ -133,18 +89,6 @@ namespace M0LTE.OfdmFm
         public static int DemapPayload(System.ReadOnlySpan<double> re, System.ReadOnlySpan<double> im, System.ReadOnlySpan<double> noiseVariance, System.ReadOnlySpan<byte> loading, int symbols, System.Span<float> llr) { }
         public static int DemapSymbol(System.ReadOnlySpan<double> re, System.ReadOnlySpan<double> im, System.ReadOnlySpan<double> noiseVariance, System.ReadOnlySpan<byte> loading, System.Span<double> llr) { }
         public static int DemapSymbol(System.ReadOnlySpan<double> re, System.ReadOnlySpan<double> im, System.ReadOnlySpan<double> noiseVariance, System.ReadOnlySpan<byte> loading, System.Span<float> llr) { }
-    }
-    public enum DropReason
-    {
-        Cancelled = 0,
-        Expired = 1,
-        NoLongerFits = 2,
-    }
-    public readonly struct DroppedEvent : System.IEquatable<M0LTE.OfdmFm.DroppedEvent>
-    {
-        public DroppedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.DropReason Reason) { }
-        public M0LTE.OfdmFm.DropReason Reason { get; init; }
-        public M0LTE.OfdmFm.HostTag Tag { get; init; }
     }
     public readonly struct ExtensionItem : System.IEquatable<M0LTE.OfdmFm.ExtensionItem>
     {
@@ -189,11 +133,6 @@ namespace M0LTE.OfdmFm
         public static int OpeningSamples(M0LTE.OfdmFm.FormatOpening opening) { }
         public static int TrainingSymbolCount(M0LTE.OfdmFm.FormatOpening opening) { }
     }
-    public readonly struct HostTag : System.IEquatable<M0LTE.OfdmFm.HostTag>
-    {
-        public HostTag(long Value) { }
-        public long Value { get; init; }
-    }
     public readonly struct IdentificationDueEvent : System.IEquatable<M0LTE.OfdmFm.IdentificationDueEvent>
     {
         public IdentificationDueEvent(double Seconds) { }
@@ -204,12 +143,6 @@ namespace M0LTE.OfdmFm
         public IdentifiedEvent(string Callsign, int Capability) { }
         public string Callsign { get; init; }
         public int Capability { get; init; }
-    }
-    public enum IdentityResult
-    {
-        Accepted = 0,
-        Invalid = 1,
-        Different = 2,
     }
     public sealed class Interleaver
     {
@@ -243,37 +176,11 @@ namespace M0LTE.OfdmFm
         public bool TryGetNeighbour(int who, out M0LTE.OfdmFm.LinkNeighbour? neighbour) { }
         public static double Footing(int number, bool opening = false) { }
     }
-    public readonly struct LinkAddress : System.IEquatable<M0LTE.OfdmFm.LinkAddress>
-    {
-        public const int MaxBytes = 32;
-        public LinkAddress(System.ReadOnlySpan<byte> bytes) { }
-        public System.ReadOnlySpan<byte> Bytes { get; }
-        public bool IsEmpty { get; }
-        public bool IsEveryone { get; }
-        public bool IsKeyOnly { get; }
-        public uint Key { get; }
-        public static M0LTE.OfdmFm.LinkAddress Everyone { get; }
-        public bool Equals(M0LTE.OfdmFm.LinkAddress other) { }
-        public override bool Equals(object? obj) { }
-        public override int GetHashCode() { }
-        public override string ToString() { }
-        public static M0LTE.OfdmFm.LinkAddress FromAscii(string text) { }
-        public static M0LTE.OfdmFm.LinkAddress FromKey(uint key) { }
-        public static uint KeyOf(System.ReadOnlySpan<byte> bytes) { }
-        public static bool operator !=(M0LTE.OfdmFm.LinkAddress left, M0LTE.OfdmFm.LinkAddress right) { }
-        public static bool operator ==(M0LTE.OfdmFm.LinkAddress left, M0LTE.OfdmFm.LinkAddress right) { }
-    }
     public readonly struct LinkChoice : System.IEquatable<M0LTE.OfdmFm.LinkChoice>
     {
         public LinkChoice(int Format, bool ReportWanted) { }
         public int Format { get; init; }
         public bool ReportWanted { get; init; }
-    }
-    public enum LinkKnowledge
-    {
-        FirstContact = 0,
-        OwnEstimate = 1,
-        Report = 2,
     }
     public sealed class LinkNeighbour
     {
@@ -296,43 +203,12 @@ namespace M0LTE.OfdmFm
         public int? Told { get; }
         public int Unanswered { get; }
     }
-    public enum LinkPathState
-    {
-        Up = 0,
-        BeingQueried = 1,
-        Gone = 2,
-    }
-    public static class LinkProtocol
-    {
-        public const byte Arp = 205;
-        public const byte Ax25Frame = 0;
-        public const byte Ip = 204;
-        public const byte NetRom = 207;
-        public const byte NoLayer3 = 240;
-    }
     public readonly struct LinkReport : System.IEquatable<M0LTE.OfdmFm.LinkReport>
     {
         public LinkReport(int? Format, bool Failed, bool NotHeld = false) { }
         public bool Failed { get; init; }
         public int? Format { get; init; }
         public bool NotHeld { get; init; }
-    }
-    public readonly struct LinkStateEvent : System.IEquatable<M0LTE.OfdmFm.LinkStateEvent>
-    {
-        public LinkStateEvent(M0LTE.OfdmFm.LinkAddress Address, bool Located, int? Format, double? RateBitsPerSecond, double? RecommendedRateBitsPerSecond, int DatagramRoom, M0LTE.OfdmFm.LinkKnowledge Knowledge, double AgeSeconds, bool Gone, int BurstRoom, double? ReplyWaitTypicalSeconds, double? ReplyWaitUpperSeconds, M0LTE.OfdmFm.LinkPathState? PathState) { }
-        public M0LTE.OfdmFm.LinkAddress Address { get; init; }
-        public double AgeSeconds { get; init; }
-        public int BurstRoom { get; init; }
-        public int DatagramRoom { get; init; }
-        public int? Format { get; init; }
-        public bool Gone { get; init; }
-        public M0LTE.OfdmFm.LinkKnowledge Knowledge { get; init; }
-        public bool Located { get; init; }
-        public M0LTE.OfdmFm.LinkPathState? PathState { get; init; }
-        public double? RateBitsPerSecond { get; init; }
-        public double? RecommendedRateBitsPerSecond { get; init; }
-        public double? ReplyWaitTypicalSeconds { get; init; }
-        public double? ReplyWaitUpperSeconds { get; init; }
     }
     public readonly struct ModemSentEvent : System.IEquatable<M0LTE.OfdmFm.ModemSentEvent>
     {
@@ -348,13 +224,6 @@ namespace M0LTE.OfdmFm
         Clash = 3,
         Sounding = 4,
         Calibration = 5,
-    }
-    public readonly struct PathReportEvent : System.IEquatable<M0LTE.OfdmFm.PathReportEvent>
-    {
-        public PathReportEvent(M0LTE.OfdmFm.LinkAddress Address, int? RecommendedFormat, bool Failed) { }
-        public M0LTE.OfdmFm.LinkAddress Address { get; init; }
-        public bool Failed { get; init; }
-        public int? RecommendedFormat { get; init; }
     }
     public static class PayloadCodec
     {
@@ -414,22 +283,6 @@ namespace M0LTE.OfdmFm
         public static int PayloadRoom(in M0LTE.OfdmFm.BurstHeader header) { }
         public static int SamplesNeeded(in M0LTE.OfdmFm.BurstHeader header) { }
     }
-    public readonly struct ReceivedEvent : System.IEquatable<M0LTE.OfdmFm.ReceivedEvent>
-    {
-        public ReceivedEvent(System.ReadOnlyMemory<byte> Datagram, M0LTE.OfdmFm.LinkAddress? From, byte Protocol, M0LTE.OfdmFm.Addressing Addressing, M0LTE.OfdmFm.LinkAddress? For, double? QualityDb) { }
-        public M0LTE.OfdmFm.Addressing Addressing { get; init; }
-        public System.ReadOnlyMemory<byte> Datagram { get; init; }
-        public M0LTE.OfdmFm.LinkAddress? For { get; init; }
-        public M0LTE.OfdmFm.LinkAddress? From { get; init; }
-        public byte Protocol { get; init; }
-        public double? QualityDb { get; init; }
-    }
-    public readonly struct ReceivingEvent : System.IEquatable<M0LTE.OfdmFm.ReceivingEvent>
-    {
-        public ReceivingEvent(M0LTE.OfdmFm.LinkAddress From, double ExpectedEndSeconds) { }
-        public double ExpectedEndSeconds { get; init; }
-        public M0LTE.OfdmFm.LinkAddress From { get; init; }
-    }
     public static class ReplyWait
     {
         public const double PeerDecodeFactor = 1.5D;
@@ -437,18 +290,6 @@ namespace M0LTE.OfdmFm
         public static double HeaderUpper { get; }
         public static double Typical(double burstAirtimeSeconds) { }
         public static double Upper(double burstAirtimeSeconds) { }
-    }
-    public enum SendPriority
-    {
-        Ordinary = 0,
-        Expedited = 1,
-    }
-    public enum SendResult
-    {
-        Accepted = 0,
-        TooLarge = 1,
-        QueueFull = 2,
-        NoIdentity = 3,
     }
     public readonly struct SenderKeyUp : System.IEquatable<M0LTE.OfdmFm.SenderKeyUp>
     {
@@ -509,54 +350,56 @@ namespace M0LTE.OfdmFm
         public static int Recommend(System.ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0, int? noFasterThan = default) { }
         public static int Slower(int number, int rungs) { }
     }
-    public sealed class Station
+    public sealed class Station : Packet.ModemHost.IPacketModem
     {
         public const double MaxLastIdentificationAge = 31536000D;
         public const int SampleRate = 48000;
         public Station(System.Random random, bool runJobsInline = false) { }
         public long BurstsDropped { get; }
         public string? Callsign { get; }
+        public Packet.ModemHost.ModemCapabilities Capabilities { get; }
         public M0LTE.OfdmFm.ChannelOccupancySnapshot ChannelOccupancy { get; }
         public bool HasWork { get; }
         public double IdentificationIntervalSeconds { get; set; }
         public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.SenderKeyUp> KeyUpLeads { get; }
+        public double NowSeconds { get; }
         public double? OccupiedBandwidthKhz { get; set; }
         public long SampleCount { get; }
         public double Seconds { get; }
         public M0LTE.OfdmFm.TraceLevel TraceLevel { get; set; }
         public int WorkerCount { get; set; }
         public static double MinimumOccupiedBandwidthKhz { get; }
-        public event System.Action<M0LTE.OfdmFm.BurstFinishedEvent>? BurstFinished;
-        public event System.Action<M0LTE.OfdmFm.BurstNotDecodedEvent>? BurstNotDecoded;
-        public event System.Action<M0LTE.OfdmFm.ChannelBusyEvent>? ChannelBusy;
-        public event System.Action<M0LTE.OfdmFm.ChannelOccupancyEvent>? ChannelOccupancyReported;
-        public event System.Action<M0LTE.OfdmFm.CongestionEvent>? Congestion;
-        public event System.Action<M0LTE.OfdmFm.DroppedEvent>? Dropped;
+        public event System.Action<Packet.ModemHost.BurstFinishedEvent>? BurstFinished;
+        public event System.Action<Packet.ModemHost.BurstNotDecodedEvent>? BurstNotDecoded;
+        public event System.Action<Packet.ModemHost.ChannelBusyEvent>? ChannelBusy;
+        public event System.Action<Packet.ModemHost.ChannelOccupancyEvent>? ChannelOccupancyReported;
+        public event System.Action<Packet.ModemHost.CongestionEvent>? Congestion;
+        public event System.Action<Packet.ModemHost.DroppedEvent>? Dropped;
         public event System.Action<M0LTE.OfdmFm.IdentificationDueEvent>? IdentificationDue;
         public event System.Action<M0LTE.OfdmFm.IdentifiedEvent>? Identified;
-        public event System.Action<M0LTE.OfdmFm.LinkStateEvent>? LinkState;
+        public event System.Action<Packet.ModemHost.LinkStateEvent>? LinkState;
         public event System.Action<M0LTE.OfdmFm.ModemSentEvent>? ModemSent;
-        public event System.Action<M0LTE.OfdmFm.PathReportEvent>? PathReport;
-        public event System.Action<M0LTE.OfdmFm.ReceivedEvent>? Received;
-        public event System.Action<M0LTE.OfdmFm.ReceivingEvent>? Receiving;
+        public event System.Action<Packet.ModemHost.PathReportEvent>? PathReport;
+        public event System.Action<Packet.ModemHost.ReceivedEvent>? Received;
+        public event System.Action<Packet.ModemHost.ReceivingEvent>? Receiving;
         public event System.Action<M0LTE.OfdmFm.TraceEvent>? Trace;
         public event System.Action<M0LTE.OfdmFm.TransmitRequestEvent>? TransmitRequest;
-        public event System.Action<M0LTE.OfdmFm.TransmittedEvent>? Transmitted;
+        public event System.Action<Packet.ModemHost.TransmittedEvent>? Transmitted;
         public event System.Action<M0LTE.OfdmFm.WithdrawRequestEvent>? WithdrawRequest;
         public event System.Action? WorkAvailable;
-        public int Cancel(M0LTE.OfdmFm.HostTag tag) { }
-        public int Cancel(M0LTE.OfdmFm.LinkAddress address) { }
+        public int Cancel(Packet.ModemHost.HostTag tag) { }
+        public int Cancel(Packet.ModemHost.LinkAddress address) { }
         public void DeliverResults() { }
         public void Push(System.ReadOnlySpan<float> samples) { }
         public bool RunOne() { }
         public int RunPending() { }
-        public M0LTE.OfdmFm.SendResult Send(System.ReadOnlyMemory<byte> datagram, M0LTE.OfdmFm.LinkAddress to, M0LTE.OfdmFm.LinkAddress from, byte protocol, M0LTE.OfdmFm.HostTag tag, bool reportWanted = false, M0LTE.OfdmFm.SendPriority priority = 0, int? format = default) { }
+        public Packet.ModemHost.SendResult Send(System.ReadOnlyMemory<byte> datagram, Packet.ModemHost.LinkAddress to, Packet.ModemHost.LinkAddress from, byte protocol, Packet.ModemHost.HostTag tag, bool reportWanted = false, Packet.ModemHost.SendPriority priority = 0, int? format = default) { }
         public void SetExternalBusy(bool? busy) { }
-        public M0LTE.OfdmFm.IdentityResult SetIdentity(string callsign) { }
+        public Packet.ModemHost.IdentityResult SetIdentity(string callsign) { }
         public void SetLastIdentification(double secondsAgo) { }
         public void SetReceiveScale(double audioUnitsPerKhz) { }
         public void Skip(int count) { }
-        public System.Collections.Generic.IReadOnlyList<M0LTE.OfdmFm.LinkStateEvent> Snapshot() { }
+        public System.Collections.Generic.IReadOnlyList<Packet.ModemHost.LinkStateEvent> Snapshot() { }
         public void TransmitEnded(long id, long sampleIndex) { }
         public void TransmitRefused(long id) { }
         public void TransmitStarted(long id, long sampleIndex) { }
@@ -595,19 +438,6 @@ namespace M0LTE.OfdmFm
         public bool Identification { get; init; }
         public System.ReadOnlyMemory<float> Samples { get; init; }
     }
-    public readonly struct TransmittedEvent : System.IEquatable<M0LTE.OfdmFm.TransmittedEvent>
-    {
-        public TransmittedEvent(M0LTE.OfdmFm.HostTag Tag, M0LTE.OfdmFm.LinkAddress Address, int Burst, int? Format, double RateBitsPerSecond, double AirtimeSeconds, double TimeOutSeconds, double ReplyWaitTypicalSeconds, double ReplyWaitUpperSeconds) { }
-        public M0LTE.OfdmFm.LinkAddress Address { get; init; }
-        public double AirtimeSeconds { get; init; }
-        public int Burst { get; init; }
-        public int? Format { get; init; }
-        public double RateBitsPerSecond { get; init; }
-        public double ReplyWaitTypicalSeconds { get; init; }
-        public double ReplyWaitUpperSeconds { get; init; }
-        public M0LTE.OfdmFm.HostTag Tag { get; init; }
-        public double TimeOutSeconds { get; init; }
-    }
     public readonly struct WithdrawRequestEvent : System.IEquatable<M0LTE.OfdmFm.WithdrawRequestEvent>
     {
         public WithdrawRequestEvent(long Id) { }
@@ -623,7 +453,7 @@ namespace M0LTE.OfdmFm.Hosting
         public static readonly System.TimeSpan BurstOverhead;
         public static readonly System.TimeSpan FirstContactT1;
         public static M0LTE.OfdmFm.Hosting.Tuning Compute(M0LTE.OfdmFm.Hosting.LinkView link, int frameBytes) { }
-        public static M0LTE.OfdmFm.Hosting.Tuning Compute(M0LTE.OfdmFm.LinkStateEvent link, int frameBytes) { }
+        public static M0LTE.OfdmFm.Hosting.Tuning Compute(Packet.ModemHost.LinkStateEvent link, int frameBytes) { }
         public static System.TimeSpan Timer(double replyWaitUpperSeconds, double? backBitsPerSecond, int frameBytes) { }
     }
     public readonly struct LinkView : System.IEquatable<M0LTE.OfdmFm.Hosting.LinkView>
@@ -634,7 +464,7 @@ namespace M0LTE.OfdmFm.Hosting
         public bool Located { get; init; }
         public double? OutBitsPerSecond { get; init; }
         public double? ReplyWaitUpperSeconds { get; init; }
-        public static M0LTE.OfdmFm.Hosting.LinkView From(M0LTE.OfdmFm.LinkStateEvent link) { }
+        public static M0LTE.OfdmFm.Hosting.LinkView From(Packet.ModemHost.LinkStateEvent link) { }
     }
     public readonly struct Tuning : System.IEquatable<M0LTE.OfdmFm.Hosting.Tuning>
     {

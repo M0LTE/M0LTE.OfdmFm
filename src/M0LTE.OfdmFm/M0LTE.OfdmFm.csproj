@@ -28,4 +28,9 @@
     <InternalsVisibleTo Include="M0LTE.OfdmFm.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Packet.ModemHost" />
+    <Using Include="Packet.ModemHost" />
+  </ItemGroup>
+
 </Project>

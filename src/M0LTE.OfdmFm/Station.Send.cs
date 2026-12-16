@@ -291,6 +291,9 @@ public sealed partial class Station
     /// <summary>True once a Send in this turn has set the hold: later Sends of the turn do not move it.</summary>
     private bool _settleSendSeen;
 
+    /// <summary>The station the hold is for.</summary>
+    private int _settleStation;
+
     private void InitialiseSend()
     {
         _onAnswerTimer = OnAnswerTimer;
@@ -712,6 +715,7 @@ public sealed partial class Station
     /// </summary>
     private void HoldReply(int number, long spokenEnd, long settle, bool fromSend)
     {
+        _settleStation = number;
         long clear = _access.ClearSince;
         if (_settleClear != clear)
         {
@@ -747,7 +751,36 @@ public sealed partial class Station
             return 0;
         }
 
-        return _settleUntil;
+        // Nothing to wait for once the queue for the station fills a burst: more datagrams would not go in it.
+        return _settleUntil <= SampleCount || QueueFillsBurst(_settleStation) ? 0 : _settleUntil;
+    }
+
+    /// <summary>True when the datagrams queued for addresses at station <paramref name="number"/> fill the room of one burst at the format the next burst to it would use (the one the first datagram names, else the link's choice).</summary>
+    private bool QueueFillsBurst(int number)
+    {
+        double now = ClockSeconds(SampleCount);
+        if (number == 0 || !_link.TryGetNeighbour(number, out LinkNeighbour? _))
+        {
+            return false;
+        }
+
+        int chosen = _link.Choose(number, now).Format;
+        for (int i = 0; i < _queueList.Count; i++)
+        {
+            AddressQueue q = _queueList[i];
+            if (q.Address.IsEveryone || q.Count == 0 || LocatedAt(q.Key, now) != number)
+            {
+                continue;
+            }
+
+            Pending head = q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary[0];
+            if (q.Bits / 8 >= BurstRoomFor(head.Format ?? chosen, located: true, withFor: false))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

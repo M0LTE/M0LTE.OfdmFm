@@ -15,7 +15,7 @@ public class ReplyTurnSettleTests
     private sealed class Opened
     {
         /// <summary><paramref name="queuedAtDelivery"/> ordinary datagrams (tags 1 up) are queued at station 1 while the peer's burst is on air, the channel held busy by the host's carrier indication, so that they are waiting when it is delivered.</summary>
-        public Opened(int seed = 1, int stations = 2, int queuedAtDelivery = 0)
+        public Opened(int seed = 1, int stations = 2, int queuedAtDelivery = 0, int? format = null)
         {
             Rig = new SimRig(stations, seed: seed);
             Host = Rig.Nodes[0];
@@ -30,7 +30,7 @@ public class ReplyTurnSettleTests
                 Rig.Channel.ScheduleAt(peerEnd, () => Host.Station.SetExternalBusy(false));
                 for (int i = 0; i < queuedAtDelivery; i++)
                 {
-                    Rig.Send(1, 2, 1 + i, Length).Should().Be(SendResult.Accepted);
+                    Rig.Stations[0].Send(SimRig.Datagram(1 + i, Length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1 + i), false, SendPriority.Ordinary, format).Should().Be(SendResult.Accepted);
                 }
             }
 
@@ -236,6 +236,15 @@ public class ReplyTurnSettleTests
 
         o.RequestsSince(o.Heard).First().Should().Be(o.Heard + Station.ReplySettleAfterDelivery);
         o.BurstSizes().Should().Equal([1]);
+    }
+
+    [Fact]
+    public void A_queue_that_already_fills_a_burst_at_delivery_is_not_held()
+    {
+        // The datagrams name the first-contact format, whose burst carries 44 bytes: eight of 12 bytes fill it.
+        var o = new Opened(queuedAtDelivery: 8, format: StandardFormats.FirstContact);
+        o.RunTo(o.Heard + (2 * Second));
+        o.RequestsSince(o.Heard).First().Should().Be(o.Heard, "more datagrams would not go in the burst");
     }
 
     [Fact]

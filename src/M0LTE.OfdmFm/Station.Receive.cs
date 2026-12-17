@@ -1946,13 +1946,14 @@ public sealed partial class Station
         try
         {
             result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
+
+            // A failed payload is measured from its opening, which also uses the pool: still counted as a worker.
+            StoreReceiveResult(r, job, context, capture, result);
         }
         finally
         {
             BlockDecodePool.NoteWorker(-1);
         }
-
-        StoreReceiveResult(r, job, context, capture, result);
 
         lock (_gate)
         {

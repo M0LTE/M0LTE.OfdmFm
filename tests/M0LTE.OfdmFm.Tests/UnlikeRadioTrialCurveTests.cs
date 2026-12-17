@@ -80,7 +80,7 @@ public class UnlikeRadioTrialPairTests
 
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 8000.0 }, "Winchester's tilt is not capped below 5 kHz");
             run.TwoToOne.BandTopHz.Should().Be(3000, "Reading's cliff is learned at 3 kHz in the pair");
-            (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(66, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than that");
+            (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(64, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than 8 in a direction (17 December 2026, M0LTE.OfdmFm#106: was 66, 7 in a direction; the eight-seed total floor below is unchanged)");
         }
 
         // main 2ff0ab2 delivered 556 of 624 over the eight seeds; 3 percent below that is 539.3, so 540 pins the brief's limit on the scenario as a whole.

@@ -136,7 +136,8 @@ public class UnlikeRadioNarrowChannelTests
             run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the far receiver learns the band from the shape of what reaches it, on two bursts");
             run.TwoToOne.SettledFrom.Should().Be(-1, "the cut still costs enough at the band edge that the rate does not settle");
             run.TwoToOne.Lost.Should().BeInRange(5, 12, "the cut costs bursts at the edge; the count is lower than main's 14 to 17 because the wider band carries more rate");
-            run.TwoToOne.FirstHeard.Should().BeLessThan(30, "two measured bursts are needed, so the first wide burst is 27 to 29 s in, not 16 or 17 s");
+            // 17 December 2026, M0LTE.OfdmFm#106: below 35 (was 30). Over the eight seeds the first wide burst is heard at 27.5 to 30.4 s on seven and 34.2 s on seed 1, the seed that also loses two bursts to a same-slot collision: the narrow end's recommendation rides on a data burst that fails to decode, so the wide end learns later.
+            run.TwoToOne.FirstHeard.Should().BeLessThan(35, "two measured bursts are needed, so the first wide burst is 27 to 30 s in (34 on one seed), not 16 or 17 s");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

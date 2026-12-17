@@ -24,6 +24,7 @@ public sealed partial class Station
     private readonly bool[] _turnOpen = new bool[64];
     private readonly bool[] _turnArmed = new bool[64];
     private readonly bool[] _turnUnsure = new bool[64];
+    private readonly bool[] _turnEarly = new bool[64];
 
     // The retries since the anchor: how many data bursts to the neighbour went after it, the sample the latest one ended at (a retry still on air has no end yet, so RetryEnd is 0).
     private readonly int[] _turnRetries = new int[64];
@@ -53,6 +54,7 @@ public sealed partial class Station
         _turnBusy[dest] = 0;
         _turnArmed[dest] = true;
         _turnUnsure[dest] = false;
+        _turnEarly[dest] = false;
         _turnRetries[dest] = 0;
         _turnRetryEnd[dest] = 0;
         _turnOpen[dest] = false;
@@ -169,6 +171,7 @@ public sealed partial class Station
         long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + BurstRenderer.DefaultLeadSamples) / (double)SampleRate)) * SampleRate);
         if (gap <= 0 || gap < earliest)
         {
+            _turnEarly[sender] = true;
             return;
         }
 
@@ -204,7 +207,7 @@ public sealed partial class Station
 
         _turnUnsure[sender] = false;
         double excess = (gap / (double)SampleRate) - decode;
-        if (excess > TurnExcessCeilingSeconds)
+        if (excess > TurnExcessCeilingSeconds || (_turnEarly[sender] && gap / (double)SampleRate > ReplyWaitsForBurst(sender, _turnFormat[sender], _turnAirtime[sender]).Upper))
         {
             return;
         }

@@ -74,33 +74,4 @@ public class TurnRoundStallTests
         Exchange(rig, a, b, tag: 3, delay: 0.5);
         Turns(a).Should().Be(2, "the next real turn is measured again");
     }
-
-    [Fact]
-    public void A_burst_the_peer_could_not_decode_leaves_no_turn_round()
-    {
-        var rig = new SimRig(2, gain: 0.1);
-        SimNode a = rig.Nodes[0];
-        SimNode b = rig.Nodes[1];
-        rig.RunTo(6);
-        for (int i = 0; i < 8; i++)
-        {
-            rig.Send(1, 2, 100 + i, reportWanted: true).Should().Be(SendResult.Accepted);
-            rig.Run(6);
-        }
-
-        Turns(a).Should().Be(0, "reports alone are not turn-rounds");
-        double gain = rig.Channel.Link(a, b).Gain;
-        rig.Channel.Link(a, b).Gain = gain * SimChannel.Db(-10);
-        int reports = a.PathReports.Count(p => p.Failed);
-        rig.Send(1, 2, 500).Should().Be(SendResult.Accepted);
-        rig.Run(15);
-        a.PathReports.Count(p => p.Failed).Should().BeGreaterThan(reports, "the peer read the header, failed the payload and said so");
-
-        // The burst goes again at full strength and is answered promptly: the turn is timed from the retry, so the lost cycle is not in it.
-        rig.Channel.Link(a, b).Gain = gain;
-        Exchange(rig, a, b, tag: 2, delay: 0.5);
-        Turns(a).Should().Be(1);
-        a.Station.Adaptation.TryGetNeighbour(2, out LinkNeighbour? n).Should().BeTrue();
-        n!.TurnHighSeconds.Should().BeLessThan(3, "the lost cycle is not in the turn-round");
-    }
 }

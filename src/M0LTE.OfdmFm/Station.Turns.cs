@@ -11,6 +11,9 @@ public sealed partial class Station
     /// </summary>
     private const long TurnCeilingSamples = 60L * 48000;
 
+    /// <summary>The most a measured turn-round's excess over the decode estimate may be, seconds: a longer gap is idle time or a lost cycle that the host's own timer rode out, not the peer's turn-round, and is not measured.</summary>
+    private const double TurnExcessCeilingSeconds = 20;
+
     // One pending turn for each station number: the sample and the burst a data burst to it ended with, the busy time from other stations accumulated since, whether a busy interval is open now and where it began,
     // whether the turn is still waiting for its answer, and whether this station has transmitted since the anchor (so a reply may be to a later burst and the gap is an upper bound).
     private readonly long[] _turnStart = new long[64];
@@ -121,9 +124,9 @@ public sealed partial class Station
     /// A header from <paramref name="sender"/> was read at training sample <paramref name="start"/>. The first burst from it after the anchor closes the turn: a data burst addressed to this station is its reply and is measured; a report
     /// addressed to this station does not close it, as it is made from the header before the host's data reply, which may follow; a burst from it to anyone else ends the turn unmeasured. A reply that starts before this station's burst
     /// ended, or too soon after it for the peer to have decoded the payload and keyed a first slot, was not made after hearing the burst and does not close the turn. The gap runs to the carrier edge of the reply where the station saw it,
-    /// less the busy time other stations held, and less the per-format decode estimate of the burst it answered; that excess goes to the neighbour's window. A gap of over a minute is not an answer and is dropped. A turn marked unsure closes but is not measured.
+    /// less the busy time other stations held, and less the per-format decode estimate of the burst it answered; that excess goes to the neighbour's window. A gap of over a minute, or an excess over the ceiling, is not an answer and is dropped; so is the turn of a report from it saying it failed to decode. A turn marked unsure closes but is not measured.
     /// </summary>
-    private void NoteTurnReply(int sender, BurstKind kind, int destination, long start)
+    private void NoteTurnReply(int sender, BurstKind kind, int destination, long start, bool failed = false)
     {
         if (sender is < 1 or > 63 || !_turnArmed[sender])
         {
@@ -132,6 +135,14 @@ public sealed partial class Station
 
         if (kind == BurstKind.Report && destination == _number)
         {
+            if (failed)
+            {
+                // The neighbour failed to decode the burst: what it sends next answers a retry, and the gap holds a lost cycle, so the turn is not measured.
+                _turnArmed[sender] = false;
+                _turnOpen[sender] = false;
+                _turnUnsure[sender] = false;
+            }
+
             return;
         }
 
@@ -193,6 +204,11 @@ public sealed partial class Station
 
         _turnUnsure[sender] = false;
         double excess = (gap / (double)SampleRate) - decode;
+        if (excess > TurnExcessCeilingSeconds)
+        {
+            return;
+        }
+
         _link.NoteTurnRound(sender, excess, ClockSeconds(SampleCount));
     }
 

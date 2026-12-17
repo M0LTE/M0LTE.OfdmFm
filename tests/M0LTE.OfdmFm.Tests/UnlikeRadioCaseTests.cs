@@ -86,7 +86,11 @@ public class UnlikeRadioReceiverCutTests
             {
                 d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
                 d.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
-                d.StayedSettled.Should().BeTrue("the settled run is heard");
+                // 17 December 2026, M0LTE.OfdmFm#109: was StayedSettled. Since #52 (failure classes, "not held" reports) the one burst lost at index 20 (the same on all eight seeds, and
+                // lost before #52 too) no longer moves the rate, so the run no longer restarts there: it settles from burst 11 on 1->2 (was 24) and from burst 2 on 2->1 (was 1), and
+                // delivered is unchanged (304 and 312 of 312 over seeds 1 to 8 on both sides of #52). At most that one burst is lost after settling.
+                (d.Lost - d.LostBeforeSettling).Should().BeLessThanOrEqualTo(1, "the settled run is heard, but for the one burst lost at index 20");
+                d.SettledFrom.Should().BeLessThanOrEqualTo(12, "the rate settles early and a single lost burst does not move it");
                 d.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
                 d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");

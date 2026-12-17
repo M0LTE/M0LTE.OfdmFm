@@ -29,6 +29,7 @@ public class AdaptiveDriveBaselineProofTests
             results[k] = (LossScenarios.Run(spec, seed), LossScenarios.Run(spec, seed, drive: true));
         });
 
+        var breaches = new List<string>();
         for (int s = 0; s < specs.Count; s++)
         {
             int off = 0, on = 0, overlapOff = 0, overlapOn = 0;
@@ -52,12 +53,22 @@ public class AdaptiveDriveBaselineProofTests
             Hostile.Say(string.Create(CultureInfo.InvariantCulture,
                 $"DRIVELOSS {specs[s].Id} total delivered {off}/{on} change {(on - off) * 100.0 / off:+0.00;-0.00;0}% bytes/s {bytesOff / secondsOff:F2}/{bytesOn / secondsOn:F2} overlap {overlapOff}/{overlapOn} change {(overlapOff == 0 ? 0 : (overlapOn - overlapOff) * 100.0 / overlapOff):+0.0;-0.0;0}%"));
 
-            on.Should().BeGreaterThanOrEqualTo((int)Math.Ceiling(off * 0.97), $"{specs[s].Id}: delivered falls no more than 3 percent over the eight seeds");
+            // Every scenario is printed and checked before the test fails, so one breach does not hide the rest.
+            if (on < (int)Math.Ceiling(off * 0.97))
+            {
+                breaches.Add($"{specs[s].Id}: delivered {on} against {off} with the drive off, more than 3 percent down over the eight seeds");
+            }
+
             if (Shipping)
             {
                 // The ship gate. While the drive is off this only records the figure; a release that switches it on must meet it.
-                overlapOn.Should().BeLessThanOrEqualTo((int)Math.Floor(overlapOff * 1.10), $"{specs[s].Id}: overlap rises no more than 10 percent over the eight seeds");
+                if (overlapOn > (int)Math.Floor(overlapOff * 1.10))
+                {
+                    breaches.Add($"{specs[s].Id}: overlap {overlapOn} against {overlapOff} with the drive off, more than 10 percent up over the eight seeds");
+                }
             }
         }
+
+        breaches.Should().BeEmpty("the stop rules hold in every scenario");
     }
 }

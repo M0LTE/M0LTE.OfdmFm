@@ -353,13 +353,14 @@ public class StationIdentifyFirstTests
         d.RunTo(700 * Second);
         d.SendToEveryone(3);
         d.RunTo(720 * Second);
-        d.Air.Should().HaveCount(2, "at 700 s the last identification was 880 s ago: still inside");
+        d.Air.Should().HaveCount(3, "at 700 s the last identification was 880 s ago: still inside, so the third datagram goes alone");
+        d.Air[2].Length.Should().NotBe(IdentLength());
         d.Clocks("due").Should().BeEmpty();
         d.RunTo(905 * Second);
         d.SendToEveryone(4);
         d.RunTo(930 * Second);
-        d.Air.Should().HaveCount(4, "past 900 s the next transmission is preceded by the identification");
-        d.Air[2].Length.Should().Be(IdentLength());
+        d.Air.Should().HaveCount(5, "past 900 s the next transmission is preceded by the identification");
+        d.Air[3].Length.Should().Be(IdentLength());
 
         var late = Scaled(0);
         late.Station.SetLastIdentification(960);

@@ -92,6 +92,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams` | The host was given the hint that a burst was not decoded. |
 | Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | A report for this station was applied and it has traffic for the station that sent it. Its answer goes in the first slot, with no random wait. |
 | Detail | `Going straight on to GB7RDG-1 after its datagram: no random wait` | This station was just sent a datagram and has an answer for the same station ready within a second: it goes in the first slot. |
+| Detail | `Holding the answer to GB7RDG-1 0.15 s for the host's datagrams` | The answer to a station that just spoke goes straight on, but is not built yet: the host is given this long to hand over the rest of what it wants to send, so that it goes in one burst. Said once per turn, and again if a later hold is longer. |
 | Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows an announcement, goes straight after it. |
 | Detail | `Holding all traffic until 14.62: GB7RDG-1 announced it goes on sending after its identification` | An older station's identification burst said it goes on sending for a while after the burst. Nothing goes until then, a lone report included. No current station sends the item. |
 

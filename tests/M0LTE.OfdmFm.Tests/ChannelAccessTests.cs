@@ -620,4 +620,39 @@ public class ChannelAccessTests
 
         rig.Clock.Timers.Should().BeLessThanOrEqualTo(2);
     }
+
+    [Fact]
+    public void A_request_is_granted_no_earlier_than_its_not_before_sample_and_the_timer_is_set_there()
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 0;
+        rig.Access.GoStraightOn();
+        long notBefore = T + 5000;
+        rig.Access.NotBefore = _ => notBefore;
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+
+        rig.GrantLog.Should().BeEmpty("the rules would have granted it at once");
+        rig.Clock.Timers.Should().Be(1);
+        rig.Clock.AdvanceTo(notBefore - 1);
+        rig.GrantLog.Should().BeEmpty();
+        rig.Clock.AdvanceTo(notBefore);
+        rig.GrantedAt(request.Id).Should().Be(notBefore);
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    [InlineData(T - 1)]
+    public void A_not_before_of_zero_or_in_the_past_changes_nothing(long notBefore)
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 0;
+        rig.Access.GoStraightOn();
+        rig.Access.NotBefore = _ => notBefore;
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+
+        rig.GrantedAt(request.Id).Should().Be(T);
+    }
 }

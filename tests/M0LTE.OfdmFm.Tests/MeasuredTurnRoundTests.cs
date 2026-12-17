@@ -609,7 +609,8 @@ public class MeasuredTurnRoundTests
                 a.Station.Adaptation.HeardReport(2, forcedFormat, failed: false, now: a.Station.Seconds);
             }
 
-            while (a.Station.Send(SimRig.Datagram(100 + cycle, lengthFor?.Invoke(cycle) ?? length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(100 + cycle), reportWanted: false) != SendResult.Accepted)
+            // The format is named on the datagram as well: the burst is built after the peer's last reply has been heard, and that reply's report would move the forced format first (M0LTE.OfdmFm#106).
+            while (a.Station.Send(SimRig.Datagram(100 + cycle, lengthFor?.Invoke(cycle) ?? length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.Ax25Frame, new HostTag(100 + cycle), reportWanted: false, SendPriority.Ordinary, forcedFormat != 0 ? forcedFormat : null) != SendResult.Accepted)
             {
                 rig.Run(1);
                 attempts++;

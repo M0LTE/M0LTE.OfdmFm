@@ -499,6 +499,9 @@ internal static class TraceText
     /// <summary>The station answers the station that just sent it a datagram, without the random wait.</summary>
     internal static string GoingStraightOnAfterData(string who) => $"Going straight on to {who} after its datagram: no random wait";
 
+    /// <summary>The station holds its answer for the host to hand over the rest of its datagrams.</summary>
+    internal static string HoldingReply(string who, double seconds) => $"Holding the answer to {who} {Seconds(seconds)} s for the host's datagrams";
+
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
 

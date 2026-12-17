@@ -429,7 +429,7 @@ public sealed partial class Station
             return;
         }
 
-        long guard = 2L * Frame;
+        long guard = 2L * CandidateReach;
         for (int endOffset = 0; endOffset <= _floorBlocksStored - FloorWindowBlocks; endOffset++)
         {
             int end = ((_floorBlockNext - 1 - endOffset) % FloorBlocksKept + FloorBlocksKept) % FloorBlocksKept;

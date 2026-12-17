@@ -520,7 +520,9 @@ public class MeasuredTurnRoundTests
             if (busyFor > 0 && !busySet)
             {
                 busySet = true;
-                long busyAt = Math.Max(b.Station.SampleCount, (long)(origin.TimeOutSeconds * Rate));
+
+                // After station 1's own tail: busy that begins inside it is station 1's own time and is not counted (station 2 now hears the burst within that tail).
+                long busyAt = Math.Max(b.Station.SampleCount, (long)(origin.TimeOutSeconds * Rate) + ChannelAccess.OwnTail);
                 holds.Add((busyAt / Rate, (busyAt + (long)(busyFor * Rate)) / Rate));
                 rig.Channel.ScheduleAt(busyAt, () =>
                 {

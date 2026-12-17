@@ -275,6 +275,7 @@ public sealed partial class Station
         TraceChannel(busy);
         if (!busy)
         {
+            ResolveSpokenTo();
             ScheduleSoundingCheck();
         }
     }
@@ -468,7 +469,7 @@ public sealed partial class Station
 
     private void ForgetOldWindows()
     {
-        long keepFrom = SampleCount - (4L * Frame);
+        long keepFrom = SampleCount - (4L * CandidateReach);
         for (int i = _ownWindows.Count - 1; i >= 0; i--)
         {
             if (_ownWindows[i].End < keepFrom)
@@ -536,7 +537,7 @@ public sealed partial class Station
     /// <summary>Tells the channel whether a candidate is waiting for its header to be judged, or an identification burst for its result: busy while one is.</summary>
     private void RefreshPending()
     {
-        _access.SetPending(CandidatePending());
+        _access.SetPending(CandidatePending() || _unconfirmed.Count > 0);
         _access.SetUndecided(IdentificationUndecided());
     }
 
@@ -579,16 +580,24 @@ public sealed partial class Station
             return;
         }
 
-        foreach ((long index, long until) in _unconfirmed)
+        long floor = _detector.CandidateFloor;
+        for (int i = 0; i < _unconfirmed.Count;)
         {
+            (long index, long until) = _unconfirmed[i];
+            if (floor <= index + Sym)
+            {
+                i++;
+                continue;
+            }
+
             if (!IsShadow(index))
             {
                 BurstKnown?.Invoke(SampleCount, until);
                 _access.HoldUnreadableUntil(until);
             }
-        }
 
-        _unconfirmed.Clear();
+            _unconfirmed.RemoveAt(i);
+        }
     }
 
     /// <summary>A header of a version this station does not know: busy a second from now; the next candidate that reads the same adds another. A candidate found before the estimate was warm is not held: at the start-up floor the noise itself reads false headers.</summary>

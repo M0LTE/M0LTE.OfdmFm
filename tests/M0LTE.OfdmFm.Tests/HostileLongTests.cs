@@ -248,7 +248,10 @@ public class HostileLongTests
                 Hostile.Say($"answer, seed {seed}, {(indication ? "carrier indication" : "detection alone")}: B's reply queued at {Hostile.F(r.Ready, "F2")} s and started at {Hostile.F(r.ReplyStart, "F2")} s (delivered {r.ReplyDelivered}); C's datagram queued then and started at {Hostile.F(r.ThirdStart, "F2")} s (delivered {r.ThirdDelivered})");
                 r.ReplyStart.Should().BeGreaterThan(0, $"seed {seed}: B answered");
                 r.ThirdStart.Should().BeGreaterThan(0, $"seed {seed}: C sent");
-                r.ReplyStart.Should().BeLessThanOrEqualTo(r.Ready + 0.2 + 1e-6, $"seed {seed}: the station just spoken to answers in the first slot (the carrier indication may hold the channel 100 ms past the burst)");
+                // The first slot is counted from the later of the reply being queued and the channel last clearing before it went: B now hears the burst within its carrier tail, so it can queue the reply before the
+                // carrier indication (held 100 ms past the burst) lets the channel go.
+                double cleared = r.Channel.Nodes[1].BusyChanges.Last(c => !c.Busy && c.At <= (long)(r.ReplyStart * 48000)).At / 48000.0;
+                r.ReplyStart.Should().BeLessThanOrEqualTo(Math.Max(r.Ready, cleared) + 0.2 + 1e-6, $"seed {seed}: the station just spoken to answers in the first slot");
                 r.ThirdStart.Should().BeGreaterThanOrEqualTo(r.Ready + clear - 1e-6, $"seed {seed}: every other station waits its ordinary draw");
                 r.ReplyStart.Should().BeLessThan(r.ThirdStart, $"seed {seed}: the answer goes ahead of the third station");
             }

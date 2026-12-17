@@ -200,8 +200,55 @@ public class StationAccessTests
         (long now, long until) = driver.Known[0];
         (until - 48000 - 4224).Should().BeCloseTo(placed.Start, 8, "the hold counts from the candidate's first sample: its opening (4224) and a second");
         driver.Busy.Should().HaveCount(2);
-        driver.Busy[0].Should().Be((now, true));
+        // Busy from the candidate, which holds the channel while it waits to be judged and then while its failed read waits for the detector to rule out a burst it is the shadow of (#110), no later than the hold.
+        driver.Busy[0].Busy.Should().BeTrue();
+        driver.Busy[0].At.Should().BeInRange(placed.Start, now);
         driver.Busy[1].Should().Be((driver.Known.Max(k => k.Until), false));
+    }
+
+    [Fact]
+    public void A_report_on_the_1500_Hz_opening_holds_the_channel_no_longer_than_itself()
+    {
+        // Its training also correlates under the wider openings within a symbol of its start, and those shadows can be read, and fail, before the real start comes out of the detector. A shadow that failed must
+        // not hold the channel once the real start has read (#110 review: every seed held 0.69 to 0.82 s past the end before the fix).
+        HeldPastTheEnd(() => TestBurst.Report(4, 1, StandardFormats.FirstContact, false, FormatOpening.UpTo1500Hz)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_first_contact_data_burst_holds_the_channel_no_longer_than_itself()
+    {
+        HeldPastTheEnd(() => TestBurst.Data(4, 1, StandardFormats.FirstContact, [TestBurst.Datagram(1, 4)])).Should().BeEmpty();
+    }
+
+    /// <summary>Twenty seeds of one burst between silence and noise, detection alone: the seeds whose channel was held past the burst's end (a hold to more than 50 ms past it, or still busy 0.3 s after it), described.</summary>
+    private static List<string> HeldPastTheEnd(Func<TestBurst> make)
+    {
+        var failures = new List<string>();
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var builder = new StreamBuilder().Silence(8);
+            Placed placed = builder.Add(make());
+            builder.Silence(3).Noise(0.01, seed);
+            float[] audio = builder.ToArray();
+            Station station = Make(seed);
+            var known = new List<(long Now, long Until)>();
+            var busy = new List<(long At, bool Busy)>();
+            station.BurstKnown = (now, until) => known.Add((now, until));
+            station.ChannelBusy += e => busy.Add((station.SampleCount, e.Busy));
+            for (int at = 0; at < audio.Length; at += 960)
+            {
+                station.Push(audio.AsSpan(at, Math.Min(960, audio.Length - at)));
+            }
+
+            long end = placed.End;
+            long clear = busy.FirstOrDefault(x => !x.Busy && x.At >= end).At;
+            if (known.Any(k => k.Until > end + 2400) || clear - end > 14400)
+            {
+                failures.Add($"seed {seed}: clear {(clear - end) / 48000.0:F3} s after the end, holds to {string.Join(", ", known.Select(k => $"{(k.Until - end) / 48000.0:F3}"))} s past it");
+            }
+        }
+
+        return failures;
     }
 
     [Theory]

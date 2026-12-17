@@ -31,7 +31,7 @@ public class BenchRecordingTests
     private const double MostBusyShare = 0.05;
 
     /// <summary>
-    /// Noise alone may hold the channel for at most this long in one spell: a detector frame (0.42 s) and a few blocks for the reads of the candidates that frame gave. Before, single spells of 2 s were common on open channel and
+    /// Noise alone may hold the channel for at most this long in one spell: a detector frame (77 ms; 0.42 s up to 0.8.2) and a few blocks for the reads of the candidates that frame gave. Before, single spells of 2 s were common on open channel and
     /// ran to 7 to 17 s after a carrier.
     /// </summary>
     private const double LongestSpellSeconds = 0.6;

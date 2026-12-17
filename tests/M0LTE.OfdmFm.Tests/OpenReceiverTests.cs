@@ -29,7 +29,7 @@ public class OpenReceiverTests
     private const double MostBusyShare = 0.05;
 
     /// <summary>
-    /// Noise alone may hold the channel for at most this long in one spell outside real bursts: a detector frame (0.42 s) and the reads of the candidates it gave. A collapsed threshold made spells of tens of seconds. The bound is under a second,
+    /// Noise alone may hold the channel for at most this long in one spell outside real bursts: a detector frame (77 ms; 0.42 s up to 0.8.2) and the reads of the candidates it gave. A collapsed threshold made spells of tens of seconds. The bound is under a second,
     /// the figure the bench sets for a spell with nothing on the air.
     /// </summary>
     private const double LongestSpellSeconds = 1.0;

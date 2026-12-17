@@ -256,8 +256,17 @@ internal sealed class BenchRecording
         List<(long Start, long End)> bursts = Bursts();
         long total = 0;
         long longest = 0;
-        foreach ((long s, long e, _) in Spells())
+        foreach ((long s0, long e, string cause) in Spells())
         {
+            // A spell the receiver's carrier sense began just before a burst whose header read starts with that burst's own key-up and lead-in: the stretch before the first such start, up to the longest host
+            // lead and the renderer's lead-in, is the burst's carrier, not noise. Nothing else in the spell is excused.
+            long s = s0;
+            if (cause == TraceWords.CauseAudioCarrier && bursts.Where(b => b.Start >= s0 && b.Start < e).Select(b => b.Start).DefaultIfEmpty(-1).Min() is long first and >= 0
+                && first - s0 <= ChannelAccess.MaxHostLead + BurstRenderer.DefaultLeadSamples)
+            {
+                s = first;
+            }
+
             long run = 0;
             for (long x = Math.Max(s, from); x < Math.Min(e, to); x++)
             {

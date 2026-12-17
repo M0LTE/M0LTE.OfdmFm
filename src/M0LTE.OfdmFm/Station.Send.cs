@@ -238,10 +238,21 @@ public sealed partial class Station
     /// <summary>The sample another station's data burst addressed to this one ended at, by sender, for the answer that goes without the random wait (packet-net/pdn-soundmodem#899).</summary>
     private readonly long[] _spokenToAt = new long[64];
 
-    /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied) for each sender in <see cref="_spokenToAt"/>.</summary>
+    /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied, or when the channel next cleared: see <see cref="ClearPending"/>) for each sender in <see cref="_spokenToAt"/>.</summary>
     private readonly long[] _spokenToClear = new long[64];
     /// <summary>For each sender in <see cref="_spokenToAt"/>: true when it was a report that spoke to this station, false when it was a data burst addressed to it. For the trace line.</summary>
     private readonly bool[] _spokenToReport = new bool[64];
+
+    /// <summary>For each sender whose stamp is <see cref="ClearPending"/>: the reply hold its delivery set going (0 for none) and the one a Send set going (0 for none), applied when the channel clears.</summary>
+    private readonly long[] _pendingDeliverySettle = new long[64];
+    private readonly long[] _pendingSendSettle = new long[64];
+    private int _pendingSpokenTo;
+
+    /// <summary>
+    /// A stamp in <see cref="_spokenToClear"/> not known yet: the burst was applied while its own carrier tail or hold still kept the channel busy, so the clear period after it had not begun and
+    /// <see cref="ChannelAccess.ClearSince"/> was not yet its stamp. The stamp is taken, and an answer already queued goes straight on, when the channel clears (<see cref="ResolveSpokenTo"/>).
+    /// </summary>
+    private const long ClearPending = -1;
     private readonly List<AnswerCheck> _answerChecks = [];
 
     /// <summary>An answer wait: the burst that asked for a report ended at <see cref="Ended"/>, a report or a burst addressed to this station would end the wait, and other bursts from the station extend <see cref="Due"/> up to <see cref="Limit"/>. <see cref="Attempt"/> is how many queries have been sent (0 for the burst itself).</summary>
@@ -695,6 +706,17 @@ public sealed partial class Station
         long end = _spokenToAt[number];
         long clearAt = _spokenToClear[number];
         long now = SampleCount;
+        if (clearAt == ClearPending)
+        {
+            // The burst's own tail still holds the channel: the answer goes straight on when it clears, with the hold this Send sets.
+            if (_pendingSendSettle[number] == 0)
+            {
+                _pendingSendSettle[number] = now + ReplySettleAfterSend;
+            }
+
+            return;
+        }
+
         if (end == 0 || clearAt == 0 || now < end || now - end > ChannelAccess.AnswerWindow || _access.ClearSince != clearAt)
         {
             return;
@@ -707,6 +729,73 @@ public sealed partial class Station
 
         HoldReply(number, end, now + ReplySettleAfterSend, fromSend: true);
         _access.GoStraightOn();
+    }
+
+    /// <summary>
+    /// Takes the stamp of the burst just applied (<paramref name="end"/> its last sample) for <paramref name="number"/>: <see cref="ClearPending"/> while the channel has stayed busy since the burst ended, its own carrier tail or
+    /// hold (an external indication holds 0.1 s past the carrier, and a result can now be applied sooner than that), else the clear period the channel is in. True when the stamp is known now.
+    /// </summary>
+    private bool StampSpokenTo(int number, long end, bool report)
+    {
+        _spokenToAt[number] = end;
+        _spokenToReport[number] = report;
+        if (_access.Busy && _access.ClearedAt < end)
+        {
+            if (_spokenToClear[number] != ClearPending)
+            {
+                _pendingSpokenTo++;
+            }
+
+            _spokenToClear[number] = ClearPending;
+            _pendingDeliverySettle[number] = HasQueuedAt(number, expeditedOnly: false) ? SampleCount + ReplySettleAfterDelivery : 0;
+            _pendingSendSettle[number] = 0;
+            return false;
+        }
+
+        if (_spokenToClear[number] == ClearPending)
+        {
+            _pendingSpokenTo--;
+        }
+
+        _spokenToClear[number] = _access.ClearSince;
+        return true;
+    }
+
+    /// <summary>The channel has just turned clear: the stamps waiting for it are taken, and an answer queued to a station that spoke to this one goes straight on in this clear period, as it would have had the burst been applied now.</summary>
+    private void ResolveSpokenTo()
+    {
+        for (int number = 1; number < _spokenToClear.Length && _pendingSpokenTo > 0; number++)
+        {
+            if (_spokenToClear[number] != ClearPending)
+            {
+                continue;
+            }
+
+            _pendingSpokenTo--;
+            _spokenToClear[number] = _access.ClearSince;
+            long end = _spokenToAt[number];
+            if (SampleCount - end > ChannelAccess.AnswerWindow || !HasQueuedAt(number, expeditedOnly: false))
+            {
+                continue;
+            }
+
+            if (WantsDetail())
+            {
+                Detail(_spokenToReport[number] ? TraceText.GoingStraightOn(StationName(number)) : TraceText.GoingStraightOnAfterData(StationName(number)));
+            }
+
+            if (_pendingDeliverySettle[number] > 0)
+            {
+                HoldReply(number, end, _pendingDeliverySettle[number], fromSend: false);
+            }
+
+            if (_pendingSendSettle[number] > 0)
+            {
+                HoldReply(number, end, _pendingSendSettle[number], fromSend: true);
+            }
+
+            _access.GoStraightOn();
+        }
     }
 
     /// <summary>

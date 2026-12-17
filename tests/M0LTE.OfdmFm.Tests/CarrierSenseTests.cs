@@ -84,7 +84,8 @@ public class CarrierSenseTests
         List<(long Start, long End)> spells = Spells(changes, station.SampleCount);
         (long At, bool Busy) first = changes.First(c => c.Busy && c.At >= (long)(8.55 * Second));
         first.At.Should().BeInRange((long)(8.55 * Second), (long)(8.70 * Second), "busy from the carrier's edge, not from the detector finding the identification");
-        spells.Should().Contain(s => s.Start <= 15.95 * Second && s.End >= 16.05 * Second, "the second carrier's edge is on the air while the channel is held");
+        // The second carrier's edge is at 16.02 s. The identification's hold ends with its Morse at 15.81 s, now that its result is applied within a detector step of its end, so the channel is clear between the two.
+        spells.Should().Contain(s => s.Start >= 15.95 * Second && s.Start <= 16.05 * Second && s.End >= 16.35 * Second, "busy from the second carrier's edge");
         Hostile.Say($"recording: busy from {S(first.At)} s, spells {string.Join(", ", spells.Select(s => $"{S(s.Start)}-{S(s.End)}"))}");
     }
 

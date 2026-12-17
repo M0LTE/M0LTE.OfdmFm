@@ -53,6 +53,13 @@ public class ReplyTurnSettleTests
 
         public long Now => Rig.Channel.Clock;
 
+        /// <summary>The first sample an answer may be granted at: the delivery, or a first slot's clear time after the channel cleared from the peer's burst if that is later (a result is applied within a detector step of the burst's end, which can be inside the burst's own carrier tail).</summary>
+        public long FirstSlot()
+        {
+            long clear = Host.BusyChanges.First(c => !c.Busy && c.At >= Ended).At;
+            return Math.Max(Heard, clear + ChannelAccess.FirstSlotClear);
+        }
+
         public void RunTo(long sample) => Rig.Channel.Run(sample);
 
         /// <summary>Station 1 sends <paramref name="count"/> ordinary datagrams to station 2 at the clock's present sample.</summary>
@@ -118,12 +125,13 @@ public class ReplyTurnSettleTests
     }
 
     [Fact]
-    public void A_lone_expedited_answer_is_requested_inside_the_send()
+    public void A_lone_expedited_answer_is_requested_at_the_first_slot_without_the_hold()
     {
         var o = new Opened();
         long t = o.Now;
         o.SendNow(1, priority: SendPriority.Expedited);
-        o.RequestsSince(t).Should().Equal([t]);
+        o.RunTo(t + Station.ReplySettleAfterSend - 1);
+        o.RequestsSince(t).Should().Equal([o.FirstSlot()]);
     }
 
     [Fact]
@@ -134,7 +142,8 @@ public class ReplyTurnSettleTests
         o.SendNow(1);
         o.RequestsSince(t).Should().BeEmpty();
         o.Rig.Send(1, 2, 2, Length, SendPriority.Expedited).Should().Be(SendResult.Accepted);
-        o.RequestsSince(t).Should().Equal([t]);
+        o.RunTo(t + Station.ReplySettleAfterSend - 1);
+        o.RequestsSince(t).Should().Equal([o.FirstSlot()]);
         o.RunTo(t + (10 * Second));
         o.BurstSizes().Should().Equal([2]);
     }
@@ -242,7 +251,7 @@ public class ReplyTurnSettleTests
         // The datagrams name the first-contact format, whose burst carries 44 bytes: eight of 12 bytes fill it.
         var o = new Opened(queuedAtDelivery: 8, format: StandardFormats.FirstContact);
         o.RunTo(o.Heard + (2 * Second));
-        o.RequestsSince(o.Heard).First().Should().Be(o.Heard, "more datagrams would not go in the burst");
+        o.RequestsSince(o.Heard).First().Should().Be(o.FirstSlot(), "more datagrams would not go in the burst");
     }
 
     [Fact]

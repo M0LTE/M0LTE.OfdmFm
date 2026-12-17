@@ -1027,7 +1027,7 @@ public sealed partial class Station
         if (header.Sender != _number)
         {
             // A report for this station or a burst addressed to it answers the wait for a report and clears any query owed; other bursts from it extend the wait.
-            NoteTurnReply(header.Sender, header.Kind, header.Destination, c.Index);
+            NoteTurnReply(header.Sender, header.Kind, header.Destination, c.Index, header.Failed);
             NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
         }
 

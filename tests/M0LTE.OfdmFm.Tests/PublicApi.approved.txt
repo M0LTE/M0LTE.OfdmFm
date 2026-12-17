@@ -456,6 +456,14 @@ namespace M0LTE.OfdmFm.Hosting
         public static M0LTE.OfdmFm.Hosting.Tuning Compute(Packet.ModemHost.LinkStateEvent link, int frameBytes) { }
         public static System.TimeSpan Timer(double replyWaitUpperSeconds, double? backBitsPerSecond, int frameBytes) { }
     }
+    public sealed class LinkTunerMemory
+    {
+        public static readonly System.TimeSpan ColdMargin;
+        public static readonly System.TimeSpan MaxAge;
+        public LinkTunerMemory(System.TimeProvider? clock = null) { }
+        public M0LTE.OfdmFm.Hosting.Tuning Compute(Packet.ModemHost.LinkStateEvent link, int frameBytes) { }
+        public void Remember(Packet.ModemHost.LinkStateEvent link) { }
+    }
     public readonly struct LinkView : System.IEquatable<M0LTE.OfdmFm.Hosting.LinkView>
     {
         public LinkView(bool Located, double? OutBitsPerSecond, double? BackBitsPerSecond, int BurstRoomBytes, double? ReplyWaitUpperSeconds) { }

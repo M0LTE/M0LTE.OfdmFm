@@ -372,6 +372,9 @@ public sealed partial class Station
     /// <summary>Test seam: when it returns true for a burst's start, its receive throws after starting so the failure path is exercised.</summary>
     internal Func<long, bool>? ReceiveFault { get; set; }
 
+    /// <summary>Test seam: when it returns true for a streaming burst's start, the audio thread does not mark its capture complete, so the stream waits for audio though all of it has arrived.</summary>
+    internal Func<long, bool>? HoldCaptureOpen { get; set; }
+
     /// <summary>Test seam: called on the worker just before a streaming receive runs its final FinishStream, so a test can hold it there.</summary>
     internal Action<long>? StreamCompleting { get; set; }
 
@@ -499,13 +502,7 @@ public sealed partial class Station
 
                 foreach (BurstRecord r in _streams)
                 {
-                    if (r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && freeContext)
-                    {
-                        return true;
-                    }
-
-                    if (r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job)
-                        && (StreamSliceHold <= 0 || r.StreamSlices < StreamSliceHold))
+                    if (StreamPending(r, freeContext) || StreamActiveReady(r))
                     {
                         return true;
                     }
@@ -656,6 +653,19 @@ public sealed partial class Station
                 continue;
             }
 
+            if (Volatile.Read(ref job.AudioFilled) >= job.Length)
+            {
+                // Only a test's hold leaves a capture here, all audio in and not yet marked complete.
+                if (HoldCaptureOpen?.Invoke(r.Start) != true)
+                {
+                    Volatile.Write(ref job.CaptureComplete, 1);
+                    _capturing.RemoveAt(i);
+                    wrote = true;
+                }
+
+                continue;
+            }
+
             long from = job.CaptureFrom;
             long to = from + job.Length;
             long lo = Math.Max(absStart, from);
@@ -677,7 +687,7 @@ public sealed partial class Station
             piece.Slice(src, count).CopyTo(job.Samples.AsSpan(dest, count));
             int filled = dest + count;
             Volatile.Write(ref job.AudioFilled, filled);
-            if (filled >= job.Length)
+            if (filled >= job.Length && HoldCaptureOpen?.Invoke(r.Start) != true)
             {
                 Volatile.Write(ref job.CaptureComplete, 1);
                 _capturing.RemoveAt(i);
@@ -1514,7 +1524,17 @@ public sealed partial class Station
         return Volatile.Read(ref job.CaptureComplete) != 0;
     }
 
-    private bool RunJob()
+    /// <summary>A selected stream not yet begun that a worker could begin now. Caller holds the gate.</summary>
+    private static bool StreamPending(BurstRecord r, bool freeContext) =>
+        r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && freeContext;
+
+    /// <summary>A begun stream, not with a worker, that has audio or a step ready (and is not held back by a test). Caller holds the gate.</summary>
+    private bool StreamActiveReady(BurstRecord r) =>
+        r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job)
+            && (StreamSliceHold <= 0 || r.StreamSlices < StreamSliceHold);
+
+    /// <summary>Picks and runs one job. <paramref name="exclude"/> is a stream that has just had a slice with no progress: it is passed over, so that a newer ready stream (or a header read, or the queue) goes next, in the usual order.</summary>
+    private bool RunJob(BurstRecord? exclude = null, bool afterNoProgress = false)
     {
         Candidate candidate = default;
         bool header = false;
@@ -1557,10 +1577,13 @@ public sealed partial class Station
                 bool bestPending = false;
                 foreach (BurstRecord r in _streams)
                 {
-                    bool pending = r.State == BurstState.Known && r.Streaming && !r.StreamStarted && !r.StreamBusy && free;
-                    bool active = r.State == BurstState.Running && r.Streaming && r.StreamStarted && !r.StreamBusy && r.Job is { } job && ActiveStreamReady(job)
-                        && (StreamSliceHold <= 0 || r.StreamSlices < StreamSliceHold);
-                    if (!pending && !active)
+                    if (ReferenceEquals(r, exclude))
+                    {
+                        continue;
+                    }
+
+                    bool pending = StreamPending(r, free);
+                    if (!pending && !StreamActiveReady(r))
                     {
                         continue;
                     }
@@ -1634,7 +1657,7 @@ public sealed partial class Station
             return RunQueuedJob(queued, queuedContext!);
         }
 
-        return RunStreamJob(stream!, streamStart, streamContext!);
+        return RunStreamJob(stream!, streamStart, streamContext!, afterNoProgress);
     }
 
     private bool RunHeaderJob(Candidate candidate)
@@ -1692,7 +1715,7 @@ public sealed partial class Station
         return true;
     }
 
-    private bool RunStreamJob(BurstRecord stream, bool streamStart, WorkerContext context)
+    private bool RunStreamJob(BurstRecord stream, bool streamStart, WorkerContext context, bool afterNoProgress = false)
     {
         BurstJob job = stream.Job!;
         long streamStartSample = stream.Start;
@@ -1727,6 +1750,12 @@ public sealed partial class Station
         if (slice.Progressed)
         {
             return true;
+        }
+
+        if (!afterNoProgress)
+        {
+            // Nothing new for this stream: pick again without it, so that a newer ready stream is not left waiting for the next audio piece.
+            return RunJob(stream, afterNoProgress: true);
         }
 
         BurstRecord? queued = null;

@@ -80,7 +80,6 @@ public class ReplyTurnSettleTests
 
     private const long Second = Station.SampleRate;
 
-
     [Fact]
     public void Thirty_two_datagrams_sent_on_one_sample_in_the_reply_turn_go_in_one_burst()
     {
@@ -177,7 +176,6 @@ public class ReplyTurnSettleTests
         o.RunTo(t + 4800);
         o.SendNow(27, firstTag: 6);
         o.RunTo(t + (20 * Second));
-
 
         long busyEnds = t + 9600;
         o.DataStart().Should().BeGreaterThanOrEqualTo(busyEnds + ChannelAccess.OrdinaryClear, "the ordinary wait applies after the channel was busy");
@@ -354,4 +352,3 @@ internal static class ReplyTurnNodeExtensions
         return [.. sizes];
     }
 }
-

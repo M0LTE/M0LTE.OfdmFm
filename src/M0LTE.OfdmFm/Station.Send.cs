@@ -715,7 +715,6 @@ public sealed partial class Station
     /// </summary>
     private void HoldReply(int number, long spokenEnd, long settle, bool fromSend)
     {
-        _settleStation = number;
         long clear = _access.ClearSince;
         if (_settleClear != clear)
         {
@@ -734,8 +733,10 @@ public sealed partial class Station
             _settleSendSeen = true;
         }
 
+        _settleStation = number;
+
         long until = Math.Max(_settleUntil, Math.Min(settle, spokenEnd + ChannelAccess.AnswerWindow));
-        if (until > _settleUntil && WantsDetail())
+        if (until > _settleUntil && until > SampleCount && WantsDetail())
         {
             Detail(TraceText.HoldingReply(StationName(number), (until - SampleCount) / (double)SampleRate));
         }
@@ -764,7 +765,7 @@ public sealed partial class Station
             return false;
         }
 
-        int chosen = _link.Choose(number, now).Format;
+        int chosen = -1;
         for (int i = 0; i < _queueList.Count; i++)
         {
             AddressQueue q = _queueList[i];
@@ -774,6 +775,11 @@ public sealed partial class Station
             }
 
             Pending head = q.Expedited.Count > 0 ? q.Expedited[0] : q.Ordinary[0];
+            if (head.Format is null && chosen < 0)
+            {
+                chosen = _link.Choose(number, now).Format;
+            }
+
             if (q.Bits / 8 >= BurstRoomFor(head.Format ?? chosen, located: true, withFor: false))
             {
                 return true;

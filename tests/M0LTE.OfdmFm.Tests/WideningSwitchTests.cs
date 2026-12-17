@@ -137,9 +137,12 @@ public class WideningSwitchTests
         {
             Run run = Play(Case.Cliff, seed);
             Say(run);
+            // 16 December 2026, M0LTE.OfdmFm#106: this used to pin 2000 on every seed, but on main too the first band learned is 3000 on some seeds (22 percent of 240 seeds on main, 20 percent on the branch);
+            // neither ever widens from 2000 to 3000. So the pin is that the band is 2000 or 3000 and never rises after it was first learned.
             for (int t = 40; t < run.Band.Length; t++)
             {
-                run.Band[t].Should().Be(2000, $"seed {seed}: the cliff is not within the widening rule's reach");
+                run.Band[t].Should().BeOneOf(new[] { 2000.0, 3000.0 }, $"seed {seed}: the cliff leaves 2 or 3 kHz");
+                run.Band[t].Should().BeLessThanOrEqualTo(run.Band[40], $"seed {seed}: the band never rises after it was first learned");
             }
         }
     }

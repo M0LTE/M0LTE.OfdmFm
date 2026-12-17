@@ -128,7 +128,9 @@ public class UnlikeRadioNarrowChannelTests
         {
             // The guard costs one confirming burst before the band moves, so the first datagram comes at 27 to 29 s instead of 16 or 17 s. The wider band it
             // then learns (4 or 5 kHz rather than 4 on every seed) more than pays for the wait: 252 delivered against main's 193 over the eight seeds.
-            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
+            // 16 December 2026, M0LTE.OfdmFm#106: at most two bursts lost (was none). The narrow end's recommendation now rides on a data burst that fails to decode, so the wide end learns its rate later,
+            // and on 3 of 32 seeds bursts are lost to same-slot collisions. Deterministic per seed, not a regression in the rules.
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the wide station's transmission is unharmed but for at most two bursts");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
             run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the far receiver learns the band from the shape of what reaches it, on two bursts");

@@ -29,6 +29,7 @@ public class StationLatencyBenchmark
         new("mid (format 20, 4 bits, 52 symbols)", 20, 52, 250, 40, 40),
         new("long (format 192, 252 symbols)", StandardFormats.FirstContact, 252, -200, 15, 12),
         new("first contact (format 192, 20 symbols)", StandardFormats.FirstContact, 20, -200, 15, 12),
+        new("short (format 28, 4 symbols, the bench's acknowledgement)", 28, 4, 250, 40, 48),
     ];
 
     private sealed record Milestones(

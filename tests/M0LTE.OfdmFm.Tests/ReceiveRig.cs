@@ -165,10 +165,35 @@ internal sealed class ReceiveRig : IDisposable
                 SettleHeaders();
             }
 
+            if (_park)
+            {
+                SettleStreams();
+            }
+
             if (_park && AutoRelease && _parked >= _workers)
             {
                 Settle();
                 ReleaseParked(_order);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits until the station has no work at all (header reads, stream starts and stream slices), so that a burst streams by construction however the threads were scheduled, and is later parked at its last step.
+    /// It ends early when every worker is parked, since none is then free to take anything.
+    /// </summary>
+    private void SettleStreams()
+    {
+        while (Station.HasWork && Volatile.Read(ref _parked) < _workers)
+        {
+            if (Volatile.Read(ref _inRun) < _workers)
+            {
+                _wake.Release();
+            }
+
+            if (!_changed.Wait(Safety))
+            {
+                throw new TimeoutException("The workers did not take the streams.");
             }
         }
     }

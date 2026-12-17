@@ -53,7 +53,8 @@ public class UnlikeRadioWinchesterOneEndTests
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
             run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge; the one-burst narrowing to 5 kHz that main made is now declined");
-            run.OneToTwo.Lost.Should().BeInRange(4, 6, "the margin's own business; the band is not narrowed");
+            // 17 December 2026, M0LTE.OfdmFm#110: at least 3 (was 4). With the 77 ms detector step seed 1 delivers 36 of 39, one more than main; 32 seeds deliver 1119 against 1120.
+            run.OneToTwo.Lost.Should().BeInRange(3, 6, "the margin's own business; the band is not narrowed");
             run.OneToTwo.SettledFrom.Should().Be(-1, "the rate moves inside the band with the signal");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }

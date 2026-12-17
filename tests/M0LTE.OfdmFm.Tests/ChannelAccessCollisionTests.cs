@@ -196,7 +196,7 @@ public class ChannelAccessCollisionTests
         (_, int slottedExternal, _) = Run(rounds, 22, AccessMode.Slotted, external: true);
 
         // The single delay all but always collides on detection alone: 0.92 since the detector steps 77 ms (#110), as a station now notices the other within its own delay a little more often (0.95 and over before).
-        singleDetect.Should().BeGreaterThan((int)(rounds * 0.9));
+        singleDetect.Should().BeGreaterThan((int)(rounds * 0.91));
         ((double)slottedDetect / rounds).Should().BeApproximately(0.5, 0.01, "one slot in two, and the later of two different slots always hears the earlier");
         ((double)slottedExternal / rounds).Should().BeApproximately(0.25, 0.015);
         ((double)singleExternal / rounds).Should().BeInRange(0.15, 0.35);

@@ -50,7 +50,7 @@ The captures the tests already carried remain part of the corpus and are replaye
 
 ## How to add a clip
 
-1. Record at 48 kHz, 16-bit mono, one burst to a clip. Leave 0.5 s of lead-in and 0.9 s after the last sample; the detector's frame is 0.42 s, and the header read and payload need the samples after the burst.
+1. Record at 48 kHz, 16-bit mono, one burst to a clip. Leave 0.5 s of lead-in and 0.9 s after the last sample; the detector's frame step is 77 ms, and the header read and payload need the samples after the burst.
 2. Name it for its path and its format, not for a site, a station or a callsign. Put it in `Recordings/real-radio/`.
 3. Take the format, the datagram's length and a text fragment from the send log. Take whether the header read from the receiver's log or from replaying the whole recording, not from a decoder run on the clip alone.
 4. Add a `Capture` row to `RealRadioCorpusTests` and a line to `manifest.csv`. Run `dotnet test` and confirm the result. If the clip decodes where the baseline says it fails, the test fails on purpose: say what changed and move the baseline in the same commit.

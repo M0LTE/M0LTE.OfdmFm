@@ -275,6 +275,7 @@ public sealed partial class Station
         TraceChannel(busy);
         if (!busy)
         {
+            ResolveSpokenTo();
             ScheduleSoundingCheck();
         }
     }
@@ -468,7 +469,7 @@ public sealed partial class Station
 
     private void ForgetOldWindows()
     {
-        long keepFrom = SampleCount - (4L * Frame);
+        long keepFrom = SampleCount - (4L * CandidateReach);
         for (int i = _ownWindows.Count - 1; i >= 0; i--)
         {
             if (_ownWindows[i].End < keepFrom)

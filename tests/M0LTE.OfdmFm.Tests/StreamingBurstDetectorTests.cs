@@ -783,8 +783,8 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void The_Frame_Size_Leaves_The_Longest_Reference_Its_Overlap()
     {
-        StreamingBurstDetector.TransformSize.Should().Be(32768);
-        StreamingBurstDetector.Hop.Should().Be(32768 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
-        StreamingBurstDetector.Hop.Should().Be(20097);
+        StreamingBurstDetector.TransformSize.Should().Be(16384);
+        StreamingBurstDetector.Hop.Should().Be(16384 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
+        StreamingBurstDetector.Hop.Should().Be(3713);
     }
 }

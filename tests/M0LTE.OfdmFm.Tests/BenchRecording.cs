@@ -250,14 +250,20 @@ internal sealed class BenchRecording
 
     /// <summary>
     /// The samples in [<paramref name="from"/>, <paramref name="to"/>) the channel read busy outside every burst whose header read (from its first sample to its end, <see cref="Bursts"/>): the total, and the longest unbroken run of them.
+    /// A spell the receiver's carrier sense began that holds a burst whose header read is explained whole: it is that burst's carrier, from its key-up and lead-in to its tail, not noise.
     /// </summary>
     public (long Total, long Longest) Unexplained(long from, long to)
     {
         List<(long Start, long End)> bursts = Bursts();
         long total = 0;
         long longest = 0;
-        foreach ((long s, long e, _) in Spells())
+        foreach ((long s, long e, string cause) in Spells())
         {
+            if (cause == TraceWords.CauseAudioCarrier && bursts.Exists(b => b.Start >= s && b.Start < e))
+            {
+                continue;
+            }
+
             long run = 0;
             for (long x = Math.Max(s, from); x < Math.Min(e, to); x++)
             {

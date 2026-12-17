@@ -151,7 +151,9 @@ public class SimChannelTests
         rig.Nodes[1].Received.Should().ContainSingle("a candidate is read whatever the indication says");
         held.Should().BeGreaterThanOrEqualTo(first.Start + first.Length - BurstRenderer.DefaultLeadSamples, "the header that read holds the channel to the burst's end");
         string busy = rig.Channel.Log.First(l => l.Contains(" S2 busy True", StringComparison.Ordinal));
-        long.Parse(busy[..busy.IndexOf(' ')], CultureInfo.InvariantCulture).Should().Be(readAt, "with no carrier reported, the channel turns busy when the header reads");
+        // With no carrier reported, the channel turns busy from the burst itself: when its candidate comes out and is held while its header is checked, at the latest when the header reads.
+        long busyAt = long.Parse(busy[..busy.IndexOf(' ')], CultureInfo.InvariantCulture);
+        busyAt.Should().BeInRange(first.Start, readAt, "with no carrier reported, the channel turns busy from the burst's candidate, no later than its header reads");
     }
 
     [Fact]

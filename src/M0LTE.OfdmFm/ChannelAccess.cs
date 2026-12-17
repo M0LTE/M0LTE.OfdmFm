@@ -159,7 +159,7 @@ internal sealed class ChannelAccess
 
     /// <summary>
     /// The station just spoken to answers without the random wait if its next datagram to the sender is ready within this long of the burst's last sample, in samples (1 s): the same second a report's sender is
-    /// given, long enough to cover applying the burst's result (up to a frame, 0.42 s) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
+    /// given, long enough to cover applying the burst's result (up to a detector frame step, 77 ms) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
     /// random wait applies as to everyone else.
     /// </summary>
     internal const int AnswerWindow = 48000;
@@ -249,10 +249,16 @@ internal sealed class ChannelAccess
     /// <summary>
     /// The longest a station can take to notice another station's transmission from burst detection alone, in samples from the first sample of the audio it started: the renderer's lead-in (silence before the
     /// first training sample), then for each opening the later of the reference plus a symbol (the correlation value and the symbol after it that settles the peak) and the opening that the header read needs,
-    /// then a whole frame's new values for the wait for the next frame to be correlated. The slowest opening is the 1.5 kHz one: 4224 plus 19008 plus 20097, 43329 samples (0.903 s).
+    /// then <see cref="DetectorStepAllowance"/> for the wait for the next frame to be correlated. The slowest opening is the 1.5 kHz one: 4224 plus 19008 plus 20097, 43329 samples (0.903 s).
     /// Step 2 measured 0.24 to 0.46 s after the opening ends, which this bounds. A slot at least this long means a station one slot behind another always hears it before its own turn.
     /// </summary>
     internal static readonly int DetectionLatency = ComputeDetectionLatency();
+
+    /// <summary>
+    /// The wait for the next detector frame that the slots, the reply notice and the reply waits allow: 20097 samples (0.419 s), the step of the detector's 32768-sample frames up to 0.8.2. The detector now steps
+    /// <see cref="StreamingBurstDetector.Hop"/> (77 ms), so these allowances are generous; they are kept so that channel sharing and the waits a host sets are unchanged. Shortening them is a channel-sharing change of its own.
+    /// </summary>
+    internal const int DetectorStepAllowance = 20097;
 
     private readonly IChannelClock _clock;
     private readonly Random _random;
@@ -441,6 +447,9 @@ internal sealed class ChannelAccess
     /// How many slots the draw is made from now. The seam for packet-net/pdn-soundmodem#892: the window will follow the stations heard sending and the collisions seen; until then it is fixed.
     /// </summary>
     public int SlotWindow() => _externalSupplied ? SlotsWithCarrierIndication : SlotsWithDetectionOnly;
+
+    /// <summary>The sample at which the channel last turned clear (0 before it first has).</summary>
+    public long ClearedAt { get; private set; }
 
     /// <summary>The sample the channel was last busy until: when the clear time of the waits is counted from (the start-up listen counted in).</summary>
     public long ClearSince => Math.Max(Math.Max(Math.Max(_holdUntil, _tailUntil), _externalUntil), Math.Max(Math.Max(_ownUntil, _carrierSenseUntil), StartUpListen));
@@ -769,6 +778,11 @@ internal sealed class ChannelAccess
         if (busy != _busy)
         {
             _busy = busy;
+            if (!busy)
+            {
+                ClearedAt = now;
+            }
+
             if (busy)
             {
                 // The draw is made afresh after the channel was last busy: each waiting request drops its draw, and makes a new one when the channel is clear.
@@ -1178,6 +1192,6 @@ internal sealed class ChannelAccess
             worst = Math.Max(worst, Math.Max(reference, HeaderReader.OpeningSamples(opening)));
         }
 
-        return BurstRenderer.DefaultLeadSamples + worst + StreamingBurstDetector.Hop;
+        return BurstRenderer.DefaultLeadSamples + worst + DetectorStepAllowance;
     }
 }

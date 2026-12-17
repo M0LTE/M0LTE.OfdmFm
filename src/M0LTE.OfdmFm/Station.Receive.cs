@@ -43,6 +43,12 @@ public sealed partial class Station
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Frame = StreamingBurstDetector.TransformSize;
+
+    /// <summary>
+    /// The unit of how long the station remembers its bursts and its own transmissions for late candidates, and how long the carrier sense's floor waits for one: 32768 samples (0.68 s), the detector frame
+    /// up to 0.8.2. A candidate now comes out within a reference, a symbol and a frame step of the start it names (12672, 2112 and 3713 samples), well inside it.
+    /// </summary>
+    private const int CandidateReach = 32768;
     private const int HeaderBitCount = BurstHeaderCodec.HeaderBits;
     private const int Carriers = BurstRenderer.Carriers;
     private const int MaxNoted = 64;
@@ -247,6 +253,9 @@ public sealed partial class Station
 
     /// <summary>A test's hook, called by a worker just after it has run a job to completion (before the next job is taken).</summary>
     internal Action<JobStart>? JobFinished { get; set; }
+
+    /// <summary>A test's hook, called on the audio thread as a burst's result is applied (before its datagrams are raised), with the burst's first sample, its end, its header and whether its streaming receive ran; the clock is <see cref="SampleCount"/>.</summary>
+    internal Action<long, long, BurstHeader, bool>? BurstApplied { get; set; }
 
     /// <summary>
     /// A test's seam: while set, no burst's receive job is taken (header reads still are), so that a verdict can be made to arrive as late as the test likes without any real time passing. Setting it back and calling
@@ -770,7 +779,7 @@ public sealed partial class Station
         }
 
         // A candidate can come out up to two frames after the start it names, so a burst is remembered for that long past its end.
-        long keepFrom = SampleCount - (4L * Frame);
+        long keepFrom = SampleCount - (4L * CandidateReach);
         for (int i = _extents.Count - 1; i >= 0; i--)
         {
             if (_extents[i].End < keepFrom)
@@ -2115,6 +2124,7 @@ public sealed partial class Station
                 BurstState.Report => true,
                 _ => false,
             };
+            BurstApplied?.Invoke(r.Start, r.End, r.Header, r.StreamStarted);
             try
             {
                 CheckGone(ClockSeconds(r.End));
@@ -2306,10 +2316,7 @@ public sealed partial class Station
                 if (mine)
                 {
                     // This station was just spoken to: an answer it has ready within a second goes in the first slot (packet-net/pdn-soundmodem#899).
-                    _spokenToAt[sender] = r.End;
-                    _spokenToClear[sender] = _access.ClearSince;
-                    _spokenToReport[sender] = false;
-                    if (SampleCount - r.End <= ChannelAccess.AnswerWindow && HasQueuedAt(sender, expeditedOnly: false))
+                    if (StampSpokenTo(sender, r.End, report: false) && SampleCount - r.End <= ChannelAccess.AnswerWindow && HasQueuedAt(sender, expeditedOnly: false))
                     {
                         if (WantsDetail())
                         {
@@ -2435,9 +2442,7 @@ public sealed partial class Station
         double now = ClockSeconds(r.End);
 
         // This station was just spoken to by a report: an answer it queues within the answer window goes in the first slot, as after a data burst addressed to it (#899).
-        _spokenToAt[h.Sender] = r.End;
-        _spokenToClear[h.Sender] = _access.ClearSince;
-        _spokenToReport[h.Sender] = true;
+        bool stamped = StampSpokenTo(h.Sender, r.End, report: true);
 
         if (WantsFlow())
         {
@@ -2455,7 +2460,7 @@ public sealed partial class Station
         RaisePathReport(h.Sender, h.Format, h.Failed, now);
 
         // An answer already queued goes in the first slot now, with the rate this report brought; one the host queues on hearing the result goes through Send's own check while the channel has not been busy since.
-        if (HasQueuedAt(h.Sender, expeditedOnly: false))
+        if (stamped && HasQueuedAt(h.Sender, expeditedOnly: false))
         {
             if (WantsDetail())
             {

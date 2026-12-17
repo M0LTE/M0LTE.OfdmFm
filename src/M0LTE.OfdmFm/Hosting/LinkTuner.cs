@@ -40,7 +40,7 @@ public readonly record struct Tuning(int K, TimeSpan T1V);
 /// <para><b>T1V.</b> The timer starts when our burst has left and covers the whole turn: the upper reply wait for the first sample of the peer's reply, the airtime of a full reply burst at the rate back
 /// (lead-in, opening and payload; at least the station's 2.5 s ceiling, or one long frame at a slow rate) and our decode of that reply burst. The peer's channel occupancy is not in it: the host's AX.25 transport holds T1 while the
 /// channel is busy or a burst is being decoded (packet.net's <c>ILinkAdvisor</c>). The reply wait assumes the peer's stack acknowledges within about 1 s (packet.net's T2); a longer T2, such as the Linux kernel AX.25's
-/// 3 s, is not covered. Until the link is located and a rate is known each way it is <see cref="FirstContactT1"/>: a cold exchange holds two identifications with Morse.</para>
+/// 3 s, is not covered. Until the link is located and a rate is known each way it is <see cref="FirstContactT1"/>: a cold exchange holds two identifications. <see cref="LinkTunerMemory"/> keeps the figures of a peer the modem has since forgotten and gives a shorter timer for a reconnect to it.</para>
 /// </remarks>
 public static class LinkTuner
 {
@@ -68,20 +68,21 @@ public static class LinkTuner
     {
         CheckFrameBytes(frameBytes);
 
-        if (!link.Located
-            || link.OutBitsPerSecond is not { } outRate
-            || link.BackBitsPerSecond is not { } backRate
-            || outRate <= 0
-            || backRate <= 0
-            || link.ReplyWaitUpperSeconds is not { } replyWait
-            || replyWait <= 0)
+        if (!HasFigures(link))
         {
             return new Tuning(1, FirstContactT1);
         }
 
         int k = Math.Clamp(link.BurstRoomBytes / (frameBytes + 2), 1, MostFrames);
-        return new Tuning(k, Timer(replyWait, backRate, frameBytes));
+        return new Tuning(k, Timer(link.ReplyWaitUpperSeconds!.Value, link.BackBitsPerSecond!.Value, frameBytes));
     }
+
+    /// <summary>True when the link is located and both rates and the reply wait are known: the figures the tuning is derived from.</summary>
+    internal static bool HasFigures(LinkView link) =>
+        link.Located
+        && link.OutBitsPerSecond is > 0
+        && link.BackBitsPerSecond is > 0
+        && link.ReplyWaitUpperSeconds is > 0;
 
     /// <summary>The timer for a burst that has just gone: its upper reply wait, a full reply burst at the rate back and our decode of it.</summary>
     /// <param name="replyWaitUpperSeconds">The burst's <see cref="TransmittedEvent.ReplyWaitUpperSeconds"/>, which already includes the neighbour's decode of it.</param>

@@ -1162,11 +1162,12 @@ public sealed partial class Station
             return BuildTrial(q, request, dest, format, actualOffset, now);
         }
 
-        // A rate not sent at since the last failure is tried with a short burst before a full one goes at it (#124). The short burst carries what is expedited, and the ordinary datagrams only
-        // if all of them fit: a host's window is not split into a part at risk and a part behind it. With nothing expedited and too much ordinary, it carries no datagram.
+        // The first rate taken from the neighbour's report is tried with a short burst before a full one goes at it (#124). The short burst carries what is expedited, and the ordinary datagrams
+        // only if all of them fit: a host's window is not split into a part at risk and a part behind it. With nothing expedited and too much ordinary, it carries no datagram.
         bool tryRate = !everyone && namedFormat is null && RateUntried(dest, format);
         if (tryRate)
         {
+            NoteRateTried(dest);
             // The Transmit and Calibration items wait for a later burst, so the try stays short. The Tune item stays: the burst is rendered at the drive it names.
             includeTransmit = false;
             includeCalibration = false;

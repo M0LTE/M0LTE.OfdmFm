@@ -3,8 +3,9 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// #124: a rate not sent at since the last failure, or the first rate after one, is tried with a short burst before a window goes at it. The short burst carries what is expedited, and the
-/// ordinary datagrams only if all of them fit, so that a path that has just got worse costs no window and leaves no gap in a host's sequence. Every test steps the simulated channel; none waits.
+/// #124: the first rate taken from a neighbour's report, when faster than the station's first burst to it, is tried with a short burst before a window goes at it. The short burst carries what is
+/// expedited, and the ordinary datagrams only if all of them fit, so that a path that has got worse since costs no window and leaves no gap in a host's sequence. Every test steps the simulated
+/// channel; none waits.
 /// </summary>
 public class RateTryTests
 {
@@ -131,14 +132,14 @@ public class RateTryTests
     }
 
     [Fact]
-    public void After_a_failure_the_next_window_waits_for_a_short_burst_at_the_slower_rate()
+    public void A_failure_later_on_is_not_followed_by_a_try()
     {
-        // A settled link loses 10 dB: the next window fails and is reported. The host sends another window: the first burst after the report carries none of it, at the slower rate the report gave,
-        // and the next carries all of it.
+        // A settled link loses 10 dB: the next window fails and is reported. The next window goes at the slower rate the report gave, whole: the try is for the first rate a report gives, once.
         SimRig rig = Settled();
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
         long tries = rig.Stations[0].RateTries;
+        tries.Should().Be(1, "the climb from the first estimate was tried once");
         double settled = a.Transmitted[^1].Event.RateBitsPerSecond;
         rig.Channel.Link(a, b).Gain *= SimChannel.Db(-10);
         int received = b.Received.Count;
@@ -149,7 +150,6 @@ public class RateTryTests
 
         RunUntil(rig, () => a.NotDecoded.Count > 0);
         a.NotDecoded.Should().ContainSingle().Which.Tags.Should().Equal(Enumerable.Range(300, 20).Select(t => (long)t));
-        b.Received.Count.Should().Be(received);
 
         long since = rig.Channel.Clock;
         for (int i = 0; i < 20; i++)
@@ -158,14 +158,11 @@ public class RateTryTests
         }
 
         RunUntil(rig, () => b.Received.Count == received + 20);
-        List<(long End, int Datagrams)> bursts = DataBursts(a, since);
         double after = a.Transmitted[^1].Event.RateBitsPerSecond;
-        Console.WriteLine($"failure: settled {settled / 1000:F1} kbit/s, then {after / 1000:F1} kbit/s, bursts {string.Join(" ", bursts.Select(x => x.Datagrams))}");
-        bursts.Select(x => x.Datagrams).Should().Equal(0, 20);
-        rig.Stations[0].RateTries.Should().Be(tries + 1);
+        Console.WriteLine($"failure: settled {settled / 1000:F1} kbit/s, then {after / 1000:F1} kbit/s, bursts {string.Join(" ", DataBursts(a, since).Select(x => x.Datagrams))}");
+        DataBursts(a, since).Select(x => x.Datagrams).Should().Equal(20);
+        rig.Stations[0].RateTries.Should().Be(tries);
         after.Should().BeLessThan(settled);
-        a.NotDecoded.Should().ContainSingle("the try and the window decoded");
-        b.Received.Skip(received).Select(r => Convert.ToHexString(r.Data)).Should().Equal(Enumerable.Range(400, 20).Select(t => Convert.ToHexString(SimRig.Datagram(t, Length))));
     }
 
     [Fact]

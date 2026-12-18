@@ -2338,6 +2338,7 @@ public sealed partial class Station
             if (mine && prelude.Recommended is int recommended)
             {
                 RaisePathReport(sender, recommended, prelude.Failed, now);
+                NoteRateReport(sender, prelude.Failed, notHeld: false);
                 ClearQuery(sender); // a prelude that gives a recommendation is a report, and answers a query
             }
 
@@ -2480,6 +2481,7 @@ public sealed partial class Station
         }
 
         _link.HeardReport(h.Sender, h.Format, h.Failed, now, h.NotHeld);
+        NoteRateReport(h.Sender, h.Failed, h.NotHeld);
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.

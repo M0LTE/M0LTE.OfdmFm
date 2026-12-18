@@ -212,6 +212,9 @@ public sealed partial class Station
         public int Format;
         public int BurstNumber;
         public bool AskedReport;
+
+        /// <summary>A short try of the rate that carried no datagram and left ordinary ones for the station waiting (#124).</summary>
+        public bool EmptyTry;
         public bool Started;
         public long StartedAt;
         public float[]? Audio;
@@ -1159,7 +1162,11 @@ public sealed partial class Station
             return BuildTrial(q, request, dest, format, actualOffset, now);
         }
 
-        int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format));
+        // A rate not sent at since the last failure is tried with a short burst before a full one goes at it (#124). The short burst carries what is expedited, and the ordinary datagrams only
+        // if all of them fit: a host's window is not split into a part at risk and a part behind it. With nothing expedited and too much ordinary, it carries no datagram.
+        bool tryRate = !everyone && namedFormat is null && RateUntried(dest, format);
+
+        int ceiling = PayloadCodec.Capacity(format, tryRate ? Math.Min(TryRateMaxSymbols, CeilingSymbols(format)) : CeilingSymbols(format));
         int datagramBytes = 0;
         _burst.Items.Clear();
         int runs = 0;
@@ -1170,6 +1177,7 @@ public sealed partial class Station
         {
             List<Pending> list = pass == 0 ? q.Expedited : q.Ordinary;
             int taken = 0;
+            (int Items, int Runs, int RunLength, Pending? Previous, int Bytes, bool Wanted) before = (_burst.Items.Count, runs, runLength, previous, datagramBytes, wanted);
             while (taken < list.Count)
             {
                 Pending p = list[taken];
@@ -1208,6 +1216,14 @@ public sealed partial class Station
                 taken++;
             }
 
+            if (tryRate && pass == 1 && taken < list.Count)
+            {
+                // Not every ordinary datagram fits the short burst: none goes in it.
+                _burst.Items.RemoveRange(before.Items, _burst.Items.Count - before.Items);
+                (runs, runLength, previous, datagramBytes, wanted) = (before.Runs, before.RunLength, before.Previous, before.Bytes, before.Wanted);
+                taken = 0;
+            }
+
             list.RemoveRange(0, taken);
         }
 
@@ -1242,6 +1258,27 @@ public sealed partial class Station
             PayloadCodec.WriteRun(first.From, first.Protocol, count, _fromValue.AsSpan(written));
             written += PayloadCodec.RunBytes;
             i += count;
+        }
+
+        if (_burst.Items.Count == 0)
+        {
+            // An empty try asks for nothing: the other station answers it only if it fails, in its first slot, and the window waits for that (NoteRateSent).
+            wanted = false;
+
+            // A rate tried with no datagram: the From item announces the address the first datagram waiting is from, with none of its datagrams.
+            Pending waiting = q.Ordinary.Count > 0 ? q.Ordinary[0] : q.Expedited[0];
+            PayloadCodec.WriteRun(waiting.From, waiting.Protocol, 0, _fromValue);
+            written = PayloadCodec.RunBytes;
+            RateTries++;
+        }
+        else if (tryRate)
+        {
+            RateTries++;
+        }
+
+        if (tryRate && WantsDetail())
+        {
+            Detail(TraceText.TryingRate(StandardFormats.Rate(format), DestText(q.Address), _burst.Items.Count));
         }
 
         int itemCount = 0;
@@ -1333,6 +1370,7 @@ public sealed partial class Station
         _burst.Format = format;
         _burst.BurstNumber = number;
         _burst.AskedReport = !everyone && wanted;
+        _burst.EmptyTry = tryRate && _burst.Items.Count == 0;
         _burst.Started = false;
         _burst.Audio = audio;
         _burst.Length = total;
@@ -1378,6 +1416,7 @@ public sealed partial class Station
         _burst.Format = format;
         _burst.BurstNumber = number;
         _burst.AskedReport = false;
+        _burst.EmptyTry = false;
         _burst.Started = false;
         _burst.CalibrationStation = 0;
         _burst.Items.Clear();
@@ -1456,6 +1495,7 @@ public sealed partial class Station
         if (_burst.Dest != 0)
         {
             RememberBurst(_burst.Dest, _burst.Queue!.Address, sampleIndex);
+            NoteRateSent(_burst.Dest, _burst.Format, _burst.EmptyTry, sampleIndex);
         }
 
         DataBurstSent?.Invoke(_burst.Dest, _burst.AskedReport, sampleIndex, _burst.Queue!.Address);

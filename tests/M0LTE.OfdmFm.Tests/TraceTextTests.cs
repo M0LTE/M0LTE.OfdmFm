@@ -346,6 +346,13 @@ public class TraceTextTests
     public void The_station_holds_its_answer_for_the_hosts_datagrams() => TraceText.HoldingReply("GB7RDG-1", 0.15).Should().Be("Holding the answer to GB7RDG-1 0.15 s for the host's datagrams");
 
     [Fact]
+    public void The_station_tries_a_rate_with_a_short_burst()
+    {
+        TraceText.TryingRate(70.4, "GB7RDG-1", 0).Should().Be("Trying 70.4 kbit/s to GB7RDG-1 with a short burst (no datagrams)");
+        TraceText.TryingRate(26.1, "GB7RDG-1", 2).Should().Be("Trying 26.1 kbit/s to GB7RDG-1 with a short burst (2 datagrams)");
+    }
+
+    [Fact]
     public void A_notice_was_not_needed() => TraceText.NoticeCancelled(23).Should().Be("Not sending a notice for number 23: another station sent it first");
 
     // ---- what every line is ----

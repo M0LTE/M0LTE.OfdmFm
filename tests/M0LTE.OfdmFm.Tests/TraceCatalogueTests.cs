@@ -46,6 +46,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.GoingStraightOn), TraceLevel.Detail, TraceText.GoingStraightOn("GB7RDG-1")),
             (nameof(TraceText.GoingStraightOnAfterData), TraceLevel.Detail, TraceText.GoingStraightOnAfterData("GB7RDG-1")),
             (nameof(TraceText.HoldingReply), TraceLevel.Detail, TraceText.HoldingReply("GB7RDG-1", 0.15)),
+            (nameof(TraceText.TryingRate), TraceLevel.Detail, TraceText.TryingRate(70.4, "GB7RDG-1", 0)),
             (nameof(TraceText.GoingStraightOnAfterIdentification), TraceLevel.Detail, TraceText.GoingStraightOnAfterIdentification()),
             (nameof(TraceText.HoldingForIdentification), TraceLevel.Detail, TraceText.HoldingForIdentification("GB7RDG-1", 14.62)),
             (nameof(TraceText.Sent), TraceLevel.Flow, TraceText.Sent(3, "GB7RDG-1", 70.4, 0.35, true)),

@@ -656,4 +656,38 @@ public class ChannelAccessTests
 
         rig.GrantedAt(request.Id).Should().Be(T);
     }
+
+    [Fact]
+    public void Straight_on_at_a_sample_goes_then_inside_the_turn_its_own_burst_gave_away()
+    {
+        // The station's own burst to station 7 ended at T and the channel cleared: the turn is station 7's to T + the answer window + the notice time. Given the first slot at the end of the answer window,
+        // ordinary traffic goes there, and is not taken back for the turn.
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.ReserveReply(7, T);
+        long at = T + ChannelAccess.AnswerWindow;
+        rig.Access.GoStraightOnAt(at);
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+
+        rig.Clock.AdvanceTo(at - 1);
+        rig.GrantLog.Should().BeEmpty();
+        rig.Clock.AdvanceTo(at + 4800);
+        rig.GrantedAt(request.Id).Should().Be(at);
+        rig.Access.Active.Should().BeSameAs(request, "granted and kept, though station 7's turn runs on");
+    }
+
+    [Fact]
+    public void Straight_on_at_a_sample_lapses_when_the_channel_turns_busy()
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.ReserveReply(7, T);
+        rig.Access.GoStraightOnAt(T + ChannelAccess.AnswerWindow);
+        var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+        rig.Access.HoldUntil(T + 10000);
+        rig.Clock.AdvanceTo(T + ChannelAccess.AnswerWindow + 4800);
+
+        rig.GrantLog.Should().BeEmpty("a burst heard after the first slot was given ends it, and the turn and the random wait apply again");
+        request.State.Should().Be(ChannelAccess.RequestState.Waiting);
+    }
 }

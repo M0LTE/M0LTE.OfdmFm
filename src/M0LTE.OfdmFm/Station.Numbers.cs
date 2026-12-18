@@ -360,6 +360,7 @@ public sealed partial class Station
         _stationShown[who] = default;
         _owedSlots[who] = default;
         _sent[who] = null;
+        ForgetSentRate(who);
         for (int i = _announcements.Count - 1; i >= 0; i--)
         {
             if (_announcements[i].Station == who)

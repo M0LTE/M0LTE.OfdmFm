@@ -289,6 +289,9 @@ internal sealed class ChannelAccess
     private long _tailUntil;
     private long _unreadableUntil;
     private long _straightOnFrom = -1;
+
+    /// <summary>For a first slot given with <see cref="GoStraightOnAt"/>: the sample ordinary traffic may go at, whatever turn the station's own last burst gave away; -1 otherwise.</summary>
+    private long _straightOnAt = -1;
     private TimerHandle _horizonTimer;
     private long _horizonAt = -1;
     private TimerHandle _accessTimer;
@@ -642,8 +645,23 @@ internal sealed class ChannelAccess
     public void GoStraightOn()
     {
         _straightOnFrom = ClearSince;
+        _straightOnAt = -1;
         Update();
     }
+
+    /// <summary>
+    /// After a burst of this station's own that nobody answers unless it failed (a try of a rate with no datagrams, #124): its ordinary traffic goes at <paramref name="sample"/>, or a first-slot time after the channel
+    /// was clear if that is later, without the random draw and without waiting out the turn that burst gave the other station. It holds for this clear period only, as <see cref="GoStraightOn"/> does.
+    /// </summary>
+    public void GoStraightOnAt(long sample)
+    {
+        _straightOnFrom = ClearSince;
+        _straightOnAt = sample;
+        Update();
+    }
+
+    /// <summary>True when <paramref name="request"/> is ordinary traffic in a clear period given with <see cref="GoStraightOnAt"/>: the turn the station's own last burst gave away does not hold it.</summary>
+    private bool StraightOnAtFor(Request request) => request.Class == TransmitClass.Ordinary && _straightOnAt >= 0 && StraightOn;
 
     /// <summary>
     /// True while the channel is still clear since this station was given the first slot: a request granted now goes without the random draw, in the turn it already owns. A trial is sent only then, so it cannot land on another station's burst.
@@ -752,7 +770,7 @@ internal sealed class ChannelAccess
         bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
-        if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline()))
+        if (_active is { State: RequestState.Granted } granted && (foreign || (now < ReplyDeadline() && !StraightOnAtFor(granted))))
         {
             _active = null;
             granted.State = RequestState.Waiting;
@@ -1076,6 +1094,11 @@ internal sealed class ChannelAccess
         if (request.Class != TransmitClass.Ordinary)
         {
             return Math.Max(clear + FirstSlotClear, turnEnd);
+        }
+
+        if (StraightOnAtFor(request))
+        {
+            return Math.Max(clear + FirstSlotClear, _straightOnAt);
         }
 
         long release = turnEnd;

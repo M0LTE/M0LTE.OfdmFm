@@ -502,6 +502,9 @@ internal static class TraceText
     /// <summary>The station holds its answer for the host to hand over the rest of its datagrams.</summary>
     internal static string HoldingReply(string who, double seconds) => $"Holding the answer to {who} {Seconds(seconds)} s for the host's datagrams";
 
+    /// <summary>A rate not sent at since the last failure is tried with a short burst before a full one.</summary>
+    internal static string TryingRate(double kbit, string who, int datagrams) => $"Trying {Rate(kbit)} kbit/s to {who} with a short burst ({Datagrams(datagrams)})";
+
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
 

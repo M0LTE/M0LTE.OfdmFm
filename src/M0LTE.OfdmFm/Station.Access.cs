@@ -276,6 +276,7 @@ public sealed partial class Station
         if (!busy)
         {
             ResolveSpokenTo();
+            ResolveTryFollow();
             ScheduleSoundingCheck();
         }
     }

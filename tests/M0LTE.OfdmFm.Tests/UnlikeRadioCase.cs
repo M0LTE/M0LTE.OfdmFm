@@ -41,6 +41,12 @@ public enum UnlikeCase
 
     /// <summary>Winchester's receive curve at one end; the other end wide.</summary>
     WinchesterOneEnd,
+
+    /// <summary>The control with a carrier indication at both ends, 10 ms late: each receiver can measure the lead it is given (packet-net/pdn-soundmodem#890).</summary>
+    ControlWithCarrierIndication,
+
+    /// <summary>The first 150 ms lost at one end, with a carrier indication at both ends, 10 ms late.</summary>
+    LostFirst150msWithCarrierIndication,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -98,7 +104,8 @@ internal sealed record UnlikeDirection(
 }
 
 /// <summary>One case over one seed.</summary>
-internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0);
+/// <remarks>LeadOneMs and LeadTwoMs: the lead-in station 1 uses for station 2, and station 2 for station 1, at the end of the run, ms.</remarks>
+internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0, double LeadOneMs = 0, double LeadTwoMs = 0);
 
 /// <summary>
 /// The cases of packet-net/pdn-soundmodem#978 as they are run, not as they should be. Two stations, one sample clock, a host that offers one 30 byte datagram
@@ -130,6 +137,9 @@ internal static class UnlikeRadioCase
 
     /// <summary>A key-up that loses the first 150 ms of a transmission, samples.</summary>
     public const int LostFirst150msSamples = 7200;
+
+    /// <summary>How late a carrier indication follows the carrier, samples (10 ms), in the cases that have one.</summary>
+    public const int CarrierIndicationSamples = 480;
 
     /// <summary>A radio deaf for 300 ms after it transmits, samples.</summary>
     public const int Deaf300msSamples = 14400;
@@ -179,6 +189,15 @@ internal static class UnlikeRadioCase
                 break;
             case UnlikeCase.WinchesterOneEnd:
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                break;
+            case UnlikeCase.ControlWithCarrierIndication:
+                rig.Nodes[0].CarrierDelaySamples = CarrierIndicationSamples;
+                rig.Nodes[1].CarrierDelaySamples = CarrierIndicationSamples;
+                break;
+            case UnlikeCase.LostFirst150msWithCarrierIndication:
+                rig.Nodes[0].CarrierDelaySamples = CarrierIndicationSamples;
+                rig.Nodes[1].CarrierDelaySamples = CarrierIndicationSamples;
+                rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -274,7 +293,9 @@ internal static class UnlikeRadioCase
             rig.Nodes[0].PeakOccupiedBandwidthKhz,
             rig.Nodes[1].PeakOccupiedBandwidthKhz,
             rig.Nodes[0].PeakOccupiedWindowKhz,
-            rig.Nodes[1].PeakOccupiedWindowKhz);
+            rig.Nodes[1].PeakOccupiedWindowKhz,
+            rig.Stations[0].LeadFor(2) / 48.0,
+            rig.Stations[1].LeadFor(1) / 48.0);
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)
@@ -420,6 +441,8 @@ internal static class UnlikeRadioCase
         UnlikeCase.TrialReadingWinchesterShaped => "trial pair, receive and transmit curves",
         UnlikeCase.ReadingOneEnd => "Reading receive curve, one end",
         UnlikeCase.WinchesterOneEnd => "Winchester receive curve, one end",
+        UnlikeCase.ControlWithCarrierIndication => "control, carrier indication",
+        UnlikeCase.LostFirst150msWithCarrierIndication => "first 150 ms lost, one end, carrier indication",
         _ => kind.ToString(),
     };
 }

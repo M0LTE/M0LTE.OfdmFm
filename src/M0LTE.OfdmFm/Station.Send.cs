@@ -229,7 +229,7 @@ public sealed partial class Station
     private readonly List<AddressQueue> _affected = [];
     private readonly byte[] _fromValue = new byte[MaxRuns * PayloadCodec.RunBytes];
     private readonly byte[] _forValue = new byte[PayloadCodec.KeyBytes];
-    private readonly ExtensionItem[] _addressItems = new ExtensionItem[5];
+    private readonly ExtensionItem[] _addressItems = new ExtensionItem[6];
     private readonly Stack<Pending> _freePending = new();
     private readonly Stack<float[]> _freeAudio = new();
     private readonly Burst _burst = new();
@@ -1269,6 +1269,11 @@ public sealed partial class Station
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }
 
+        if (!everyone && TryWriteLead(dest))
+        {
+            _addressItems[itemCount++] = new ExtensionItem(LeadTag, _leadItemValue);
+        }
+
         int? toldBefore = null;
         if (!everyone && Trace is not null && _link.TryGetNeighbour(dest, out LinkNeighbour? toldNeighbour) && toldNeighbour is not null)
         {
@@ -1312,6 +1317,7 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
+        _renderer.LeadSamples = LeadFor(dest);
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
@@ -1366,7 +1372,8 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         var header = BurstHeader.Data(_number, dest, format, symbols, number);
-        int total = _renderer!.SamplesFor(format, symbols);
+        _renderer!.LeadSamples = LeadFor(dest);
+        int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
         ClampRenderer(format);
@@ -1443,6 +1450,7 @@ public sealed partial class Station
         if (_burst.Dest != 0)
         {
             _link.Sent(_burst.Dest);
+            NoteLeadBurstSent(_burst.Dest);
         }
     }
 
@@ -1452,6 +1460,8 @@ public sealed partial class Station
         {
             return;
         }
+
+        NoteSentForLead(_burst.Dest, sampleIndex);
 
         if (_burst.Dest != 0)
         {

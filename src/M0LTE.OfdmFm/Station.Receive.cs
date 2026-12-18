@@ -2258,6 +2258,10 @@ public sealed partial class Station
             {
                 ReadCalibrationItems(items, sender, r.End, mine);
                 ReadTuneItem(items, sender, now, mine, out usedDriveOffsetDb, out advisedDriveOffsetDb);
+                if (mine)
+                {
+                    ReadLeadItem(items, sender, now);
+                }
                 if (!SoundingsSuspended && prelude.Capability is int word)
                 {
                     NoteCapability(sender, word);
@@ -2483,6 +2487,7 @@ public sealed partial class Station
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
+            NoteQueryForLead(h.Sender, r.Start, r.End);
             OweQueryAnswer(h.Sender, r.End);
         }
 

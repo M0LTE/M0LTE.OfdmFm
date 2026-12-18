@@ -18,6 +18,7 @@ internal static class UnlikeRadioTable
         Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}");
         Row(run.OneToTwo, "1->2");
         Row(run.TwoToOne, "2->1");
+        Hostile.Say(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#   lead-in 1->2 {run.LeadOneMs:F0} ms, 2->1 {run.LeadTwoMs:F0} ms"));
         if (seed == 1)
         {
             int lines = Environment.GetEnvironmentVariable("SM_UNLIKE_DETAIL") == "1" ? 200 : 6;
@@ -168,12 +169,16 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
+            // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890), so its full-band bursts are heard and it settles at format 20,
+            // 18 kbit/s, where it was held to format 146's longer opening at 5.1 kbit/s. Over the eight seeds it loses 1 or 2 bursts, the ones before the lead-in has grown, which it does within 20 s.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
-            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the key-up no longer silences that end completely: at 5.1 kbit/s the longer opening survives its first 150 ms");
-            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the bursts before the rate has fallen");
-            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate falls and then settles");
-            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146), "the slowest format's longer opening is the one that survives the key-up");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "the lead-in grows after the first loss, and the key-up costs nothing after it");
+            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the bursts before the lead-in has grown");
+            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(20), "with the longer lead-in the full band's opening survives the key-up");
+            run.LeadTwoMs.Should().Be(132, "the key-up end's lead-in grows by one step, 44 ms, which is enough: the key-up then takes 18 ms of the first training symbol and its guard, and the burst is read");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default: its bursts are heard");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
         }
@@ -187,12 +192,13 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
+            // 18 December 2026, M0LTE.OfdmFm#123: with the key-up end's lead-in learned, its reports reach the wide end, and the narrow end's band is widened late in the run on every seed (to 38.3 kbit/s on
+            // the 5 kHz band near 228 s on seed 1, by the one-band widening rule), so 1->2 no longer ends on one rate. It still loses nothing: the rate assertions became the delivered count.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the narrow receiver no longer loses the wide bursts: its band is learned and the sender stays in it, so at most the one burst at the top rate before that is lost");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
-            run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
-            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the end with both faults is heard once its rate has fallen to the format its opening survives");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146));
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(20));
+            run.LeadTwoMs.Should().Be(132);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

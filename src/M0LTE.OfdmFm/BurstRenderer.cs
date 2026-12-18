@@ -58,7 +58,7 @@ public sealed class BurstRenderer
 
     private static readonly OpeningShape[] Shapes = BuildShapes();
 
-    private readonly int _lead;
+    private int _lead;
     private readonly double[] _gridRe;
     private readonly double[] _gridIm;
     private readonly double[] _fftRe = new double[FftSize];
@@ -99,8 +99,16 @@ public sealed class BurstRenderer
         _tx = new byte[coded];
     }
 
-    /// <summary>The samples of silence before every burst.</summary>
-    public int LeadSamples => _lead;
+    /// <summary>The samples of silence before every burst. The station sets it before each burst: the lead it has learned for the station the burst is for, or the default (packet-net/pdn-soundmodem#890).</summary>
+    public int LeadSamples
+    {
+        get => _lead;
+        internal set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _lead = value;
+        }
+    }
 
     /// <summary>How many samples the peak limit touched in the last burst: those whose size was over the limit before it acted. Zero before the first burst.</summary>
     public int LimitedSamples { get; private set; }

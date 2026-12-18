@@ -280,6 +280,11 @@ public sealed partial class Station
     /// </summary>
     private void NoteVerdict(int sender, long burstEnd, LinkReport? owed, bool asked, bool decoded)
     {
+        if (asked)
+        {
+            NoteAskForLead(sender, burstEnd);
+        }
+
         if (Callsign is null)
         {
             // A listener only: nothing is owed, so nothing stale goes out once an identity is set.
@@ -698,6 +703,7 @@ public sealed partial class Station
         FormatSpec spec = StandardFormats.Describe(choice.Format);
         _renderer ??= NewRenderer();
         NoteCapOnce();
+        _renderer.LeadSamples = LeadFor(dest);
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
@@ -766,6 +772,7 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
         NoteCapOnce();
+        _renderer.LeadSamples = LeadFor(a.Station);
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         ClampRenderer(format);
@@ -830,6 +837,7 @@ public sealed partial class Station
     private void OnReportBurstEnded(long sampleIndex)
     {
         int dest = _report.Dest;
+        NoteSentForLead(dest, sampleIndex);
         bool query = _report.Kind == OwedKind.Query;
         int attempt = _report.Attempt;
         if (_report.Audio is { } audio)

@@ -147,6 +147,7 @@ public sealed partial class Station
         }
 
         stats.Add(lead);
+        NoteLeadSeen(sender, lead);
         if (WantsDetail())
         {
             Detail(TraceText.KeyUpLead(StationName(sender), lead / 48.0));

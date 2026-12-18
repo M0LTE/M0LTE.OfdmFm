@@ -76,6 +76,8 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Put the failed burst from GB7RDG-1 down to flutter: the margin widens by 4 dB` | A failed burst's row in the design's table: the receiver's classification, at Detail. The flutter row gives the margin term it widens by; the hit rows say nothing is held against the path. |
 | Detail | `Key-up lead from GB7RDG-1: 88 ms` | A decoded burst was timed against the carrier's edge: the carrier was up this long before the burst's first training symbol, as this receiver saw it. The edge is the radio's indication, or the receiver's audio going quiet. |
 | Detail | `Key-up lead from GB7RDG-1: not measured` | The burst could not be timed: the station did not see the carrier arrive (it was already busy when the station started listening) or the edge was too far from the burst to be its own. |
+| Flow | `Lead-in for GB7RDG-1 now 132 ms: it asked again after an answer` | The station asked for a report, this station sent it a burst, and the station then queried: nothing reached it, so the start of this station's bursts is being lost there. The lead-in for that station grows by one symbol, 44 ms, to at most 300 ms, and is kept (docs/adaptation-protocol.md, "The lead-in"). |
+| Flow | `Lead-in for GB7RDG-1 now 72 ms: it measured 40 ms of lead` | The station sent back the lead it measured on this station's bursts (the Lead item). The lead-in becomes the key-up that shows and a 20 ms margin, from 72 to 300 ms. |
 
 ### Telling
 

@@ -551,6 +551,7 @@ public sealed partial class Station
         int symbols = PayloadCodec.SymbolsFor(format, length)!.Value;
         int burstNumber = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
+        _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         ClampRenderer(format);

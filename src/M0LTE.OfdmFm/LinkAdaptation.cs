@@ -109,6 +109,26 @@ public sealed class LinkNeighbour
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
 
+    /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a hit at the start needs before it, and what closes <see cref="StartHitOpen"/>.</summary>
+    internal int DecodedRun { get; set; }
+
+    /// <summary>A failure was put down to a hit at the start and two bursts running have not decoded since: another such failure is the format failing, not a hit (#123).</summary>
+    internal bool StartHitOpen { get; set; }
+
+    /// <summary>
+    /// The lead-in this station puts in front of its bursts to them, samples: the renderer's default until their key-up is learned (packet-net/pdn-soundmodem#890). A property of their radio and this one's,
+    /// so it outlasts the ten-minute silence that resets the rest of the record; it goes only when the number changes hands.
+    /// </summary>
+    internal int LeadSamples { get; set; } = BurstRenderer.DefaultLeadSamples;
+
+    /// <summary>Data bursts sent to them at <see cref="LeadSamples"/> since it last changed: a Lead item is only acted on once the bursts it measured were sent at the lead now in use.</summary>
+    internal int LeadBurstsSent { get; set; }
+
+    /// <summary>The smallest key-up lead measured on their bursts since the last Lead item went to them, samples, and how many were measured.</summary>
+    internal int LeadSeenMin { get; set; }
+
+    internal int LeadSeenCount { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -367,6 +387,10 @@ public sealed class LinkNeighbour
         HaveMean = false;
         Classified = false;
         NotHeldRun = 0;
+        DecodedRun = 0;
+        StartHitOpen = false;
+        LeadSeenMin = int.MaxValue;
+        LeadSeenCount = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -471,6 +495,9 @@ public sealed class LinkAdaptation
     /// a third at the same format is the format failing. A starting value, like the classification's thresholds.
     /// </summary>
     internal const int NotHeldRunMax = 2;
+
+    /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
+    internal const int StartHitAfter = 5;
 
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
@@ -620,6 +647,9 @@ public sealed class LinkAdaptation
         Neighbour(who, now).AddTurn(seconds);
     }
 
+    /// <summary>The record held about a neighbour, made if there is none (the station's lead-in, which a sender keeps before anything else is known).</summary>
+    internal LinkNeighbour NeighbourAt(int who, double now) => Neighbour(who, now);
+
     /// <summary>What is held about a neighbour, or false when nothing is.</summary>
     public bool TryGetNeighbour(int who, out LinkNeighbour? neighbour)
     {
@@ -702,7 +732,9 @@ public sealed class LinkAdaptation
         }
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
-        if (!openingIsWeak && !heldNow && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        // Only a one-off is let off: the five bursts before it decoded running, and no hit at the start has been let off since two last decoded running. A format that fails behind a good opening
+        // more often than that is too ambitious, and is held against the path (#123).
+        if (!openingIsWeak && !heldNow && !nb.StartHitOpen && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;
@@ -873,6 +905,12 @@ public sealed class LinkAdaptation
 
         if (decoded)
         {
+            nb.DecodedRun++;
+            if (nb.DecodedRun >= 2)
+            {
+                nb.StartHitOpen = false;
+            }
+
             nb.OpeningFailures = 0;
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
             nb.Good++;
@@ -895,6 +933,12 @@ public sealed class LinkAdaptation
         }
         else
         {
+            nb.DecodedRun = 0;
+            if (loss is LossClass.HitAtStart)
+            {
+                nb.StartHitOpen = true;
+            }
+
             if (mine && loss is LossClass.HitAtStart)
             {
                 nb.OpeningFailures++;

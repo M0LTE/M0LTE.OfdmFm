@@ -84,7 +84,7 @@ public class StationUnlikeRadioTests
 
         // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
         // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).
-        // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. This single noisy seed wanders across unrelated changes: it did not move at #47; #52 moved it to 10,27,28 at format 92; #63 through #107 gave 10,24,27,28 at format 25; #116 to #120 gave 10,27,28 at format 92 again. It is now 1 worse than the old pin (was 2 of 40, bursts 8 and 13), each loss named in a hint, with 6 reports from the narrow station.
+        // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. This single noisy seed wanders across unrelated changes: it did not move at #47; #52 moved it to 10,27,28 at format 92; #63 through #107 gave 10,24,27,28 at format 25; #116 to #120 gave 10,27,28 at format 92 again. It is now 1 worse than the old pin (was 2 of 40, bursts 8 and 13), each loss named in a hint, with 6 reports from the narrow station. Over seeds 1 to 8 this case delivers 612 of 640 against 623 of 640 before #47, slightly worse, tracked in M0LTE.OfdmFm#128.
         { 0.03, 3000, new Outcome(40, "10,27,28", 39, 92, 40, "", 40, 26, 26, 10, 0, 6, 3) },
 
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.

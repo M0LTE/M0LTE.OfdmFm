@@ -86,18 +86,27 @@ public class UnlikeRadioReceiverCutTests
             {
                 d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
                 d.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
-                // 17 December 2026, M0LTE.OfdmFm#109: was StayedSettled. Since #52 (failure classes, "not held" reports) the one burst lost at index 20 (the same on all eight seeds, and
-                // lost before #52 too) no longer moves the rate, so the run no longer restarts there: it settles from burst 11 on 1->2 (was 24) and from burst 2 on 2->1 (was 1), and
-                // delivered is unchanged (304 and 312 of 312 over seeds 1 to 8 on both sides of #52). At most that one burst is lost after settling.
-                (d.Lost - d.LostBeforeSettling).Should().BeLessThanOrEqualTo(1, "the settled run is heard, but for the one burst lost at index 20");
                 d.SettledFrom.Should().BeLessThanOrEqualTo(12, "the rate settles early and a single lost burst does not move it");
-                d.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
+                d.Lost.Should().BeLessThanOrEqualTo(2, "only the systematic burst 20 on 1->2 is lost");
                 d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
+
+            // 17 December 2026, M0LTE.OfdmFm#109: was StayedSettled. Since #52 (failure classes, "not held" reports) the one burst lost at index 20 (the same on all eight seeds, and
+            // lost before #52 too; M0LTE.OfdmFm#127) no longer moves the rate, so the run no longer restarts there: it settles from burst 11 on 1->2 (was 24) and from burst 2 on 2->1
+            // (was 1), and delivered is unchanged (304 and 312 of 312 over seeds 1 to 8 on both sides of #52). That loss is systematic at the settled format 127 and only occurs on 1->2.
+            (run.OneToTwo.LostBursts - run.OneToTwo.LostBeforeSettling).Should().BeLessThanOrEqualTo(1, "the settled run is heard, but for the one burst lost at index 20");
+            LostAfterSettling(run.OneToTwo).Should().BeSubsetOf(new[] { 20 }, "the bursts lost after settling are only the systematic burst 20 (M0LTE.OfdmFm#127)");
+            run.TwoToOne.StayedSettled.Should().BeTrue("the settled run is heard on 2->1, which loses nothing");
+            (run.TwoToOne.LostBursts - run.TwoToOne.LostBeforeSettling).Should().Be(0, "2->1 loses no burst after settling");
         }
     }
+
+    private static int[] LostAfterSettling(UnlikeDirection d) =>
+        d.LostIndices.Length == 0
+            ? []
+            : d.LostIndices.Split(',').Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).Where(i => i >= d.SettledFrom).ToArray();
 }
 
 /// <summary>The measured narrow curve, and a transmitter cut above 3 kHz with a wide receiver.</summary>

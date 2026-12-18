@@ -8,7 +8,10 @@ namespace M0LTE.OfdmFm;
 
 public sealed partial class Station
 {
-    /// <summary>The most payload symbols a short burst at a rate not yet sent at may have: eight, about 0.35 s, as for a drive trial.</summary>
+    /// <summary>
+    /// The most payload symbols a short burst at a rate not yet sent at may have: eight, about 0.35 s, as for a drive trial. A datagram that does not fit stays for the window, and the Transmit and
+    /// Calibration items wait for a later burst, so a try is never longer, except at the slowest formats, where the prelude, the From item and a Tune item alone need more.
+    /// </summary>
     internal const int TryRateMaxSymbols = 8;
 
     /// <summary>
@@ -16,6 +19,9 @@ public sealed partial class Station
     /// -1 when nothing has been sent to it and nothing has failed.
     /// </summary>
     private readonly double[] _sentRate = NewSentRates();
+
+    /// <summary>The notice time the channel-access rules end a reply turn with, samples, for tests.</summary>
+    internal int ReplyNoticeSamples => _access.ReplyNotice;
 
     /// <summary>Short bursts sent to try a rate, for tests.</summary>
     internal long RateTries { get; private set; }
@@ -33,33 +39,30 @@ public sealed partial class Station
     /// </summary>
     private bool RateUntried(int dest, int format) => _sentRate[dest] >= 0 && StandardFormats.Rate(format) > _sentRate[dest];
 
-    /// <summary>The sample the window left by an empty try may go at, once the channel has cleared after the try; -1 for none.</summary>
-    private long _tryFollowAt = -1;
+    /// <summary>True from the end of an empty try until the channel clears after it.</summary>
+    private bool _tryFollowPending;
 
     /// <summary>
-    /// A data burst at <paramref name="format"/> to <paramref name="dest"/> has ended at <paramref name="endedAt"/>. After a try that carried no datagram the other station has nothing to answer unless
-    /// the try failed, and a "failed" report goes in its first slot: the window waits the answer window from the try's end for it, and then goes in the first slot, not after the turn and a random wait.
+    /// A data burst at <paramref name="format"/> to <paramref name="dest"/> has ended. After a try that carried no datagram the other station has nothing to answer unless the try failed, and a
+    /// "failed" report goes in its first slot: the window waits out the turn the try gave away (the answer window and the notice time), so that a report heard in it is acted on, and then goes in
+    /// the first slot, not after the 0.8 s wait and a random draw.
     /// </summary>
-    private void NoteRateSent(int dest, int format, bool emptyTry, long endedAt)
+    private void NoteRateSent(int dest, int format, bool emptyTry)
     {
         _sentRate[dest] = Math.Max(_sentRate[dest], StandardFormats.Rate(format));
-        if (emptyTry)
-        {
-            _tryFollowAt = endedAt + ChannelAccess.AnswerWindow;
-        }
+        _tryFollowPending |= emptyTry;
     }
 
-    /// <summary>The channel has cleared: after an empty try, the window keeps the first slot of this clear period, at the end of the answer window.</summary>
+    /// <summary>The channel has cleared: after an empty try, the window keeps the first slot after the turn the try gave away.</summary>
     private void ResolveTryFollow()
     {
-        if (_tryFollowAt < 0)
+        if (!_tryFollowPending)
         {
             return;
         }
 
-        long at = _tryFollowAt;
-        _tryFollowAt = -1;
-        _access.GoStraightOnAt(at);
+        _tryFollowPending = false;
+        _access.GoStraightOnAfterTurn();
     }
 
     /// <summary>A report from <paramref name="sender"/>: one that failed and is held against the path means no rate is known to work there any more.</summary>

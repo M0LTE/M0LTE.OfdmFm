@@ -1165,6 +1165,13 @@ public sealed partial class Station
         // A rate not sent at since the last failure is tried with a short burst before a full one goes at it (#124). The short burst carries what is expedited, and the ordinary datagrams only
         // if all of them fit: a host's window is not split into a part at risk and a part behind it. With nothing expedited and too much ordinary, it carries no datagram.
         bool tryRate = !everyone && namedFormat is null && RateUntried(dest, format);
+        if (tryRate)
+        {
+            // The Transmit and Calibration items wait for a later burst, so the try stays short. The Tune item stays: the burst is rendered at the drive it names.
+            includeTransmit = false;
+            includeCalibration = false;
+            extraItems = canTune ? TuneItemBytes : 0;
+        }
 
         int ceiling = PayloadCodec.Capacity(format, tryRate ? Math.Min(TryRateMaxSymbols, CeilingSymbols(format)) : CeilingSymbols(format));
         int datagramBytes = 0;
@@ -1200,7 +1207,7 @@ public sealed partial class Station
                     need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
                 }
 
-                if (_burst.Items.Count > 0 && (need > ceiling || nextRuns > MaxRuns))
+                if ((_burst.Items.Count > 0 || tryRate) && (need > ceiling || nextRuns > MaxRuns))
                 {
                     full = true;
                     break;
@@ -1495,14 +1502,15 @@ public sealed partial class Station
         if (_burst.Dest != 0)
         {
             RememberBurst(_burst.Dest, _burst.Queue!.Address, sampleIndex);
-            NoteRateSent(_burst.Dest, _burst.Format, _burst.EmptyTry, sampleIndex);
+            NoteRateSent(_burst.Dest, _burst.Format, _burst.EmptyTry);
         }
 
         DataBurstSent?.Invoke(_burst.Dest, _burst.AskedReport, sampleIndex, _burst.Queue!.Address);
         double timeOut = ClockSeconds(sampleIndex);
         double airtime = (sampleIndex - _burst.StartedAt) / (double)SampleRate;
-        if (_burst.Dest != 0)
+        if (_burst.Dest != 0 && !_burst.EmptyTry)
         {
+            // An empty try is answered only by a failed report, which is not a turn-round of the other station's host.
             ArmTurn(_burst.Dest, sampleIndex, _burst.Format, airtime);
         }
 

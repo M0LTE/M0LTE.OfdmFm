@@ -657,37 +657,40 @@ public class ChannelAccessTests
         rig.GrantedAt(request.Id).Should().Be(T);
     }
 
-    [Fact]
-    public void Straight_on_at_a_sample_goes_then_inside_the_turn_its_own_burst_gave_away()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Straight_on_after_the_turn_waits_out_the_turn_and_then_goes_without_the_ordinary_wait_or_the_draw(bool carrierIndication)
     {
-        // The station's own burst to station 7 ended at T and the channel cleared: the turn is station 7's to T + the answer window + the notice time. Given the first slot at the end of the answer window,
-        // ordinary traffic goes there, and is not taken back for the turn.
-        var rig = new AccessRig(1);
+        // The station's own burst to station 7 ended at T and the channel cleared: the turn is station 7's to T + the answer window + the notice time, 1.2 s with detection alone and 0.1 s with a
+        // carrier indication. Ordinary traffic then goes a first slot after it, not 0.8 s and a drawn number of slots after it.
+        var rig = new AccessRig(1, externalSupplied: carrierIndication);
         rig.Clock.AdvanceTo(T);
         rig.Access.ReserveReply(7, T);
-        long at = T + ChannelAccess.AnswerWindow;
-        rig.Access.GoStraightOnAt(at);
+        rig.Access.GoStraightOnAfterTurn();
         var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+        long turnEnd = T + ChannelAccess.AnswerWindow + (carrierIndication ? ChannelAccess.ExternalNotice : ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency);
 
-        rig.Clock.AdvanceTo(at - 1);
-        rig.GrantLog.Should().BeEmpty();
-        rig.Clock.AdvanceTo(at + 4800);
-        rig.GrantedAt(request.Id).Should().Be(at);
-        rig.Access.Active.Should().BeSameAs(request, "granted and kept, though station 7's turn runs on");
+        rig.Clock.AdvanceTo(turnEnd - 1);
+        rig.GrantLog.Should().BeEmpty("the turn the burst gave away is waited out");
+        rig.Clock.AdvanceTo(turnEnd + 48000);
+        rig.GrantedAt(request.Id).Should().Be(turnEnd);
     }
 
     [Fact]
-    public void Straight_on_at_a_sample_lapses_when_the_channel_turns_busy()
+    public void Straight_on_after_the_turn_lapses_when_the_channel_turns_busy()
     {
         var rig = new AccessRig(1);
         rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 2;
         rig.Access.ReserveReply(7, T);
-        rig.Access.GoStraightOnAt(T + ChannelAccess.AnswerWindow);
+        rig.Access.GoStraightOnAfterTurn();
         var request = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
         rig.Access.HoldUntil(T + 10000);
-        rig.Clock.AdvanceTo(T + ChannelAccess.AnswerWindow + 4800);
+        long turnEnd = T + ChannelAccess.AnswerWindow + ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency;
+        rig.Clock.AdvanceTo(turnEnd + 4800);
 
-        rig.GrantLog.Should().BeEmpty("a burst heard after the first slot was given ends it, and the turn and the random wait apply again");
+        rig.GrantLog.Should().BeEmpty("a burst heard in the turn ends it: the ordinary wait and the draw apply again");
         request.State.Should().Be(ChannelAccess.RequestState.Waiting);
     }
 }

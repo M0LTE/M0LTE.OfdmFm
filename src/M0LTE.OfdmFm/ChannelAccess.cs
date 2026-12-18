@@ -170,7 +170,8 @@ internal sealed class ChannelAccess
     private readonly Dictionary<int, long> _replyTurns = [];
     private bool _audioNoticeReady;
 
-    private int ReplyNotice => _externalSupplied || _audioNoticeReady ? ExternalNotice : MaxHostLead + DetectionLatency;
+    /// <summary>The notice time a reply turn ends with: 0.1 s with a carrier indication or the receiver's audio, else the host's lead and the detection latency.</summary>
+    internal int ReplyNotice => _externalSupplied || _audioNoticeReady ? ExternalNotice : MaxHostLead + DetectionLatency;
 
     public void SetAudioNoticeReady(bool ready)
     {
@@ -290,8 +291,8 @@ internal sealed class ChannelAccess
     private long _unreadableUntil;
     private long _straightOnFrom = -1;
 
-    /// <summary>For a first slot given with <see cref="GoStraightOnAt"/>: the sample ordinary traffic may go at, whatever turn the station's own last burst gave away; -1 otherwise.</summary>
-    private long _straightOnAt = -1;
+    /// <summary>True for a first slot given with <see cref="GoStraightOnAfterTurn"/>: ordinary traffic goes a first-slot time after the turn ends, not after the 0.8 s wait and the random draw.</summary>
+    private bool _straightOnAfterTurn;
     private TimerHandle _horizonTimer;
     private long _horizonAt = -1;
     private TimerHandle _accessTimer;
@@ -645,23 +646,22 @@ internal sealed class ChannelAccess
     public void GoStraightOn()
     {
         _straightOnFrom = ClearSince;
-        _straightOnAt = -1;
+        _straightOnAfterTurn = false;
         Update();
     }
 
     /// <summary>
-    /// After a burst of this station's own that nobody answers unless it failed (a try of a rate with no datagrams, #124): its ordinary traffic goes at <paramref name="sample"/>, or a first-slot time after the channel
-    /// was clear if that is later, without the random draw and without waiting out the turn that burst gave the other station. It holds for this clear period only, as <see cref="GoStraightOn"/> does.
+    /// After a burst of this station's own that the other station answers only if it failed (a try of a rate with no datagrams, #124): its ordinary traffic waits out the turn that burst gave away, every
+    /// reserved turn's answer window and notice time, as any traffic does, and then goes a first-slot time later, without the 0.8 s wait and the random draw. It holds for this clear period only, as
+    /// <see cref="GoStraightOn"/> does: anything heard in the turn ends it.
     /// </summary>
-    public void GoStraightOnAt(long sample)
+    public void GoStraightOnAfterTurn()
     {
         _straightOnFrom = ClearSince;
-        _straightOnAt = sample;
+        _straightOnAfterTurn = true;
         Update();
     }
 
-    /// <summary>True when <paramref name="request"/> is ordinary traffic in a clear period given with <see cref="GoStraightOnAt"/>: the turn the station's own last burst gave away does not hold it.</summary>
-    private bool StraightOnAtFor(Request request) => request.Class == TransmitClass.Ordinary && _straightOnAt >= 0 && StraightOn;
 
     /// <summary>
     /// True while the channel is still clear since this station was given the first slot: a request granted now goes without the random draw, in the turn it already owns. A trial is sent only then, so it cannot land on another station's burst.
@@ -770,7 +770,7 @@ internal sealed class ChannelAccess
         bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
-        if (_active is { State: RequestState.Granted } granted && (foreign || (now < ReplyDeadline() && !StraightOnAtFor(granted))))
+        if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline()))
         {
             _active = null;
             granted.State = RequestState.Waiting;
@@ -1096,9 +1096,9 @@ internal sealed class ChannelAccess
             return Math.Max(clear + FirstSlotClear, turnEnd);
         }
 
-        if (StraightOnAtFor(request))
+        if (_straightOnAfterTurn && StraightOn)
         {
-            return Math.Max(clear + FirstSlotClear, _straightOnAt);
+            return Math.Max(clear + FirstSlotClear, turnEnd);
         }
 
         long release = turnEnd;

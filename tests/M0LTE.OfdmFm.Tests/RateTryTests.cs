@@ -64,9 +64,70 @@ public class RateTryTests
         bursts.Select(x => x.Datagrams).Should().Equal(0, 20);
         rig.Stations[0].RateTries.Should().Be(1);
         long windowStart = a.Transmissions.First(t => t.Start >= bursts[0].End).Start;
-        windowStart.Should().Be(bursts[0].End + ChannelAccess.AnswerWindow, "the window waits the answer window for a failure report, then goes in the first slot, not after the turn and a random wait");
+        windowStart.Should().Be(
+            bursts[0].End + ChannelAccess.AnswerWindow + rig.Stations[0].ReplyNoticeSamples,
+            "the window waits out the turn the try gave away, the answer window and the notice time, for a failure report, then goes in the first slot, not after the 0.8 s wait and a random draw");
         a.Transmitted.Skip(1).Select(t => t.Event.RateBitsPerSecond).Should().OnlyContain(r => r > 10 * SimRig.FirstContactRate, "the window went at the new rate");
         b.Received.Skip(1).Select(r => Convert.ToHexString(r.Data)).Should().Equal(Enumerable.Range(100, 20).Select(t => Convert.ToHexString(SimRig.Datagram(t, Length))), "every datagram once, in order");
+    }
+
+    [Fact]
+    public void An_empty_try_that_fails_brings_the_rate_down_and_the_window_goes_after_the_report_without_a_carrier_indication()
+    {
+        // No carrier indication and no receiver audio to sense: a burst is noticed only by detection, so the notice time is the long one. The path drops 20 dB after the report that recommended the
+        // top rate: the empty try at it fails, the failure is reported, and the window goes at the slower rate the report gave, after the report and not over it.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, Length, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => a.PathReports.Count > 0);
+        rig.Stations[0].ReplyNoticeSamples.Should().Be(ChannelAccess.MaxHostLead + ChannelAccess.DetectionLatency, "the test runs with detection alone");
+        rig.Channel.Link(a, b).Gain *= SimChannel.Db(-20);
+
+        long since = rig.Channel.Clock;
+        int bTransmissions = b.Transmissions.Count;
+        for (int i = 0; i < 20; i++)
+        {
+            rig.Send(1, 2, 100 + i, Length).Should().Be(SendResult.Accepted);
+        }
+
+        RunUntil(rig, () => b.Received.Count == 21, limit: 120);
+        List<(long End, int Datagrams)> bursts = DataBursts(a, since);
+        Console.WriteLine($"failed try: bursts {string.Join(" ", bursts.Select(x => x.Datagrams))}, rates {string.Join(" ", a.Transmitted.Skip(1).Select(t => (t.Event.RateBitsPerSecond / 1000).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)).Distinct())}, failed reports {a.PathReports.Count(p => p.Failed)}");
+        bursts[0].Datagrams.Should().Be(0, "the first burst at the new rate was the try");
+        a.PathReports.Count(p => p.Failed).Should().BeGreaterThan(0, "the try was heard and reported failed");
+        a.NotDecoded.Should().BeEmpty("no datagram was in a burst that failed");
+        a.Transmitted.Skip(1).Select(t => t.Event.RateBitsPerSecond).Should().OnlyContain(r => r < 70000, "the window went at the slower rate");
+
+        // Nothing station 1 sent overlapped anything station 2 sent after the try.
+        foreach (SimTransmission mine in a.Transmissions.Where(t => t.Start >= since))
+        {
+            foreach (SimTransmission theirs in b.Transmissions.Skip(bTransmissions))
+            {
+                bool overlap = mine.Start < theirs.Start + theirs.Length && theirs.Start < mine.Start + mine.Length;
+                overlap.Should().BeFalse($"station 1's burst at {mine.Start} and station 2's at {theirs.Start} do not overlap");
+            }
+        }
+
+        b.Received.Skip(1).Select(r => Convert.ToHexString(r.Data)).Should().Equal(Enumerable.Range(100, 20).Select(t => Convert.ToHexString(SimRig.Datagram(t, Length))));
+    }
+
+    [Fact]
+    public void A_datagram_too_long_for_the_try_waits_for_the_window()
+    {
+        // One ordinary datagram longer than eight symbols at the new rate: the try goes without it, and it goes alone in the next burst.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, Length, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => a.PathReports.Count > 0);
+
+        long since = rig.Channel.Clock;
+        rig.Send(1, 2, 100, 4000).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => b.Received.Count == 2);
+        DataBursts(a, since).Select(x => x.Datagrams).Should().Equal(0, 1);
     }
 
     [Fact]

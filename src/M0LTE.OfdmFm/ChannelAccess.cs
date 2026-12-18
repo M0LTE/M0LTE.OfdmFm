@@ -164,7 +164,11 @@ internal sealed class ChannelAccess
     /// </summary>
     internal const int AnswerWindow = 48000;
 
-    internal const int MaxHostLead = 14400; // 300 ms ahead of the rendered samples.
+    /// <summary>
+    /// The most a host may put in front of a burst, samples (300 ms). The lead-in a station learns for a neighbour beyond the renderer's default (at most 212 ms, <see cref="Station.LeadMaxSamples"/>) counts against it:
+    /// a host using the learned lead-in puts no lead of its own in front, so the notice and reply arithmetic below holds unchanged.
+    /// </summary>
+    internal const int MaxHostLead = 14400;
 
     // At most one turn per station number, including turns overheard on a shared channel.
     private readonly Dictionary<int, long> _replyTurns = [];
@@ -1192,6 +1196,8 @@ internal sealed class ChannelAccess
             worst = Math.Max(worst, Math.Max(reference, HeaderReader.OpeningSamples(opening)));
         }
 
+        // The default lead-in. A lead-in learned for a slow key-up is longer only by the time that radio's carrier takes to come up and a margin: its opening could not be read sooner with any lead-in, so the slot is
+        // not widened for it, as it is not for a host's lead (MaxHostLead). With a carrier indication, or the audio's own notice, the lead-in is carrier and is noticed at once.
         return BurstRenderer.DefaultLeadSamples + worst + DetectorStepAllowance;
     }
 }

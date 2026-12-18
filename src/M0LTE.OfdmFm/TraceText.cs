@@ -509,8 +509,11 @@ internal static class TraceText
     internal static string KeyUpLead(string who, double? milliseconds) =>
         milliseconds is { } ms ? $"Key-up lead from {who}: {ms.ToString("F0", Inv)} ms" : $"Key-up lead from {who}: not measured";
 
-    /// <summary>The station queried after this station had answered it: the answer did not reach it, so the start of this station's bursts is being lost, and the lead-in for it grows by a step.</summary>
-    internal static string LeadLengthened(string who, double milliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms: it asked again after an answer";
+    /// <summary>The station queried three times running after this station had answered it: the answers did not reach it, so the start of this station's bursts is being lost, and the lead-in for it grows by a step.</summary>
+    internal static string LeadLengthened(string who, double milliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms: it asked again after three answers";
+
+    /// <summary>After the lead-in grew, the station showed it heard this station: one more step, as a margin over the first lead-in that worked.</summary>
+    internal static string LeadMargin(string who, double milliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms: heard again, with a step in hand";
 
     /// <summary>The station measured the lead on this station's bursts and sent it back; the lead-in is set to the key-up that shows and a margin.</summary>
     internal static string LeadMeasured(string who, double milliseconds, double seenMilliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms: it measured {seenMilliseconds.ToString("F0", Inv)} ms of lead";

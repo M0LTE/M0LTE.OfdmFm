@@ -280,11 +280,6 @@ public sealed partial class Station
     /// </summary>
     private void NoteVerdict(int sender, long burstEnd, LinkReport? owed, bool asked, bool decoded)
     {
-        if (asked)
-        {
-            NoteAskForLead(sender, burstEnd);
-        }
-
         if (Callsign is null)
         {
             // A listener only: nothing is owed, so nothing stale goes out once an identity is set.

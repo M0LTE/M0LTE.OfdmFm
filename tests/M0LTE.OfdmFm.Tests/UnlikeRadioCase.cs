@@ -204,7 +204,7 @@ internal static class UnlikeRadioCase
         }
     }
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds)
     {
         var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         Configure(rig, kind);
@@ -255,7 +255,7 @@ internal static class UnlikeRadioCase
 
         rig.RunTo(6);
         int tag = 0;
-        for (double at = 6; at < TrafficSeconds; at += 3)
+        for (double at = 6; at < trafficSeconds; at += 3)
         {
             rig.RunTo(at);
             int from = ((int)(at / 3) & 1) == 0 ? 1 : 2;
@@ -273,7 +273,7 @@ internal static class UnlikeRadioCase
             }
         }
 
-        rig.RunTo(TrafficSeconds + DrainSeconds);
+        rig.RunTo(trafficSeconds + DrainSeconds);
         if (Environment.GetEnvironmentVariable("SM_DRIVE_DIAG") == "1")
         {
             for (int i = 0; i < 2; i++)

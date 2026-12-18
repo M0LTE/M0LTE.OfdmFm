@@ -168,7 +168,8 @@ public sealed partial class Station
 
         // A reply that began before our burst ended, or sooner than the peer could have decoded the payload and keyed a first slot, was already queued and is not an answer to this burst: the turn stays open for the real one.
         double decode = ReplyWait.DecodeSeconds(_turnFormat[sender], _turnAirtime[sender]);
-        long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + BurstRenderer.DefaultLeadSamples) / (double)SampleRate)) * SampleRate);
+        // The peer's lead-in may be as short as the floor (packet-net/pdn-soundmodem#890).
+        long earliest = (long)((decode + ((ChannelAccess.FirstSlotClear + LeadFloorSamples) / (double)SampleRate)) * SampleRate);
         if (gap <= 0 || gap < earliest)
         {
             _turnEarly[sender] = true;
@@ -213,6 +214,7 @@ public sealed partial class Station
         }
 
         _link.NoteTurnRound(sender, excess, ClockSeconds(SampleCount));
+        NoteHeardByForLead(sender);
     }
 
     /// <summary>True when the neighbour's reply at <paramref name="reply"/> to a turn with one retry cannot be an answer to that retry: it began before the retry ended, or within the first slot's clear time after it (no peer can answer the retry that soon, whatever its decode speed).</summary>

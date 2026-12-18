@@ -357,6 +357,7 @@ public sealed partial class Station
         _unsaidTold[who] = null;
         ForgetSounding(who);
         _link.Forget(who);
+        ForgetLead(who);
         _stationShown[who] = default;
         _owedSlots[who] = default;
         _sent[who] = null;

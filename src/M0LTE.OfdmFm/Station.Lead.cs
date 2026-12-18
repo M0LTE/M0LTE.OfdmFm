@@ -7,17 +7,22 @@ namespace M0LTE.OfdmFm;
 // radio, so the lead-in is learned for each neighbour and kept.
 //
 // Too short is learned by the sender, from the neighbour asking again. The neighbour asked for a report (a data burst that asked, or a query), this station heard it and sent the neighbour a burst after it,
-// and the neighbour then queried: it heard nothing addressed to it in its wait, so this station's burst did not reach it. Each time, the lead-in for that neighbour grows by one symbol.
+// and the neighbour then queried: it heard nothing addressed to it in its wait, so this station's burst did not reach it. Three such in a row, each within 75 s of the last, on a path this station hears well, with no sign between that the neighbour heard
+// this station, grow the lead-in for it by one symbol; the first sign after that it was heard adds one more, as a margin. An ordinary loss on a clean path does not come three times running, and one that might be this station missing the neighbour's
+// burst rather than the neighbour missing this one is not counted.
 //
 // Too long is seen only by a receiver that knows when the carrier came up, by the radio's indication or by its own audio going quiet (Station.KeyUp.cs). It sends the smallest lead it measured on the sender's
-// last few bursts back in the Lead item, and the sender sets its lead-in to what it used less that, plus a margin. A lead measured below the margin, or below nothing, lengthens it the same way.
+// last few bursts to it back in the Lead item, and the sender sets its lead-in to what it used less that, plus a margin. A lead measured below the margin, or below nothing, lengthens it the same way.
 //
-// First contact, bursts to everyone, identifications and soundings keep the default.
+// First contact, bursts to everyone, identifications and soundings keep the default (Tom, 18 December 2026: no extra airtime for an ordinary radio).
 
 public sealed partial class Station
 {
     /// <summary>The Lead item's tag: one signed byte, the smallest key-up lead the sender of the item measured on the addressee's latest bursts, in units of <see cref="LeadUnitSamples"/>.</summary>
     internal const byte LeadTag = 7;
+
+    /// <summary>The Lead item's bytes in the extension block: tag, length and the value.</summary>
+    internal const int LeadItemBytes = 3;
 
     /// <summary>The Lead item's unit, samples (4 ms).</summary>
     internal const int LeadUnitSamples = 192;
@@ -33,11 +38,24 @@ public sealed partial class Station
     /// </summary>
     internal const int LeadFloorSamples = 3456;
 
-    /// <summary>The longest lead-in, samples (300 ms): the most any host was ever to put in front of a burst.</summary>
+    /// <summary>
+    /// The longest lead-in, samples (300 ms). What it adds over the default, at most 212 ms, counts against the 300 ms a host may put in front of a burst (<see cref="ChannelAccess.MaxHostLead"/>), which the notice and
+    /// reply-wait arithmetic already allows for: a host using the learned lead-in puts no lead of its own in front.
+    /// </summary>
     internal const int LeadMaxSamples = 14400;
 
-    /// <summary>What each query after the first adds to the lead-in, samples: one symbol (44 ms).</summary>
+    /// <summary>What a growth adds to the lead-in, samples: one symbol (44 ms).</summary>
     internal const int LeadStepSamples = BurstRenderer.SymbolSamples;
+
+    /// <summary>
+    /// The least rate this station must recommend for the neighbour, kbit/s, for lost answers to count against the lead-in: 10. Below it the path from the neighbour is weak or hit often, and the path in the other
+    /// direction can be expected to lose answers for the same reasons. Two hours of heavy impulses grew a lead-in on three runs of eight without it, each time at 3.6 or 0.22 kbit/s; a slow key-up on a good path
+    /// is heard at the top rates. A starting value.
+    /// </summary>
+    internal const double LeadCleanPathKbit = 10.0;
+
+    /// <summary>Lost answers in a row, with no sign between that the neighbour heard this station, before the lead-in grows: three. Five learned a slow key-up twice as slowly and still grew a lead-in under heavy impulses without <see cref="LeadCleanPathKbit"/>.</summary>
+    internal const int LeadMissesToGrow = 3;
 
     /// <summary>Bursts measured before a Lead item is sent, and sent at one lead-in before an item is acted on: three, so that the smallest is a fair figure and is of bursts at the lead-in now in use.</summary>
     internal const int LeadWindow = 3;
@@ -45,12 +63,19 @@ public sealed partial class Station
     /// <summary>The least shortening worth making, samples (10 ms): less is left alone, so the lead-in does not hunt.</summary>
     internal const int LeadHysteresisSamples = 480;
 
+    /// <summary>
+    /// How long before a query this station's burst must have ended, beyond a detection latency, to have been read before the neighbour decided to ask again, samples (1 s): the query waits for the channel after it is
+    /// decided, so a burst that ended just before the query began may have come too late, held back by a busy channel, and is not taken for a lost one.
+    /// </summary>
+    internal const int LeadAccessAllowanceSamples = SampleRate;
+
     /// <summary>How long after hearing a neighbour's request its query still says the answer was lost, samples (75 s): the longest query wait, a minute, and its spread, with room.</summary>
     internal const long LeadAskWindowSamples = 75L * 48000;
 
     private readonly byte[] _leadItemValue = new byte[1];
     private readonly long[] _askHeardAt = NewSampleMarks();
     private readonly long[] _sentToAt = NewSampleMarks();
+    private readonly int[] _lastBurstNumber = NewNumberMarks();
 
     private static long[] NewSampleMarks()
     {
@@ -59,36 +84,113 @@ public sealed partial class Station
         return marks;
     }
 
-    /// <summary>The lead-ins learned per neighbour and changed since the station started: the times it was lengthened and shortened. For tests.</summary>
+    private static int[] NewNumberMarks()
+    {
+        var marks = new int[64];
+        Array.Fill(marks, -1);
+        return marks;
+    }
+
+    /// <summary>The lead-ins changed since the station started: the times one was lengthened and shortened. For tests.</summary>
     internal int LeadsLengthened { get; private set; }
 
     internal int LeadsShortened { get; private set; }
+
+    /// <summary>Lead items written and read since the station started. For tests.</summary>
+    internal int LeadItemsSent { get; private set; }
+
+    internal int LeadItemsRead { get; private set; }
 
     /// <summary>The lead-in this station uses for bursts to <paramref name="dest"/>, samples: the default for everyone and for a station it holds nothing about.</summary>
     internal int LeadFor(int dest) =>
         dest != 0 && _link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null ? nb.LeadSamples : BurstRenderer.DefaultLeadSamples;
 
     /// <summary>
-    /// A query came from <paramref name="sender"/>, read at sample <paramref name="start"/>. If this station heard the neighbour's previous request for a report within <see cref="LeadAskWindowSamples"/> and sent the
-    /// neighbour a burst after it, that burst never reached the neighbour, which is still asking. A neighbour that hears this station's bursts would not ask, so the start of them is being lost: grow the lead-in by a step.
+    /// A query came from <paramref name="sender"/>, read from sample <paramref name="start"/>. If this station heard the neighbour's previous request for a report within <see cref="LeadAskWindowSamples"/>, sent the
+    /// neighbour a burst after it that ended at least a detection latency and <see cref="LeadAccessAllowanceSamples"/> before the query began (so the neighbour had read it, if it could, before it decided to ask again), the burst did not reach the neighbour. Three such in a row, each within
+    /// <see cref="LeadAskWindowSamples"/> of the one before and with no sign between that the neighbour heard this station, grow the lead-in for it by a step.
     /// </summary>
     private void NoteQueryForLead(int sender, long start, long end)
     {
         long asked = _askHeardAt[sender];
         long sent = _sentToAt[sender];
         _askHeardAt[sender] = end;
-        if (asked < 0 || sent <= asked || sent >= start || start - asked > LeadAskWindowSamples)
+        if (asked < 0 || sent <= asked || start - sent < ChannelAccess.DetectionLatency + LeadAccessAllowanceSamples || start - asked > LeadAskWindowSamples)
         {
             return;
         }
 
         LinkNeighbour nb = _link.NeighbourAt(sender, ClockSeconds(end));
-        if (nb.LeadSamples >= LeadMaxSamples)
+        if (nb.Recommended is not int heard || StandardFormats.Rate(heard) < LeadCleanPathKbit)
+        {
+            // This station hears the neighbour only at a low rate: the path, or what lands on it, explains a lost answer, and a longer lead-in would not help. A slow key-up shows as answers lost on a path
+            // this station hears well.
+            nb.LeadMisses = 0;
+            return;
+        }
+
+        if (nb.LeadMisses > 0 && start - nb.LeadMissAt > LeadAskWindowSamples)
+        {
+            // In a row means one run of the neighbour's queries: a loss long after the last is a new run.
+            nb.LeadMisses = 0;
+        }
+
+        nb.LeadMissAt = start;
+        if (++nb.LeadMisses < LeadMissesToGrow || nb.LeadSamples >= LeadMaxSamples)
         {
             return;
         }
 
-        SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null);
+        nb.LeadMisses = 0;
+        nb.LeadMarginOwed = true;
+        SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: false);
+    }
+
+    /// <summary>
+    /// A sign that <paramref name="sender"/> heard this station: a report to it (not a query), or a reply to one of its bursts. The run of lost answers starts again; after a growth from them, the first such sign adds
+    /// one more step, so the lead-in is the first that worked and a margin.
+    /// </summary>
+    private void NoteHeardByForLead(int sender)
+    {
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
+        {
+            return;
+        }
+
+        nb.LeadMisses = 0;
+        if (nb.LeadMarginOwed)
+        {
+            nb.LeadMarginOwed = false;
+            if (nb.LeadSamples < LeadMaxSamples)
+            {
+                SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A header that carries a burst number (a data or identification burst) was read from <paramref name="sender"/>. A number that skips one means this station missed a burst of the neighbour's, which may have been
+    /// a request it did not answer: the request last heard and the run of lost answers no longer say anything about this station's bursts.
+    /// </summary>
+    private void NoteBurstNumberForLead(int sender, int number)
+    {
+        if (sender is < 1 or > 63)
+        {
+            return;
+        }
+
+        int last = _lastBurstNumber[sender];
+        _lastBurstNumber[sender] = number;
+        if (last < 0 || number == ((last + 1) & 15))
+        {
+            return;
+        }
+
+        _askHeardAt[sender] = -1;
+        if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
+        {
+            nb.LeadMisses = 0;
+        }
     }
 
     /// <summary>The neighbour asked this station for a report in a data burst, read to its end at <paramref name="end"/>.</summary>
@@ -103,6 +205,14 @@ public sealed partial class Station
         }
     }
 
+    /// <summary>What this station knew of a number's lead-in bookkeeping goes with the number.</summary>
+    private void ForgetLead(int who)
+    {
+        _askHeardAt[who] = -1;
+        _sentToAt[who] = -1;
+        _lastBurstNumber[who] = -1;
+    }
+
     /// <summary>A data burst went to <paramref name="dest"/> at the lead-in in use.</summary>
     private void NoteLeadBurstSent(int dest)
     {
@@ -112,7 +222,10 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>A key-up lead was measured on a burst from <paramref name="sender"/>, samples: kept for the next Lead item to it.</summary>
+    /// <summary>
+    /// A key-up lead was measured on a burst from <paramref name="sender"/> to this station, samples: kept for the next Lead item to it. A lead more than the margin away from the last one measured means the sender
+    /// changed its lead-in, so the figures from before it are dropped.
+    /// </summary>
     private void NoteLeadSeen(int sender, int lead)
     {
         if (sender is < 1 or > 63)
@@ -121,38 +234,49 @@ public sealed partial class Station
         }
 
         LinkNeighbour nb = _link.NeighbourAt(sender, ClockSeconds(SampleCount));
+        if (nb.LeadSeenCount > 0 && Math.Abs(lead - nb.LeadSeenLast) > LeadMarginSamples)
+        {
+            nb.LeadSeenMin = int.MaxValue;
+            nb.LeadSeenCount = 0;
+        }
+
+        nb.LeadSeenLast = lead;
         nb.LeadSeenMin = Math.Min(nb.LeadSeenMin, lead);
         nb.LeadSeenCount++;
     }
 
     /// <summary>
-    /// Writes the Lead item for a data burst to <paramref name="dest"/> when <see cref="LeadWindow"/> of its bursts have been measured since the last one and their smallest lead says the sender should change:
-    /// under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it. A station that never sees a carrier edge measures nothing and sends none.
+    /// The Lead item's value for <paramref name="dest"/>, or null when none is due: <see cref="LeadWindow"/> of its bursts have been measured since the last item, their smallest lead says the sender should change
+    /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A station that never sees a carrier edge measures nothing and sends none.
     /// </summary>
-    private bool TryWriteLead(int dest)
+    private byte? LeadDue(int dest)
     {
         if (!_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null || nb.LeadSeenCount < LeadWindow)
         {
-            return false;
+            return null;
         }
 
         int seen = nb.LeadSeenMin;
         if (seen >= LeadMarginSamples && seen <= LeadMarginSamples + LeadHysteresisSamples)
         {
-            return false;
+            return null;
         }
 
-        _leadItemValue[0] = unchecked((byte)(sbyte)Math.Clamp((int)Math.Round(seen / (double)LeadUnitSamples), sbyte.MinValue, sbyte.MaxValue));
+        byte value = unchecked((byte)(sbyte)Math.Clamp((int)Math.Round(seen / (double)LeadUnitSamples), sbyte.MinValue, sbyte.MaxValue));
+        return nb.LeadSentValue == value && nb.LeadSentRepeats >= 2 ? null : value;
+    }
+
+    /// <summary>Writes the Lead item due for <paramref name="dest"/> into the burst being built, and starts the receiver's window again.</summary>
+    private void WriteLead(int dest, byte value)
+    {
+        LinkNeighbour nb = _link.NeighbourAt(dest, ClockSeconds(SampleCount));
+        _leadItemValue[0] = value;
+        nb.LeadSentRepeats = nb.LeadSentValue == value ? nb.LeadSentRepeats + 1 : 1;
+        nb.LeadSentValue = value;
         nb.LeadSeenMin = int.MaxValue;
         nb.LeadSeenCount = 0;
         LeadItemsSent++;
-        return true;
     }
-
-    /// <summary>Lead items written and read since the station started. For tests.</summary>
-    internal int LeadItemsSent { get; private set; }
-
-    internal int LeadItemsRead { get; private set; }
 
     /// <summary>
     /// Reads the Lead item of a data burst to this station: the smallest lead <paramref name="sender"/> measured on this station's latest bursts. The key-up is the lead-in in use less that figure, and the
@@ -180,14 +304,15 @@ public sealed partial class Station
             lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
             if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
             {
-                SetLead(sender, nb, lead, seen);
+                nb.LeadMarginOwed = false;
+                SetLead(sender, nb, lead, seen, margin: false);
             }
 
             return;
         }
     }
 
-    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen)
+    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin)
     {
         if (lead > nb.LeadSamples)
         {
@@ -202,7 +327,8 @@ public sealed partial class Station
         nb.LeadBurstsSent = 0;
         if (WantsFlow())
         {
-            Flow(seen is int s ? TraceText.LeadMeasured(StationName(who), lead / 48.0, s / 48.0) : TraceText.LeadLengthened(StationName(who), lead / 48.0));
+            string name = StationName(who);
+            Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
         }
     }
 }

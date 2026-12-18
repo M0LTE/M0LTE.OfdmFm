@@ -109,11 +109,8 @@ public sealed class LinkNeighbour
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
 
-    /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a hit at the start needs before it, and what closes <see cref="StartHitOpen"/>.</summary>
+    /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a failure needs before it to be put down to a hit at the start (#123).</summary>
     internal int DecodedRun { get; set; }
-
-    /// <summary>A failure was put down to a hit at the start and two bursts running have not decoded since: another such failure is the format failing, not a hit (#123).</summary>
-    internal bool StartHitOpen { get; set; }
 
     /// <summary>
     /// The lead-in this station puts in front of its bursts to them, samples: the renderer's default until their key-up is learned (packet-net/pdn-soundmodem#890). A property of their radio and this one's,
@@ -124,10 +121,26 @@ public sealed class LinkNeighbour
     /// <summary>Data bursts sent to them at <see cref="LeadSamples"/> since it last changed: a Lead item is only acted on once the bursts it measured were sent at the lead now in use.</summary>
     internal int LeadBurstsSent { get; set; }
 
-    /// <summary>The smallest key-up lead measured on their bursts since the last Lead item went to them, samples, and how many were measured.</summary>
+    /// <summary>The smallest key-up lead measured on their bursts to this station since the last Lead item went to them, samples, how many were measured, and the latest.</summary>
     internal int LeadSeenMin { get; set; }
 
     internal int LeadSeenCount { get; set; }
+
+    internal int LeadSeenLast { get; set; }
+
+    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again.</summary>
+    internal int LeadSentValue { get; set; }
+
+    internal int LeadSentRepeats { get; set; }
+
+    /// <summary>Answers to them lost in a row, as their queries showed, with no sign between that they heard this station: three grow the lead-in.</summary>
+    internal int LeadMisses { get; set; }
+
+    /// <summary>When the latest of <see cref="LeadMisses"/> was seen, samples: one more than 75 s later starts the run again.</summary>
+    internal long LeadMissAt { get; set; }
+
+    /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
+    internal bool LeadMarginOwed { get; set; }
 
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
@@ -388,9 +401,14 @@ public sealed class LinkNeighbour
         Classified = false;
         NotHeldRun = 0;
         DecodedRun = 0;
-        StartHitOpen = false;
         LeadSeenMin = int.MaxValue;
         LeadSeenCount = 0;
+        LeadSeenLast = 0;
+        LeadSentValue = -1000;
+        LeadSentRepeats = 0;
+        LeadMisses = 0;
+        LeadMissAt = 0;
+        LeadMarginOwed = false;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -732,9 +750,8 @@ public sealed class LinkAdaptation
         }
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
-        // Only a one-off is let off: the five bursts before it decoded running, and no hit at the start has been let off since two last decoded running. A format that fails behind a good opening
-        // more often than that is too ambitious, and is held against the path (#123).
-        if (!openingIsWeak && !heldNow && !nb.StartHitOpen && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        // Only a one-off is let off: the five bursts before it decoded running. A format that fails behind a good opening more often than that is too ambitious, and is held against the path (#123).
+        if (!openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;
@@ -906,10 +923,6 @@ public sealed class LinkAdaptation
         if (decoded)
         {
             nb.DecodedRun++;
-            if (nb.DecodedRun >= 2)
-            {
-                nb.StartHitOpen = false;
-            }
 
             nb.OpeningFailures = 0;
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
@@ -934,10 +947,6 @@ public sealed class LinkAdaptation
         else
         {
             nb.DecodedRun = 0;
-            if (loss is LossClass.HitAtStart)
-            {
-                nb.StartHitOpen = true;
-            }
 
             if (mine && loss is LossClass.HitAtStart)
             {

@@ -869,7 +869,7 @@ public sealed partial class Station
                 chosen = _link.Choose(number, now).Format;
             }
 
-            if (q.Bits / 8 >= BurstRoomFor(head.Format ?? chosen, located: true, withFor: false))
+            if (q.Bits / 8 >= BurstRoomFor(head.Format ?? chosen, located: true, withFor: false, LeadFor(number)))
             {
                 return true;
             }
@@ -1052,16 +1052,19 @@ public sealed partial class Station
     }
 
     /// <summary>The most payload symbols a burst of several datagrams may have at this format: the airtime ceiling, at least 4.</summary>
-    private int CeilingSymbols(int format) => CeilingSymbolsFor(format);
+    private int CeilingSymbols(int format, int dest) => CeilingSymbolsFor(format, LeadFor(dest));
 
-    /// <summary>The most payload symbols a burst of several datagrams may have at this format, computed without a renderer so that <see cref="LinkStateEvent.BurstRoom"/> can be given when nothing is being sent: the airtime ceiling, at least 4.</summary>
-    internal static int CeilingSymbolsFor(int format)
+    /// <summary>
+    /// The most payload symbols a burst of several datagrams may have at this format, computed without a renderer so that <see cref="LinkStateEvent.BurstRoom"/> can be given when nothing is being sent: the airtime ceiling, at least 4.
+    /// <paramref name="leadSamples"/> is the lead-in the burst goes with (the one learned for its station), so that a longer lead-in does not take the burst past the ceiling.
+    /// </summary>
+    internal static int CeilingSymbolsFor(int format, int leadSamples = BurstRenderer.DefaultLeadSamples)
     {
         int opening = StandardFormats.OpeningSymbols(format);
         int symbols = 4;
         for (int s = 8; s <= StandardFormats.MaxSymbols; s += 4)
         {
-            if (BurstRenderer.DefaultLeadSamples + ((opening + s) * BurstRenderer.SymbolSamples) > BurstCeilingSamples)
+            if (leadSamples + ((opening + s) * BurstRenderer.SymbolSamples) > BurstCeilingSamples)
             {
                 break;
             }
@@ -1073,8 +1076,8 @@ public sealed partial class Station
     }
 
     /// <summary>The airtime of a full burst at <paramref name="format"/>: its lead-in and opening and the payload symbols the ceiling allows, seconds. The link's reply-wait figure is built for this burst, which changes only when the format does.</summary>
-    internal static double FullBurstAirtimeSeconds(int format) =>
-        (BurstRenderer.DefaultLeadSamples + ((StandardFormats.OpeningSymbols(format) + CeilingSymbolsFor(format)) * BurstRenderer.SymbolSamples)) / (double)SampleRate;
+    internal static double FullBurstAirtimeSeconds(int format, int leadSamples = BurstRenderer.DefaultLeadSamples) =>
+        (leadSamples + ((StandardFormats.OpeningSymbols(format) + CeilingSymbolsFor(format, leadSamples)) * BurstRenderer.SymbolSamples)) / (double)SampleRate;
 
     private bool TryBuild(AddressQueue q, ChannelAccess.Request request, double now)
     {
@@ -1090,9 +1093,12 @@ public sealed partial class Station
         bool tuning = !everyone && CanTune(dest);
         bool canTune = tuning || (!everyone && TuneShutdownDue(dest));
         int overhead = everyone ? 0 : PreludeBytes;
+        byte? leadDue = everyone ? null : LeadDue(dest);
+        bool includeLead = leadDue is not null;
         int extraItems = (includeTransmit ? TransmitItemBytes : 0)
             + (includeCalibration ? 2 + CalibrationCodec.CalibrationBytes : 0)
-            + (canTune ? TuneItemBytes : 0);
+            + (canTune ? TuneItemBytes : 0)
+            + (includeLead ? LeadItemBytes : 0);
 
         // A datagram accepted when the link was faster, or the address located, may not fit one burst now: it is dropped, and the host sees the new room in LinkState. A datagram the host named a format for is judged at that format.
         int aloneBlock = PayloadCodec.AddressBlockSize(1, withFor) + extraItems;
@@ -1113,6 +1119,7 @@ public sealed partial class Station
                 includeTransmit = false;
                 includeCalibration = false;
                 canTune = false;
+                includeLead = false;
                 extraItems = 0;
                 aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
             }
@@ -1159,7 +1166,7 @@ public sealed partial class Station
             return BuildTrial(q, request, dest, format, actualOffset, now);
         }
 
-        int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format));
+        int ceiling = PayloadCodec.Capacity(format, CeilingSymbols(format, dest));
         int datagramBytes = 0;
         _burst.Items.Clear();
         int runs = 0;
@@ -1188,6 +1195,7 @@ public sealed partial class Station
                     includeTransmit = false;
                     includeCalibration = false;
                     canTune = false;
+                    includeLead = false;
                     extraItems = 0;
                     need = overhead + PayloadCodec.AddressBlockSize(nextRuns, withFor) + datagramBytes + LengthBytes + p.Length;
                 }
@@ -1269,8 +1277,9 @@ public sealed partial class Station
             _addressItems[itemCount++] = new ExtensionItem(DriveTuningCodec.TuneTag, _tuneItemValue);
         }
 
-        if (!everyone && TryWriteLead(dest))
+        if (includeLead && leadDue is byte lead)
         {
+            WriteLead(dest, lead);
             _addressItems[itemCount++] = new ExtensionItem(LeadTag, _leadItemValue);
         }
 

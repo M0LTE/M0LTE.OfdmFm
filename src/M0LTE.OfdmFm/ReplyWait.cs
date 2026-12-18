@@ -31,7 +31,10 @@ public static class ReplyWait
     /// <summary>The time to notice a carrier with a host's carrier indication, seconds.</summary>
     private const double ExternalNotice = ChannelAccess.ExternalNotice / (double)BurstRenderer.SampleRate;
 
-    /// <summary>The renderer's lead-in plus one detector frame (<see cref="ChannelAccess.DetectorStepAllowance"/>): the shortest a first-slot reply can take to be read, seconds.</summary>
+    /// <summary>
+    /// The renderer's default lead-in plus one detector frame (<see cref="ChannelAccess.DetectorStepAllowance"/>): the shortest a first-slot reply can take to be read, seconds. A neighbour that keeps a longer lead-in for this
+    /// station replies later by that much, which the upper figure's <see cref="ChannelAccess.MaxHostLead"/> covers; the typical figure is for the default.
+    /// </summary>
     private const double LeadInAndDetectorFrame = (BurstRenderer.DefaultLeadSamples + ChannelAccess.DetectorStepAllowance) / (double)BurstRenderer.SampleRate;
 
     /// <summary>The host's longest lead plus the slowest opening's detection latency, which already contains the lead-in and one detector frame, seconds.</summary>

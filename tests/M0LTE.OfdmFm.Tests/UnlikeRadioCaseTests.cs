@@ -169,12 +169,12 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
-            // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890) after five answers in a row are lost, and adds a step once heard, so
+            // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890) after three answers in a row are lost, and adds a step once heard, so
             // its full-band bursts are heard and it settles at the top format. On seeds 3 and 5 the link never leaves format 146's longer opening, nothing is lost to the key-up after the first burst, and the
             // lead-in stays at the default. Over the eight seeds the key-up end delivers 26 to 38 of 39 (it delivered 6 or 7 before); the bursts lost are the ones before the lead-in has grown.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after five lost answers, and the key-up costs nothing after it");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
             run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
             run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");

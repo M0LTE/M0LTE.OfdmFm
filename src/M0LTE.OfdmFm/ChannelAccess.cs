@@ -260,7 +260,8 @@ internal sealed class ChannelAccess
 
     /// <summary>
     /// The wait for the next detector frame that the slots, the reply notice and the reply waits allow: 20097 samples (0.419 s), the step of the detector's 32768-sample frames up to 0.8.2. The detector now steps
-    /// <see cref="StreamingBurstDetector.Hop"/> (77 ms), so these allowances are generous; they are kept so that channel sharing and the waits a host sets are unchanged. Shortening them is a channel-sharing change of its own.
+    /// <see cref="StreamingBurstDetector.Hop"/> (77 ms), so these allowances are generous; they are kept so that channel sharing and the waits a host sets are unchanged. Shortening them is a channel-sharing change of its own
+    /// and requires <c>A_learned_lead_in_never_outgrows_the_slots_detection_allowance</c> in ChannelAccessTests to still hold, because it is what keeps a third station relying on detection alone from colliding with a station using a long learned lead-in.
     /// </summary>
     internal const int DetectorStepAllowance = 20097;
 
@@ -1197,7 +1198,9 @@ internal sealed class ChannelAccess
         }
 
         // The default lead-in. A lead-in learned for a slow key-up is longer only by the time that radio's carrier takes to come up and a margin: its opening could not be read sooner with any lead-in, so the slot is
-        // not widened for it, as it is not for a host's lead (MaxHostLead). With a carrier indication, or the audio's own notice, the lead-in is carrier and is noticed at once.
+        // not widened for it, as it is not for a host's lead (MaxHostLead). The slack between StreamingBurstDetector.Hop and DetectorStepAllowance covers the longest learned lead-in over the default; shortening the
+        // allowance requires A_learned_lead_in_never_outgrows_the_slots_detection_allowance to still hold, because it is what keeps a third station relying on detection alone from colliding with a station using a long learned lead-in.
+        // With a carrier indication, or the audio's own notice, the lead-in is carrier and is noticed at once.
         return BurstRenderer.DefaultLeadSamples + worst + DetectorStepAllowance;
     }
 }

@@ -315,6 +315,13 @@ public class ChannelAccessTests
     }
 
     [Fact]
+    public void A_learned_lead_in_never_outgrows_the_slots_detection_allowance()
+    {
+        (Station.LeadMaxSamples - BurstRenderer.DefaultLeadSamples)
+            .Should().BeLessThanOrEqualTo(ChannelAccess.DetectorStepAllowance - StreamingBurstDetector.Hop, "a third station relying on detection alone must hear a burst with the longest learned lead-in before it leaves its slot");
+    }
+
+    [Fact]
     public void A_report_made_after_a_long_quiet_goes_at_once_and_ordinary_traffic_waits_its_draw_from_then()
     {
         var rig = new AccessRig(3);

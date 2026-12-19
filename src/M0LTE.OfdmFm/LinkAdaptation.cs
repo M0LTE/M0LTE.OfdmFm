@@ -103,11 +103,22 @@ public sealed class LinkNeighbour
     /// <summary>The recommendation they were last sent, in a prelude or a report.</summary>
     public int? Told { get; internal set; }
 
-    /// <summary>After a failure: nothing faster than this until two bursts running decode.</summary>
+    /// <summary>After a failure: nothing faster than this until two bursts running decode, and more after a repeat failure at the same quality (<see cref="LinkAdaptation.CapWait"/>).</summary>
     public int? Cap { get; internal set; }
 
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
+
+    /// <summary>Failures held against the path, each with the path measuring no clearly better than at the one before: 0 when none is remembered. Sets how many decoded bursts the cap waits for (#135).</summary>
+    internal int FailedRepeats { get; set; }
+
+    /// <summary>The estimate's mean, dB, when the latest failure held against the path was chosen, before that failure moved it: the cap lifts after two bursts, and a further failure is not a repeat, once the path measures <see cref="LinkAdaptation.DropDb"/> better (#135).</summary>
+    internal double FailedLevelDb { get; set; }
+
+    /// <summary>The format of that failure, and bursts decoded running since at its rate or faster: once they reach the cap's wait, the path has carried the rate and the failures are forgotten (#135).</summary>
+    internal int? FailedFormat { get; set; }
+
+    internal int FailedRateRun { get; set; }
 
     /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a failure needs before it to be put down to a hit at the start (#123).</summary>
     internal int DecodedRun { get; set; }
@@ -386,6 +397,10 @@ public sealed class LinkNeighbour
         Told = null;
         Cap = null;
         Good = 0;
+        FailedRepeats = 0;
+        FailedLevelDb = 0.0;
+        FailedFormat = null;
+        FailedRateRun = 0;
         Measures = 0;
         MeasuredAt = null;
         ReportFormat = null;
@@ -513,6 +528,15 @@ public sealed class LinkAdaptation
     /// a third at the same format is the format failing. A starting value, like the classification's thresholds.
     /// </summary>
     internal const int NotHeldRunMax = 2;
+
+    /// <summary>
+    /// The most decoded bursts the cap waits for after failures repeated at one quality: 64. The wait starts at two, as it always has, and doubles with each repeat, as the query's wait does; it stops
+    /// doubling once a retry that fails costs at most one burst in 64, under the one in fifty the margin is set to settle at (#135).
+    /// </summary>
+    internal const int CapWaitMax = 64;
+
+    /// <summary>Decoded bursts running the cap waits for after <paramref name="repeats"/> failures at one quality: 2, 4, 8 and so on to <see cref="CapWaitMax"/>.</summary>
+    internal static int CapWait(int repeats) => repeats <= 1 ? 2 : Math.Min(CapWaitMax, 1 << Math.Min(repeats, 30));
 
     /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
     internal const int StartHitAfter = 5;
@@ -877,6 +901,9 @@ public sealed class LinkAdaptation
             : sudden;
         bool measure = !sudden && (decoded || (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : true));
         bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);
+
+        // the quality the format was chosen at, before the failure's own coarse measurement moves the estimate (#135)
+        double chosenAtDb = penalise ? MeanOfDb(nb.Estimate) : 0.0;
         if (!quality.IsEmpty && measure)
         {
             // a burst something else came on top of says nothing about the path
@@ -929,7 +956,17 @@ public sealed class LinkAdaptation
             nb.Good++;
             nb.LastDecodedFormat = heardFormat;
             nb.LastDecodedAt = now;
-            if (nb.Good >= 2)
+            int wait = CapWait(nb.FailedRepeats);
+            if (nb.FailedFormat is int failed && StandardFormats.Rate(heardFormat) >= StandardFormats.Rate(failed) && ++nb.FailedRateRun >= wait)
+            {
+                // the path has carried the rate that failed for as long as it was kept from it: the failures are forgotten
+                nb.FailedRepeats = 0;
+                nb.FailedFormat = null;
+                nb.FailedRateRun = 0;
+            }
+
+            // a failure repeated at one quality keeps the cap longer, until the path measures clearly better (#135)
+            if (nb.Good >= 2 && (nb.Good >= wait || MeanOfDb(nb.Estimate) >= nb.FailedLevelDb + DropDb))
             {
                 nb.Cap = null;
             }
@@ -957,6 +994,11 @@ public sealed class LinkAdaptation
         if (penalise)
         {
             nb.Good = 0;
+            // the public HeardData keeps the prototype's figures: two decoded bursts lift the cap, however often it failed
+            nb.FailedRepeats = !classified ? 0 : nb.FailedRepeats > 0 && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
+            nb.FailedLevelDb = chosenAtDb;
+            nb.FailedFormat = heardFormat;
+            nb.FailedRateRun = 0;
             if (nb.Recommended is not int recommended || StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(recommended))
             {
                 nb.Margin = Math.Min(MarginMax, nb.Margin + MarginUp);

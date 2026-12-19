@@ -13,8 +13,9 @@ public sealed partial class Station
 
     /// <summary>
     /// Candidates up to this many samples after a transmission ends (100 ms) are ignored, as above: the same figure as the tail the channel stays busy after the station's own transmission, <see cref="ChannelAccess.OwnTail"/>,
-    /// so that the two are one figure. It must be shorter than the first slot's clear time plus the lead-in (<see cref="ChannelAccess.FirstSlotClear"/> and <see cref="BurstRenderer.DefaultLeadSamples"/>: 2400 + 4224, 138 ms):
-    /// a reply in the first slot has its first training sample that long after the end of the burst it answers, and a longer mute makes the station deaf to exactly the replies the slot exists for. The margin is 38 ms.
+    /// so that the two are one figure. It must be shorter than the first slot's clear time plus the shortest lead-in a station uses (<see cref="ChannelAccess.FirstSlotClear"/> and <see cref="LeadFloorSamples"/>: 2400 + 3456, 122 ms;
+    /// the default lead-in, 4224, gives 138 ms): a reply in the first slot has its first training sample that long after the end of the burst it answers, and a longer mute makes the station deaf to exactly the replies the slot
+    /// exists for. The margin is 22 ms at the floor, 38 ms at the default.
     /// Step 4 had the design's 0.25 s here, which step 5 found to be that fault. How long a real radio takes to hear again is packet-net/pdn-soundmodem#891's question.
     /// </summary>
     internal const int MuteAfterOwnTransmission = ChannelAccess.OwnTail;

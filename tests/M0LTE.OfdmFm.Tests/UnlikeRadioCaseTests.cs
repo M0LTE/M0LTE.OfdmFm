@@ -18,6 +18,7 @@ internal static class UnlikeRadioTable
         Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}");
         Row(run.OneToTwo, "1->2");
         Row(run.TwoToOne, "2->1");
+        Hostile.Say(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#   lead-in 1->2 {run.LeadOneMs:F0} ms, 2->1 {run.LeadTwoMs:F0} ms"));
         if (seed == 1)
         {
             int lines = Environment.GetEnvironmentVariable("SM_UNLIKE_DETAIL") == "1" ? 200 : 6;
@@ -168,12 +169,17 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
+            // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890) after three answers in a row are lost, and adds a step once heard, so
+            // its full-band bursts are heard and it settles at the top format. On seeds 3 and 5 the link never leaves format 146's longer opening, nothing is lost to the key-up after the first burst, and the
+            // lead-in stays at the default. Over the eight seeds the key-up end delivers 26 to 38 of 39 (it delivered 6 or 7 before); the bursts lost are the ones before the lead-in has grown.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
-            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the key-up no longer silences that end completely: at 5.1 kbit/s the longer opening survives its first 150 ms");
-            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the bursts before the rate has fallen");
-            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate falls and then settles");
-            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146), "the slowest format's longer opening is the one that survives the key-up");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
+            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
+            run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
+            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");
+            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176, "two steps: the one that made the bursts heard and one in hand");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default: its bursts are heard");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
         }
@@ -187,12 +193,17 @@ public class UnlikeRadioKeyUpTests
 
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the narrow receiver no longer loses the wide bursts: its band is learned and the sender stays in it, so at most the one burst at the top rate before that is lost");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
-            run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
-            run.TwoToOne.Delivered.Should().BeGreaterThan(0, "the end with both faults is heard once its rate has fallen to the format its opening survives");
+            // 18 December 2026, M0LTE.OfdmFm#123: with the key-up end's lead-in learned, its reports reach the wide end. The narrow end's band is learned at 4 kHz, and on two seeds of eight the one-band
+            // widening rule takes it to 5 kHz late in the run; each probe above the cut costs a burst (36 on seeds 7 and 8), besides the systematic burst 20 (M0LTE.OfdmFm#127) and one before settling on seed 2.
+            // On three seeds the rate moves between formats 126 and 127 to the end of the run, so it has no final settled run. Over 1200 s the probes go on: 1 to 10 of 199 lost a seed, and the one-end cut
+            // without the key-up loses 2 of 199 on every seed the same way (M0LTE.OfdmFm#132).
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the narrow receiver loses only the systematic burst and a widening probe: its band is learned and the sender stays in it");
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the band is learned at 4 kHz, the widest the cut leaves usable, and the widening rule may probe one band above");
+            run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, 127 }, "on the 4 kHz band when it settles");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(146));
+            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });
+            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

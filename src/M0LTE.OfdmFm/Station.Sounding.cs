@@ -787,6 +787,7 @@ public sealed partial class Station
         LastSoundingSteps = steps;
         BurstHeader header = BurstHeader.SoundingBurst(_number, _soundingTarget, steps);
         _renderer ??= NewRenderer();
+        _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SoundingSamples(steps);
         float[] audio = RentAudio(total);
         _renderer.RenderSounding(header, audio);
@@ -1007,6 +1008,7 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
+        _renderer.LeadSamples = LeadFor(_calibrationDest);
         int total = _renderer.SamplesFor(choice.Format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = 0;

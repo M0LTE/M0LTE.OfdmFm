@@ -207,7 +207,7 @@ internal static class LossScenarios
     }
 
     /// <summary>Runs one scenario at one seed.</summary>
-    public static LossRun Run(LossSpec spec, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false)
+    public static LossRun Run(LossSpec spec, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, Action<SimRig>? atEnd = null, Action<SimRig>? atStart = null)
     {
         using SimRig rig = HostileScenarios.Make(spec.Stations, seed, HostileScenarios.Default, false, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         rig.Channel.RecordDeliveries = true;
@@ -220,6 +220,7 @@ internal static class LossScenarios
         }
         spec.Paths(rig);
         spec.Impair?.Invoke(rig, seed);
+        atStart?.Invoke(rig);
         var ledger = new Ledger(rig, seed) { MaxAttempts = 1 };
         var rng = new Random(unchecked((seed * 4001) + 13));
         var plan = new List<Ledger.Plan>();
@@ -242,6 +243,7 @@ internal static class LossScenarios
         }
 
         ledger.RunWithHost(spec.TrafficSeconds + spec.DrainSeconds, 0.5, plan);
+        atEnd?.Invoke(rig);
         if (SimRig.StreamingWorkers > 0)
         {
             rig.Stations.Sum(s => s.StreamedBursts).Should().BeGreaterThan(0, $"{spec.Id} seed {seed}: threaded streaming ran");

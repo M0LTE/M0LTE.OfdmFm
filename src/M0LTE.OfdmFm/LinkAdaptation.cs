@@ -109,6 +109,39 @@ public sealed class LinkNeighbour
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
 
+    /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a failure needs before it to be put down to a hit at the start (#123).</summary>
+    internal int DecodedRun { get; set; }
+
+    /// <summary>
+    /// The lead-in this station puts in front of its bursts to them, samples: the renderer's default until their key-up is learned (packet-net/pdn-soundmodem#890). A property of their radio and this one's,
+    /// so it outlasts the ten-minute silence that resets the rest of the record; it goes only when the number changes hands.
+    /// </summary>
+    internal int LeadSamples { get; set; } = BurstRenderer.DefaultLeadSamples;
+
+    /// <summary>Data bursts sent to them at <see cref="LeadSamples"/> since it last changed: a Lead item is only acted on once the bursts it measured were sent at the lead now in use.</summary>
+    internal int LeadBurstsSent { get; set; }
+
+    /// <summary>The smallest key-up lead measured on their bursts to this station since the last Lead item went to them, samples, how many were measured, and the latest.</summary>
+    internal int LeadSeenMin { get; set; }
+
+    internal int LeadSeenCount { get; set; }
+
+    internal int LeadSeenLast { get; set; }
+
+    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again.</summary>
+    internal int LeadSentValue { get; set; }
+
+    internal int LeadSentRepeats { get; set; }
+
+    /// <summary>Answers to them lost in a row, as their queries showed, with no sign between that they heard this station: three grow the lead-in.</summary>
+    internal int LeadMisses { get; set; }
+
+    /// <summary>When the latest of <see cref="LeadMisses"/> was seen, samples: one more than 75 s later starts the run again.</summary>
+    internal long LeadMissAt { get; set; }
+
+    /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
+    internal bool LeadMarginOwed { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -367,6 +400,15 @@ public sealed class LinkNeighbour
         HaveMean = false;
         Classified = false;
         NotHeldRun = 0;
+        DecodedRun = 0;
+        LeadSeenMin = int.MaxValue;
+        LeadSeenCount = 0;
+        LeadSeenLast = 0;
+        LeadSentValue = -1000;
+        LeadSentRepeats = 0;
+        LeadMisses = 0;
+        LeadMissAt = 0;
+        LeadMarginOwed = false;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -471,6 +513,9 @@ public sealed class LinkAdaptation
     /// a third at the same format is the format failing. A starting value, like the classification's thresholds.
     /// </summary>
     internal const int NotHeldRunMax = 2;
+
+    /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
+    internal const int StartHitAfter = 5;
 
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
@@ -620,6 +665,9 @@ public sealed class LinkAdaptation
         Neighbour(who, now).AddTurn(seconds);
     }
 
+    /// <summary>The record held about a neighbour, made if there is none (the station's lead-in, which a sender keeps before anything else is known).</summary>
+    internal LinkNeighbour NeighbourAt(int who, double now) => Neighbour(who, now);
+
     /// <summary>What is held about a neighbour, or false when nothing is.</summary>
     public bool TryGetNeighbour(int who, out LinkNeighbour? neighbour)
     {
@@ -702,7 +750,8 @@ public sealed class LinkAdaptation
         }
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
-        if (!openingIsWeak && !heldNow && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        // Only a one-off is let off: the five bursts before it decoded running. A format that fails behind a good opening more often than that is too ambitious, and is held against the path (#123).
+        if (!openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;
@@ -873,6 +922,8 @@ public sealed class LinkAdaptation
 
         if (decoded)
         {
+            nb.DecodedRun++;
+
             nb.OpeningFailures = 0;
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
             nb.Good++;
@@ -895,6 +946,8 @@ public sealed class LinkAdaptation
         }
         else
         {
+            nb.DecodedRun = 0;
+
             if (mine && loss is LossClass.HitAtStart)
             {
                 nb.OpeningFailures++;

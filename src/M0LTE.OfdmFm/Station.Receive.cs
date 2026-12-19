@@ -1041,7 +1041,11 @@ public sealed partial class Station
             }
         }
 
-        NoteKeyUpLead(c.Index, header.Sender);
+        NoteKeyUpLead(c.Index, header.Sender, header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1);
+        if (header.Kind is BurstKind.Data or BurstKind.Identification)
+        {
+            NoteBurstNumberForLead(header.Sender, header.BurstNumber);
+        }
 
         BurstRecord record = _freeRecords.Count > 0 ? _freeRecords.Pop() : new BurstRecord();
         record.Sequence = _burstSequence++;
@@ -2258,6 +2262,10 @@ public sealed partial class Station
             {
                 ReadCalibrationItems(items, sender, r.End, mine);
                 ReadTuneItem(items, sender, now, mine, out usedDriveOffsetDb, out advisedDriveOffsetDb);
+                if (mine)
+                {
+                    ReadLeadItem(items, sender, now);
+                }
                 if (!SoundingsSuspended && prelude.Capability is int word)
                 {
                     NoteCapability(sender, word);
@@ -2392,6 +2400,11 @@ public sealed partial class Station
 
         if (mine)
         {
+            if (decoded && unpacked && prelude.Wanted)
+            {
+                NoteAskForLead(sender, r.End);
+            }
+
             NoteVerdict(sender, r.End, owed, decoded && unpacked && prelude.Wanted, decoded);
         }
 
@@ -2483,7 +2496,13 @@ public sealed partial class Station
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
+            NoteQueryForLead(h.Sender, r.Start, r.End);
             OweQueryAnswer(h.Sender, r.End);
+        }
+        else
+        {
+            // Any other report to this station is about something of this station's that it heard.
+            NoteHeardByForLead(h.Sender);
         }
 
         AdaptationCalled?.Invoke(new AdaptationCall(true, h.Sender, h.Destination, h.Format, false, [], now, null, false, new LinkReport(h.Format, h.Failed), null, null));
@@ -2532,7 +2551,7 @@ public sealed partial class Station
     /// The largest datagram one burst to a station carries at this format: the longest burst's payload less the largest prelude, the block of items with one From key and the datagram's length. The Transmit, Calibration and Tune items are
     /// not counted: <see cref="Station.Send"/> leaves them out of a burst when a datagram would not otherwise fit, so they never make a datagram too large.
     /// </summary>
-    private static int DatagramRoomFor(int format) => Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead);
+    internal static int DatagramRoomFor(int format) => Math.Max(0, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - DatagramOverhead);
 
     /// <summary>
     /// The bytes one burst to an address carries within <see cref="BurstCeilingSamples"/>, at <paramref name="format"/>: the payload's room at the ceiling symbols, less the prelude when the burst is to a station and the block of items with
@@ -2540,17 +2559,17 @@ public sealed partial class Station
     /// <see cref="PayloadCodec.RunBytes"/> more; the figure leaves that out, as the number of frames, and so the number of runs, is the host's.
     /// The Transmit, Calibration and Tune items are not counted: <see cref="Station.Send"/> leaves them out when a datagram would not otherwise fit.
     /// </summary>
-    internal static int BurstRoomFor(int format, bool located, bool withFor)
+    internal static int BurstRoomFor(int format, bool located, bool withFor, int leadSamples = BurstRenderer.DefaultLeadSamples)
     {
         int overhead = located ? PreludeBytes : 0;
         int block = PayloadCodec.AddressBlockSize(1, !located && withFor);
-        return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format)) - overhead - block);
+        return Math.Max(0, PayloadCodec.Capacity(format, CeilingSymbolsFor(format, leadSamples)) - overhead - block);
     }
 
     /// <summary>The reply waits, in seconds, for a full burst at <paramref name="format"/> before anything has been measured of the neighbour: the 1.2 constants. The link's figures do not depend on the burst the host last sent; <see cref="TransmittedEvent"/> carries the figure for the burst that just went.</summary>
-    internal static (double Typical, double Upper) ReplyWaitsFor(int format)
+    internal static (double Typical, double Upper) ReplyWaitsFor(int format, int leadSamples = BurstRenderer.DefaultLeadSamples)
     {
-        double airtime = FullBurstAirtimeSeconds(format);
+        double airtime = FullBurstAirtimeSeconds(format, leadSamples);
         return (ReplyWait.Typical(airtime), ReplyWait.Upper(airtime));
     }
 
@@ -2559,7 +2578,7 @@ public sealed partial class Station
     /// for the full burst; otherwise the constants of the full burst at that format.
     /// </summary>
     private (double Typical, double Upper) ReplyWaitsForFullBurst(int who, int format) =>
-        MeasuredReplyWaits(who, format, FullBurstAirtimeSeconds(format)) ?? ReplyWaitsFor(format);
+        MeasuredReplyWaits(who, format, FullBurstAirtimeSeconds(format, LeadFor(who))) ?? ReplyWaitsFor(format, LeadFor(who));
 
     /// <summary>
     /// The reply waits for a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/> to station <paramref name="who"/>: the measured turn-round's median and high excess over the decode, plus this burst's decode estimate,
@@ -2656,7 +2675,7 @@ public sealed partial class Station
 
         bool known = knowledge != LinkKnowledge.FirstContact;
         return new LinkStateEvent(q.Address, true, known ? chosen : null, known ? StandardFormats.Rate(chosen) * 1000.0 : null, told >= 0 ? StandardFormats.Rate(told) * 1000.0 : null, DatagramRoomFor(chosen), knowledge, Math.Max(0, age), false,
-            BurstRoomFor(chosen, located: true, withFor: false), waits.Typical, waits.Upper, path);
+            BurstRoomFor(chosen, located: true, withFor: false, LeadFor(who)), waits.Typical, waits.Upper, path);
     }
 
     /// <summary>How far a measured reply wait must move before the host is told again, seconds: the advice's dead band, so that a turn-by-turn jitter in the measurement does not chatter.</summary>

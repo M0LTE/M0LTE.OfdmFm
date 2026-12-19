@@ -698,6 +698,7 @@ public sealed partial class Station
         FormatSpec spec = StandardFormats.Describe(choice.Format);
         _renderer ??= NewRenderer();
         NoteCapOnce();
+        _renderer.LeadSamples = LeadFor(dest);
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
@@ -766,6 +767,7 @@ public sealed partial class Station
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer ??= NewRenderer();
         NoteCapOnce();
+        _renderer.LeadSamples = LeadFor(a.Station);
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         ClampRenderer(format);
@@ -830,6 +832,7 @@ public sealed partial class Station
     private void OnReportBurstEnded(long sampleIndex)
     {
         int dest = _report.Dest;
+        NoteSentForLead(dest, sampleIndex);
         bool query = _report.Kind == OwedKind.Query;
         int attempt = _report.Attempt;
         if (_report.Audio is { } audio)

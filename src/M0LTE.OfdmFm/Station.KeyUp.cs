@@ -130,7 +130,7 @@ public sealed partial class Station
     /// <summary>
     /// Times a decoded burst against the carrier edge it began in and records it for its sender. Called once for each burst whose header is read, from the audio thread.
     /// </summary>
-    private void NoteKeyUpLead(long start, int sender)
+    private void NoteKeyUpLead(long start, int sender, int dest)
     {
         KeyUpFor stats = KeyUpStats(sender);
         long edge = CarrierEdgeFor(start);
@@ -147,6 +147,12 @@ public sealed partial class Station
         }
 
         stats.Add(lead);
+        if (_number != 0 && dest == _number)
+        {
+            // Only a data burst or report to this station went at the lead-in the sender keeps for it: those are what the Lead item reports.
+            NoteLeadSeen(sender, lead);
+        }
+
         if (WantsDetail())
         {
             Detail(TraceText.KeyUpLead(StationName(sender), lead / 48.0));

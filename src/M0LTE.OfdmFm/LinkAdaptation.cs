@@ -142,6 +142,61 @@ public sealed class LinkNeighbour
     /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
     internal bool LeadMarginOwed { get; set; }
 
+    /// <summary>
+    /// Data bursts from them whose header was read and whose payload failed, counted since the record was made and never reset. The lead-in's run of lost answers compares it before and after, so a failure
+    /// of theirs inside the run shows the path losing bursts both ways, and with <see cref="DecodedFromThem"/> it gives how often the path from them loses a burst (M0LTE.OfdmFm#133). A burst missed
+    /// altogether is not counted: it may have come while this station was sending.
+    /// </summary>
+    internal int FailedFromThem { get; set; }
+
+    /// <summary>Data bursts from them that decoded, counted as <see cref="FailedFromThem"/> is.</summary>
+    internal int DecodedFromThem { get; set; }
+
+    /// <summary>The value of <see cref="FailedFromThem"/> when the current run of <see cref="LeadMisses"/> began.</summary>
+    internal int LeadRunFailures { get; set; }
+
+    /// <summary>
+    /// Their reports in a row that recommended the same format with a long opening, each after another data burst of this station's at the lead-in in use, while this station recommends them a format with a
+    /// full opening; the format; and <see cref="LeadBurstsSent"/> at the last one counted. Three start a lead-in trial.
+    /// </summary>
+    internal int LeadLongOpenings { get; set; }
+
+    internal int LeadLongFormat { get; set; } = -1;
+
+    internal int LeadLongBursts { get; set; }
+
+    /// <summary>
+    /// The lead-in a trial started from, samples, while the trial runs, or -1 when none runs. A trial tries a longer lead-in for a few bursts; it is kept if they then recommend a faster format with a
+    /// full opening, and dropped otherwise (M0LTE.OfdmFm#133). Outlasts the ten-minute silence, as the lead-in does.
+    /// </summary>
+    internal int LeadProbeFrom { get; set; } = -1;
+
+    /// <summary>The fastest rate they have recommended to this station since the lead-in last changed, kbit/s: what a trial has to beat. Outlasts the ten-minute silence, as the lead-in does.</summary>
+    internal double LeadBestKbit { get; set; }
+
+    /// <summary>The fastest rate they had recommended at the lead-in the trial started from, kbit/s, put back if the trial gains nothing.</summary>
+    internal double LeadProbeBeforeKbit { get; set; }
+
+    /// <summary>The fastest rate they have recommended since the trial began, kbit/s: a rise lets the trial go on.</summary>
+    internal double LeadProbeHighKbit { get; set; }
+
+    /// <summary>Reports in a row, each after another burst at the trial's lead-in, that recommended nothing faster than <see cref="LeadProbeHighKbit"/>: three end the trial. <see cref="LeadProbeBursts"/> is <see cref="LeadBurstsSent"/> at the last one counted.</summary>
+    internal int LeadProbeReports { get; set; }
+
+    internal int LeadProbeBursts { get; set; }
+
+    /// <summary>Reports in a row, each after another burst at the trial's lead-in, that recommended a full opening faster than anything at the old lead-in: three keep the trial's lead-in.</summary>
+    internal int LeadProbeWins { get; set; }
+
+    /// <summary>The lead-in the last trial started from, samples, or -1: a trial is made once from each lead-in, so it cannot repeat. Outlasts the ten-minute silence.</summary>
+    internal int LeadProbedFrom { get; set; } = -1;
+
+    /// <summary>They have recommended this station a format with a full opening since the lead-in last changed: the start of its bursts is not being lost, and no trial is made.</summary>
+    internal bool LeadFullSeen { get; set; }
+
+    /// <summary>They have sent a Lead item: they measure the lead this station gives them, so no trial is needed. Outlasts the ten-minute silence.</summary>
+    internal bool LeadMeasuredByThem { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -409,6 +464,10 @@ public sealed class LinkNeighbour
         LeadMisses = 0;
         LeadMissAt = 0;
         LeadMarginOwed = false;
+        LeadRunFailures = 0;
+        LeadLongOpenings = 0;
+        LeadLongFormat = -1;
+        LeadLongBursts = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;

@@ -2287,6 +2287,11 @@ public sealed partial class Station
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
+        NoteDataForLead(sender, decoded);
+        if (mine && decoded && their?.Format is int leadTold)
+        {
+            NoteReportForLead(sender, leadTold, their.Value.Failed);
+        }
 
         // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
         if (mine && CanTune(sender))
@@ -2493,6 +2498,7 @@ public sealed partial class Station
         }
 
         _link.HeardReport(h.Sender, h.Format, h.Failed, now, h.NotHeld);
+        NoteReportForLead(h.Sender, h.Format, h.Failed);
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.

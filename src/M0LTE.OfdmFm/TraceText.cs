@@ -518,6 +518,15 @@ internal static class TraceText
     /// <summary>The station measured the lead on this station's bursts and sent it back; the lead-in is set to the key-up that shows and a margin.</summary>
     internal static string LeadMeasured(string who, double milliseconds, double seenMilliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms: it measured {seenMilliseconds.ToString("F0", Inv)} ms of lead";
 
+    /// <summary>The station has recommended a long opening three times running while this one hears it on a full opening: a lead-in two symbols longer is tried for a few bursts.</summary>
+    internal static string LeadProbing(string who, double milliseconds) => $"Lead-in for {who} now {milliseconds.ToString("F0", Inv)} ms, on trial: it reads this station only on a long opening";
+
+    /// <summary>During the trial the station recommended a faster format with a full opening: the longer lead-in is kept.</summary>
+    internal static string LeadProbeKept(string who, double milliseconds) => $"Lead-in for {who} kept at {milliseconds.ToString("F0", Inv)} ms: it now reads a full opening";
+
+    /// <summary>The trial gained nothing: the lead-in goes back, and is not tried again from there.</summary>
+    internal static string LeadProbeDropped(string who, double milliseconds) => $"Lead-in for {who} back to {milliseconds.ToString("F0", Inv)} ms: the trial gained nothing";
+
     /// <summary>The channel occupancy over the last minute and the last ten minutes.</summary>
     internal static string Occupancy(ChannelOccupancyShare minute, ChannelOccupancyShare ten) =>
         $"Channel in the last minute: {Share(minute.Busy)}% busy, {Share(minute.Own)}% us, {Share(minute.OthersRead)}% others, {Share(minute.Unreadable)}% unreadable; ten minutes: {Share(ten.Busy)}% busy, {Share(ten.Own)}% us, {Share(ten.OthersRead)}% others, {Share(ten.Unreadable)}% unreadable";

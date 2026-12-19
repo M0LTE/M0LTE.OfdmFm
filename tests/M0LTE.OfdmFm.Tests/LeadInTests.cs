@@ -58,7 +58,9 @@ public class LeadInTests
                 }
 
                 int lengthened = rig.Stations.Sum(s => s.LeadsLengthened);
-                found.Add(string.Create(CultureInfo.InvariantCulture, $"LEADLONG {job.Id} seed {job.Seed} lengthened {lengthened} grown {grown}"));
+                int trials = rig.Stations.Sum(s => s.LeadTrials);
+                int kept = rig.Stations.Sum(s => s.LeadTrialsKept);
+                found.Add(string.Create(CultureInfo.InvariantCulture, $"LEADLONG {job.Id} seed {job.Seed} trials {trials} lengthened {lengthened} kept {kept} grown {grown}"));
             });
         });
 
@@ -67,6 +69,9 @@ public class LeadInTests
             Hostile.Say(line);
         }
 
-        found.Should().OnlyContain(l => l.EndsWith(" lengthened 0 grown 0", StringComparison.Ordinal), "ordinary loss, however heavy, never comes three times running without the neighbour showing it heard this station");
+        // 19 December 2026, M0LTE.OfdmFm#133: lost answers now count whatever the rate, while none of the neighbour's own bursts fail across the run, and a run longer than three is needed where the
+        // neighbour's bursts fail here more often than the margin settles at. Without that longer run, three of these eight runs grew a lead-in. The trial on a long opening ran once in the eight runs and
+        // was not kept; before a full opening recommended at the lead-in barred it, the trials ran 1 to 3 times a run and one of the eight was kept.
+        found.Should().OnlyContain(l => l.EndsWith(" lengthened 0 kept 0 grown 0", StringComparison.Ordinal), "ordinary loss, however heavy, comes both ways, and a longer lead-in does not make the neighbour read a full opening");
     }
 }

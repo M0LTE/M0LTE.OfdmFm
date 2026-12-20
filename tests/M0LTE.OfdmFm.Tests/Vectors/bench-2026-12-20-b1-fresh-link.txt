@@ -1,0 +1,183 @@
+# M0LTE.OfdmFm#135: leg B1 of the Tait bench run of 20 December 2026, station 2 sending to station 1, on the release with the 64-burst hold (#137).
+# Each line is the leg, the node it came from (r2: the sender, r1: the receiver), then the node's trace line exactly as logged.
+# Kept: the sender's "Sent ... to M0LTE-1" lines and the receiver's "Heard" and "Path from" lines about station 2, identifications included.
+# Captured evidence: do not edit.
+B1 r2 03:57:21.430 ofdmtrace   40.12  Sent 2 datagrams to M0LTE-1 at 18.7 kbit/s, 0.35 s on air, report asked for
+B1 r2 03:57:22.898 ofdmtrace   41.58  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.54 s on air
+B1 r2 03:57:36.700 ofdmtrace   55.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.54 s on air
+B1 r2 03:57:50.472 ofdmtrace   69.16  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.72 s on air, report asked for
+B1 r2 03:57:59.143 ofdmtrace   77.82  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r2 03:58:01.783 ofdmtrace   80.46  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 2.4 s on air
+B1 r2 03:58:10.664 ofdmtrace   89.34  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 03:58:13.154 ofdmtrace   91.84  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:58:23.706 ofdmtrace  102.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:58:34.277 ofdmtrace  112.96  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:58:44.829 ofdmtrace  123.50  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:58:55.400 ofdmtrace  134.08  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:05.946 ofdmtrace  144.62  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:16.523 ofdmtrace  155.20  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:27.068 ofdmtrace  165.74  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:37.646 ofdmtrace  176.32  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:48.197 ofdmtrace  186.86  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 03:59:58.769 ofdmtrace  197.44  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:00:09.314 ofdmtrace  207.96  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:00:19.891 ofdmtrace  218.56  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:00:30.437 ofdmtrace  229.08  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:00:41.014 ofdmtrace  239.66  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:00:51.561 ofdmtrace  250.20  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:02.137 ofdmtrace  260.78  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:12.683 ofdmtrace  271.32  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:23.260 ofdmtrace  281.90  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:33.806 ofdmtrace  292.44  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:44.383 ofdmtrace  303.02  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:01:54.930 ofdmtrace  313.56  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:05.506 ofdmtrace  324.14  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:16.090 ofdmtrace  334.68  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:26.688 ofdmtrace  345.34  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:37.239 ofdmtrace  355.88  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:47.811 ofdmtrace  366.46  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:02:58.372 ofdmtrace  377.02  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:03:08.934 ofdmtrace  387.56  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:03:19.495 ofdmtrace  398.14  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:03:30.057 ofdmtrace  408.68  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:03:40.602 ofdmtrace  419.22  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:03:51.180 ofdmtrace  429.80  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:01.741 ofdmtrace  440.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:12.302 ofdmtrace  450.92  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:22.847 ofdmtrace  461.46  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:33.425 ofdmtrace  472.04  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:43.987 ofdmtrace  482.62  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:04:54.548 ofdmtrace  493.16  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:05.093 ofdmtrace  503.70  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:15.671 ofdmtrace  514.28  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:26.232 ofdmtrace  524.86  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:36.794 ofdmtrace  535.40  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:47.339 ofdmtrace  545.94  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:05:57.901 ofdmtrace  556.52  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:06:08.508 ofdmtrace  567.12  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:06:19.099 ofdmtrace  577.70  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:06:29.645 ofdmtrace  588.24  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:06:40.222 ofdmtrace  598.82  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:06:50.767 ofdmtrace  609.36  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:01.345 ofdmtrace  619.94  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:11.906 ofdmtrace  630.52  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:22.468 ofdmtrace  641.06  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:33.018 ofdmtrace  651.60  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:43.591 ofdmtrace  662.18  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:07:54.152 ofdmtrace  672.76  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:08:04.773 ofdmtrace  683.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 9.62 s on air
+B1 r2 04:08:15.365 ofdmtrace  693.96  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r2 04:08:35.497 ofdmtrace  714.08  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:08:40.328 ofdmtrace  718.92  Sent 2 datagrams to M0LTE-1 at 9.8 kbit/s, 0.34 s on air
+B1 r2 04:08:45.069 ofdmtrace  723.66  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 2.4 s on air
+B1 r2 04:08:57.310 ofdmtrace  735.90  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r2 04:09:00.491 ofdmtrace  739.08  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:03.551 ofdmtrace  742.14  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:06.522 ofdmtrace  745.10  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r2 04:09:09.702 ofdmtrace  748.28  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:12.672 ofdmtrace  751.26  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:15.703 ofdmtrace  754.28  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r2 04:09:18.883 ofdmtrace  757.46  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:21.854 ofdmtrace  760.44  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:24.824 ofdmtrace  763.40  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:27.794 ofdmtrace  766.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:30.765 ofdmtrace  769.34  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:33.795 ofdmtrace  772.38  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:36.766 ofdmtrace  775.34  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:39.736 ofdmtrace  778.32  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:42.676 ofdmtrace  781.26  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:45.677 ofdmtrace  784.26  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.52 s on air
+B1 r2 04:09:48.257 ofdmtrace  786.84  Sent 2 datagrams to M0LTE-1 at 0.25 kbit/s, 2.23 s on air
+B1 r2 04:09:51.438 ofdmtrace  790.02  Sent 1 datagram to M0LTE-1 at 0.25 kbit/s, 1.7 s on air
+B1 r1 03:57:21.305 ofdmtrace   30.26  Heard station 49: identified as M0LTE, signal 21 dB
+B1 r1 03:57:21.374 ofdmtrace   30.26  Path from station 49 is good for 6.84 kbit/s
+B1 r1 03:57:22.101 ofdmtrace   31.04  Heard station 49 but could not decode it
+B1 r1 03:57:22.102 ofdmtrace   31.04  Path from station 49 is good for 0.25 kbit/s (was 6.84)
+B1 r1 03:57:24.553 ofdmtrace   33.50  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:57:38.372 ofdmtrace   47.34  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:57:52.271 ofdmtrace   61.22  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:00.906 ofdmtrace   69.86  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:04.362 ofdmtrace   73.29  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:12.278 ofdmtrace   81.22  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:22.898 ofdmtrace   91.84  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:33.490 ofdmtrace  102.44  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:43.991 ofdmtrace  112.94  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:58:54.566 ofdmtrace  123.49  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:05.144 ofdmtrace  134.08  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:15.707 ofdmtrace  144.66  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:26.266 ofdmtrace  155.20  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:36.805 ofdmtrace  165.72  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:47.389 ofdmtrace  176.32  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 03:59:57.930 ofdmtrace  186.84  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:00:08.460 ofdmtrace  197.36  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:00:19.075 ofdmtrace  208.00  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:00:29.642 ofdmtrace  218.56  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:00:40.198 ofdmtrace  229.12  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:00:50.766 ofdmtrace  239.68  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:01.319 ofdmtrace  250.24  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:11.851 ofdmtrace  260.78  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:22.479 ofdmtrace  271.39  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:32.975 ofdmtrace  281.90  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:43.566 ofdmtrace  292.48  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:01:54.134 ofdmtrace  303.03  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:04.640 ofdmtrace  313.55  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:15.257 ofdmtrace  324.15  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:25.938 ofdmtrace  334.82  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:36.434 ofdmtrace  345.34  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:46.972 ofdmtrace  355.86  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:02:57.526 ofdmtrace  366.44  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:03:08.088 ofdmtrace  377.00  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:03:18.686 ofdmtrace  387.58  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:03:29.240 ofdmtrace  398.14  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:03:39.809 ofdmtrace  408.69  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:03:50.365 ofdmtrace  419.26  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:00.938 ofdmtrace  429.81  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:11.438 ofdmtrace  440.33  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:22.054 ofdmtrace  450.93  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:32.609 ofdmtrace  461.50  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:43.140 ofdmtrace  472.04  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:04:53.683 ofdmtrace  482.57  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:04.263 ofdmtrace  493.16  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:14.891 ofdmtrace  503.76  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:25.424 ofdmtrace  514.28  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:35.979 ofdmtrace  524.86  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:46.546 ofdmtrace  535.40  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:05:57.102 ofdmtrace  545.98  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:06:07.663 ofdmtrace  556.56  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:06:18.250 ofdmtrace  567.12  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:06:28.851 ofdmtrace  577.71  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:06:39.444 ofdmtrace  588.31  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:06:49.975 ofdmtrace  598.83  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:00.567 ofdmtrace  609.43  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:11.060 ofdmtrace  619.94  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:21.654 ofdmtrace  630.54  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:32.225 ofdmtrace  641.07  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:42.776 ofdmtrace  651.64  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:07:53.343 ofdmtrace  662.18  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:03.850 ofdmtrace  672.70  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:14.527 ofdmtrace  683.38  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:17.132 ofdmtrace  686.00  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:37.054 ofdmtrace  705.92  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:37.054 ofdmtrace  705.92  Path from M0LTE-2 is good for 9.8 kbit/s (was 0.25)
+B1 r1 04:08:40.773 ofdmtrace  709.64  Heard M0LTE-2 but could not decode it
+B1 r1 04:08:40.773 ofdmtrace  709.64  Path from M0LTE-2 is good for 0.25 kbit/s (was 9.8)
+B1 r1 04:08:47.560 ofdmtrace  716.41  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:08:59.088 ofdmtrace  727.93  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:02.076 ofdmtrace  730.94  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:05.167 ofdmtrace  734.02  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:08.294 ofdmtrace  737.14  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:11.297 ofdmtrace  740.16  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:14.237 ofdmtrace  743.10  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:17.438 ofdmtrace  746.30  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:20.499 ofdmtrace  749.36  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:23.476 ofdmtrace  752.30  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:26.424 ofdmtrace  755.24  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:29.417 ofdmtrace  758.26  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:32.357 ofdmtrace  761.20  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:35.410 ofdmtrace  764.26  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:38.351 ofdmtrace  767.20  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:41.383 ofdmtrace  770.24  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:44.270 ofdmtrace  773.11  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:47.303 ofdmtrace  776.13  Heard M0LTE-2: 1 datagram, signal 21 dB
+B1 r1 04:09:50.563 ofdmtrace  779.42  Heard M0LTE-2: 2 datagrams, signal 21 dB
+B1 r1 04:09:53.235 ofdmtrace  782.08  Heard M0LTE-2: 1 datagram, signal 21 dB

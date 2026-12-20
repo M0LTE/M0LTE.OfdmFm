@@ -13,8 +13,8 @@ public class FailedFormatRetryTests
 {
     private const int Sender = 2;
 
-    /// <summary>The format the tests settle at: band 0, rung 20, slower than the fastest format, which a 50 dB path supports.</summary>
-    private const int Settled = 20;
+    /// <summary>The format the tests settle at: band 0, rung 27, at full drive like the faster rungs above it (so a flat quality reads the same on them), and slower than the fastest format, which a 50 dB path supports.</summary>
+    private const int Settled = 27;
 
     [Fact]
     public void A_Rate_That_Never_Worked_Waits_64_Bursts_Each_Time_It_Fails_At_The_Same_Quality()
@@ -30,7 +30,7 @@ public class FailedFormatRetryTests
         for (int failure = 1; failure <= 3; failure++)
         {
             t = Fail(station, fast, good, t);
-            nb.Hold.Should().Be(Settled, "failure {0}: held to the fastest rate under it that decoded lately", failure);
+            nb.Hold.Should().Be(StandardFormats.Slower(fast, 1), "failure {0}: held one rung slower, faster than the rate that has worked", failure);
             (int bursts, t) = DecodeUntilBackAt(station, nb, fast, good, t);
             waits.Add(bursts);
         }
@@ -625,8 +625,8 @@ public class FailedFormatRetryScenarioTests
 /// (Vectors/bench-2026-12-19-weak-direction.txt, the trace lines verbatim). The trace gives each burst's rate, whether it decoded and, when it did, the signal measured on the format's carriers;
 /// the replay gives the rules that as a flat quality on those carriers. The trace does not say how the receiver classified a failure, so the rows are inferred: a hit at the start where the station's
 /// rule would allow it (five decoded running, at no faster than a rate decoded in the last 30 s), otherwise a format too ambitious, since the bench's signal was steady. No failure is put down to a
-/// weaker path, so the replay does not exercise that row. Where the rules' cap would not have let the sender go as fast as it did, the sender is taken to have sent at the cap instead, and that
-/// burst to have decoded at the last level measured: on the bench the rates under a failed 9.8 kbit/s held (8.77 kbit/s 312 of 322, 8.66 kbit/s 83 of 84).
+/// weaker path, so the replay does not exercise that row. Where the rules' ceiling would not have let the sender go as fast as it did, the sender is taken to have sent at the ceiling instead,
+/// decoding there at the last level measured or failing, by the bench's decode model (<see cref="BenchDecodes"/>: at or under 8.77 kbit/s it decodes, above it it fails).
 /// </summary>
 public class FailedFormatRetryBenchReplayTests
 {
@@ -776,12 +776,21 @@ public class FailedFormatRetryBenchReplayTests
             station.TryGetNeighbour(Sender, out LinkNeighbour? nb);
             if (nb?.Ceiling is int cap && StandardFormats.Rate(format) > StandardFormats.Rate(cap) && level is double at)
             {
-                // the rules would not have let it go this fast: it goes at the cap and decodes at the last level measured
+                // the rules would not have let it go this fast: it goes at the ceiling, and decodes there at the last level measured if the bench's decode model says it would
                 kept++;
-                Heard(station, cap, at + LinkAdaptation.Footing(cap), t);
-                run++;
-                decodedAt.Add((t, StandardFormats.Rate(cap)));
-                replayed.Add((StandardFormats.Rate(cap), true));
+                if (BenchDecodes(cap))
+                {
+                    Heard(station, cap, at + LinkAdaptation.Footing(cap), t);
+                    run++;
+                    decodedAt.Add((t, StandardFormats.Rate(cap)));
+                }
+                else
+                {
+                    station.HeardDataClassified(Sender, 1, cap, false, default, t, null, false, null, null, RowFor(nb!, cap, t));
+                    run = 0;
+                }
+
+                replayed.Add((StandardFormats.Rate(cap), BenchDecodes(cap)));
                 continue;
             }
 
@@ -826,6 +835,14 @@ public class FailedFormatRetryBenchReplayTests
         Array.Fill(quality, Math.Pow(10, signalDb / 10), 0, StandardFormats.Describe(format).Carriers);
         station.HeardDataClassified(Sender, 1, format, true, quality, t, LinkAdaptation.Footing(format), false, null, null, LossClass.Decoded);
     }
+
+    /// <summary>The bench's decode model for its weaker direction: a burst at or under 8.77 kbit/s decodes, one above it fails (8.77 kbit/s held 312 of 322 and 8.66 held 83 of 84; 9.8 lost 26 of 31).</summary>
+    internal static bool BenchDecodes(int format) => StandardFormats.Rate(format) <= StandardFormats.Rate(FormatOf("8.77")) + 1e-9;
+
+    /// <summary>The station's row for a failure the trace does not classify: a hit at the start behind five decoded running at no faster than a rate decoded in the last 30 s, otherwise too ambitious.</summary>
+    internal static LossClass RowFor(LinkNeighbour nb, int format, double now) =>
+        nb.DecodedRun >= LinkAdaptation.StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= LinkAdaptation.FreshSeconds
+        && StandardFormats.Rate(format) <= StandardFormats.Rate(worked) ? LossClass.HitAtStart : LossClass.TooAmbitious;
 
     /// <summary>The format a trace's rate names: the one format with that rate as the trace prints it, the 4 kHz band's where two share it (6.84 kbit/s).</summary>
     internal static int FormatOf(string rate)

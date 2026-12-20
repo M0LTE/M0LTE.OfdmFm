@@ -889,7 +889,7 @@ public sealed class LinkAdaptation
         }
     }
 
-    /// <summary>The fastest format, slower than <paramref name="underKbit"/>, whose rate has worked from the neighbour, or null when none has (#135).</summary>
+    /// <summary>The fastest data format, slower than <paramref name="underKbit"/>, whose rate has worked from the neighbour, or null when none has. The first-contact format, which identifications and bursts to everyone use, does not count (#135).</summary>
     private static int? FastestWorked(LinkNeighbour nb, double underKbit)
     {
         int? best = null;
@@ -897,7 +897,7 @@ public sealed class LinkAdaptation
         for (int n = 0; n < StandardFormats.Count; n++)
         {
             double rate = StandardFormats.Rate(n);
-            if (nb.DecodedCount[n] > 0 && rate < underKbit && (best is null || rate > bestRate) && HasWorked(nb, n))
+            if (n != StandardFormats.FirstContact && nb.DecodedCount[n] > 0 && rate < underKbit && (best is null || rate > bestRate) && HasWorked(nb, n))
             {
                 best = n;
                 bestRate = rate;
@@ -928,7 +928,7 @@ public sealed class LinkAdaptation
         return decoded > 0 && decoded >= failed;
     }
 
-    /// <summary>The fastest format slower than <paramref name="failed"/> that decoded from the neighbour in the last <see cref="FreshSeconds"/>, in any band, or null when none did (#135).</summary>
+    /// <summary>The fastest data format slower than <paramref name="failed"/> that decoded from the neighbour in the last <see cref="FreshSeconds"/>, in any band, or null when none did; the first-contact format does not count (#135).</summary>
     private static int? FastestRecentlyDecodedUnder(LinkNeighbour nb, int failed, double now)
     {
         double ceiling = StandardFormats.Rate(failed);
@@ -937,7 +937,7 @@ public sealed class LinkAdaptation
         for (int n = 0; n < StandardFormats.Count; n++)
         {
             double rate = StandardFormats.Rate(n);
-            if (rate < ceiling && now - nb.DecodedAt[n] <= FreshSeconds && (best is null || rate > bestRate))
+            if (n != StandardFormats.FirstContact && rate < ceiling && now - nb.DecodedAt[n] <= FreshSeconds && (best is null || rate > bestRate))
             {
                 best = n;
                 bestRate = rate;
@@ -1120,16 +1120,25 @@ public sealed class LinkAdaptation
         {
             nb.Good = 0;
             // the station's path caps at the fastest rate under the failure that decoded lately, in whatever band; the public HeardData keeps one rung slower in the failed format's band
-            int down = classified ? FastestRecentlyDecodedUnder(nb, heardFormat, now) ?? StandardFormats.Slower(heardFormat, 1) : StandardFormats.Slower(heardFormat, 1);
+            // The station's path caps at the fastest data rate under the failure that decoded lately, in whatever band, but never under one rung slower in the failed format's band, as the cap
+            // always was; the public HeardData keeps one rung slower.
+            int down = StandardFormats.Slower(heardFormat, 1);
+            if (classified && FastestRecentlyDecodedUnder(nb, heardFormat, now) is int recent && StandardFormats.Rate(recent) > StandardFormats.Rate(down))
+            {
+                down = recent;
+            }
+
             if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb) && !HasWorked(nb, heardFormat)
+                && FastestWorked(nb, StandardFormats.Rate(heardFormat)) is int workedUnder
                 && (FastestWorked(nb, double.PositiveInfinity) is not int worked || StandardFormats.Rate(heardFormat) > StandardFormats.Rate(worked)))
             {
-                // a rate that has not worked here, faster than every rate that has, is held back, and a repeat renews the hold; a failure at a rate that has worked, or at one slower than a rate
-                // that has, leaves a hold as it is. The hold is at the slower of the fastest rate under the failure that decoded lately and the fastest under it that has worked, so one lucky
-                // decode just under the failure makes no hold that keeps nothing out; with only one of them, that one, and with neither, one rung slower.
-                int? recent = FastestRecentlyDecodedUnder(nb, heardFormat, now);
-                int? worked2 = FastestWorked(nb, StandardFormats.Rate(heardFormat));
-                int hold = recent is int r && worked2 is int w ? (StandardFormats.Rate(r) <= StandardFormats.Rate(w) ? r : w) : recent ?? worked2 ?? StandardFormats.Slower(heardFormat, 1);
+                // A data rate that has not worked here, faster than every one that has, is held back, and a repeat renews the hold. The hold only keeps the failed rate out: it is at the faster of
+                // one rung slower in the failed format's band and the fastest data rate under the failure that has worked, so it never sits under the cap, and the estimate and the margin choose
+                // underneath as usual. With no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of 20 December 2026). A failure at a rate that has
+                // worked, or at one slower than a rate that has, leaves a hold as it is. The cost is deliberate: a fresh link whose estimate flatters the path pays one failure per rung between
+                // that estimate and the working rate (five on the bench of 20 December 2026). Do not let the hold sit lower to save them; that is what pinned a fresh link at 0.25 kbit/s.
+                int rungUnder = StandardFormats.Slower(heardFormat, 1);
+                int hold = StandardFormats.Rate(workedUnder) > StandardFormats.Rate(rungUnder) ? workedUnder : rungUnder;
                 nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
                 nb.FailedLevelDb = chosenAtDb;
                 nb.HoldGood = 0;

@@ -115,6 +115,71 @@ public class FailedFormatRetryTests
     }
 
     [Fact]
+    public void A_Rate_That_Stops_Working_Is_Held_Within_A_Bounded_Number_Of_Failures()
+    {
+        // 500 decoded, then it fails every time: the counts age, halving at a rate once they pass 64, so the old successes cannot outvote the new failures for ever.
+        var station = new LinkAdaptation(1);
+        double[] good = Flat(50);
+        double t = Settle(station, good);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        int fast = nb!.Recommended!.Value;
+        for (int i = 0; i < 500; i++)
+        {
+            station.HeardDataClassified(Sender, 1, fast, true, good, t += 1, LinkAdaptation.Footing(fast), false, null, null, LossClass.Decoded);
+        }
+
+        int failures = 0;
+        while (nb.Hold is null && failures < 1000)
+        {
+            station.HeardDataClassified(Sender, 1, fast, false, good, t += 1, LinkAdaptation.Footing(fast, opening: true), false, null, null, LossClass.TooAmbitious);
+            failures++;
+        }
+
+        nb.Hold.Should().NotBeNull();
+        failures.Should().BeLessThanOrEqualTo(LinkAdaptation.RepeatWait, "no more failures than the hold is long before the old successes are outvoted");
+    }
+
+    [Fact]
+    public void A_Slow_Rate_That_Never_Worked_Does_Not_Hold_Back_A_Faster_One_That_Has()
+    {
+        var station = new LinkAdaptation(1);
+        double[] good = Flat(50);
+        double t = Settle(station, good);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        int slow = 10;
+        StandardFormats.Rate(slow).Should().BeLessThan(StandardFormats.Rate(Settled));
+        station.HeardDataClassified(Sender, 1, slow, false, good, t += 1, LinkAdaptation.Footing(slow, opening: true), false, null, null, LossClass.TooAmbitious);
+        nb!.Hold.Should().BeNull("the rate that failed is slower than one that has worked");
+    }
+
+    [Fact]
+    public void With_Nothing_Decoded_Lately_The_Hold_Is_At_The_Fastest_Rate_Under_It_That_Has_Worked()
+    {
+        // Traffic a minute apart: nothing decoded in the last 30 s, but 8.77 kbit/s has worked, so the hold is there and not one rung down in 9.8's band (8.66).
+        int r98 = FailedFormatRetryBenchReplayTests.FormatOf("9.8");
+        int r877 = FailedFormatRetryBenchReplayTests.FormatOf("8.77");
+        int r866 = FailedFormatRetryBenchReplayTests.FormatOf("8.66");
+        double[] q = Flat(12);
+        var station = new LinkAdaptation(1);
+        double t = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardDataClassified(Sender, 1, r877, true, q, t += 60, LinkAdaptation.Footing(r877), false, null, null, LossClass.Decoded);
+        }
+
+        station.HeardDataClassified(Sender, 1, r98, false, default, t += 60, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Hold.Should().Be(r877);
+        nb.Cap.Should().Be(r866, "the two-burst cap keeps its own rule");
+        for (int i = 0; i < 2; i++)
+        {
+            station.HeardDataClassified(Sender, 1, r866, true, q, t += 60, LinkAdaptation.Footing(r866), false, null, null, LossClass.Decoded);
+        }
+
+        nb.Ceiling.Should().Be(r877, "once the cap lifts, the hold keeps 9.8 out and lets 8.77 back");
+    }
+
+    [Fact]
     public void After_9_8_Fails_The_Cap_Is_8_77_In_The_Next_Band_Down_Not_8_66_In_Its_Own()
     {
         // The bench's rungs: 9.8 and 8.66 kbit/s in the 5 kHz band, 8.77 and 7.75 kbit/s in the 4 kHz band.

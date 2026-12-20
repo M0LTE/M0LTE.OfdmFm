@@ -527,6 +527,9 @@ internal static class TraceText
     /// <summary>The trial gained nothing: the lead-in goes back, and is not tried again from there.</summary>
     internal static string LeadProbeDropped(string who, double milliseconds) => $"Lead-in for {who} back to {milliseconds.ToString("F0", Inv)} ms: the trial gained nothing";
 
+    /// <summary>A growth from lost answers made no full opening heard, and answers went on being lost: it is undone, and lost answers no longer grow the lead-in from there.</summary>
+    internal static string LeadGrowthUndone(string who, double milliseconds) => $"Lead-in for {who} back to {milliseconds.ToString("F0", Inv)} ms: the longer one made no full opening heard";
+
     /// <summary>The channel occupancy over the last minute and the last ten minutes.</summary>
     internal static string Occupancy(ChannelOccupancyShare minute, ChannelOccupancyShare ten) =>
         $"Channel in the last minute: {Share(minute.Busy)}% busy, {Share(minute.Own)}% us, {Share(minute.OthersRead)}% others, {Share(minute.Unreadable)}% unreadable; ten minutes: {Share(ten.Busy)}% busy, {Share(ten.Own)}% us, {Share(ten.OthersRead)}% others, {Share(ten.Unreadable)}% unreadable";

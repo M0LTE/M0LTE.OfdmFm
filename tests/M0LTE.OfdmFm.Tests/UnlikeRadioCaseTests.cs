@@ -235,6 +235,23 @@ public class UnlikeRadioWeakPathKeyUpTests
     }
 
     [Fact]
+    public void An_Uneven_Weak_Path_Grows_At_Most_One_Confirmed_Step()
+    {
+        UnlikeRadioTable.Gate();
+        foreach (UnlikeRun run in UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3kWeakerPath))
+        {
+            // 20 December 2026, M0LTE.OfdmFm#133 review: the narrow transmitter's full-opening bursts are lost whole now and then, which looks like a key-up until a growth is tried. On seeds 2 and 6 three such
+            // in a row came with nothing lost the other way, the lead-in grew, a full-opening burst was then heard, and the growth was confirmed at 176 ms (delivered 31 and 25 of 39, against 29 and 30 on main).
+            // Before the growth was confirmed by full openings and lost answers at a confirmed lead-in counted as the path's, the same seeds went on to 264 ms. The other six keep 88 ms, as on main.
+            run.LeadTwoMs.Should().BeOneOf(new[] { BurstRenderer.DefaultLeadSamples / 48.0, 176.0 }, "a growth is confirmed once, and lost answers after it are the path's");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the wide end's bursts are heard");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 14);
+            run.OneToTwo.Duplicates.Should().Be(0);
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+    }
+
+    [Fact]
     public void A_Slow_Key_Up_On_A_Weak_Path_Grows_Its_Lead_In()
     {
         UnlikeRadioTable.Gate();

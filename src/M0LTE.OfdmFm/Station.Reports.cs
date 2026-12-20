@@ -89,6 +89,9 @@ public sealed partial class Station
 
     private readonly OwedSlot[] _owedSlots = new OwedSlot[64];
     private readonly BuiltReport _report = new();
+
+    /// <summary>Whether the report being built opens on the full band, for the lead-in's record of what the neighbour last heard (Station.Lead.cs).</summary>
+    private bool _reportFullOpening = true;
     private readonly SentRecord?[] _sent = new SentRecord?[64];
     private ChannelAccess.Request? _reportRequest;
     private Action _onAskedTimer = null!;
@@ -712,6 +715,7 @@ public sealed partial class Station
         _report.Announcement = false;
         _report.Dest = dest;
         _report.Kind = slot.Kind;
+        _reportFullOpening = spec.Opening == FormatOpening.Full;
         _report.Recommended = format;
         _report.Since = slot.BurstEnd;
         _report.Name = slot.Name;
@@ -832,7 +836,7 @@ public sealed partial class Station
     private void OnReportBurstEnded(long sampleIndex)
     {
         int dest = _report.Dest;
-        NoteSentForLead(dest, sampleIndex);
+        NoteSentForLead(dest, sampleIndex, _reportFullOpening);
         bool query = _report.Kind == OwedKind.Query;
         int attempt = _report.Attempt;
         if (_report.Audio is { } audio)

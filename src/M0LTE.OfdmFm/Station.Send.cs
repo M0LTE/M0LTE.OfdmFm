@@ -1470,7 +1470,7 @@ public sealed partial class Station
             return;
         }
 
-        NoteSentForLead(_burst.Dest, sampleIndex);
+        NoteSentForLead(_burst.Dest, sampleIndex, StandardFormats.Describe(_burst.Format).Opening == FormatOpening.Full);
 
         if (_burst.Dest != 0)
         {

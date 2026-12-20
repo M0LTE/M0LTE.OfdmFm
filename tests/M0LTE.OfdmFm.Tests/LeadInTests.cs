@@ -35,10 +35,10 @@ public class LeadInTests
     [Fact]
     public void Two_Hours_Of_Ordinary_Loss_Do_Not_Grow_The_Lead_In()
     {
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: two hours of simulated traffic over heavy impulses and a hidden station, four seeds each");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: two hours of simulated traffic over heavy impulses and a hidden station, eight seeds each");
 
         string[] ids = ["impulses-heavy", "hidden-impulses"];
-        var jobs = ids.SelectMany(id => Enumerable.Range(1, 4).Select(seed => (Id: id, Seed: seed))).ToList();
+        var jobs = ids.SelectMany(id => Enumerable.Range(1, 8).Select(seed => (Id: id, Seed: seed))).ToList();
         var found = new ConcurrentBag<string>();
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 8 }, job =>
         {
@@ -69,9 +69,9 @@ public class LeadInTests
             Hostile.Say(line);
         }
 
-        // 19 December 2026, M0LTE.OfdmFm#133: lost answers now count whatever the rate, while none of the neighbour's own bursts fail across the run, and a run longer than three is needed where the
-        // neighbour's bursts fail here more often than the margin settles at. Without that longer run, three of these eight runs grew a lead-in. The trial on a long opening ran once in the eight runs and
-        // was not kept; before a full opening recommended at the lead-in barred it, the trials ran 1 to 3 times a run and one of the eight was kept.
+        // 19 December 2026, M0LTE.OfdmFm#133: lost answers now count whatever the rate; the run ends on a failed or missed burst of the neighbour's or a failed report from it, and is longer where either
+        // direction has been losing more than the margin settles at. With only the first of those, three of the first eight runs grew a lead-in. Over the sixteen runs (eight seeds each since the review)
+        // none grows one; the trial on a long opening runs three times and is never kept.
         found.Should().OnlyContain(l => l.EndsWith(" lengthened 0 kept 0 grown 0", StringComparison.Ordinal), "ordinary loss, however heavy, comes both ways, and a longer lead-in does not make the neighbour read a full opening");
     }
 }

@@ -139,18 +139,35 @@ public sealed class LinkNeighbour
     /// <summary>When the latest of <see cref="LeadMisses"/> was seen, samples: one more than 75 s later starts the run again.</summary>
     internal long LeadMissAt { get; set; }
 
-    /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
+    /// <summary>
+    /// The lead-in grew from lost answers and is not yet confirmed: the first sign that they heard a burst of this station's with a full opening adds the margin step. A sign that they heard one with a long
+    /// opening confirms nothing (<see cref="LeadHeardLong"/>).
+    /// </summary>
     internal bool LeadMarginOwed { get; set; }
 
+    /// <summary>The lead-in before the unconfirmed growth, samples, or -1.</summary>
+    internal int LeadGrowFrom { get; set; } = -1;
+
+    /// <summary>Since the unconfirmed growth they have heard this station only on bursts with a long opening, which a short lead-in does not stop.</summary>
+    internal bool LeadHeardLong { get; set; }
+
+    /// <summary>A lead-in, samples, shown to work: after a growth, a burst of this station's with a full opening was heard at it. A lost answer at it is the path's, not the key-up's. -1 for none.</summary>
+    internal int LeadConfirmed { get; set; } = -1;
+
+    /// <summary>A lead-in, samples, from which lost answers no longer grow it, or -1: a growth from it was undone because it did not make full openings heard.</summary>
+    internal int LeadGrowBarred { get; set; } = -1;
+
     /// <summary>
-    /// Data bursts from them whose header was read and whose payload failed, counted since the record was made and never reset. The lead-in's run of lost answers compares it before and after, so a failure
-    /// of theirs inside the run shows the path losing bursts both ways, and with <see cref="DecodedFromThem"/> it gives how often the path from them loses a burst (M0LTE.OfdmFm#133). A burst missed
-    /// altogether is not counted: it may have come while this station was sending.
+    /// Data bursts from them whose header was read and whose payload failed, counted since the record was made and never reset: the lead-in's run of lost answers compares it before and after, so a failure
+    /// of theirs inside the run ends the run (M0LTE.OfdmFm#133).
     /// </summary>
     internal int FailedFromThem { get; set; }
 
-    /// <summary>Data bursts from them that decoded, counted as <see cref="FailedFromThem"/> is.</summary>
-    internal int DecodedFromThem { get; set; }
+    /// <summary>The fates of their latest bursts here, for how often the path from them loses one: data bursts read, failed, or missed (a gap in their burst numbers while this station was not sending), and reports and queries to this station read.</summary>
+    internal LeadLossWindow LeadLossFromThem;
+
+    /// <summary>The fates of this station's latest data bursts to them, as their reports tell it: lost where they said the burst failed.</summary>
+    internal LeadLossWindow LeadLossToThem;
 
     /// <summary>The value of <see cref="FailedFromThem"/> when the current run of <see cref="LeadMisses"/> began.</summary>
     internal int LeadRunFailures { get; set; }
@@ -465,6 +482,16 @@ public sealed class LinkNeighbour
         LeadMissAt = 0;
         LeadMarginOwed = false;
         LeadRunFailures = 0;
+        LeadLossFromThem.Clear();
+        LeadLossToThem.Clear();
+        if (LeadProbeFrom >= 0)
+        {
+            // A lead-in trial cut short by the silence ends without a verdict: the lead-in goes back to where it started, and that lead-in is not tried again.
+            LeadSamples = LeadProbeFrom;
+            LeadProbeFrom = -1;
+            LeadBurstsSent = 0;
+        }
+
         LeadLongOpenings = 0;
         LeadLongFormat = -1;
         LeadLongBursts = 0;

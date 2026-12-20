@@ -8,8 +8,10 @@ namespace M0LTE.OfdmFm;
 //
 // Too short is learned by the sender, from the neighbour asking again. The neighbour asked for a report (a data burst that asked, or a query), this station heard it and sent the neighbour a burst after it,
 // and the neighbour then queried: it heard nothing addressed to it in its wait, so this station's burst did not reach it. Three such in a row, each within 75 s of the last, with no sign between that the neighbour heard
-// this station and none of the neighbour's own bursts lost or failed here over the same stretch, grow the lead-in for it by one symbol; the first sign after that it was heard adds one more, as a margin. What counts is the
-// asymmetry (M0LTE.OfdmFm#133): this station's bursts go missing while the neighbour's come through, which a path that loses bursts for its own reasons does not do, whatever its rate.
+// this station, grow the lead-in for it by one symbol; the first sign after that it was heard adds one more, as a margin. What counts is the asymmetry (M0LTE.OfdmFm#133): a key-up loses this station's bursts whole,
+// header and all, while the neighbour's come through, which a path that loses bursts for its own reasons does not do, whatever its rate. A data burst of the neighbour's that fails or is missed inside the run, or a
+// report from it that this station's burst failed (its header was read, so its start was not lost), ends the run; and where either direction has been losing bursts more often than the margin settles at, the run
+// must be longer.
 //
 // A key-up a little longer than the lead-in can hide behind a long opening: a burst on the 3 kHz or 1.5 kHz bands has three or six training symbols and is still read with the first cut off, but the cut
 // spoils the receiver's measurement of it, so it recommends that band and never a full-band one, whose single training symbol the cut would take. Nothing is lost, so nothing above counts. When the neighbour keeps
@@ -87,6 +89,9 @@ public sealed partial class Station
     private readonly int[] _askFailures = new int[64];
     private readonly long[] _sentToAt = NewSampleMarks();
     private readonly int[] _lastBurstNumber = NewNumberMarks();
+    private readonly long[] _lastBurstAt = NewSampleMarks();
+    private long _lastSentAt = -1;
+    private readonly bool[] _sentFullTo = new bool[64];
 
     private static long[] NewSampleMarks()
     {
@@ -115,6 +120,9 @@ public sealed partial class Station
 
     internal int LeadTrialsKept { get; private set; }
 
+    /// <summary>Growths from lost answers undone because the neighbour then heard this station only on long openings. For tests.</summary>
+    internal int LeadGrowthsUndone { get; private set; }
+
     internal int LeadItemsRead { get; private set; }
 
     /// <summary>The lead-in this station uses for bursts to <paramref name="dest"/>, samples: the default for everyone and for a station it holds nothing about.</summary>
@@ -126,7 +134,7 @@ public sealed partial class Station
     /// neighbour a burst after it that ended at least a detection latency and <see cref="LeadAccessAllowanceSamples"/> before the query began (so the neighbour had read it, if it could, before it decided to ask again), the burst did not reach the neighbour. Three such in a row, each within
     /// <see cref="LeadAskWindowSamples"/> of the one before and with no sign between that the neighbour heard this station, grow the lead-in for it by a step.
     /// </summary>
-    private void NoteQueryForLead(int sender, long start, long end)
+    internal void NoteQueryForLead(int sender, long start, long end)
     {
         long asked = _askHeardAt[sender];
         long sent = _sentToAt[sender];
@@ -158,26 +166,67 @@ public sealed partial class Station
         }
 
         nb.LeadMissAt = start;
-        if (++nb.LeadMisses < LeadMissesNeeded(nb) || nb.LeadSamples >= LeadMaxSamples)
+        if (nb.LeadSamples == nb.LeadConfirmed)
+        {
+            // This lead-in has made full openings heard, so the answer was lost on the path: it counts with the bursts the path to the neighbour lost, and the run needed grows with them.
+            nb.LeadLossToThem.Add(lost: true);
+        }
+
+        if (++nb.LeadMisses < LeadMissesNeeded(nb) || nb.LeadSamples >= LeadMaxSamples || nb.LeadSamples == nb.LeadGrowBarred)
         {
             return;
         }
 
         nb.LeadMisses = 0;
+        if (nb.LeadMarginOwed && nb.LeadHeardLong)
+        {
+            // A second run of lost answers after a growth that the neighbour has shown it hears only on long openings: the longer lead-in did not make full openings heard, so a short one was not what lost
+            // them. It goes back, and lost answers no longer grow it from there (M0LTE.OfdmFm#133 review: a weak path whose full openings fail one way looks like a key-up until a growth is tried).
+            int back = nb.LeadGrowFrom;
+            nb.LeadMarginOwed = false;
+            nb.LeadHeardLong = false;
+            nb.LeadGrowFrom = -1;
+            nb.LeadGrowBarred = back;
+            EndLeadProbe(nb);
+            SetLead(sender, nb, back, null, margin: false, trial: true);
+            LeadGrowthsUndone++;
+            if (WantsFlow())
+            {
+                Flow(TraceText.LeadGrowthUndone(StationName(sender), back / 48.0));
+            }
+
+            return;
+        }
+
+        if (!nb.LeadMarginOwed)
+        {
+            nb.LeadGrowFrom = nb.LeadSamples;
+        }
+
         nb.LeadMarginOwed = true;
+        nb.LeadHeardLong = false;
         EndLeadProbe(nb);
         SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: false);
     }
 
     /// <summary>
-    /// Lost answers in a row that grow the lead-in for <paramref name="nb"/>: as unlikely, on a path that loses bursts alike both ways, as <see cref="LeadMissesToGrow"/> on a path that loses
-    /// <see cref="LeadSettledLoss"/>. The chance the path from the neighbour loses a burst is taken from its bursts this station has read and not read, and no less than <see cref="LeadSettledLoss"/>:
-    /// three at or below that, four at one in twenty, six at one in ten, eight at one in five, eighteen at one in two (M0LTE.OfdmFm#133).
+    /// Lost answers in a row that grow the lead-in for <paramref name="nb"/>: as unlikely, on a path that loses bursts for its own reasons, as <see cref="LeadMissesToGrow"/> on a path that loses
+    /// <see cref="LeadSettledLoss"/>. The chance the path loses a burst is the larger of two estimates over the latest <see cref="LeadLossWindow.Size"/> bursts each way: how often the neighbour's bursts
+    /// fail or are missed here (its data bursts read, failed or missed, and its reports and queries to this station read), and how often it reports this station's data bursts failed (its header read, so not
+    /// lost to a key-up). With nothing of the neighbour's read yet the lead-in does not grow. Few bursts read are not taken as less evidence than many: the run itself is a request and a query of the
+    /// neighbour's read for each lost answer, and taking so few as no better than one lost in their count plus one held a slow key-up on an 8.8 kbit/s path at 88 ms on six seeds of eight, for no false
+    /// growth it prevented. Three at or below <see cref="LeadSettledLoss"/>, four at one in twenty, six at one in ten, eight at one in five (M0LTE.OfdmFm#133).
     /// </summary>
     internal static int LeadMissesNeeded(LinkNeighbour nb)
     {
-        int seen = nb.FailedFromThem + nb.DecodedFromThem;
-        double loss = seen == 0 ? 0.0 : nb.FailedFromThem / (double)seen;
+        LeadLossWindow from = nb.LeadLossFromThem;
+        LeadLossWindow to = nb.LeadLossToThem;
+        double loss = from.Count == 0 ? 1.0 : from.Lost / (double)from.Count;
+        if (to.Count > 0)
+        {
+            loss = Math.Max(loss, to.Lost / (double)to.Count);
+        }
+
         if (loss <= LeadSettledLoss)
         {
             return LeadMissesToGrow;
@@ -196,7 +245,7 @@ public sealed partial class Station
     /// long opening <see cref="LeadWindow"/> times in a row, each after another burst of this station's, and never a full one at the lead-in in use, while this station recommends it a full one, and judges a running one on the reports about bursts
     /// sent at its lead-in: kept on <see cref="LeadWindow"/> in a row recommending a full opening faster than anything recommended at the old lead-in, dropped after <see cref="LeadWindow"/> bursts measured with no rise.
     /// </summary>
-    private void NoteReportForLead(int sender, int format, bool failed)
+    internal void NoteReportForLead(int sender, int format, bool failed)
     {
         if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
         {
@@ -206,6 +255,12 @@ public sealed partial class Station
         FormatSpec told = StandardFormats.Describe(format);
         if (nb.LeadProbeFrom >= 0)
         {
+            if (failed)
+            {
+                // A burst at the trial's lead-in failed: the wins run starts again, whichever burst the report is about.
+                nb.LeadProbeWins = 0;
+            }
+
             if (nb.LeadBurstsSent == nb.LeadProbeBursts)
             {
                 // Not about a burst at the trial's lead-in, or about the same one as the last report: not a new measurement.
@@ -224,6 +279,7 @@ public sealed partial class Station
 
                 nb.LeadProbeFrom = -1;
                 nb.LeadBestKbit = told.KbitPerSecond;
+                nb.LeadFullSeen = true;
                 LeadTrialsKept++;
                 if (WantsFlow())
                 {
@@ -308,14 +364,16 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>Other evidence has set the lead-in: a trial that was running ends with it.</summary>
+    /// <summary>
+    /// Other evidence has set the lead-in: a trial that was running ends with it. A growth from lost answers during a trial starts from the trial's lead-in, so keeps its 88 ms: the answers were lost even with it.
+    /// </summary>
     private static void EndLeadProbe(LinkNeighbour nb) => nb.LeadProbeFrom = -1;
 
     /// <summary>
-    /// A sign that <paramref name="sender"/> heard this station: a report to it (not a query), or a reply to one of its bursts. The run of lost answers starts again; after a growth from them, the first such sign adds
-    /// one more step, so the lead-in is the first that worked and a margin.
+    /// A sign that <paramref name="sender"/> heard this station: a report to it (not a query), or a reply to one of its bursts. The run of lost answers starts again; after a growth from them, the first such sign
+    /// following a burst of this station's with a full opening adds one more step, so the lead-in is the first that worked and a margin.
     /// </summary>
-    private void NoteHeardByForLead(int sender)
+    internal void NoteHeardByForLead(int sender)
     {
         if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
         {
@@ -325,11 +383,22 @@ public sealed partial class Station
         nb.LeadMisses = 0;
         if (nb.LeadMarginOwed)
         {
+            if (!_sentFullTo[sender])
+            {
+                // Heard on a long opening, which survives a cut start: no sign yet that the growth made the full openings heard.
+                nb.LeadHeardLong = true;
+                return;
+            }
+
             nb.LeadMarginOwed = false;
+            nb.LeadHeardLong = false;
+            nb.LeadGrowFrom = -1;
             if (nb.LeadSamples < LeadMaxSamples)
             {
                 SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: true);
             }
+
+            nb.LeadConfirmed = nb.LeadSamples;
         }
     }
 
@@ -337,7 +406,7 @@ public sealed partial class Station
     /// A header that carries a burst number (a data or identification burst) was read from <paramref name="sender"/>. A number that skips one means this station missed a burst of the neighbour's, which may have been
     /// a request it did not answer: the request last heard and the run of lost answers no longer say anything about this station's bursts.
     /// </summary>
-    private void NoteBurstNumberForLead(int sender, int number)
+    private void NoteBurstNumberForLead(int sender, int number, long start)
     {
         if (sender is < 1 or > 63)
         {
@@ -345,7 +414,9 @@ public sealed partial class Station
         }
 
         int last = _lastBurstNumber[sender];
+        long lastAt = _lastBurstAt[sender];
         _lastBurstNumber[sender] = number;
+        _lastBurstAt[sender] = start;
         if (last < 0 || number == ((last + 1) & 15))
         {
             return;
@@ -355,10 +426,18 @@ public sealed partial class Station
         if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
         {
             nb.LeadMisses = 0;
+            if (number != last && _lastSentAt < lastAt)
+            {
+                // This station sent nothing since the neighbour's last burst it read, so the bursts the gap skips were on the air while it listened, and the path lost them.
+                for (int i = (number - last - 1) & 15; i > 0; i--)
+                {
+                    nb.LeadLossFromThem.Add(lost: true);
+                }
+            }
         }
     }
 
-    /// <summary>A data burst from <paramref name="sender"/>, to anyone, whose header was read: counted as decoded or failed, for how often the path from the neighbour loses a burst.</summary>
+    /// <summary>A data burst from <paramref name="sender"/>, to anyone, whose header was read: counted as read or failed, for how often the path from the neighbour loses a burst.</summary>
     private void NoteDataForLead(int sender, bool decoded)
     {
         if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
@@ -366,29 +445,52 @@ public sealed partial class Station
             return;
         }
 
-        if (decoded)
-        {
-            nb.DecodedFromThem++;
-        }
-        else
+        nb.LeadLossFromThem.Add(lost: !decoded);
+        if (!decoded)
         {
             nb.FailedFromThem++;
         }
     }
 
+    /// <summary>A report or query from <paramref name="sender"/> to this station was read: a burst of the neighbour's that the path delivered, for how often it loses one.</summary>
+    private void NoteReportReadForLead(int sender)
+    {
+        if (sender is >= 1 and <= 63 && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
+        {
+            nb.LeadLossFromThem.Add(lost: false);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="sender"/> reported that this station's last burst to it failed: it read the header, so the start of the burst was not lost to a key-up, and the path lost the rest. The run of lost
+    /// answers starts again, and the burst counts as lost on the path to the neighbour.
+    /// </summary>
+    internal void NoteFailedReportForLead(int sender)
+    {
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
+        {
+            return;
+        }
+
+        nb.LeadMisses = 0;
+        nb.LeadLossToThem.MarkLastLost();
+    }
+
     /// <summary>The neighbour asked this station for a report in a data burst, read to its end at <paramref name="end"/>.</summary>
-    private void NoteAskForLead(int sender, long end)
+    internal void NoteAskForLead(int sender, long end)
     {
         _askHeardAt[sender] = end;
         _askFailures[sender] = _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null ? nb.FailedFromThem : 0;
     }
 
     /// <summary>A burst addressed to <paramref name="dest"/> ended on air at <paramref name="end"/>.</summary>
-    private void NoteSentForLead(int dest, long end)
+    internal void NoteSentForLead(int dest, long end, bool fullOpening = true)
     {
+        _lastSentAt = end;
         if (dest is >= 1 and <= 63)
         {
             _sentToAt[dest] = end;
+            _sentFullTo[dest] = fullOpening;
         }
     }
 
@@ -399,14 +501,17 @@ public sealed partial class Station
         _askFailures[who] = 0;
         _sentToAt[who] = -1;
         _lastBurstNumber[who] = -1;
+        _lastBurstAt[who] = -1;
+        _sentFullTo[who] = false;
     }
 
     /// <summary>A data burst went to <paramref name="dest"/> at the lead-in in use.</summary>
-    private void NoteLeadBurstSent(int dest)
+    internal void NoteLeadBurstSent(int dest)
     {
         if (_link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null)
         {
             nb.LeadBurstsSent++;
+            nb.LeadLossToThem.Add(lost: false);
         }
     }
 
@@ -529,4 +634,67 @@ public sealed partial class Station
             Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
         }
     }
+}
+
+/// <summary>
+/// The fates of the latest <see cref="Size"/> bursts one way between two stations, lost or not, for how often that path loses a burst (M0LTE.OfdmFm#133). <see cref="Size"/> is the fewest bursts that can
+/// show a loss as low as the one in fifty the margin settles at.
+/// </summary>
+internal struct LeadLossWindow
+{
+    /// <summary>Bursts kept: 51, one over the share the margin settles at (<see cref="Station.LeadSettledLoss"/>).</summary>
+    internal const int Size = (int)(((LinkAdaptation.MarginUp + LinkAdaptation.MarginDown) / LinkAdaptation.MarginDown) + 0.5);
+
+    private ulong _bits;
+    private int _next;
+    private int _last;
+
+    /// <summary>Bursts in the window, 0 to <see cref="Size"/>.</summary>
+    internal int Count { get; private set; }
+
+    /// <summary>Of those, the ones lost.</summary>
+    internal int Lost { get; private set; }
+
+    /// <summary>Adds a burst; the oldest goes once the window is full.</summary>
+    internal void Add(bool lost)
+    {
+        ulong mask = 1UL << _next;
+        if (Count == Size)
+        {
+            if ((_bits & mask) != 0)
+            {
+                Lost--;
+            }
+        }
+        else
+        {
+            Count++;
+        }
+
+        if (lost)
+        {
+            _bits |= mask;
+            Lost++;
+        }
+        else
+        {
+            _bits &= ~mask;
+        }
+
+        _last = _next;
+        _next = (_next + 1) % Size;
+    }
+
+    /// <summary>The latest burst turned out lost.</summary>
+    internal void MarkLastLost()
+    {
+        ulong mask = 1UL << _last;
+        if (Count > 0 && (_bits & mask) == 0)
+        {
+            _bits |= mask;
+            Lost++;
+        }
+    }
+
+    internal void Clear() => this = default;
 }

@@ -59,6 +59,9 @@ public enum UnlikeCase
 
     /// <summary>The weaker path with the first 150 ms lost at one end and no carrier indication.</summary>
     LostFirst150msWeakerPath,
+
+    /// <summary>One transmitter's audio cut above 3 kHz on the weaker path: one direction loses more than the other, with no key-up fault (M0LTE.OfdmFm#133).</summary>
+    TransmitCut3kWeakerPath,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -166,7 +169,7 @@ internal static class UnlikeRadioCase
     public static double Noise(UnlikeCase kind) => kind switch
     {
         UnlikeCase.WeakPath or UnlikeCase.LostFirst150msWeakPath => WeakPathNoise,
-        UnlikeCase.WeakerPath or UnlikeCase.LostFirst150msWeakerPath => WeakerPathNoise,
+        UnlikeCase.WeakerPath or UnlikeCase.LostFirst150msWeakerPath or UnlikeCase.TransmitCut3kWeakerPath => WeakerPathNoise,
         _ => 0.004,
     };
 
@@ -198,6 +201,7 @@ internal static class UnlikeRadioCase
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
                 break;
             case UnlikeCase.TransmitCut3k:
+            case UnlikeCase.TransmitCut3kWeakerPath:
                 rig.Nodes[1].TransmitLowPassHz = Cut3k;
                 break;
             case UnlikeCase.TrialReadingWinchester:
@@ -480,6 +484,7 @@ internal static class UnlikeRadioCase
         UnlikeCase.LostFirst150msWeakPath => "weak path, first 150 ms lost, one end",
         UnlikeCase.WeakerPath => "weaker path, control",
         UnlikeCase.LostFirst150msWeakerPath => "weaker path, first 150 ms lost, one end",
+        UnlikeCase.TransmitCut3kWeakerPath => "weaker path, transmit cut at 3 kHz, far end wide",
         _ => kind.ToString(),
     };
 }

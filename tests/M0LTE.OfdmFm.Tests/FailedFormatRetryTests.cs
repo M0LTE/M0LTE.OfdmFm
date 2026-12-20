@@ -5,48 +5,106 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// M0LTE.OfdmFm#135: a format that failed as too ambitious is not offered again at the same measured quality two bursts later. The cap after a first failure waits for two decoded bursts, as it
-/// always has; a second failure as too ambitious with the path measuring no clearly better (by <see cref="LinkAdaptation.DropDb"/>) makes it wait <see cref="LinkAdaptation.RepeatWait"/>, and each
-/// further one doubles that, to <see cref="LinkAdaptation.CapWaitMax"/>; a path that measures clearly better lifts it after the usual two.
+/// M0LTE.OfdmFm#135: a rate that has never decoded from a station, failing as too ambitious, is not offered again at the same measured quality two bursts later: the cap waits
+/// <see cref="LinkAdaptation.RepeatWait"/> decoded bursts, or until the path measures <see cref="LinkAdaptation.DropDb"/> better. A rate that has worked keeps the usual two bursts, and the cap is
+/// the fastest rate under the failure that decoded lately, in whatever band.
 /// </summary>
 public class FailedFormatRetryTests
 {
     private const int Sender = 2;
 
+    /// <summary>The format the tests settle at: band 0, rung 20, slower than the fastest format, which a 50 dB path supports.</summary>
+    private const int Settled = 20;
+
     [Fact]
-    public void The_Wait_Is_Two_With_No_Failure_Remembered_Then_64_Doubling_To_1024()
+    public void The_Wait_Is_Two_Or_64()
     {
-        Enumerable.Range(0, 9).Select(LinkAdaptation.CapWait).Should().Equal(2, 64, 128, 256, 512, 1024, 1024, 1024, 1024);
-        LinkAdaptation.CapWait(int.MaxValue).Should().Be(LinkAdaptation.CapWaitMax);
+        Enumerable.Range(0, 4).Select(LinkAdaptation.CapWait).Should().Equal(2, 64, 64, 64);
     }
 
     [Fact]
-    public void A_Format_Too_Ambitious_At_One_Quality_Waits_64_Bursts_Then_Twice_As_Long_Each_Time()
+    public void A_Rate_That_Never_Worked_Waits_64_Bursts_Each_Time_It_Fails_At_The_Same_Quality()
     {
         var station = new LinkAdaptation(1);
         double[] good = Flat(50);
         double t = Settle(station, good);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         int fast = nb!.Recommended!.Value;
+        StandardFormats.Rate(fast).Should().BeGreaterThan(StandardFormats.Rate(Settled), "the path supports more than the bursts so far were sent at");
 
         var waits = new List<int>();
-        for (int failure = 1; failure <= 4; failure++)
+        for (int failure = 1; failure <= 3; failure++)
         {
             t = Fail(station, fast, good, t);
-            nb.Cap.Should().NotBeNull("failure {0} is held against the path", failure);
-            StandardFormats.Rate(nb.Recommended!.Value).Should().BeLessThan(StandardFormats.Rate(fast), "failure {0} steps the recommendation down at once", failure);
+            nb.Cap.Should().Be(Settled, "failure {0}: capped at the fastest rate under it that decoded lately", failure);
             (int bursts, t) = DecodeUntilBackAt(station, nb, fast, good, t);
             waits.Add(bursts);
         }
 
-        // Each failure at the same quality waits at least its wait, and comes back within one burst of it (the step up takes two bursts running).
-        for (int i = 0; i < waits.Count; i++)
+        // Before #135 each came back in three: two bursts, then the step up's second.
+        waits.Should().AllSatisfy(w => w.Should().BeInRange(LinkAdaptation.RepeatWait, LinkAdaptation.RepeatWait + 1), string.Join(",", waits));
+    }
+
+    [Fact]
+    public void A_Rate_That_Has_Worked_Keeps_The_Two_Burst_Wait_On_A_Quiet_Link()
+    {
+        // A keyboard link: a burst now and then, minutes apart, at a rate that works with a few percent lost. A failure after a quiet spell is put down to the format being too ambitious
+        // (it last decoded more than 30 s before), but the rate has decoded on the path, so the hold is the usual two bursts.
+        var station = new LinkAdaptation(1);
+        double[] good = Flat(50);
+        double t = Settle(station, good);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        int fast = nb!.Recommended!.Value;
+        station.HeardDataClassified(Sender, 1, fast, true, good, t += 1, LinkAdaptation.Footing(fast), false, null, null, LossClass.Decoded);
+        for (int failure = 1; failure <= 5; failure++)
         {
-            waits[i].Should().BeInRange(LinkAdaptation.CapWait(i + 1), LinkAdaptation.CapWait(i + 1) + 1, "the wait after failure {0} ({1})", i + 1, string.Join(",", waits));
+            t += 120;
+            LossClass row = station.Classify(Sender, fast, false, default, [0.3, 0.3, 0.3, 0.3, 1, 1, 1, 1, 1, 1, 1, 1], 4, false, t);
+            row.Should().Be(LossClass.TooAmbitious, "a failure two minutes after the last decode is held against the path");
+            station.HeardDataClassified(Sender, 1, fast, false, good, t, LinkAdaptation.Footing(fast, opening: true), false, null, null, LossClass.TooAmbitious);
+            nb.FailedRepeats.Should().Be(0, "failure {0}: the rate has worked", failure);
+            (int bursts, t) = DecodeUntilBackAt(station, nb, fast, good, t, gap: 60);
+            bursts.Should().BeLessThanOrEqualTo(LinkAdaptation.CapWait(0) + 1, "failure {0}", failure);
+        }
+    }
+
+    [Fact]
+    public void After_9_8_Fails_The_Cap_Is_8_77_In_The_Next_Band_Down_Not_8_66_In_Its_Own()
+    {
+        // The bench's rungs: 9.8 and 8.66 kbit/s in the 5 kHz band, 8.77 and 7.75 kbit/s in the 4 kHz band.
+        int r98 = FailedFormatRetryBenchReplayTests.FormatOf("9.8");
+        int r877 = FailedFormatRetryBenchReplayTests.FormatOf("8.77");
+        int r866 = FailedFormatRetryBenchReplayTests.FormatOf("8.66");
+        int r775 = FailedFormatRetryBenchReplayTests.FormatOf("7.75");
+        StandardFormats.Slower(r98, 1).Should().Be(r866);
+        double[] q = Flat(12);
+
+        var station = new LinkAdaptation(1);
+        double t = 0;
+        foreach (int f in new[] { r775, r866, r877, r877 })
+        {
+            station.HeardDataClassified(Sender, 1, f, true, q, t += 3, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
         }
 
-        waits.Should().BeInAscendingOrder();
-        waits[^1].Should().BeGreaterThan(waits[0]);
+        station.HeardDataClassified(Sender, 1, r98, false, default, t += 3, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Cap.Should().Be(r877, "8.77 decoded in the last 30 s and is the fastest rate under 9.8 that did");
+
+        // With 8.77 last heard more than 30 s before, the cap is the fastest that decoded since: 8.66 here.
+        var later = new LinkAdaptation(1);
+        t = 0;
+        later.HeardDataClassified(Sender, 1, r877, true, q, t += 3, LinkAdaptation.Footing(r877), false, null, null, LossClass.Decoded);
+        t += 40;
+        later.HeardDataClassified(Sender, 1, r866, true, q, t += 3, LinkAdaptation.Footing(r866), false, null, null, LossClass.Decoded);
+        later.HeardDataClassified(Sender, 1, r98, false, default, t += 3, null, false, null, null, LossClass.TooAmbitious);
+        later.TryGetNeighbour(Sender, out LinkNeighbour? nb2).Should().BeTrue();
+        nb2!.Cap.Should().Be(r866);
+
+        // Nothing under it decoded lately: one rung slower in its band, as before.
+        var cold = new LinkAdaptation(1);
+        cold.HeardDataClassified(Sender, 1, r98, false, default, 1, null, false, null, null, LossClass.TooAmbitious);
+        cold.TryGetNeighbour(Sender, out LinkNeighbour? nb3).Should().BeTrue();
+        nb3!.Cap.Should().Be(r866);
     }
 
     [Fact]
@@ -57,74 +115,17 @@ public class FailedFormatRetryTests
         double t = Settle(station, good);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         int fast = nb!.Recommended!.Value;
-        for (int failure = 1; failure <= 3; failure++)
-        {
-            t = Fail(station, fast, good, t);
-            if (failure < 3)
-            {
-                (_, t) = DecodeUntilBackAt(station, nb, fast, good, t);
-            }
-        }
-
-        nb.FailedRepeats.Should().Be(3);
+        t = Fail(station, fast, good, t);
+        nb.FailedRepeats.Should().Be(1);
 
         // The path comes up 4 dB: halfway there on the first burst, past the 2 dB on the second.
-        double[] better = good.Select(v => v * Math.Pow(10, 0.4)).ToArray();
+        double[] better = Flat(54);
         int fmt = nb.Recommended!.Value;
         station.HeardDataClassified(Sender, 1, fmt, true, better, t += 1, LinkAdaptation.Footing(fmt), false, null, null, LossClass.Decoded);
         nb.Cap.Should().NotBeNull("one burst is not two");
         station.HeardDataClassified(Sender, 1, fmt, true, better, t += 1, LinkAdaptation.Footing(fmt), false, null, null, LossClass.Decoded);
-        nb.Cap.Should().BeNull("two decoded bursts on a path measuring clearly better than at the failure lift the cap, however often it failed before");
+        nb.Cap.Should().BeNull("two decoded bursts on a path measuring clearly better than at the failure lift the cap");
     }
-
-    [Fact]
-    public void A_Path_That_Weakens_Steps_Down_At_Once_With_Failures_Remembered()
-    {
-        var station = new LinkAdaptation(1);
-        double[] good = Flat(50);
-        double t = Settle(station, good);
-        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
-        int fast = nb!.Recommended!.Value;
-        t = Fail(station, fast, good, t);
-        (_, t) = DecodeUntilBackAt(station, nb, fast, good, t);
-        t = Fail(station, fast, good, t);
-        int capped = nb.Recommended!.Value;
-
-        // 30 dB down, decoded: the recommendation falls on that burst.
-        double[] weaker = Flat(20);
-        station.HeardDataClassified(Sender, 1, capped, true, weaker, t + 1, LinkAdaptation.Footing(capped), false, null, null, LossClass.Decoded);
-        StandardFormats.Rate(nb.Recommended!.Value).Should().BeLessThan(StandardFormats.Rate(capped), "a weaker path is believed at once");
-    }
-
-    [Fact]
-    public void The_Failures_Are_Forgotten_Once_The_Rate_Has_Carried_For_As_Long_As_It_Was_Kept_From_It()
-    {
-        var station = new LinkAdaptation(1);
-        double[] good = Flat(50);
-        double t = Settle(station, good);
-        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
-        int fast = nb!.Recommended!.Value;
-        t = Fail(station, fast, good, t);
-        (_, t) = DecodeUntilBackAt(station, nb, fast, good, t);
-        t = Fail(station, fast, good, t);
-        (_, t) = DecodeUntilBackAt(station, nb, fast, good, t);
-        nb.FailedRepeats.Should().Be(2);
-
-        // As many decoded at the rate that failed as the cap waited: forgotten, and the next failure is a first one again.
-        for (int i = 0; i < LinkAdaptation.CapWait(2); i++)
-        {
-            station.HeardDataClassified(Sender, 1, fast, true, good, t += 1, LinkAdaptation.Footing(fast), false, null, null, LossClass.Decoded);
-        }
-
-        nb.FailedRepeats.Should().Be(0);
-        t = Fail(station, fast, good, t);
-        nb.FailedRepeats.Should().Be(1);
-        (int bursts, _) = DecodeUntilBackAt(station, nb, fast, good, t);
-        bursts.Should().BeInRange(LinkAdaptation.CapWait(1), LinkAdaptation.CapWait(1) + 1);
-    }
-
-    /// <summary>The same quality on every carrier, dB: 50 dB puts the recommendation at the fastest format, so the margin never keeps it out and only the cap does.</summary>
-    private static double[] Flat(double db) => Enumerable.Repeat(Math.Pow(10, db / 10), StandardFormats.FullBandCarriers).ToArray();
 
     [Fact]
     public void A_Path_Only_1_5_dB_Better_Does_Not_Lift_The_Cap_Before_Its_Wait()
@@ -133,58 +134,34 @@ public class FailedFormatRetryTests
         double t = Settle(station, Flat(50));
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         int fast = nb!.Recommended!.Value;
-        for (int failure = 1; failure <= 3; failure++)
-        {
-            t = Fail(station, fast, Flat(50), t);
-            if (failure < 3)
-            {
-                (_, t) = DecodeUntilBackAt(station, nb, fast, Flat(50), t);
-            }
-        }
-
-        // Three failures at one quality: the cap waits for eight. The path then measures 1.5 dB better, short of the 2 dB.
-        nb.FailedRepeats.Should().Be(3);
+        t = Fail(station, fast, Flat(50), t);
         double[] slightly = Flat(51.5);
-        for (int n = 1; n < LinkAdaptation.CapWait(3); n++)
+        for (int n = 1; n < LinkAdaptation.RepeatWait; n++)
         {
             int f = nb.Recommended!.Value;
             station.HeardDataClassified(Sender, 1, f, true, slightly, t += 1, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
-            nb.Cap.Should().NotBeNull("decoded burst {0} of {1}, 1.5 dB better, does not lift the cap", n, LinkAdaptation.CapWait(3));
+            nb.Cap.Should().NotBeNull("decoded burst {0} of {1}, 1.5 dB better, does not lift the cap", n, LinkAdaptation.RepeatWait);
         }
 
         int g = nb.Recommended!.Value;
         station.HeardDataClassified(Sender, 1, g, true, slightly, t += 1, LinkAdaptation.Footing(g), false, null, null, LossClass.Decoded);
-        nb.Cap.Should().BeNull("the eighth decoded burst ends the wait");
+        nb.Cap.Should().BeNull("the 64th decoded burst ends the wait");
     }
 
     [Fact]
-    public void The_Public_HeardData_Still_Lifts_The_Cap_After_Two_Bursts_However_Often_It_Failed()
+    public void A_Path_That_Weakens_Steps_Down_At_Once_While_A_Rate_Is_Held_Back()
     {
-        // The prototype's rule, which its recorded vectors pin: no memory of repeats on the unclassified path.
         var station = new LinkAdaptation(1);
         double[] good = Flat(50);
-        double t = 0;
-        for (int i = 0; i < 6; i++)
-        {
-            int f = station.TryGetNeighbour(Sender, out LinkNeighbour? n) && n!.Recommended is int r ? r : 20;
-            station.HeardData(Sender, 1, f, true, good, t += 1, LinkAdaptation.Footing(f));
-        }
-
+        double t = Settle(station, good);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         int fast = nb!.Recommended!.Value;
-        for (int failure = 1; failure <= 4; failure++)
-        {
-            station.HeardData(Sender, 1, fast, false, good, t += 1, LinkAdaptation.Footing(fast, opening: true));
-            nb.Cap.Should().NotBeNull();
-            nb.FailedRepeats.Should().Be(0);
-            for (int k = 1; k <= 2; k++)
-            {
-                int f = nb.Recommended!.Value;
-                station.HeardData(Sender, 1, f, true, good, t += 1, LinkAdaptation.Footing(f));
-            }
+        t = Fail(station, fast, good, t);
+        int capped = nb.Recommended!.Value;
 
-            nb.Cap.Should().BeNull("failure {0}: two decoded bursts lift the cap", failure);
-        }
+        // 45 dB down, decoded: the recommendation falls on that burst.
+        station.HeardDataClassified(Sender, 1, capped, true, Flat(5), t + 1, LinkAdaptation.Footing(capped), false, null, null, LossClass.Decoded);
+        StandardFormats.Rate(nb.Recommended!.Value).Should().BeLessThan(StandardFormats.Rate(capped), "a weaker path is believed at once");
     }
 
     [Fact]
@@ -205,25 +182,56 @@ public class FailedFormatRetryTests
     }
 
     [Fact]
+    public void The_Public_HeardData_Still_Lifts_The_Cap_After_Two_Bursts_However_Often_It_Failed()
+    {
+        // The prototype's rule, which its recorded vectors pin.
+        var station = new LinkAdaptation(1);
+        double[] good = Flat(50);
+        double t = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardData(Sender, 1, Settled, true, good, t += 1, LinkAdaptation.Footing(Settled));
+        }
+
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        int fast = nb!.Recommended!.Value;
+        for (int failure = 1; failure <= 4; failure++)
+        {
+            station.HeardData(Sender, 1, fast, false, good, t += 1, LinkAdaptation.Footing(fast, opening: true));
+            nb.Cap.Should().Be(StandardFormats.Slower(fast, 1), "one rung slower in its band, as the prototype did");
+            nb.FailedRepeats.Should().Be(0);
+            for (int k = 1; k <= 2; k++)
+            {
+                int f = nb.Recommended!.Value;
+                station.HeardData(Sender, 1, f, true, good, t += 1, LinkAdaptation.Footing(f));
+            }
+
+            nb.Cap.Should().BeNull("failure {0}: two decoded bursts lift the cap", failure);
+        }
+    }
+
+    [Fact]
     public void A_Failure_With_No_Estimate_To_Compare_Waits_The_Usual_Two_Bursts()
     {
-        // A new neighbour's first burst fails: nothing is known of the path, so there is no quality to hold a later failure against.
+        // A new neighbour's first burst fails: nothing is known of the path, so there is no quality to hold the format to.
         var station = new LinkAdaptation(1);
         station.HeardDataClassified(Sender, 1, 20, false, default, 1, null, false, null, null, LossClass.TooAmbitious);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
-        nb!.FailedRepeats.Should().Be(0, "with nothing measured there is no quality to hold the format to");
+        nb!.FailedRepeats.Should().Be(0);
         double.IsNaN(nb.FailedLevelDb).Should().BeTrue();
         nb.Cap.Should().NotBeNull("the usual cap still applies");
-        LinkAdaptation.CapWait(nb.FailedRepeats).Should().Be(2);
     }
 
+    /// <summary>The same quality on every carrier, dB: 50 dB puts the recommendation at the fastest format, so the margin never keeps it out and only the cap does.</summary>
+    private static double[] Flat(double db) => Enumerable.Repeat(Math.Pow(10, db / 10), StandardFormats.FullBandCarriers).ToArray();
+
+    /// <summary>Six bursts decoded at <see cref="Settled"/>, a second apart: the path is measured, and the fastest format it supports has never been sent.</summary>
     private static double Settle(LinkAdaptation station, double[] quality)
     {
         double t = 0;
         for (int i = 0; i < 6; i++)
         {
-            int f = station.TryGetNeighbour(Sender, out LinkNeighbour? n) && n!.Recommended is int r ? r : 20;
-            station.HeardDataClassified(Sender, 1, f, true, quality, t += 1, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
+            station.HeardDataClassified(Sender, 1, Settled, true, quality, t += 1, LinkAdaptation.Footing(Settled), false, null, null, LossClass.Decoded);
         }
 
         return t;
@@ -237,13 +245,13 @@ public class FailedFormatRetryTests
         return t;
     }
 
-    /// <summary>Decoded bursts at the recommendation, at the same quality, until it is back at <paramref name="format"/>'s rate: how many it took.</summary>
-    private static (int Bursts, double T) DecodeUntilBackAt(LinkAdaptation station, LinkNeighbour nb, int format, double[] quality, double t)
+    /// <summary>Decoded bursts at the recommendation, at the same quality, <paramref name="gap"/> seconds apart, until it is back at <paramref name="format"/>'s rate: how many it took.</summary>
+    private static (int Bursts, double T) DecodeUntilBackAt(LinkAdaptation station, LinkNeighbour nb, int format, double[] quality, double t, double gap = 1)
     {
         for (int n = 1; n <= 2000; n++)
         {
             int f = nb.Recommended!.Value;
-            station.HeardDataClassified(Sender, 1, f, true, quality, t += 1, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
+            station.HeardDataClassified(Sender, 1, f, true, quality, t += gap, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
             if (StandardFormats.Rate(nb.Recommended!.Value) >= StandardFormats.Rate(format))
             {
                 return (n, t);
@@ -455,9 +463,10 @@ public class FailedFormatRetryScenarioTests
 /// <summary>
 /// The bench run of 19 December 2026 behind M0LTE.OfdmFm#135, replayed through the receiver's rules: the weaker direction's bursts, as the sender sent them and the receiver heard them
 /// (Vectors/bench-2026-12-19-weak-direction.txt, the trace lines verbatim). The trace gives each burst's rate, whether it decoded and, when it did, the signal measured on the format's carriers;
-/// the replay gives the rules that as a flat quality on those carriers, and a failure with nothing measured, put down to a hit at the start where the station's rule would (five decoded running, at no
-/// faster than a rate decoded in the last 30 s) and otherwise to a format too ambitious: the bench's signal was steady, so the opening is taken as not weak. Where the rules' cap would not have let the sender go as fast as it did, the sender is taken to have sent at the cap instead, and that burst to have decoded at the last level
-/// measured: on the bench the rung under a failed format held (8.66 kbit/s under 9.8: 83 of 84).
+/// the replay gives the rules that as a flat quality on those carriers. The trace does not say how the receiver classified a failure, so the rows are inferred: a hit at the start where the station's
+/// rule would allow it (five decoded running, at no faster than a rate decoded in the last 30 s), otherwise a format too ambitious, since the bench's signal was steady. No failure is put down to a
+/// weaker path, so the replay does not exercise that row. Where the rules' cap would not have let the sender go as fast as it did, the sender is taken to have sent at the cap instead, and that
+/// burst to have decoded at the last level measured: on the bench the rates under a failed 9.8 kbit/s held (8.77 kbit/s 312 of 322, 8.66 kbit/s 83 of 84).
 /// </summary>
 public class FailedFormatRetryBenchReplayTests
 {
@@ -531,10 +540,13 @@ public class FailedFormatRetryBenchReplayTests
         benchRetries.Should().Be(12, "the bench retried a failed rate within five bursts 12 times");
         benchAmbitious.Should().Be(32, "the bench tried a rate above the fastest that held 32 times after the legs' first bursts");
 
-        // The replay is deterministic; these are its figures (49 failed, 12 retried, 32 ambitious tries, 7.74 kbit/s decoded per burst on the bench; 32, 3, 18 and 7.84 replayed), held with a little room.
-        replayFailures.Should().BeLessThan(benchFailures * 3 / 4, $"bench {benchFailures}, replay {replayFailures}");
-        replayRetries.Should().BeLessThanOrEqualTo(benchRetries / 3, $"bench {benchRetries}, replay {replayRetries}");
-        replayAmbitious.Should().BeLessThanOrEqualTo(benchAmbitious * 6 / 10, $"bench {benchAmbitious}, replay {replayAmbitious}");
+        // The replay is deterministic; these are its figures (49 failed, 12 retried, 32 ambitious tries on the bench; 41, 9 and 21 replayed), held with a little room. A rate that decoded even
+        // once keeps the two-burst wait, and 9 of the bench's 26 failures at 9.8 kbit/s came after it had decoded in that leg, which is most of what is left.
+        replayFailures.Should().BeLessThanOrEqualTo(benchFailures * 17 / 20, $"bench {benchFailures}, replay {replayFailures}");
+        replayRetries.Should().BeLessThanOrEqualTo(benchRetries * 3 / 4, $"bench {benchRetries}, replay {replayRetries}");
+        replayAmbitious.Should().BeLessThanOrEqualTo(benchAmbitious * 7 / 10, $"bench {benchAmbitious}, replay {replayAmbitious}");
+
+        // No loss in what is delivered per burst sent; the small gain the replay shows rests on its assumption that a burst kept back at the cap decodes, and is not claimed.
         (replayKbit / replayCount).Should().BeGreaterThanOrEqualTo(benchKbit / benchCount, "keeping a failed rate back costs nothing in what is delivered per burst");
     }
 

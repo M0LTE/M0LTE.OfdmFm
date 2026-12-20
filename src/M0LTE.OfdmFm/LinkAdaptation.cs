@@ -109,13 +109,13 @@ public sealed class LinkNeighbour
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
 
-    /// <summary>Failures held against the path, each with the path measuring no clearly better than at the one before: 0 when none is remembered. Sets how many decoded bursts the cap waits for (#135).</summary>
+    /// <summary>Failures put down to a format too ambitious, the first and each after it with the path measuring no clearly better than at the one before: 0 when none is remembered. Sets how many decoded bursts the cap waits for (#135).</summary>
     internal int FailedRepeats { get; set; }
 
-    /// <summary>The estimate's mean, dB, when the latest failure held against the path was chosen, before that failure moved it: the cap lifts after two bursts, and a further failure is not a repeat, once the path measures <see cref="LinkAdaptation.DropDb"/> better (#135).</summary>
+    /// <summary>The estimate's mean, dB, when the latest format to fail as too ambitious was chosen, before that failure moved it: the cap lifts after two bursts, and a further failure is not a repeat, once the path measures <see cref="LinkAdaptation.DropDb"/> better (#135). NaN when the estimate had no figures then.</summary>
     internal double FailedLevelDb { get; set; }
 
-    /// <summary>The format of that failure, and bursts decoded running since at its rate or faster: once they reach the cap's wait, the path has carried the rate and the failures are forgotten (#135).</summary>
+    /// <summary>The format of that failure, and bursts decoded running since at its rate or faster, broken by any failure or a slower burst: once they reach the cap's wait, the path has carried the rate and the failures are forgotten (#135).</summary>
     internal int? FailedFormat { get; set; }
 
     internal int FailedRateRun { get; set; }
@@ -398,7 +398,7 @@ public sealed class LinkNeighbour
         Cap = null;
         Good = 0;
         FailedRepeats = 0;
-        FailedLevelDb = 0.0;
+        FailedLevelDb = double.NaN;
         FailedFormat = null;
         FailedRateRun = 0;
         Measures = 0;
@@ -530,13 +530,17 @@ public sealed class LinkAdaptation
     internal const int NotHeldRunMax = 2;
 
     /// <summary>
-    /// The most decoded bursts the cap waits for after failures repeated at one quality: 64. The wait starts at two, as it always has, and doubles with each repeat, as the query's wait does; it stops
-    /// doubling once a retry that fails costs at most one burst in 64, under the one in fifty the margin is set to settle at (#135).
+    /// Decoded bursts the cap waits for after a format fails as too ambitious: 64. That row means the format had not been shown to work (a format that has, failing behind a good opening, is a hit at
+    /// the start and is not held). The margin is set to settle at one failure in fifty bursts, so a format not shown to work that fails at a measured quality is tried again at that quality no sooner
+    /// than this, the power of two at or above fifty (#135). On the bench of 19 December 2026 the weaker direction's 9.8 kbit/s was tried again some thirty bursts after failing, and lost 26 of 31.
     /// </summary>
-    internal const int CapWaitMax = 64;
+    internal const int RepeatWait = 64;
 
-    /// <summary>Decoded bursts running the cap waits for after <paramref name="repeats"/> failures at one quality: 2, 4, 8 and so on to <see cref="CapWaitMax"/>.</summary>
-    internal static int CapWait(int repeats) => repeats <= 1 ? 2 : Math.Min(CapWaitMax, 1 << Math.Min(repeats, 30));
+    /// <summary>The most the wait doubles to, decoded bursts: past it a format is tried about once in a thousand bursts, and the 2 dB release and the ten-minute forgetting decide (#135).</summary>
+    internal const int CapWaitMax = 1024;
+
+    /// <summary>Decoded bursts running the cap waits for after <paramref name="repeats"/> failures as too ambitious at one quality: 2 with none, as it always has, then 64, 128 and so on to <see cref="CapWaitMax"/>.</summary>
+    internal static int CapWait(int repeats) => repeats <= 0 ? 2 : (int)Math.Min(CapWaitMax, (long)RepeatWait << Math.Min(repeats - 1, 30));
 
     /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
     internal const int StartHitAfter = 5;
@@ -842,6 +846,20 @@ public sealed class LinkAdaptation
         return seen > 0 ? sum / seen : 0.0;
     }
 
+    /// <summary>The mean of an estimate already in decibels, across the carriers it has a figure for, or NaN when it has none (#135).</summary>
+    private static double MeanOrNaN(ReadOnlySpan<double> estimate)
+    {
+        foreach (double v in estimate)
+        {
+            if (!double.IsNaN(v))
+            {
+                return MeanOfDb(estimate);
+            }
+        }
+
+        return double.NaN;
+    }
+
     /// <summary>The mean of an estimate already in decibels, across the carriers it has a figure for.</summary>
     private static double MeanOfDb(ReadOnlySpan<double> estimate)
     {
@@ -903,7 +921,7 @@ public sealed class LinkAdaptation
         bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);
 
         // the quality the format was chosen at, before the failure's own coarse measurement moves the estimate (#135)
-        double chosenAtDb = penalise ? MeanOfDb(nb.Estimate) : 0.0;
+        double chosenAtDb = penalise ? MeanOrNaN(nb.Estimate) : double.NaN;
         if (!quality.IsEmpty && measure)
         {
             // a burst something else came on top of says nothing about the path
@@ -957,7 +975,8 @@ public sealed class LinkAdaptation
             nb.LastDecodedFormat = heardFormat;
             nb.LastDecodedAt = now;
             int wait = CapWait(nb.FailedRepeats);
-            if (nb.FailedFormat is int failed && StandardFormats.Rate(heardFormat) >= StandardFormats.Rate(failed) && ++nb.FailedRateRun >= wait)
+            nb.FailedRateRun = nb.FailedFormat is int failed && StandardFormats.Rate(heardFormat) >= StandardFormats.Rate(failed) ? nb.FailedRateRun + 1 : 0;
+            if (nb.FailedFormat is not null && nb.FailedRateRun >= wait)
             {
                 // the path has carried the rate that failed for as long as it was kept from it: the failures are forgotten
                 nb.FailedRepeats = 0;
@@ -984,6 +1003,7 @@ public sealed class LinkAdaptation
         else
         {
             nb.DecodedRun = 0;
+            nb.FailedRateRun = 0;
 
             if (mine && loss is LossClass.HitAtStart)
             {
@@ -994,10 +1014,21 @@ public sealed class LinkAdaptation
         if (penalise)
         {
             nb.Good = 0;
-            // the public HeardData keeps the prototype's figures: two decoded bursts lift the cap, however often it failed
-            nb.FailedRepeats = !classified ? 0 : nb.FailedRepeats > 0 && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
-            nb.FailedLevelDb = chosenAtDb;
-            nb.FailedFormat = heardFormat;
+            if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb))
+            {
+                // a repeat is a format too ambitious again at a quality no clearly better than the last
+                nb.FailedRepeats = nb.FailedRepeats > 0 && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
+                nb.FailedLevelDb = chosenAtDb;
+                nb.FailedFormat = heardFormat;
+            }
+            else
+            {
+                // the public HeardData keeps the prototype's two-burst cap, a weaker path explains its own failure, and with nothing measured yet there is no quality to hold the format to
+                nb.FailedRepeats = 0;
+                nb.FailedLevelDb = double.NaN;
+                nb.FailedFormat = null;
+            }
+
             nb.FailedRateRun = 0;
             if (nb.Recommended is not int recommended || StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(recommended))
             {

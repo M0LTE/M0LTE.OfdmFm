@@ -1044,7 +1044,7 @@ public sealed partial class Station
         NoteKeyUpLead(c.Index, header.Sender, header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1);
         if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
-            NoteBurstNumberForLead(header.Sender, header.BurstNumber);
+            NoteBurstNumberForLead(header.Sender, header.BurstNumber, c.Index);
         }
 
         BurstRecord record = _freeRecords.Count > 0 ? _freeRecords.Pop() : new BurstRecord();
@@ -2287,6 +2287,16 @@ public sealed partial class Station
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
+        NoteDataForLead(sender, decoded);
+        if (mine && decoded && their is { Failed: true })
+        {
+            NoteFailedReportForLead(sender);
+        }
+
+        if (mine && decoded && their?.Format is int leadTold)
+        {
+            NoteReportForLead(sender, leadTold, their.Value.Failed);
+        }
 
         // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
         if (mine && CanTune(sender))
@@ -2493,6 +2503,18 @@ public sealed partial class Station
         }
 
         _link.HeardReport(h.Sender, h.Format, h.Failed, now, h.NotHeld);
+        NoteReportReadForLead(h.Sender);
+        if (!h.ReportWanted)
+        {
+            // A query's format is the sender's standing recommendation, not a measurement of a burst it read, so it says nothing to the lead-in trial.
+            if (h.Failed)
+            {
+                NoteFailedReportForLead(h.Sender);
+            }
+
+            NoteReportForLead(h.Sender, h.Format, h.Failed);
+        }
+
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.

@@ -170,15 +170,17 @@ public class UnlikeRadioKeyUpTests
         foreach (UnlikeRun run in runs)
         {
             // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890) after three answers in a row are lost, and adds a step once heard, so
-            // its full-band bursts are heard and it settles at the top format. On seeds 3 and 5 the link never leaves format 146's longer opening, nothing is lost to the key-up after the first burst, and the
-            // lead-in stays at the default. Over the eight seeds the key-up end delivers 26 to 38 of 39 (it delivered 6 or 7 before); the bursts lost are the ones before the lead-in has grown.
+            // its full-band bursts are heard and it settles at the top format.
+            // 19 December 2026, M0LTE.OfdmFm#133: the far end recommends the 3 kHz band's long opening (formats 145 to 147), which the cut leaves readable, so the key-up end tries a lead-in two symbols longer
+            // and keeps it when the far end then recommends a full opening. Seeds 3 and 5, which stayed on format 146 at 88 ms before, now settle at the top format like the rest. The key-up end delivers 37 or
+            // 38 of 39 on every seed (29 to 38 before, 265 of 312 against 302 now); the bursts lost are the first ones, before the far end has measured it.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "the lead-in is tried longer while the far end still reads the long opening, before a full-band burst is lost");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
             run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176, "two steps: the one that made the bursts heard and one in hand");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format once the lead-in has grown, on every seed");
+            run.LeadTwoMs.Should().Be(176, "two steps over the default: the trial's");
             run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default: its bursts are heard");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
@@ -200,11 +202,118 @@ public class UnlikeRadioKeyUpTests
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the narrow receiver loses only the systematic burst and a widening probe: its band is learned and the sender stays in it");
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the band is learned at 4 kHz, the widest the cut leaves usable, and the widening rule may probe one band above");
             run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, 127 }, "on the 4 kHz band when it settles");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
+            // 19 December 2026, M0LTE.OfdmFm#133: the lead-in trial on the long opening, as in the case above: 37 or 38 of 39 on every seed (30 to 38 before), at the top format and 176 ms on every seed.
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
+            run.LeadTwoMs.Should().Be(176);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
+        }
+    }
+}
+
+/// <summary>
+/// A slow key-up on a weak path with no carrier indication: a handheld that loses the first 150 ms of each transmission, talking to a base that cannot see its carrier, where the control settles around
+/// 10 kbit/s (M0LTE.OfdmFm#133). Before, the lead-in grew only where this station recommended the neighbour 10 kbit/s or more, so on these paths it mostly stayed at 88 ms.
+/// </summary>
+public class UnlikeRadioWeakPathKeyUpTests
+{
+    [Fact]
+    public void A_Weak_Path_With_Nothing_Wrong_Grows_No_Lead_In()
+    {
+        UnlikeRadioTable.Gate();
+        foreach (UnlikeCase kind in new[] { UnlikeCase.WeakPath, UnlikeCase.WeakerPath })
+        {
+            foreach (UnlikeRun run in UnlikeRadioTable.Over_Seeds(kind))
+            {
+                run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "losses on a weak path come both ways, so they grow no lead-in");
+                run.LeadTwoMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0);
+                run.OneToTwo.Duplicates.Should().Be(0);
+                run.TwoToOne.Duplicates.Should().Be(0);
+            }
+        }
+    }
+
+    [Fact]
+    public void An_Uneven_Weak_Path_Grows_At_Most_One_Confirmed_Step()
+    {
+        UnlikeRadioTable.Gate();
+        foreach (UnlikeRun run in UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3kWeakerPath))
+        {
+            // 20 December 2026, M0LTE.OfdmFm#133 review: the narrow transmitter's full-opening bursts are lost whole now and then, which looks like a key-up until a growth is tried. On seeds 2 and 6 three such
+            // in a row came with nothing lost the other way, the lead-in grew, three full-opening bursts were then heard in a row, and the growth was confirmed at 176 ms; once confirmed, fewer answers were
+            // lost there than before (the rate had moved to a 3 kHz format), so the comparison keeps it. Delivered 31 and 24 of 39, against 29 and 30 on main. Without the confirmation and the path-loss
+            // counting the same seeds went on to 264 ms. The other six keep 88 ms, as on main.
+            run.LeadTwoMs.Should().BeOneOf(new[] { BurstRenderer.DefaultLeadSamples / 48.0, 176.0 }, "a growth is confirmed once, and lost answers after it are the path's");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the wide end's bursts are heard");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 15, "seed 6 delivers 24, against 30 on main");
+            run.OneToTwo.Duplicates.Should().Be(0);
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void Key_Ups_Longer_Than_A_Step_And_Its_Margin_Are_Learned()
+    {
+        UnlikeRadioTable.Gate();
+
+        // 20 December 2026, M0LTE.OfdmFm#133 second review: with no carrier sense at either end. Main learned 220 or 264 ms for the 220 ms key-up and delivered 132 of 312; here every seed reaches at least
+        // 220 ms and 207 are delivered (seed 2 learns 220 ms only late and delivers 6). For the 250 ms key-up main delivered 160; here the trial on the long opening steps from 176 to 220 ms while the far end
+        // reads it better, every seed settles on a full-band format, and 284 are delivered.
+        List<UnlikeRun> slow = UnlikeRadioTable.Over_Seeds(UnlikeCase.LostFirst220ms);
+        foreach (UnlikeRun run in slow)
+        {
+            run.LeadTwoMs.Should().BeGreaterThanOrEqualTo(220, "the lead-in covers the key-up");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0);
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+
+        slow.Sum(r => r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(200);
+
+        foreach (UnlikeRun run in UnlikeRadioTable.Over_Seeds(UnlikeCase.LostFirst250ms))
+        {
+            run.LeadTwoMs.Should().BeGreaterThanOrEqualTo(220, "the trial reaches the full opening");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 4);
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void A_Slow_Key_Up_On_A_Weak_Path_Grows_Its_Lead_In()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.LostFirst150msWeakPath);
+
+        foreach (UnlikeRun run in runs)
+        {
+            // 19 December 2026: before, the lead-in grew on three seeds of eight and the other five stayed at 88 ms on format 145 (4.5 kbit/s, the 3 kHz band's long opening). Now it grows on every seed,
+            // by the trial on the long opening or by lost answers, and the link runs at the 10 kbit/s the control does. The key-up end delivers 28 to 35 of 39 (28 to 38 before, 278 of 312 against 266 now; the
+            // control delivers 33 to 37 at 10 kbit/s): format 145 lost less than the faster formats the path then carries, at less than half the rate.
+            run.LeadTwoMs.Should().Be(176, "the key-up end learns the lead-in on every seed");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 11);
+            run.OneToTwo.Duplicates.Should().Be(0);
+            run.TwoToOne.Duplicates.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void A_Slow_Key_Up_On_A_Weaker_Path_Is_No_Longer_Silenced()
+    {
+        UnlikeRadioTable.Gate();
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.LostFirst150msWeakerPath);
+
+        foreach (UnlikeRun run in runs)
+        {
+            // 19 December 2026: before, the far end recommended format 109 (3.7 kbit/s, full opening), every burst lost its opening, the lead-in never grew below 10 kbit/s, and the key-up end delivered 2
+            // to 5 of 39 on every seed (23 of 312). Now it delivers 28 to 33 (247), against 34 to 38 for the control. 20 December 2026: 28 on seed 2, where it was 30, since a growth now waits for
+            // three full openings heard in a row before its margin step.
+            run.LeadTwoMs.Should().Be(176, "the lost answers grow the lead-in, whatever the rate");
+            run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 11, "the key-up end is heard once the lead-in has grown");
+            run.OneToTwo.Duplicates.Should().Be(0);
+            run.TwoToOne.Duplicates.Should().Be(0);
         }
     }
 }

@@ -139,8 +139,115 @@ public sealed class LinkNeighbour
     /// <summary>When the latest of <see cref="LeadMisses"/> was seen, samples: one more than 75 s later starts the run again.</summary>
     internal long LeadMissAt { get; set; }
 
-    /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
+    /// <summary>
+    /// The lead-in grew from lost answers and is not yet confirmed: the first sign that they heard a burst of this station's with a full opening adds the margin step. A sign that they heard one with a long
+    /// opening confirms nothing (<see cref="LeadHeardLong"/>).
+    /// </summary>
     internal bool LeadMarginOwed { get; set; }
+
+    /// <summary>The lead-in before the unconfirmed growth, samples, or -1.</summary>
+    internal int LeadGrowFrom { get; set; } = -1;
+
+    /// <summary>Since the unconfirmed growth they have heard this station only on bursts with a long opening, which a short lead-in does not stop.</summary>
+    internal bool LeadHeardLong { get; set; }
+
+    /// <summary>
+    /// While <see cref="LeadHeardLong"/>: the longest lead-in a key-up could still need, samples, given that a long opening was heard. A key-up longer than the lead-in by more than the long opening's
+    /// training cuts that opening too, so once the lead-in reaches this and full openings are still not heard, a short lead-in was not what lost them.
+    /// </summary>
+    internal int LeadHiddenUpTo { get; set; }
+
+    /// <summary>
+    /// Answers lost and answers heard at the lead-in in use, and at the lead-in a growth started from (kept for the comparison once the growth is confirmed). A growth whose confirmed lead-in loses
+    /// answers no less often than the old one did was the path's, not the key-up's.
+    /// </summary>
+    internal int LeadAnswersLost { get; set; }
+
+    internal int LeadAnswersHeard { get; set; }
+
+    internal int LeadBeforeLost { get; set; }
+
+    internal int LeadBeforeHeard { get; set; }
+
+    /// <summary>Signs in a row, since the unconfirmed growth and with no lost answer between, that they heard a burst of this station's with a full opening: three confirm it.</summary>
+    internal int LeadFullHeardRun { get; set; }
+
+    /// <summary>The confirmed lead-in is waiting to be compared with the one it grew from.</summary>
+    internal bool LeadJudgePending { get; set; }
+
+    /// <summary>
+    /// A lead-in, samples, shown to work: after a growth, a burst of this station's with a full opening was heard at it. A lost answer at it is the path's, not the key-up's. -1 for none. Kept, as the
+    /// lead-in is, through the ten-minute silence: it is a fact about the sending radio's key-up, and a lead-in that later changes no longer matches it.
+    /// </summary>
+    internal int LeadConfirmed { get; set; } = -1;
+
+    /// <summary>A lead-in, samples, from which lost answers no longer grow it, or -1: a growth from it was undone. Cleared at the ten-minute silence, so a later run of evidence can try again.</summary>
+    internal int LeadGrowBarred { get; set; } = -1;
+
+    /// <summary>
+    /// Data bursts from them whose header was read and whose payload failed, counted since the record was made and never reset: the lead-in's run of lost answers compares it before and after, so a failure
+    /// of theirs inside the run ends the run (M0LTE.OfdmFm#133).
+    /// </summary>
+    internal int FailedFromThem { get; set; }
+
+    /// <summary>The fates of their latest bursts here, for how often the path from them loses one: data bursts read, failed, or missed (a gap in their burst numbers while this station was not sending), and reports and queries to this station read.</summary>
+    internal LeadLossWindow LeadLossFromThem;
+
+    /// <summary>The fates of this station's latest data bursts to them, as their reports tell it: lost where they said the burst failed.</summary>
+    internal LeadLossWindow LeadLossToThem;
+
+    /// <summary>The value of <see cref="FailedFromThem"/> when the current run of <see cref="LeadMisses"/> began.</summary>
+    internal int LeadRunFailures { get; set; }
+
+    /// <summary>
+    /// Their reports in a row that recommended the same format with a long opening, each after another data burst of this station's at the lead-in in use, while this station recommends them a format with a
+    /// full opening; the format; and <see cref="LeadBurstsSent"/> at the last one counted. Three start a lead-in trial.
+    /// </summary>
+    internal int LeadLongOpenings { get; set; }
+
+    internal int LeadLongFormat { get; set; } = -1;
+
+    internal int LeadLongBursts { get; set; }
+
+    /// <summary>
+    /// The lead-in a trial started from, samples, while the trial runs, or -1 when none runs. A trial tries a longer lead-in for a few bursts; it is kept if they then recommend a faster format with a
+    /// full opening, and dropped otherwise (M0LTE.OfdmFm#133). Outlasts the ten-minute silence, as the lead-in does.
+    /// </summary>
+    internal int LeadProbeFrom { get; set; } = -1;
+
+    /// <summary>The fastest rate they have recommended to this station since the lead-in last changed, kbit/s: what a trial has to beat. Outlasts the ten-minute silence, as the lead-in does.</summary>
+    internal double LeadBestKbit { get; set; }
+
+    /// <summary>The fastest rate they had recommended at the lead-in the trial started from, kbit/s, put back if the trial gains nothing.</summary>
+    internal double LeadProbeBeforeKbit { get; set; }
+
+    /// <summary>
+    /// The trial's limit, samples: its starting lead-in and the training of the long opening that started it, the most a cut start that leaves that opening readable can be. And the fastest rate they had
+    /// recommended when the trial took its last step: a trial that has raised it since may step again, up to the limit.
+    /// </summary>
+    internal int LeadProbeLimit { get; set; }
+
+    internal double LeadProbeStepKbit { get; set; }
+
+    /// <summary>The fastest rate they have recommended since the trial began, kbit/s: a rise lets the trial go on.</summary>
+    internal double LeadProbeHighKbit { get; set; }
+
+    /// <summary>Reports in a row, each after another burst at the trial's lead-in, that recommended nothing faster than <see cref="LeadProbeHighKbit"/>: three end the trial. <see cref="LeadProbeBursts"/> is <see cref="LeadBurstsSent"/> at the last one counted.</summary>
+    internal int LeadProbeReports { get; set; }
+
+    internal int LeadProbeBursts { get; set; }
+
+    /// <summary>Reports in a row, each after another burst at the trial's lead-in, that recommended a full opening faster than anything at the old lead-in: three keep the trial's lead-in.</summary>
+    internal int LeadProbeWins { get; set; }
+
+    /// <summary>The lead-in the last trial started from, samples, or -1: a trial is made once from each lead-in, so it cannot repeat. Outlasts the ten-minute silence.</summary>
+    internal int LeadProbedFrom { get; set; } = -1;
+
+    /// <summary>They have recommended this station a format with a full opening since the lead-in last changed: the start of its bursts is not being lost, and no trial is made.</summary>
+    internal bool LeadFullSeen { get; set; }
+
+    /// <summary>They have sent a Lead item: they measure the lead this station gives them, so no trial is needed. Outlasts the ten-minute silence.</summary>
+    internal bool LeadMeasuredByThem { get; set; }
 
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
@@ -373,6 +480,29 @@ public sealed class LinkNeighbour
 
     internal void Reset()
     {
+        if (LeadProbeFrom >= 0)
+        {
+            // A lead-in trial cut short by the silence ends without a verdict: the lead-in goes back to where it started, and that lead-in is not tried again.
+            LeadSamples = LeadProbeFrom;
+            LeadProbeFrom = -1;
+            LeadBurstsSent = 0;
+        }
+
+        if (LeadMarginOwed && LeadGrowFrom >= 0)
+        {
+            // Likewise a growth from lost answers that nothing confirmed before the silence: it goes back.
+            LeadSamples = LeadGrowFrom;
+            LeadBurstsSent = 0;
+        }
+
+        LeadGrowFrom = -1;
+        LeadHeardLong = false;
+        LeadHiddenUpTo = 0;
+        LeadGrowBarred = -1;
+        LeadJudgePending = false;
+        LeadAnswersLost = 0;
+        LeadAnswersHeard = 0;
+
         db.AsSpan().Fill(double.NaN);
         Margin = LinkAdaptation.MarginStart;
         Recommended = null;
@@ -409,6 +539,13 @@ public sealed class LinkNeighbour
         LeadMisses = 0;
         LeadMissAt = 0;
         LeadMarginOwed = false;
+        LeadRunFailures = 0;
+        LeadLossFromThem.Clear();
+        LeadLossToThem.Clear();
+
+        LeadLongOpenings = 0;
+        LeadLongFormat = -1;
+        LeadLongBursts = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;

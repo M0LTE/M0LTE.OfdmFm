@@ -47,6 +47,27 @@ public enum UnlikeCase
 
     /// <summary>The first 150 ms lost at one end, with a carrier indication at both ends, 10 ms late.</summary>
     LostFirst150msWithCarrierIndication,
+
+    /// <summary>Two wide radios on a weak path: the control settles at 10 kbit/s, about what a weak mobile path gives (M0LTE.OfdmFm#133).</summary>
+    WeakPath,
+
+    /// <summary>The weak path with the first 150 ms lost at one end and no carrier indication: a slow-keying handheld to a base without carrier sense.</summary>
+    LostFirst150msWeakPath,
+
+    /// <summary>A weaker path still: the control settles at 8.8 kbit/s.</summary>
+    WeakerPath,
+
+    /// <summary>The weaker path with the first 150 ms lost at one end and no carrier indication.</summary>
+    LostFirst150msWeakerPath,
+
+    /// <summary>One transmitter's audio cut above 3 kHz on the weaker path: one direction loses more than the other, with no key-up fault (M0LTE.OfdmFm#133).</summary>
+    TransmitCut3kWeakerPath,
+
+    /// <summary>One station's first 220 ms of every transmission is lost, no carrier indication: a key-up longer than a growth and its margin.</summary>
+    LostFirst220ms,
+
+    /// <summary>One station's first 250 ms of every transmission is lost, no carrier indication.</summary>
+    LostFirst250ms,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -144,6 +165,20 @@ internal static class UnlikeRadioCase
     /// <summary>A radio deaf for 300 ms after it transmits, samples.</summary>
     public const int Deaf300msSamples = 14400;
 
+    /// <summary>The noise on the path in the weak-path cases, as the rig takes it: the control settles at 10 kbit/s (format 49) on every seed that settles.</summary>
+    public const double WeakPathNoise = 1.6;
+
+    /// <summary>The noise on the path in the weaker-path cases: the control settles at 8.8 kbit/s (format 116).</summary>
+    public const double WeakerPathNoise = 2.0;
+
+    /// <summary>The noise on the path for a case, as the rig takes it: the rig's own for every case but the weak paths.</summary>
+    public static double Noise(UnlikeCase kind) => kind switch
+    {
+        UnlikeCase.WeakPath or UnlikeCase.LostFirst150msWeakPath => WeakPathNoise,
+        UnlikeCase.WeakerPath or UnlikeCase.LostFirst150msWeakerPath or UnlikeCase.TransmitCut3kWeakerPath => WeakerPathNoise,
+        _ => 0.004,
+    };
+
     /// <summary>What a case does to the two stations' radios, before anything runs.</summary>
     public static void Configure(SimRig rig, UnlikeCase kind)
     {
@@ -172,6 +207,7 @@ internal static class UnlikeRadioCase
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
                 break;
             case UnlikeCase.TransmitCut3k:
+            case UnlikeCase.TransmitCut3kWeakerPath:
                 rig.Nodes[1].TransmitLowPassHz = Cut3k;
                 break;
             case UnlikeCase.TrialReadingWinchester:
@@ -199,6 +235,19 @@ internal static class UnlikeRadioCase
                 rig.Nodes[1].CarrierDelaySamples = CarrierIndicationSamples;
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
                 break;
+            case UnlikeCase.WeakPath:
+            case UnlikeCase.WeakerPath:
+                break;
+            case UnlikeCase.LostFirst150msWeakPath:
+            case UnlikeCase.LostFirst150msWeakerPath:
+                rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
+                break;
+            case UnlikeCase.LostFirst220ms:
+                rig.Nodes[1].KeyUpSamples = 220 * 48;
+                break;
+            case UnlikeCase.LostFirst250ms:
+                rig.Nodes[1].KeyUpSamples = 250 * 48;
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
@@ -206,7 +255,7 @@ internal static class UnlikeRadioCase
 
     public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds)
     {
-        var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
+        var rig = new SimRig(2, seed: seed, noise: Noise(kind), occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         Configure(rig, kind);
         if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")
         {
@@ -443,6 +492,13 @@ internal static class UnlikeRadioCase
         UnlikeCase.WinchesterOneEnd => "Winchester receive curve, one end",
         UnlikeCase.ControlWithCarrierIndication => "control, carrier indication",
         UnlikeCase.LostFirst150msWithCarrierIndication => "first 150 ms lost, one end, carrier indication",
+        UnlikeCase.WeakPath => "weak path, control",
+        UnlikeCase.LostFirst150msWeakPath => "weak path, first 150 ms lost, one end",
+        UnlikeCase.WeakerPath => "weaker path, control",
+        UnlikeCase.LostFirst150msWeakerPath => "weaker path, first 150 ms lost, one end",
+        UnlikeCase.TransmitCut3kWeakerPath => "weaker path, transmit cut at 3 kHz, far end wide",
+        UnlikeCase.LostFirst220ms => "first 220 ms lost, one end",
+        UnlikeCase.LostFirst250ms => "first 250 ms lost, one end",
         _ => kind.ToString(),
     };
 }

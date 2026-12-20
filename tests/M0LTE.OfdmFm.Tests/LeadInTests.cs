@@ -35,10 +35,10 @@ public class LeadInTests
     [Fact]
     public void Two_Hours_Of_Ordinary_Loss_Do_Not_Grow_The_Lead_In()
     {
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: two hours of simulated traffic over heavy impulses and a hidden station, four seeds each");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: two hours of simulated traffic over heavy impulses and a hidden station, eight seeds each");
 
         string[] ids = ["impulses-heavy", "hidden-impulses"];
-        var jobs = ids.SelectMany(id => Enumerable.Range(1, 4).Select(seed => (Id: id, Seed: seed))).ToList();
+        var jobs = ids.SelectMany(id => Enumerable.Range(1, 8).Select(seed => (Id: id, Seed: seed))).ToList();
         var found = new ConcurrentBag<string>();
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 8 }, job =>
         {
@@ -58,7 +58,9 @@ public class LeadInTests
                 }
 
                 int lengthened = rig.Stations.Sum(s => s.LeadsLengthened);
-                found.Add(string.Create(CultureInfo.InvariantCulture, $"LEADLONG {job.Id} seed {job.Seed} lengthened {lengthened} grown {grown}"));
+                int trials = rig.Stations.Sum(s => s.LeadTrials);
+                int kept = rig.Stations.Sum(s => s.LeadTrialsKept);
+                found.Add(string.Create(CultureInfo.InvariantCulture, $"LEADLONG {job.Id} seed {job.Seed} trials {trials} lengthened {lengthened} kept {kept} grown {grown}"));
             });
         });
 
@@ -67,6 +69,9 @@ public class LeadInTests
             Hostile.Say(line);
         }
 
-        found.Should().OnlyContain(l => l.EndsWith(" lengthened 0 grown 0", StringComparison.Ordinal), "ordinary loss, however heavy, never comes three times running without the neighbour showing it heard this station");
+        // 19 December 2026, M0LTE.OfdmFm#133: lost answers now count whatever the rate; the run ends on a failed or missed burst of the neighbour's or a failed report from it, and is longer where either
+        // direction has been losing more than the margin settles at. With only the first of those, three of the first eight runs grew a lead-in. Over the sixteen runs (eight seeds each since the review)
+        // none grows one; the trial on a long opening runs three times and is never kept.
+        found.Should().OnlyContain(l => l.EndsWith(" lengthened 0 kept 0 grown 0", StringComparison.Ordinal), "ordinary loss, however heavy, comes both ways, and a longer lead-in does not make the neighbour read a full opening");
     }
 }

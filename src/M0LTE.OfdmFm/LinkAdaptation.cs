@@ -103,20 +103,34 @@ public sealed class LinkNeighbour
     /// <summary>The recommendation they were last sent, in a prelude or a report.</summary>
     public int? Told { get; internal set; }
 
-    /// <summary>After a failure: nothing faster than this until two bursts running decode, and more after a repeat failure at the same quality (<see cref="LinkAdaptation.CapWait"/>).</summary>
+    /// <summary>After a failure: nothing faster than this until two bursts running decode.</summary>
     public int? Cap { get; internal set; }
 
     /// <summary>Bursts decoded running.</summary>
     public int Good { get; internal set; }
 
-    /// <summary>Failures put down to a format too ambitious at a rate never decoded from them, the first and each after it with the path measuring no clearly better than at the one before: 0 when none is held. Sets how many decoded bursts the cap waits for (#135).</summary>
+    /// <summary>Failures put down to a format too ambitious at a rate that has not worked from them, the first and each after it with the path measuring no clearly better than at the one before: 0 when none is held (#135).</summary>
     internal int FailedRepeats { get; set; }
+
+    /// <summary>
+    /// While a rate that has not worked is held back: nothing faster than this, apart from the cap, until <see cref="LinkAdaptation.RepeatWait"/> bursts have decoded since its latest failure, or two have
+    /// with the path measuring <see cref="LinkAdaptation.DropDb"/> better than when it was chosen (#135). Null when none is held.
+    /// </summary>
+    internal int? Hold { get; set; }
+
+    /// <summary>Bursts decoded since the failure that set or renewed <see cref="Hold"/>.</summary>
+    internal int HoldGood { get; set; }
+
+    /// <summary>What the recommendation may not exceed: the slower of the cap and the hold, or null.</summary>
+    internal int? Ceiling => Cap is int c && Hold is int h ? (StandardFormats.Rate(h) < StandardFormats.Rate(c) ? h : c) : Cap ?? Hold;
 
     /// <summary>The estimate's mean, dB, when the latest of those formats was chosen, before its failure moved it: two bursts lift the cap, and a further failure is not a repeat, once the path measures <see cref="LinkAdaptation.DropDb"/> better (#135). NaN when none is held.</summary>
     internal double FailedLevelDb { get; set; }
 
-    /// <summary>The fastest rate decoded from them since the record began, kbit/s, or 0: a format at or under it has been shown to work, and its failure waits only the usual two bursts (#135).</summary>
-    internal double FastestDecodedKbit { get; set; }
+    /// <summary>Bursts from them that decoded, and that failed with nothing put down to another signal, at each format since the record began: a rate that has decoded at least as often as it failed has worked, and its failure waits only the usual two bursts (#135).</summary>
+    internal readonly int[] DecodedCount = new int[StandardFormats.Count];
+
+    internal readonly int[] FailedCount = new int[StandardFormats.Count];
 
     /// <summary>When each format last decoded from them, seconds, or -infinity: the cap after a failure is the fastest rate under it that decoded in the last <see cref="LinkAdaptation.FreshSeconds"/>, in whatever band (#135).</summary>
     internal readonly double[] DecodedAt = new double[StandardFormats.Count];
@@ -400,7 +414,10 @@ public sealed class LinkNeighbour
         Good = 0;
         FailedRepeats = 0;
         FailedLevelDb = double.NaN;
-        FastestDecodedKbit = 0.0;
+        Hold = null;
+        HoldGood = 0;
+        Array.Clear(DecodedCount);
+        Array.Clear(FailedCount);
         Array.Fill(DecodedAt, double.NegativeInfinity);
         Measures = 0;
         MeasuredAt = null;
@@ -531,14 +548,11 @@ public sealed class LinkAdaptation
     internal const int NotHeldRunMax = 2;
 
     /// <summary>
-    /// Decoded bursts the cap waits for after a format fails as too ambitious at a rate never decoded from that station: 64. The margin is set to settle at one failure in fifty bursts; a rate that
-    /// has never worked on the path and has just failed at a measured quality is tried again at that quality no sooner than the power of two at or above fifty (#135). On the bench of 19 December 2026
+    /// Decoded bursts a rate is held back for after it fails as too ambitious without having worked from that station: 64. The margin is set to settle at one failure in fifty bursts; a rate
+    /// that fails more than half the time is not doing that, and once it has failed at a measured quality it is tried again at that quality no sooner than the power of two at or above fifty (#135). On the bench of 19 December 2026
     /// the weaker direction's 9.8 kbit/s was tried again some thirty bursts after failing, and lost 26 of 31.
     /// </summary>
     internal const int RepeatWait = 64;
-
-    /// <summary>Decoded bursts the cap waits for: 2, as it always has, or <see cref="RepeatWait"/> while a format that never worked is held back (#135).</summary>
-    internal static int CapWait(int repeats) => repeats <= 0 ? 2 : RepeatWait;
 
     /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
     internal const int StartHitAfter = 5;
@@ -844,6 +858,27 @@ public sealed class LinkAdaptation
         return seen > 0 ? sum / seen : 0.0;
     }
 
+    /// <summary>
+    /// Whether the rate of <paramref name="format"/> has worked from the neighbour: since the record began, bursts at that rate, in any band, decoded at least as often as they failed. A rate that fails
+    /// more than half the time is plainly not beating the one failure in fifty the margin settles at, so no figure is tuned here (#135).
+    /// </summary>
+    private static bool HasWorked(LinkNeighbour nb, int format)
+    {
+        long rate = StandardFormats.RateInThousandths(format);
+        int decoded = 0;
+        int failed = 0;
+        for (int n = 0; n < StandardFormats.Count; n++)
+        {
+            if (StandardFormats.RateInThousandths(n) == rate)
+            {
+                decoded += nb.DecodedCount[n];
+                failed += nb.FailedCount[n];
+            }
+        }
+
+        return decoded > 0 && decoded >= failed;
+    }
+
     /// <summary>The fastest format slower than <paramref name="failed"/> that decoded from the neighbour in the last <see cref="FreshSeconds"/>, in any band, or null when none did (#135).</summary>
     private static int? FastestRecentlyDecodedUnder(LinkNeighbour nb, int failed, double now)
     {
@@ -991,14 +1026,19 @@ public sealed class LinkAdaptation
             nb.Good++;
             nb.LastDecodedFormat = heardFormat;
             nb.LastDecodedAt = now;
-            nb.FastestDecodedKbit = Math.Max(nb.FastestDecodedKbit, StandardFormats.Rate(heardFormat));
+            nb.DecodedCount[heardFormat]++;
             nb.DecodedAt[heardFormat] = now;
-            int wait = CapWait(nb.FailedRepeats);
-
-            // a format that never worked keeps the cap longer, until the path measures clearly better (#135)
-            if (nb.Good >= 2 && (nb.Good >= wait || MeanOfDb(nb.Estimate) >= nb.FailedLevelDb + DropDb))
+            if (nb.Good >= 2)
             {
                 nb.Cap = null;
+            }
+
+            // a rate that has not worked stays held back until the path measures clearly better, or for the wait (#135)
+            if (nb.Hold is not null && (++nb.HoldGood >= RepeatWait || (nb.HoldGood >= 2 && MeanOfDb(nb.Estimate) >= nb.FailedLevelDb + DropDb)))
+            {
+                nb.Hold = null;
+                nb.FailedRepeats = 0;
+                nb.FailedLevelDb = double.NaN;
             }
 
             if (capability is not null)
@@ -1014,6 +1054,10 @@ public sealed class LinkAdaptation
         else
         {
             nb.DecodedRun = 0;
+            if (!hit)
+            {
+                nb.FailedCount[heardFormat]++;
+            }
 
             if (mine && loss is LossClass.HitAtStart)
             {
@@ -1024,15 +1068,23 @@ public sealed class LinkAdaptation
         if (penalise)
         {
             nb.Good = 0;
-            if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb) && StandardFormats.Rate(heardFormat) > nb.FastestDecodedKbit)
+            // the station's path caps at the fastest rate under the failure that decoded lately, in whatever band; the public HeardData keeps one rung slower in the failed format's band
+            int down = classified ? FastestRecentlyDecodedUnder(nb, heardFormat, now) ?? StandardFormats.Slower(heardFormat, 1) : StandardFormats.Slower(heardFormat, 1);
+            if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb) && !HasWorked(nb, heardFormat))
             {
-                // a rate that has never worked here: a repeat at a quality no clearly better than the last keeps the hold
-                nb.FailedRepeats = nb.FailedRepeats > 0 && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
+                // a rate that has not worked here is held back, and a repeat renews the hold; a failure at a rate that has worked leaves a hold as it is
+                nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
                 nb.FailedLevelDb = chosenAtDb;
+                nb.HoldGood = 0;
+                if (nb.Hold is not int held || StandardFormats.Rate(down) < StandardFormats.Rate(held))
+                {
+                    nb.Hold = down;
+                }
             }
-            else
+            else if (!classified || loss is LossClass.WeakerPath)
             {
-                // a rate that has worked, a weaker path, nothing measured yet, or the public HeardData: the usual two bursts
+                // a weaker path is a level change, not the rate's fault, and the public HeardData holds nothing back
+                nb.Hold = null;
                 nb.FailedRepeats = 0;
                 nb.FailedLevelDb = double.NaN;
             }
@@ -1042,8 +1094,6 @@ public sealed class LinkAdaptation
                 nb.Margin = Math.Min(MarginMax, nb.Margin + MarginUp);
             }
 
-            // the station's path caps at the fastest rate under the failure that decoded lately, in whatever band; the public HeardData keeps one rung slower in the failed format's band
-            int down = classified ? FastestRecentlyDecodedUnder(nb, heardFormat, now) ?? StandardFormats.Slower(heardFormat, 1) : StandardFormats.Slower(heardFormat, 1);
             if (nb.Cap is not int cap || StandardFormats.Rate(down) < StandardFormats.Rate(cap))
             {
                 nb.Cap = down;
@@ -2162,7 +2212,7 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Cap, nb.BandTop, nb.TransmitLimits);
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, nb.BandTop, nb.TransmitLimits);
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

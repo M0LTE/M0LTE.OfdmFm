@@ -461,7 +461,7 @@ public sealed partial class Station
 
         if (WantsDetail() && nb.Measures != before.Measures && nb.Recommended is int recommended)
         {
-            Detail(TraceText.Measured(StationName(sender), signalDb, MeanEstimateDb(nb), nb.Margin, StandardFormats.Rate(recommended), recommended, nb.Measures, !decoded, nb.Pending, nb.Cap));
+            Detail(TraceText.Measured(StationName(sender), signalDb, MeanEstimateDb(nb), nb.Margin, StandardFormats.Rate(recommended), recommended, nb.Measures, !decoded, nb.Pending, nb.Ceiling));
         }
 
         if (nb.Recommended is int now && now != before.Recommended && WantsFlow())

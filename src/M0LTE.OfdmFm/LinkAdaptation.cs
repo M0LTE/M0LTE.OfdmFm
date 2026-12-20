@@ -884,7 +884,7 @@ public sealed class LinkAdaptation
             if (StandardFormats.RateInThousandths(n) == rate)
             {
                 nb.DecodedCount[n] /= 2;
-                nb.FailedCount[n] /= 2;
+                nb.FailedCount[n] = (nb.FailedCount[n] + 1) / 2; // rounded up, so halving never turns a rate that has not worked into one that has
             }
         }
     }
@@ -1125,9 +1125,11 @@ public sealed class LinkAdaptation
                 && (FastestWorked(nb, double.PositiveInfinity) is not int worked || StandardFormats.Rate(heardFormat) > StandardFormats.Rate(worked)))
             {
                 // a rate that has not worked here, faster than every rate that has, is held back, and a repeat renews the hold; a failure at a rate that has worked, or at one slower than a rate
-                // that has, leaves a hold as it is. The hold is at the fastest rate under the failure that decoded lately or, with none, the fastest under it that has worked, whatever the spacing
-                // of the traffic; with neither, one rung slower.
-                int hold = FastestRecentlyDecodedUnder(nb, heardFormat, now) ?? FastestWorked(nb, StandardFormats.Rate(heardFormat)) ?? StandardFormats.Slower(heardFormat, 1);
+                // that has, leaves a hold as it is. The hold is at the slower of the fastest rate under the failure that decoded lately and the fastest under it that has worked, so one lucky
+                // decode just under the failure makes no hold that keeps nothing out; with only one of them, that one, and with neither, one rung slower.
+                int? recent = FastestRecentlyDecodedUnder(nb, heardFormat, now);
+                int? worked2 = FastestWorked(nb, StandardFormats.Rate(heardFormat));
+                int hold = recent is int r && worked2 is int w ? (StandardFormats.Rate(r) <= StandardFormats.Rate(w) ? r : w) : recent ?? worked2 ?? StandardFormats.Slower(heardFormat, 1);
                 nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
                 nb.FailedLevelDb = chosenAtDb;
                 nb.HoldGood = 0;

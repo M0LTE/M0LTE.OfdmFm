@@ -140,6 +140,55 @@ public class FailedFormatRetryTests
     }
 
     [Fact]
+    public void Halving_Rounds_The_Failures_Up_So_A_Rate_That_Has_Not_Worked_Stays_So()
+    {
+        // 32 decoded and 33 failed pass 64 and halve to 16 and 17, not 16 and 16: still not worked.
+        var station = new LinkAdaptation(1);
+        double[] good = Flat(50);
+        double t = Settle(station, good);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        int fast = nb!.Recommended!.Value;
+        for (int i = 0; i < 32; i++)
+        {
+            station.HeardDataClassified(Sender, 1, fast, true, good, t += 1, LinkAdaptation.Footing(fast), false, null, null, LossClass.Decoded);
+        }
+
+        for (int i = 0; i < 32; i++)
+        {
+            station.HeardDataClassified(Sender, 1, fast, false, good, t += 1, LinkAdaptation.Footing(fast, opening: true), false, null, null, LossClass.TooAmbitious);
+        }
+
+        nb.Hold.Should().BeNull("32 decoded and 32 failed: it has worked");
+        station.HeardDataClassified(Sender, 1, fast, false, good, t += 1, LinkAdaptation.Footing(fast, opening: true), false, null, null, LossClass.TooAmbitious);
+        nb.DecodedCount[fast].Should().Be(16);
+        nb.FailedCount[fast].Should().Be(17);
+        nb.Hold.Should().NotBeNull("32 decoded and 33 failed, halved to 16 and 17: it has not");
+    }
+
+    [Fact]
+    public void One_Lucky_Decode_Just_Under_The_Failure_Does_Not_Set_The_Hold()
+    {
+        // 8.77 kbit/s has worked; the rate just under 9.8 decoded once and failed twice (weaker-path failures, which hold nothing), the once in the last 30 s. The hold after 9.8 fails is the slower, 8.77, which keeps 9.73 out too.
+        int r98 = FailedFormatRetryBenchReplayTests.FormatOf("9.8");
+        int r877 = FailedFormatRetryBenchReplayTests.FormatOf("8.77");
+        int lucky = Enumerable.Range(0, StandardFormats.Count).Where(n => StandardFormats.Rate(n) < StandardFormats.Rate(r98) && StandardFormats.Rate(n) > StandardFormats.Rate(r877)).OrderByDescending(StandardFormats.Rate).First();
+        double[] q = Flat(12);
+        var station = new LinkAdaptation(1);
+        double t = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardDataClassified(Sender, 1, r877, true, q, t += 3, LinkAdaptation.Footing(r877), false, null, null, LossClass.Decoded);
+        }
+
+        station.HeardDataClassified(Sender, 1, lucky, false, default, t += 3, null, false, null, null, LossClass.WeakerPath);
+        station.HeardDataClassified(Sender, 1, lucky, false, default, t += 3, null, false, null, null, LossClass.WeakerPath);
+        station.HeardDataClassified(Sender, 1, lucky, true, q, t += 3, LinkAdaptation.Footing(lucky), false, null, null, LossClass.Decoded);
+        station.HeardDataClassified(Sender, 1, r98, false, default, t += 3, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Hold.Should().Be(r877);
+    }
+
+    [Fact]
     public void A_Slow_Rate_That_Never_Worked_Does_Not_Hold_Back_A_Faster_One_That_Has()
     {
         var station = new LinkAdaptation(1);

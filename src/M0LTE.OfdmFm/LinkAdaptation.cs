@@ -1135,7 +1135,8 @@ public sealed class LinkAdaptation
                 // A data rate that has not worked here, faster than every one that has, is held back, and a repeat renews the hold. The hold only keeps the failed rate out: it is at the faster of
                 // one rung slower in the failed format's band and the fastest data rate under the failure that has worked, so it never sits under the cap, and the estimate and the margin choose
                 // underneath as usual. With no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of 20 December 2026). A failure at a rate that has
-                // worked, or at one slower than a rate that has, leaves a hold as it is.
+                // worked, or at one slower than a rate that has, leaves a hold as it is. The cost is deliberate: a fresh link whose estimate flatters the path pays one failure per rung between
+                // that estimate and the working rate (five on the bench of 20 December 2026). Do not let the hold sit lower to save them; that is what pinned a fresh link at 0.25 kbit/s.
                 int rungUnder = StandardFormats.Slower(heardFormat, 1);
                 int hold = StandardFormats.Rate(workedUnder) > StandardFormats.Rate(rungUnder) ? workedUnder : rungUnder;
                 nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;

@@ -151,10 +151,37 @@ public sealed class LinkNeighbour
     /// <summary>Since the unconfirmed growth they have heard this station only on bursts with a long opening, which a short lead-in does not stop.</summary>
     internal bool LeadHeardLong { get; set; }
 
-    /// <summary>A lead-in, samples, shown to work: after a growth, a burst of this station's with a full opening was heard at it. A lost answer at it is the path's, not the key-up's. -1 for none.</summary>
+    /// <summary>
+    /// While <see cref="LeadHeardLong"/>: the longest lead-in a key-up could still need, samples, given that a long opening was heard. A key-up longer than the lead-in by more than the long opening's
+    /// training cuts that opening too, so once the lead-in reaches this and full openings are still not heard, a short lead-in was not what lost them.
+    /// </summary>
+    internal int LeadHiddenUpTo { get; set; }
+
+    /// <summary>
+    /// Answers lost and answers heard at the lead-in in use, and at the lead-in a growth started from (kept for the comparison once the growth is confirmed). A growth whose confirmed lead-in loses
+    /// answers no less often than the old one did was the path's, not the key-up's.
+    /// </summary>
+    internal int LeadAnswersLost { get; set; }
+
+    internal int LeadAnswersHeard { get; set; }
+
+    internal int LeadBeforeLost { get; set; }
+
+    internal int LeadBeforeHeard { get; set; }
+
+    /// <summary>Signs in a row, since the unconfirmed growth and with no lost answer between, that they heard a burst of this station's with a full opening: three confirm it.</summary>
+    internal int LeadFullHeardRun { get; set; }
+
+    /// <summary>The confirmed lead-in is waiting to be compared with the one it grew from.</summary>
+    internal bool LeadJudgePending { get; set; }
+
+    /// <summary>
+    /// A lead-in, samples, shown to work: after a growth, a burst of this station's with a full opening was heard at it. A lost answer at it is the path's, not the key-up's. -1 for none. Kept, as the
+    /// lead-in is, through the ten-minute silence: it is a fact about the sending radio's key-up, and a lead-in that later changes no longer matches it.
+    /// </summary>
     internal int LeadConfirmed { get; set; } = -1;
 
-    /// <summary>A lead-in, samples, from which lost answers no longer grow it, or -1: a growth from it was undone because it did not make full openings heard.</summary>
+    /// <summary>A lead-in, samples, from which lost answers no longer grow it, or -1: a growth from it was undone. Cleared at the ten-minute silence, so a later run of evidence can try again.</summary>
     internal int LeadGrowBarred { get; set; } = -1;
 
     /// <summary>
@@ -193,6 +220,14 @@ public sealed class LinkNeighbour
 
     /// <summary>The fastest rate they had recommended at the lead-in the trial started from, kbit/s, put back if the trial gains nothing.</summary>
     internal double LeadProbeBeforeKbit { get; set; }
+
+    /// <summary>
+    /// The trial's limit, samples: its starting lead-in and the training of the long opening that started it, the most a cut start that leaves that opening readable can be. And the fastest rate they had
+    /// recommended when the trial took its last step: a trial that has raised it since may step again, up to the limit.
+    /// </summary>
+    internal int LeadProbeLimit { get; set; }
+
+    internal double LeadProbeStepKbit { get; set; }
 
     /// <summary>The fastest rate they have recommended since the trial began, kbit/s: a rise lets the trial go on.</summary>
     internal double LeadProbeHighKbit { get; set; }
@@ -445,6 +480,29 @@ public sealed class LinkNeighbour
 
     internal void Reset()
     {
+        if (LeadProbeFrom >= 0)
+        {
+            // A lead-in trial cut short by the silence ends without a verdict: the lead-in goes back to where it started, and that lead-in is not tried again.
+            LeadSamples = LeadProbeFrom;
+            LeadProbeFrom = -1;
+            LeadBurstsSent = 0;
+        }
+
+        if (LeadMarginOwed && LeadGrowFrom >= 0)
+        {
+            // Likewise a growth from lost answers that nothing confirmed before the silence: it goes back.
+            LeadSamples = LeadGrowFrom;
+            LeadBurstsSent = 0;
+        }
+
+        LeadGrowFrom = -1;
+        LeadHeardLong = false;
+        LeadHiddenUpTo = 0;
+        LeadGrowBarred = -1;
+        LeadJudgePending = false;
+        LeadAnswersLost = 0;
+        LeadAnswersHeard = 0;
+
         db.AsSpan().Fill(double.NaN);
         Margin = LinkAdaptation.MarginStart;
         Recommended = null;
@@ -484,13 +542,6 @@ public sealed class LinkNeighbour
         LeadRunFailures = 0;
         LeadLossFromThem.Clear();
         LeadLossToThem.Clear();
-        if (LeadProbeFrom >= 0)
-        {
-            // A lead-in trial cut short by the silence ends without a verdict: the lead-in goes back to where it started, and that lead-in is not tried again.
-            LeadSamples = LeadProbeFrom;
-            LeadProbeFrom = -1;
-            LeadBurstsSent = 0;
-        }
 
         LeadLongOpenings = 0;
         LeadLongFormat = -1;

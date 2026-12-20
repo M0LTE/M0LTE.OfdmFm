@@ -62,6 +62,12 @@ public enum UnlikeCase
 
     /// <summary>One transmitter's audio cut above 3 kHz on the weaker path: one direction loses more than the other, with no key-up fault (M0LTE.OfdmFm#133).</summary>
     TransmitCut3kWeakerPath,
+
+    /// <summary>One station's first 220 ms of every transmission is lost, no carrier indication: a key-up longer than a growth and its margin.</summary>
+    LostFirst220ms,
+
+    /// <summary>One station's first 250 ms of every transmission is lost, no carrier indication.</summary>
+    LostFirst250ms,
 }
 
 /// <summary>What one direction of one run did.</summary>
@@ -235,6 +241,12 @@ internal static class UnlikeRadioCase
             case UnlikeCase.LostFirst150msWeakPath:
             case UnlikeCase.LostFirst150msWeakerPath:
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
+                break;
+            case UnlikeCase.LostFirst220ms:
+                rig.Nodes[1].KeyUpSamples = 220 * 48;
+                break;
+            case UnlikeCase.LostFirst250ms:
+                rig.Nodes[1].KeyUpSamples = 250 * 48;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -485,6 +497,8 @@ internal static class UnlikeRadioCase
         UnlikeCase.WeakerPath => "weaker path, control",
         UnlikeCase.LostFirst150msWeakerPath => "weaker path, first 150 ms lost, one end",
         UnlikeCase.TransmitCut3kWeakerPath => "weaker path, transmit cut at 3 kHz, far end wide",
+        UnlikeCase.LostFirst220ms => "first 220 ms lost, one end",
+        UnlikeCase.LostFirst250ms => "first 250 ms lost, one end",
         _ => kind.ToString(),
     };
 }

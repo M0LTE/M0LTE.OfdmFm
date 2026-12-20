@@ -123,12 +123,20 @@ public class LeadInRuleTests
     /// <summary>The neighbour shows it heard this station's latest burst, which opened on the full band or on a long opening.</summary>
     private static void HeardAfter(Station a, bool fullOpening)
     {
-        a.NoteSentForLead(Peer, 1, fullOpening);
+        a.NoteSentForLead(Peer, 1, fullOpening ? FormatOpening.Full : FormatOpening.UpTo3000Hz);
         a.NoteHeardByForLead(Peer);
     }
 
+    private static void HeardTimes(Station a, int times, bool fullOpening)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            HeardAfter(a, fullOpening);
+        }
+    }
+
     [Fact]
-    public void A_Growth_Heard_Only_On_Long_Openings_And_Then_Lost_Again_Is_Undone()
+    public void A_Growth_Heard_Only_On_Long_Openings_Grows_Until_Past_What_They_Hide_And_Is_Then_Undone()
     {
         (Station a, LinkNeighbour nb) = Fresh();
         Fill(ref nb.LeadLossFromThem, LeadLossWindow.Size, 0);
@@ -136,25 +144,66 @@ public class LeadInRuleTests
         a.LeadFor(Peer).Should().Be(Default + Station.LeadStepSamples);
         HeardAfter(a, fullOpening: false);
         a.LeadFor(Peer).Should().Be(Default + Station.LeadStepSamples, "a long opening survives a cut start, so being heard on one confirms nothing");
+
+        // The 3 kHz opening's three training symbols hide a key-up up to 132 ms longer than the lead-in it was heard at, 132 ms: the lead-in may grow to 264 ms.
         LoseAnswers(a, 3);
-        a.LeadFor(Peer).Should().Be(Default, "the longer lead-in made no full opening heard");
+        a.LeadFor(Peer).Should().Be(Default + (2 * Station.LeadStepSamples), "a key-up longer than one step may still hide behind the long opening");
+        LoseAnswers(a, 3);
+        LoseAnswers(a, 3);
+        a.LeadFor(Peer).Should().Be(Default + (4 * Station.LeadStepSamples));
+        a.LeadGrowthsUndone.Should().Be(0);
+        LoseAnswers(a, 3);
+        a.LeadFor(Peer).Should().Be(Default, "past what the long opening could hide, and still no full opening heard: a short lead-in was not what lost them");
         a.LeadGrowthsUndone.Should().Be(1);
         LoseAnswers(a, 6);
         a.LeadFor(Peer).Should().Be(Default, "lost answers no longer grow it from there");
+        nb.Reset();
+        nb.LeadGrowBarred.Should().Be(-1, "until the ten-minute silence");
     }
 
     [Fact]
-    public void A_Growth_Confirmed_On_A_Full_Opening_Counts_Later_Lost_Answers_As_The_Paths()
+    public void One_Full_Opening_Heard_Does_Not_Confirm_A_Growth_And_Three_Do()
+    {
+        (Station a, _) = Fresh();
+        a.Adaptation.NeighbourAt(Peer, a.Seconds).LeadLossFromThem.Add(lost: false);
+        LoseAnswers(a, 3);
+        HeardTimes(a, 2, fullOpening: true);
+        a.LeadFor(Peer).Should().Be(Default + Station.LeadStepSamples, "full openings that get through now and then prove little");
+        HeardAfter(a, fullOpening: true);
+        a.LeadFor(Peer).Should().Be(Default + (2 * Station.LeadStepSamples), "three in a row confirm it, with the margin step");
+    }
+
+    [Fact]
+    public void A_Confirmed_Growth_That_Loses_Answers_As_Often_As_Before_Is_Undone_Once()
+    {
+        (Station a, LinkNeighbour nb) = Fresh();
+        Fill(ref nb.LeadLossFromThem, LeadLossWindow.Size, 0);
+        HeardTimes(a, 3, fullOpening: true);
+        LoseAnswers(a, 3);
+        HeardTimes(a, 3, fullOpening: true);
+        a.LeadFor(Peer).Should().Be(Default + (2 * Station.LeadStepSamples), "confirmed");
+        HeardTimes(a, 3, fullOpening: true);
+        LoseAnswers(a, 3);
+        a.LeadFor(Peer).Should().Be(Default, "half the answers lost at the confirmed lead-in, as at the old one: the step was the path's");
+        a.LeadGrowthsUndone.Should().Be(1);
+        HeardTimes(a, 3, fullOpening: true);
+        LoseAnswers(a, 3);
+        a.LeadFor(Peer).Should().Be(Default, "and not made again from there until the silence");
+    }
+
+    [Fact]
+    public void A_Confirmed_Growth_That_Loses_Fewer_Answers_Is_Kept_And_Later_Losses_Are_The_Paths()
     {
         (Station a, LinkNeighbour nb) = Fresh();
         Fill(ref nb.LeadLossFromThem, LeadLossWindow.Size, 0);
         LoseAnswers(a, 3);
-        HeardAfter(a, fullOpening: true);
+        HeardTimes(a, 3, fullOpening: true);
         int confirmed = Default + (2 * Station.LeadStepSamples);
-        a.LeadFor(Peer).Should().Be(confirmed, "the growth and its margin step");
+        HeardTimes(a, 3, fullOpening: true);
+        a.LeadFor(Peer).Should().Be(confirmed, "none lost since, against all three before");
         LoseAnswers(a, 3);
         a.LeadFor(Peer).Should().Be(confirmed, "at a lead-in shown to work the lost answers are the path's, and each makes the run needed longer");
-        nb.LeadLossToThem.Lost.Should().Be(3);
+        nb.LeadLossToThem.Lost.Should().Be(3, "each lost lone answer counted once");
     }
 
     [Fact]
@@ -165,6 +214,34 @@ public class LeadInRuleTests
         LoseAnswers(a, 3);
         LoseAnswers(a, 3);
         a.LeadFor(Peer).Should().Be(Default + (2 * Station.LeadStepSamples), "a key-up longer than one step loses everything still, so the lead-in grows again");
+    }
+
+    [Fact]
+    public void An_Unconfirmed_Growth_Goes_Back_At_The_Silence()
+    {
+        (Station a, LinkNeighbour nb) = Fresh();
+        Fill(ref nb.LeadLossFromThem, LeadLossWindow.Size, 0);
+        LoseAnswers(a, 3);
+        a.LeadFor(Peer).Should().Be(Default + Station.LeadStepSamples);
+        nb.Reset();
+        nb.LeadSamples.Should().Be(Default, "nothing confirmed it");
+        nb.LeadMarginOwed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_Data_Burst_Lost_At_A_Confirmed_Lead_In_Counts_Once()
+    {
+        (Station a, LinkNeighbour nb) = Fresh();
+        Fill(ref nb.LeadLossFromThem, LeadLossWindow.Size, 0);
+        LoseAnswers(a, 3);
+        HeardTimes(a, 6, fullOpening: true);
+        a.NoteLeadBurstSent(Peer);
+        a.NoteAskForLead(Peer, 48000);
+        a.NoteSentForLead(Peer, 52800, FormatOpening.Full, data: true);
+        long query = 52800 + ChannelAccess.DetectionLatency + 48000 + 1;
+        a.NoteQueryForLead(Peer, query, query + 4800);
+        nb.LeadLossToThem.Count.Should().Be(1);
+        nb.LeadLossToThem.Lost.Should().Be(1, "the data burst counted as sent is marked lost, not counted again");
     }
 
     /// <summary>A report from the neighbour after another data burst of this station's.</summary>
@@ -233,6 +310,27 @@ public class LeadInRuleTests
         Report(a, FullOpening);
         Report(a, FullOpening);
         a.LeadTrialsKept.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_Trial_That_Improves_The_Reading_Steps_On_Up_To_What_The_Long_Opening_Hides()
+    {
+        (Station a, _) = Fresh();
+        StartTrial(a);
+        a.LeadFor(Peer).Should().Be(Default + Station.LeadProbeSamples);
+        Report(a, 147);
+        for (int i = 0; i < Station.LeadWindow; i++)
+        {
+            Report(a, 147);
+        }
+
+        a.LeadFor(Peer).Should().Be(Default + (3 * Station.LeadStepSamples), "the neighbour read this station better, so the trial takes another step");
+        for (int i = 0; i < Station.LeadWindow; i++)
+        {
+            Report(a, 147);
+        }
+
+        a.LeadFor(Peer).Should().Be(Default, "no further rise, and the 3 kHz opening's 132 ms reached: the trial is dropped");
     }
 
     [Fact]

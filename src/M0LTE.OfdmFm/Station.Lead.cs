@@ -91,7 +91,8 @@ public sealed partial class Station
     private readonly int[] _lastBurstNumber = NewNumberMarks();
     private readonly long[] _lastBurstAt = NewSampleMarks();
     private long _lastSentAt = -1;
-    private readonly bool[] _sentFullTo = new bool[64];
+    private readonly FormatOpening[] _sentOpening = new FormatOpening[64];
+    private readonly bool[] _sentData = new bool[64];
 
     private static long[] NewSampleMarks()
     {
@@ -168,8 +169,23 @@ public sealed partial class Station
         nb.LeadMissAt = start;
         if (nb.LeadSamples == nb.LeadConfirmed)
         {
-            // This lead-in has made full openings heard, so the answer was lost on the path: it counts with the bursts the path to the neighbour lost, and the run needed grows with them.
-            nb.LeadLossToThem.Add(lost: true);
+            // This lead-in has made full openings heard, so the answer was lost on the path: it counts with the bursts the path to the neighbour lost, and the run needed grows with them. A data burst is
+            // already in the window, counted as not lost when it went; a lone report is not.
+            if (_sentData[sender])
+            {
+                nb.LeadLossToThem.MarkLastLost();
+            }
+            else
+            {
+                nb.LeadLossToThem.Add(lost: true);
+            }
+        }
+
+        nb.LeadAnswersLost++;
+        nb.LeadFullHeardRun = 0;
+        if (JudgeConfirmedLead(sender, nb))
+        {
+            return;
         }
 
         if (++nb.LeadMisses < LeadMissesNeeded(nb) || nb.LeadSamples >= LeadMaxSamples || nb.LeadSamples == nb.LeadGrowBarred)
@@ -178,35 +194,75 @@ public sealed partial class Station
         }
 
         nb.LeadMisses = 0;
-        if (nb.LeadMarginOwed && nb.LeadHeardLong)
+        if (nb.LeadMarginOwed && nb.LeadHeardLong && nb.LeadSamples >= nb.LeadHiddenUpTo)
         {
-            // A second run of lost answers after a growth that the neighbour has shown it hears only on long openings: the longer lead-in did not make full openings heard, so a short one was not what lost
-            // them. It goes back, and lost answers no longer grow it from there (M0LTE.OfdmFm#133 review: a weak path whose full openings fail one way looks like a key-up until a growth is tried).
-            int back = nb.LeadGrowFrom;
-            nb.LeadMarginOwed = false;
-            nb.LeadHeardLong = false;
-            nb.LeadGrowFrom = -1;
-            nb.LeadGrowBarred = back;
-            EndLeadProbe(nb);
-            SetLead(sender, nb, back, null, margin: false, trial: true);
-            LeadGrowthsUndone++;
-            if (WantsFlow())
-            {
-                Flow(TraceText.LeadGrowthUndone(StationName(sender), back / 48.0));
-            }
-
+            // Lost answers go on after the lead-in has grown past anything a key-up hidden behind the long opening the neighbour hears could need: a key-up that long would cut that opening too. A short
+            // lead-in was not what lost them, so the growth goes back, and lost answers no longer grow it from there until the ten-minute silence (M0LTE.OfdmFm#133 review).
+            UndoGrowth(sender, nb);
             return;
         }
 
         if (!nb.LeadMarginOwed)
         {
+            // A new growth: what the old lead-in did is kept for the comparison once the new one is confirmed.
             nb.LeadGrowFrom = nb.LeadSamples;
+            nb.LeadBeforeLost = nb.LeadAnswersLost;
+            nb.LeadBeforeHeard = nb.LeadAnswersHeard;
         }
 
+        // While only long openings are heard the key-up may be longer than one step: the lead-in grows again, up to what that opening could hide.
         nb.LeadMarginOwed = true;
-        nb.LeadHeardLong = false;
         EndLeadProbe(nb);
         SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: false);
+    }
+
+    /// <summary>Undoes the growth from lost answers in hand: the lead-in goes back to where it started, and lost answers do not grow it from there until the ten-minute silence.</summary>
+    private void UndoGrowth(int sender, LinkNeighbour nb)
+    {
+        int back = nb.LeadGrowFrom;
+        nb.LeadMarginOwed = false;
+        nb.LeadHeardLong = false;
+        nb.LeadHiddenUpTo = 0;
+        nb.LeadJudgePending = false;
+        nb.LeadGrowFrom = -1;
+        nb.LeadGrowBarred = back;
+        nb.LeadConfirmed = -1;
+        EndLeadProbe(nb);
+        SetLead(sender, nb, back, null, margin: false, trial: true);
+        LeadGrowthsUndone++;
+        if (WantsFlow())
+        {
+            Flow(TraceText.LeadGrowthUndone(StationName(sender), back / 48.0));
+        }
+    }
+
+    /// <summary>
+    /// At a lead-in confirmed after a growth, once as many answers have been settled as at the lead-in it grew from: if they are lost no less often than there, the step was the path's, not the key-up's,
+    /// and it is undone once. True when it was.
+    /// </summary>
+    private bool JudgeConfirmedLead(int sender, LinkNeighbour nb)
+    {
+        if (!nb.LeadJudgePending || nb.LeadSamples != nb.LeadConfirmed)
+        {
+            return false;
+        }
+
+        int before = nb.LeadBeforeLost + nb.LeadBeforeHeard;
+        int after = nb.LeadAnswersLost + nb.LeadAnswersHeard;
+        if (before == 0 || after < before)
+        {
+            return false;
+        }
+
+        nb.LeadJudgePending = false;
+        if (nb.LeadAnswersLost * (long)before < nb.LeadBeforeLost * (long)after)
+        {
+            nb.LeadGrowFrom = -1;
+            return false;
+        }
+
+        UndoGrowth(sender, nb);
+        return true;
     }
 
     /// <summary>
@@ -300,6 +356,23 @@ public sealed partial class Station
 
             if (++nb.LeadProbeReports >= LeadWindow)
             {
+                if (nb.LeadProbeHighKbit > nb.LeadProbeStepKbit && nb.LeadSamples + LeadStepSamples <= nb.LeadProbeLimit)
+                {
+                    // The neighbour reads this station better at the trial's lead-in than when the trial began, but not yet on a full opening: less of the opening is being cut, and a key-up that long
+                    // may need more. The trial takes another step, up to what the long opening could hide.
+                    nb.LeadProbeStepKbit = nb.LeadProbeHighKbit;
+                    nb.LeadProbeReports = 0;
+                    nb.LeadProbeWins = 0;
+                    nb.LeadProbeBursts = 0;
+                    SetLead(sender, nb, nb.LeadSamples + LeadStepSamples, null, margin: false, trial: true);
+                    if (WantsFlow())
+                    {
+                        Flow(TraceText.LeadProbing(StationName(sender), nb.LeadSamples / 48.0));
+                    }
+
+                    return;
+                }
+
                 // Three bursts at the longer lead-in measured with no rise: the path, not the key-up, is what limits the neighbour's recommendation.
                 int back = nb.LeadProbeFrom;
                 nb.LeadProbeFrom = -1;
@@ -353,6 +426,8 @@ public sealed partial class Station
         nb.LeadProbeFrom = nb.LeadSamples;
         nb.LeadProbeBeforeKbit = nb.LeadBestKbit;
         nb.LeadProbeHighKbit = told.KbitPerSecond;
+        nb.LeadProbeStepKbit = told.KbitPerSecond;
+        nb.LeadProbeLimit = Math.Min(LeadMaxSamples, nb.LeadSamples + (HeaderReader.TrainingSymbolCount(told.Opening) * LeadStepSamples));
         nb.LeadProbeReports = 0;
         nb.LeadProbeWins = 0;
         nb.LeadProbeBursts = 0;
@@ -380,25 +455,48 @@ public sealed partial class Station
             return;
         }
 
-        nb.LeadMisses = 0;
+        if (!nb.LeadMarginOwed || _sentOpening[sender] == FormatOpening.Full)
+        {
+            // While a growth waits to be confirmed, a long opening heard does not break the run of lost answers: it survives the cut start that loses the full ones.
+            nb.LeadMisses = 0;
+        }
+
+        nb.LeadAnswersHeard++;
+        if (JudgeConfirmedLead(sender, nb))
+        {
+            return;
+        }
+
         if (nb.LeadMarginOwed)
         {
-            if (!_sentFullTo[sender])
+            FormatOpening heard = _sentOpening[sender];
+            if (heard != FormatOpening.Full)
             {
-                // Heard on a long opening, which survives a cut start: no sign yet that the growth made the full openings heard.
+                // Heard on a long opening, which survives a cut start of up to its training: no sign yet that the growth made the full openings heard. A key-up hidden behind it is at most that much
+                // longer than the lead-in it was heard at.
+                int hidden = nb.LeadSamples + (HeaderReader.TrainingSymbolCount(heard) * LeadStepSamples);
+                nb.LeadHiddenUpTo = nb.LeadHeardLong ? Math.Max(nb.LeadHiddenUpTo, hidden) : hidden;
                 nb.LeadHeardLong = true;
+                return;
+            }
+
+            if (++nb.LeadFullHeardRun < LeadWindow)
+            {
+                // One full opening heard proves little where full openings get through only now and then: three in a row, with no answer lost between, as the other lead-in rules take three.
                 return;
             }
 
             nb.LeadMarginOwed = false;
             nb.LeadHeardLong = false;
-            nb.LeadGrowFrom = -1;
+            nb.LeadHiddenUpTo = 0;
+            nb.LeadFullHeardRun = 0;
             if (nb.LeadSamples < LeadMaxSamples)
             {
                 SetLead(sender, nb, Math.Min(LeadMaxSamples, nb.LeadSamples + LeadStepSamples), null, margin: true);
             }
 
             nb.LeadConfirmed = nb.LeadSamples;
+            nb.LeadJudgePending = nb.LeadGrowFrom >= 0;
         }
     }
 
@@ -484,13 +582,14 @@ public sealed partial class Station
     }
 
     /// <summary>A burst addressed to <paramref name="dest"/> ended on air at <paramref name="end"/>.</summary>
-    internal void NoteSentForLead(int dest, long end, bool fullOpening = true)
+    internal void NoteSentForLead(int dest, long end, FormatOpening opening = FormatOpening.Full, bool data = false)
     {
         _lastSentAt = end;
         if (dest is >= 1 and <= 63)
         {
             _sentToAt[dest] = end;
-            _sentFullTo[dest] = fullOpening;
+            _sentOpening[dest] = opening;
+            _sentData[dest] = data;
         }
     }
 
@@ -502,7 +601,8 @@ public sealed partial class Station
         _sentToAt[who] = -1;
         _lastBurstNumber[who] = -1;
         _lastBurstAt[who] = -1;
-        _sentFullTo[who] = false;
+        _sentOpening[who] = FormatOpening.Full;
+        _sentData[who] = false;
     }
 
     /// <summary>A data burst went to <paramref name="dest"/> at the lead-in in use.</summary>
@@ -599,6 +699,9 @@ public sealed partial class Station
             if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
             {
                 nb.LeadMarginOwed = false;
+                nb.LeadGrowFrom = -1;
+                nb.LeadJudgePending = false;
+                nb.LeadHeardLong = false;
                 EndLeadProbe(nb);
                 SetLead(sender, nb, lead, seen, margin: false);
             }
@@ -624,6 +727,9 @@ public sealed partial class Station
 
         nb.LeadSamples = lead;
         nb.LeadBurstsSent = 0;
+        nb.LeadAnswersLost = 0;
+        nb.LeadAnswersHeard = 0;
+        nb.LeadFullHeardRun = 0;
         nb.LeadLongOpenings = 0;
         nb.LeadLongFormat = -1;
         nb.LeadBestKbit = 0;

@@ -1129,12 +1129,15 @@ public sealed class LinkAdaptation
             }
 
             if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb) && !HasWorked(nb, heardFormat)
-                && FastestWorked(nb, StandardFormats.Rate(heardFormat)) is int hold
+                && FastestWorked(nb, StandardFormats.Rate(heardFormat)) is int workedUnder
                 && (FastestWorked(nb, double.PositiveInfinity) is not int worked || StandardFormats.Rate(heardFormat) > StandardFormats.Rate(worked)))
             {
-                // A data rate that has not worked here, faster than every one that has, is held back to the fastest data rate under it that has worked, and a repeat renews the hold. The hold
-                // stops a rate being retried above one that works; it is no floor, so with no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of
-                // 20 December 2026). A failure at a rate that has worked, or at one slower than a rate that has, leaves a hold as it is.
+                // A data rate that has not worked here, faster than every one that has, is held back, and a repeat renews the hold. The hold only keeps the failed rate out: it is at the faster of
+                // one rung slower in the failed format's band and the fastest data rate under the failure that has worked, so it never sits under the cap, and the estimate and the margin choose
+                // underneath as usual. With no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of 20 December 2026). A failure at a rate that has
+                // worked, or at one slower than a rate that has, leaves a hold as it is.
+                int rungUnder = StandardFormats.Slower(heardFormat, 1);
+                int hold = StandardFormats.Rate(workedUnder) > StandardFormats.Rate(rungUnder) ? workedUnder : rungUnder;
                 nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
                 nb.FailedLevelDb = chosenAtDb;
                 nb.HoldGood = 0;

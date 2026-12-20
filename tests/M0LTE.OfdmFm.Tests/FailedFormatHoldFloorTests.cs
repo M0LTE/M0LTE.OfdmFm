@@ -27,7 +27,7 @@ public class FailedFormatHoldFloorTests
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         nb!.Hold.Should().BeNull("no data rate under 18.7 kbit/s has worked, so nothing is held back");
         nb.Cap.Should().Be(StandardFormats.Slower(r187, 1), "the cap is one rung slower, as it always was");
-        StandardFormats.Rate(nb.Ceiling!.Value).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(StandardFormats.Slower(r187, 1)));
+        AssertNoLimitUnderOneRung(nb, r187);
     }
 
     [Fact]
@@ -41,7 +41,67 @@ public class FailedFormatHoldFloorTests
         station.HeardDataClassified(Sender, 1, r187, false, default, 2.0, null, false, null, null, LossClass.TooAmbitious);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         nb!.Cap.Should().Be(StandardFormats.Slower(r187, 1));
-        nb.Hold.Should().Be(r54, "5.4 kbit/s has worked and is the fastest data rate under the failure that has");
+        nb.Hold.Should().Be(StandardFormats.Slower(r187, 1), "the hold only keeps 18.7 out: one rung slower, not down at the 5.4 kbit/s that has worked");
+        AssertNoLimitUnderOneRung(nb, r187);
+    }
+
+    [Fact]
+    public void A_Slow_First_Data_Rate_Does_Not_Pin_The_Link()
+    {
+        // A cautious cold start: the first data burst goes at about 2 kbit/s and decodes, then 18.7 kbit/s fails as too ambitious. The hold is one rung under 18.7, not at 2 kbit/s.
+        int r187 = FailedFormatRetryBenchReplayTests.FormatOf("18.7");
+        int slow = Enumerable.Range(0, StandardFormats.Count).Where(n => n != StandardFormats.FirstContact && StandardFormats.Rate(n) <= 2.0).OrderByDescending(StandardFormats.Rate).First();
+        var station = new LinkAdaptation(1);
+        station.HeardData(Sender, 0, StandardFormats.FirstContact, true, Flat(21), 1.0, LinkAdaptation.Footing(StandardFormats.FirstContact));
+        station.HeardDataClassified(Sender, 1, slow, true, Flat(21), 4.0, LinkAdaptation.Footing(slow), false, null, null, LossClass.Decoded);
+        station.HeardDataClassified(Sender, 1, r187, false, default, 7.0, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Hold.Should().Be(StandardFormats.Slower(r187, 1));
+        AssertNoLimitUnderOneRung(nb, r187);
+    }
+
+    [Fact]
+    public void A_Fresh_Record_With_Nothing_Heard_Before_Holds_Nothing()
+    {
+        int r187 = FailedFormatRetryBenchReplayTests.FormatOf("18.7");
+        var station = new LinkAdaptation(1);
+        station.HeardDataClassified(Sender, 1, r187, false, default, 1.0, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Hold.Should().BeNull();
+        AssertNoLimitUnderOneRung(nb, r187);
+    }
+
+    [Fact]
+    public void After_The_Ten_Minute_Forget_Nothing_Old_Sets_The_Hold()
+    {
+        // 8.77 kbit/s worked, then ten minutes unheard: the record goes, and a failure after it is a fresh link's.
+        int r187 = FailedFormatRetryBenchReplayTests.FormatOf("18.7");
+        int r877 = FailedFormatRetryBenchReplayTests.FormatOf("8.77");
+        var station = new LinkAdaptation(1);
+        double t = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            station.HeardDataClassified(Sender, 1, r877, true, Flat(12), t += 3, LinkAdaptation.Footing(r877), false, null, null, LossClass.Decoded);
+        }
+
+        t += LinkAdaptation.ForgetSeconds + 1;
+        station.HeardDataClassified(Sender, 1, r187, false, default, t, null, false, null, null, LossClass.TooAmbitious);
+        station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.Hold.Should().BeNull("what worked before the forget is gone");
+        AssertNoLimitUnderOneRung(nb, r187);
+    }
+
+    /// <summary>No limit after a failure at <paramref name="failed"/> sits more than one rung under it unless a rate that has worked is between.</summary>
+    private static void AssertNoLimitUnderOneRung(LinkNeighbour nb, int failed)
+    {
+        double floor = StandardFormats.Rate(StandardFormats.Slower(failed, 1));
+        foreach (int? limit in new[] { nb.Cap, nb.Hold, nb.Ceiling })
+        {
+            if (limit is int l)
+            {
+                StandardFormats.Rate(l).Should().BeGreaterThanOrEqualTo(floor, "no limit more than one rung under the failure");
+            }
+        }
     }
 
     [Fact]
@@ -78,19 +138,43 @@ public class FailedFormatHoldFloorTests
         nb!.Hold.Should().BeNull("nothing but the first-contact format had decoded");
         level.Should().NotBeNull();
 
-        var rates = new List<double>();
-        for (int k = 0; k < 6; k++)
+        // Then bursts at whatever the rules recommend, under the bench's decode model for this direction (leg A1): at or under 8.77 kbit/s a burst decodes at the level measured, above it it
+        // fails, put down to the format being too ambitious unless the station's hit-at-the-start rule would let it off.
+        double working = StandardFormats.Rate(FailedFormatRetryBenchReplayTests.FormatOf("8.77"));
+        var sent = new List<(double Rate, bool Decoded)>();
+        int reachedAt = -1;
+        for (int k = 0; k < 30; k++)
         {
             int f = nb.Recommended!.Value;
-            var quality = new double[StandardFormats.FullBandCarriers];
-            Array.Fill(quality, double.NaN);
-            Array.Fill(quality, Math.Pow(10, (level!.Value + LinkAdaptation.Footing(f)) / 10), 0, StandardFormats.Describe(f).Carriers);
-            station.HeardDataClassified(Sender, 1, f, true, quality, t += 3, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
-            rates.Add(StandardFormats.Rate(nb.Recommended!.Value));
+            bool decoded = FailedFormatRetryBenchReplayTests.BenchDecodes(f);
+            t += 3;
+            if (decoded)
+            {
+                var quality = new double[StandardFormats.FullBandCarriers];
+                Array.Fill(quality, double.NaN);
+                Array.Fill(quality, Math.Pow(10, (level!.Value + LinkAdaptation.Footing(f)) / 10), 0, StandardFormats.Describe(f).Carriers);
+                station.HeardDataClassified(Sender, 1, f, true, quality, t, LinkAdaptation.Footing(f), false, null, null, LossClass.Decoded);
+            }
+            else
+            {
+                station.HeardDataClassified(Sender, 1, f, false, default, t, null, false, null, null, FailedFormatRetryBenchReplayTests.RowFor(nb, f, t));
+            }
+
+            sent.Add((StandardFormats.Rate(f), decoded));
+            if (decoded && StandardFormats.Rate(f) >= working && reachedAt < 0)
+            {
+                reachedAt = k + 1;
+            }
         }
 
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"B1REPLAY recommended after each burst: {string.Join(" ", rates.Select(r => r.ToString("0.##", CultureInfo.InvariantCulture)))} kbit/s"));
-        rates.Max().Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(FailedFormatRetryBenchReplayTests.FormatOf("8.77")), "the link is back at its working rate within six bursts");
+        int failures = sent.Count(b => !b.Decoded);
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"B1REPLAY bursts {string.Join(" ", sent.Select(b => b.Rate.ToString("0.##", CultureInfo.InvariantCulture) + (b.Decoded ? "+" : "x")))}; failed {failures}, first decoded at 8.77 kbit/s on burst {reachedAt} of {sent.Count}"));
+        // The replay is deterministic: 8.77 decodes first, the estimate then offers 15.9 kbit/s and the rungs under it fail one by one (the estimate from a narrow first-contact burst flatters the
+        // upper carriers), and from the seventh burst the link sits at 8.77 kbit/s, held there once 8.77 has worked. Where the bench sent 85 more bursts at 0.25 kbit/s.
+        reachedAt.Should().Be(1);
+        failures.Should().Be(5);
+        int settledFrom = sent.FindLastIndex(b => !b.Decoded || b.Rate < working) + 2;
+        settledFrom.Should().Be(7, "from the seventh burst on, every burst goes at the working rate and decodes");
     }
 
     /// <summary>

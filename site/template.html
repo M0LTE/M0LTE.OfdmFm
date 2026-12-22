@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$if(home)$OFDM-FM: fast data over ordinary FM radios$else$$title$ - OFDM-FM$endif$</title>
+<meta name="description" content="$description$">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">OFDM-FM</a>
+  <span class="tag">Fast data over ordinary FM radios</span>
+</header>
+<div class="frame">
+<nav aria-label="Pages">
+  <p class="group">Get on the air</p>
+  <ol>
+    <li><a href="what-you-need.html">What you need</a></li>
+    <li><a href="install.html">Install</a></li>
+    <li><a href="radio-setup.html">Set up your radio</a></li>
+    <li><a href="first-contact.html">First contact</a></li>
+    <li><a href="longer-tests.html">Longer tests</a></li>
+  </ol>
+  <p class="group">When you need it</p>
+  <ul>
+    <li><a href="reading-the-output.html">Reading the output</a></li>
+    <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    <li><a href="report.html">Report your results</a></li>
+    <li><a href="node-and-daemon.html">Nodes and other software</a></li>
+    <li><a href="how-it-works.html">How it works</a></li>
+  </ul>
+</nav>
+<main>
+<h1>$title$</h1>
+$body$
+$if(next)$
+<p class="next">Next: <a href="$next$">$nexttitle$</a></p>
+$endif$
+</main>
+</div>
+<footer>
+  <p>OFDM-FM is open source (AGPL-3.0). Source and issues: <a href="https://github.com/M0LTE/M0LTE.OfdmFm">M0LTE/M0LTE.OfdmFm</a>. In trial: expect change.</p>
+</footer>
+</body>
+</html>

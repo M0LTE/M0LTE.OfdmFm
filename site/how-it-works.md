@@ -1,0 +1,40 @@
+---
+title: How it works
+description: A short account of what the OFDM-FM modem does.
+---
+
+## Many carriers through the audio path
+
+The modem sends data on many narrow audio tones at once, up to 333 of them between 0 and 8 kHz, in short bursts. An FM radio carries those tones as it would carry speech. How many tones a radio passes cleanly, and how much data each can hold, depends on the radio and the path, so the modem has 256 formats to choose from: different bandwidths, and different amounts of data on each tone, up to about 70 kbit/s. A first contact uses a slow, sturdy one at 0.25 kbit/s.
+
+## Every burst describes itself
+
+Each burst starts with a short header that says which format the rest is in. A receiver needs no settings to decode it, and two stations never have to agree on a rate beforehand.
+
+## The receiver decides
+
+When your station hears another, it measures the quality on every tone and works out the fastest format it could have decoded with a margin to spare. It tells the sender, in a few bytes on its next transmission. The sender uses that rate.
+
+This runs separately in each direction, because your transmitter into their receiver is a different path from theirs into yours. It also runs separately for every station you talk to.
+
+When a burst fails, the receiver steps the rate down and says so. When bursts keep arriving cleanly, it steps back up. The margin is tuned to lose about one burst in fifty: fewer than that and the link is going slower than it could.
+
+## It learns your radio
+
+- **The audio band.** If a radio passes nothing above 3 kHz, the modem finds that out and stays below it.
+- **Key-up time.** Radios take different times to come up to power. The modem starts each burst with a short silence, measures how much each station needs, and trims it.
+- **Bandwidth.** The one thing it cannot learn is what your licence and band plan allow. That is the limit you set.
+
+What it learns about a station is kept while the two are in touch and forgotten after ten minutes of silence. Link rates are not saved between runs: a station that restarts begins from cold and climbs again. The time of your last identification is saved, so a quick restart does not identify again.
+
+## Sharing the channel
+
+Before sending, a station checks the channel is clear and waits a short random time, so that two stations with something to send do not collide every time. A station that has just been sent to gets the first turn to answer. With the squelch open the modem hears a carrier arrive within a tenth of a second, from the drop in receiver noise.
+
+## Identification
+
+Your callsign goes out in a burst of its own with the station's first transmission, then every fifteen minutes while it is active. `pdn-ofdm` and the daemon also send it in Morse, at most once an hour.
+
+## More
+
+The full design is in the repository: the [design goals](https://github.com/M0LTE/M0LTE.OfdmFm/blob/main/docs/design-goals.md), the [on-air protocol](https://github.com/M0LTE/M0LTE.OfdmFm/blob/main/docs/adaptation-protocol.md) and the [station design](https://github.com/M0LTE/M0LTE.OfdmFm/blob/main/docs/station-design.md).

@@ -2,6 +2,8 @@
 
 An adaptive OFDM modem for the audio path of an FM radio, for .NET.
 
+**To run it on your own radios, start with the user guide: <https://m0lte.github.io/M0LTE.OfdmFm/>.** This README is for people building the modem into their own software.
+
 Every burst names its own format in its header, so a receiver needs no setting to decode it. There are 256 standard formats, from 0.25 to about 70 kbit/s on a 25 kHz FM channel, and stations tell each other over the air what rate the path supports. The protocol is in [docs/adaptation-protocol.md](docs/adaptation-protocol.md).
 
 The design of the live station, and what has been built of it so far, is in [docs/station-design.md](docs/station-design.md).
@@ -16,7 +18,7 @@ dotnet add package M0LTE.OfdmFm
 
 ## State
 
-0.1.0 is the first release. While the version is 0.x the API will still change ([docs/versioning.md](docs/versioning.md)).
+In trial on real radios. While the version is 0.x the API will still change ([docs/versioning.md](docs/versioning.md)), and so may the on-air format: run the same release at both ends of a link.
 
 What is here:
 
@@ -30,9 +32,10 @@ What is here:
 How far it has been tried:
 
 - The waveform and the rate rules ran between two real radios as a prototype, from a strong signal down to about -124 dBm.
-- The live station has run only in simulation: two and three stations on a simulated FM channel, with a hidden station, interference part-way through a burst, a path cut and restored, and soaks of several minutes. Nothing is delivered twice, nothing is lost without the host being told, and no station gets stuck.
+- The live station has run between pairs of real FM radios on a bench since November 2026, under the `pdn-ofdm` tool, the pdn-soundmodem daemon and a packet.net node, carrying AX.25 transfers in both directions.
+- In simulation it runs two and three stations on a simulated FM channel, with a hidden station, interference part-way through a burst, a path cut and restored, and soaks of several minutes. Nothing is delivered twice, nothing is lost without the host being told, and no station gets stuck.
 - The receiver has been replayed over short captures of real-radio bursts, from a narrow, sloping data port through a flat IQ tap to a transmitter at full drive; the corpus and the baselines it holds are in [docs/real-radio-corpus.md](docs/real-radio-corpus.md).
-- Nothing has been transmitted on air with this library yet, and the simulated channel's model of what an FM receiver does when signals overlap is an assumption, not a measurement.
+- It has not yet had a long run over a real antenna path between other people's stations; that is what the current trial is for. The simulated channel's model of what an FM receiver does when signals overlap is an assumption, not a measurement.
 
 The design, and what each step found, is in [docs/station-design.md](docs/station-design.md); addressing is in [docs/station-numbers.md](docs/station-numbers.md). What a station did and why, line by line, for diagnosing a flow, is in [docs/trace.md](docs/trace.md). What the simulated channel does between unlike radios (narrow receivers, a cut transmitter, lost key-ups and deafness) is in [docs/unlike-radios.md](docs/unlike-radios.md). The short real-radio captures the tests replay, and how to add one, are in [docs/real-radio-corpus.md](docs/real-radio-corpus.md).
 
@@ -120,7 +123,7 @@ while (sent.Count == 0)                                 // a station that has no
 }
 ```
 
-Identification (a licence condition, so the station does it by itself). Before a transmission of its own accord (datagrams, an announcement, a notice about a station number) a station that has not identified in the last ten minutes sends its identification burst, and the transmission follows it without a fresh wait. A lone report goes first and the identification follows it. A host that also sends its callsign in Morse sends it straight after the identification burst, inside the same transmission, and says so beforehand with `SetIdentificationTail(seconds)` (the burst then tells every station that hears it to stay off the channel for that long); it ends the transmission with `TransmitEnded` when the Morse is over. A host that is stopped and started again within ten minutes tells the station how long ago it last identified with `SetLastIdentification(secondsAgo)`, before the first transmission; the moment to write down is `ModemSent` with kind `Identification`, raised as the burst goes on air.
+Identification (a licence condition, so the station does it by itself). Before a transmission of its own accord (datagrams, an announcement, a notice about a station number) a station that has not identified in the last fifteen minutes sends its identification burst, and the transmission follows it without a fresh wait. A lone report goes first and the identification follows it. A host that also sends its callsign in Morse sends it straight after the identification burst, inside the same transmission, and says so beforehand with `SetIdentificationTail(seconds)` (the burst then tells every station that hears it to stay off the channel for that long); it ends the transmission with `TransmitEnded` when the Morse is over. A host that is stopped and started again within ten minutes tells the station how long ago it last identified with `SetLastIdentification(secondsAgo)`, before the first transmission; the moment to write down is `ModemSent` with kind `Identification`, raised as the burst goes on air.
 
 The modem works at 48 kHz. These examples run as tests, `ReadmeExampleTests`.
 

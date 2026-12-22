@@ -38,10 +38,6 @@ The node's own guide has the rest: [An OFDM-FM port](https://github.com/packet-n
 - The OFDM-FM station needs the radio to itself. It cannot share it with another mode.
 - Over KISS your software cannot see what the modem knows about the link, so its own timers apply. Set them generously: a first contact goes at 0.25 kbit/s.
 
-### Not the same as the `ofdm-fm-8k` modes
-
-The daemon's mode list also has older, fixed modes whose names start `ofdm-fm-`, such as `ofdm-fm-8k`. They are a different modem and cannot talk to the adaptive `ofdm-fm` described on this site. For this trial, use plain `ofdm-fm`.
-
 ## Which should you use?
 
 | You want | Use |

@@ -15,7 +15,7 @@ pdn-ofdm listen --device plughw:CARD=Device,DEV=0 --ptt cm108:/dev/hidraw0 --cal
 
 It prints its version and the PTT it is using, then `Listening as M0XYZ-1, answering pings`. Leave it running. Without `--ptt` it says `receive only` and cannot answer.
 
-On a 12.5 kHz channel add `--occupied-bandwidth-khz 11` to every command on this page, at both ends.
+To fit a 12.5 kHz channel, add `--occupied-bandwidth-khz 11` to every command on this page, at both ends.
 
 ## Station two: ping
 

@@ -23,7 +23,7 @@ When a burst fails, the receiver steps the rate down and says so. When bursts ke
 
 - **The audio band.** If a radio passes nothing above 3 kHz, the modem finds that out and stays below it.
 - **Key-up time.** Radios take different times to come up to power. The modem starts each burst with a short silence, measures how much each station needs, and trims it.
-- **Bandwidth.** The one thing it cannot learn is what your licence and band plan allow. That is the limit you set.
+- **Bandwidth.** It uses the band each radio passes. It cannot tell how wide a signal your channel allows, so an optional limit fits it to 12.5 kHz spacing.
 
 What it learns about a station is kept while the two are in touch and forgotten after ten minutes of silence. Link rates are not saved between runs: a station that restarts begins from cold and climbs again. The time of your last identification is saved, so a quick restart does not identify again.
 

@@ -1,11 +1,11 @@
 ---
 title: Set up your radio
-description: Squelch, audio levels, bandwidth limit and transmit timer for an OFDM-FM station.
+description: Squelch, transmit timer, audio levels and the optional bandwidth limit for an OFDM-FM station.
 next: first-contact.html
 nexttitle: First contact
 ---
 
-Four things to set. Do the first three before you transmit at all.
+Three things to set, and one that is optional. Do the first three before you transmit at all.
 
 ## 1. Open the squelch
 
@@ -21,15 +21,15 @@ Set your radio's time-out timer to 30 seconds or the nearest setting above it.
 
 No single transmission from the modem lasts that long, so the timer never gets in the way. It is there for the day something goes wrong: a crash or a power cut while the radio is keyed.
 
-## 3. Set the bandwidth limit
+## 3. On a 12.5 kHz channel, limit the bandwidth
 
-On a 25 kHz channel you can leave this alone to begin with. On a **12.5 kHz channel, add this to every command**:
+This one is optional. With no limit the modem uses the full width of a 25 kHz channel, so on 25 kHz spacing skip this step. To fit a 12.5 kHz channel, add this to every command:
 
 ```
 --occupied-bandwidth-khz 11
 ```
 
-The figure is the width of your transmitted signal, not the channel spacing: 11 for a 12.5 kHz channel, 16 for a 25 kHz one. Without a limit the modem uses all the audio bandwidth it finds, which is too wide for a narrow channel.
+The figure is the width of your transmitted signal, not the channel spacing: 11 fits a 12.5 kHz channel. The modem then keeps every burst inside it and tells the other station, so both ends choose rates that fit.
 
 When you set a limit the tool says it is "unverified". That is expected: the modem is assuming a typical transmitter until another station has measured yours. Until then the limit only holds if your transmit level is right, so set the level (below) with the limit on.
 

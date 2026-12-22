@@ -4,7 +4,11 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-"$here/_site"}
-rm -rf "$out"
+# Never clears anything: the output folder must be new or empty.
+if [ -e "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
+  echo "$out exists and is not empty; choose another folder" >&2
+  exit 1
+fi
 mkdir -p "$out"
 for page in "$here"/*.md; do
   name=$(basename "$page" .md)

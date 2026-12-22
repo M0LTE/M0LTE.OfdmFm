@@ -3,11 +3,9 @@ title: How it works
 description: A short account of what the OFDM-FM modem does.
 ---
 
-You do not need any of this to use the modem. It is here because it helps to know what the station is doing when you read its output.
-
 ## Many carriers through the audio path
 
-The modem sends data on many narrow audio tones at once, up to 333 of them between 0 and 8 kHz, in short bursts. An FM radio carries those tones as it would carry speech. How many tones a radio passes cleanly, and how much data each can hold, depends on the radio and the path, so the modem has 256 formats to choose from: different bandwidths, and different amounts of data on each tone, from 0.25 to about 70 kbit/s.
+The modem sends data on many narrow audio tones at once, up to 333 of them between 0 and 8 kHz, in short bursts. An FM radio carries those tones as it would carry speech. How many tones a radio passes cleanly, and how much data each can hold, depends on the radio and the path, so the modem has 256 formats to choose from: different bandwidths, and different amounts of data on each tone, up to about 70 kbit/s. A first contact uses a slow, sturdy one at 0.25 kbit/s.
 
 ## Every burst describes itself
 
@@ -27,7 +25,7 @@ When a burst fails, the receiver steps the rate down and says so. When bursts ke
 - **Key-up time.** Radios take different times to come up to power. The modem starts each burst with a short silence, measures how much each station needs, and trims it.
 - **Bandwidth.** The one thing it cannot learn is what your licence and band plan allow. That is the limit you set.
 
-What it learns about a station is kept while the two are in touch and forgotten after ten minutes of silence. Nothing is saved between runs: a station that restarts begins from cold and is back up to speed within a few exchanges.
+What it learns about a station is kept while the two are in touch and forgotten after ten minutes of silence. Link rates are not saved between runs: a station that restarts begins from cold and climbs again. The time of your last identification is saved, so a quick restart does not identify again.
 
 ## Sharing the channel
 
@@ -35,7 +33,7 @@ Before sending, a station checks the channel is clear and waits a short random t
 
 ## Identification
 
-Your callsign goes out in a burst of its own before the station first transmits, then every fifteen minutes while it is active. `pdn-ofdm` and the daemon also send it in Morse, at most once an hour.
+Your callsign goes out in a burst of its own with the station's first transmission, then every fifteen minutes while it is active. `pdn-ofdm` and the daemon also send it in Morse, at most once an hour.
 
 ## More
 

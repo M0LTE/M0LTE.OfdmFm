@@ -16,7 +16,13 @@ sudo apt update
 sudo apt install pdn-ofdm
 ```
 
-Check it:
+The pages that follow also use the standard ALSA tools:
+
+```sh
+sudo apt install alsa-utils
+```
+
+Check the install:
 
 ```sh
 pdn-ofdm --version
@@ -54,13 +60,13 @@ aplay -L | grep plughw
 
 A typical USB interface appears as `plughw:CARD=Device,DEV=0`. Use the name exactly as printed.
 
-**A CM108 PTT.** Find its `hidraw` number:
+**A CM108 or AIOC PTT.** Linux gives the interface's control channel a name like `/dev/hidraw0`. Find the number:
 
 ```sh
-grep -il 0d8c /sys/class/hidraw/*/device/uevent
+grep -ilE '0d8c|1209.*7388' /sys/class/hidraw/*/device/uevent
 ```
 
-If that prints `/sys/class/hidraw/hidraw0/device/uevent`, your PTT is `cm108:/dev/hidraw0`. Add `:N` for a GPIO pin other than 3.
+If that prints `/sys/class/hidraw/hidraw0/device/uevent`, your PTT is `cm108:/dev/hidraw0`. Add `:N` for a GPIO pin other than 3. The number can change when you replug the interface, so check it again if the PTT stops working.
 
 **A serial PTT.** Use `serial:/dev/ttyUSB0` for RTS, or `serial:/dev/ttyUSB0:dtr` for DTR.
 

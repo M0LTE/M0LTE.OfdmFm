@@ -26,8 +26,8 @@ Any FM transceiver with an audio input and output you can reach will do. The bet
 The computer needs a sound card for the radio's audio and a way to key the transmitter.
 
 - **Sound:** any USB sound interface that runs at 48 kHz. Radio interfaces built on the CM108 chip are common and work well.
-- **PTT**, one of:
-  - a CM108 interface's GPIO pin (most radio interfaces of this kind use pin 3);
+- **PTT** (the line that keys your transmitter), one of:
+  - a CM108 interface's own PTT output, which is one of the chip's general-purpose pins (GPIO; most radio interfaces use pin 3);
   - a serial port's RTS or DTR line.
 
 Voice-operated keying (VOX) is not suitable.
@@ -37,7 +37,7 @@ Voice-operated keying (VOX) is not suitable.
 ## A clear channel and a licence
 
 - A frequency where wideband data is permitted, and a path to the other station that does not go through a repeater.
-- The modem identifies your station by itself: in a data burst before its first transmission and then every fifteen minutes while it is active, and in Morse at most once an hour. You are responsible for checking that this meets your licence.
+- The modem identifies your station by itself: in a data burst with its first transmission and then every fifteen minutes while it is active, and in Morse at most once an hour. You are responsible for checking that this meets your licence.
 - Know your channel width. On a 12.5 kHz channel you must set a bandwidth limit before you transmit. See [Set up your radio](radio-setup.html).
 
 ## Someone at the other end

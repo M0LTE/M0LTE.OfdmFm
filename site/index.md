@@ -8,13 +8,13 @@ nexttitle: What you need
 
 OFDM-FM is a data modem that runs through the audio connections of an ordinary FM radio. Two stations work out for themselves how fast the path between them can go, separately in each direction, and keep adjusting as conditions change. You set your callsign and, on a narrow channel, a bandwidth limit. Everything else is learned.
 
-It is far faster than 1200 baud packet. The slowest rate is 0.25 kbit/s, which gets through on a poor path, and a good path between good radios runs at tens of kbit/s.
+It is far faster than 1200 baud packet. A first contact goes at 0.25 kbit/s, which gets through on a poor path, and a good path between good radios runs at tens of kbit/s.
 
 > **This is a trial.** The modem works on real radios and we want to know how it does on yours. Things will change between releases, so both ends of a link must run the same version. Please [tell us what you see](report.html).
 
 ## What this guide covers
 
-You will install a small command-line tool, `pdn-ofdm`, on a Linux computer at each end, connect each to a radio, and exchange pings and test traffic. That takes about half an hour once the radios are wired.
+You will install a small command-line tool, `pdn-ofdm`, on a Linux computer at each end, connect each to a radio, and exchange pings and test traffic. Allow an evening for the first time.
 
 1. [What you need](what-you-need.html): the radio, the interface and the computer.
 2. [Install](install.html): one package.

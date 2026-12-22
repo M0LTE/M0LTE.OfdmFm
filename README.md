@@ -4,7 +4,7 @@ An adaptive OFDM modem for the audio path of an FM radio, for .NET.
 
 **To run it on your own radios, start with the user guide: <https://m0lte.github.io/M0LTE.OfdmFm/>.** This README is for people building the modem into their own software.
 
-Every burst names its own format in its header, so a receiver needs no setting to decode it. There are 256 standard formats, from 0.25 to about 70 kbit/s on a 25 kHz FM channel, and stations tell each other over the air what rate the path supports. The protocol is in [docs/adaptation-protocol.md](docs/adaptation-protocol.md).
+Every burst names its own format in its header, so a receiver needs no setting to decode it. There are 256 standard formats, up to about 70 kbit/s on a 25 kHz FM channel, with first contact at 0.25, and stations tell each other over the air what rate the path supports. The protocol is in [docs/adaptation-protocol.md](docs/adaptation-protocol.md).
 
 The design of the live station, and what has been built of it so far, is in [docs/station-design.md](docs/station-design.md).
 
@@ -123,7 +123,7 @@ while (sent.Count == 0)                                 // a station that has no
 }
 ```
 
-Identification (a licence condition, so the station does it by itself). Before a transmission of its own accord (datagrams, an announcement, a notice about a station number) a station that has not identified in the last fifteen minutes sends its identification burst, and the transmission follows it without a fresh wait. A lone report goes first and the identification follows it. A host that also sends its callsign in Morse sends it straight after the identification burst, inside the same transmission, and says so beforehand with `SetIdentificationTail(seconds)` (the burst then tells every station that hears it to stay off the channel for that long); it ends the transmission with `TransmitEnded` when the Morse is over. A host that is stopped and started again within ten minutes tells the station how long ago it last identified with `SetLastIdentification(secondsAgo)`, before the first transmission; the moment to write down is `ModemSent` with kind `Identification`, raised as the burst goes on air.
+Identification (a licence condition, so the station does it by itself). Before a transmission of its own accord (datagrams, an announcement, a notice about a station number) a station that has not identified in the last fifteen minutes sends its identification burst, and the transmission follows it without a fresh wait. A lone report goes first and the identification follows it. A host that also sends its callsign in Morse sends it straight after the identification burst, inside the same transmission, and says so beforehand with `SetIdentificationTail(seconds)` (the burst then tells every station that hears it to stay off the channel for that long); it ends the transmission with `TransmitEnded` when the Morse is over. A host that is stopped and started again within fifteen minutes tells the station how long ago it last identified with `SetLastIdentification(secondsAgo)`, before the first transmission; the moment to write down is `ModemSent` with kind `Identification`, raised as the burst goes on air.
 
 The modem works at 48 kHz. These examples run as tests, `ReadmeExampleTests`.
 

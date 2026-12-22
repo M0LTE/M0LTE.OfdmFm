@@ -10,11 +10,11 @@ Start with the first thing that matches. If nothing does, run again with `--deta
 **`cannot open the cm108 PTT device "/dev/hidraw0": Access to the path '/dev/hidraw0' is denied`**
 Your user cannot reach the PTT. Add yourself to the `audio` group and add the udev rule, both on the [Install](install.html) page, then replug the interface and log in again.
 
-**`cannot open the sound device ...`**
-The name is wrong or another program has the card. List the names with `aplay -L | grep plughw`, and stop anything else that uses the card, including a `pdn-soundmodem` service.
+**It prints the `ptt:` line and stops**
+The sound card could not be opened: the name is wrong or another program has the card. List the names with `aplay -L | grep plughw`, and stop anything else that uses the card, including a `pdn-soundmodem` service.
 
-**`the modem refused the callsign`**
-`--call` takes 1 to 16 characters: letters, digits, `/` and `-`.
+**`--call must be 1 to 16 characters of A-Z, 0-9, / and -`**
+As it says. `call` and `answer` are stricter: a callsign with an optional suffix from 0 to 15.
 
 ## No answer to a ping
 
@@ -28,7 +28,11 @@ Work out which half of the path is failing. Watch the listening station while th
 
 **The listener shows `Heard ... but could not decode it`.** It hears you but cannot read you. Usual causes: transmit level far too high or too low, a channel too narrow for the signal (set `--occupied-bandwidth-khz 11` on a 12.5 kHz channel), or a weak path.
 
-**The listener shows `Heard G4ABC-1: 1 datagram` but you see no reply.** The fault is in the other direction: its transmit or your receive. Check the same things the other way round. Was the listener started with `--ptt`?
+**The listener shows `Ping 1 from G4ABC-1 ...: answering` but you see no reply.** The fault is in the other direction: its transmit or your receive. Check the same things the other way round.
+
+**The listener shows `not answered, receive only`.** It was started without `--ptt`.
+
+**The listener shows `not for this station`.** Your `--to` does not match its `--call`.
 
 **With `--detail`, a line says `a version this station does not know`.** The two ends run different versions. Update both.
 
@@ -38,17 +42,17 @@ Work out which half of the path is failing. Watch the listening station while th
 - **Look at each direction.** The status line shows `out` and `back` separately. A slow direction points at one transmitter or one receiver.
 - **Speaker and microphone connections** limit the audio band, and the rate with it. A data port is faster.
 - **Transmit level.** Both too high and too low cost speed. Try a step either way.
-- **Stuck around 5 kbit/s with a handheld or a slow-keying radio?** That is a known gap when the other station cannot see your carrier arrive. Make sure the other station's squelch is open, and tell us.
+- **A radio that is slow to key up** can lose the start of its bursts. The modem learns to allow for this, but it learns best when the other station's squelch is open. If one direction stays slow with a handheld, tell us.
 
 ## The channel looks busy when it is quiet
 
-With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
+With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, the capture level is too low, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
 
 A channel line with a high `unreadable` figure means something else is on the frequency.
 
 ## The transmitter stays keyed
 
-Press Ctrl-C. If the radio is still keyed, unplug the interface's USB lead, and switch the radio off if you need to.
+Press Ctrl-C, twice if you are running `call` or `answer`. If the radio is still keyed, unplug the interface's USB lead, and switch the radio off if you need to.
 
 `transmit: keyed for 30 s and the audio output is not taking samples; PTT released` means the sound card stopped accepting audio and the tool let go of the PTT by itself. Replug the interface and start again. If it happens more than once, tell us what interface you use.
 
@@ -56,6 +60,6 @@ Then check your radio's transmit timer is set. See [Set up your radio](radio-set
 
 ## Something else
 
-Lines such as `Dropped ...: no longer fits one burst at the new rate` are the modem telling you a test datagram was too big for a rate that has just fallen. Use a smaller `--size`.
+`Dropped a datagram for M0XYZ-1: no longer fits one burst at 3.2 kbit/s` means a test datagram was too big for a rate that has just fallen. Use a smaller `--size`.
 
 Anything you cannot explain is worth a report. That is what the trial is for.

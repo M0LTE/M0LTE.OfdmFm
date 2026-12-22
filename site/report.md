@@ -3,7 +3,7 @@ title: Report your results
 description: What to send, and where, after trying OFDM-FM.
 ---
 
-Good and bad results are equally useful. A link that just worked on radios we have never tried tells us as much as one that did not.
+A link that just worked on radios we have never tried tells us as much as one that did not.
 
 ## Where
 
@@ -34,7 +34,7 @@ Run a two-minute `traffic` test at each end with a log:
 pdn-ofdm traffic ... --to M0XYZ-1 --duration 120 --detail --log run.txt --runlog run.jsonl
 ```
 
-Attach `run.txt` and `run.jsonl` from both ends. They hold times, callsigns and signal figures, and nothing else about your system.
+Zip `run.txt` and `run.jsonl` from both ends and attach the zip. They hold times, callsigns, signal figures and your device names. Issues are public.
 
 If something went wrong and you can reproduce it, add `--record rx.wav` at the receiving end. A recording lets us replay exactly what your radio heard. They are large (about 350 MB an hour), so keep the run short and compress the file, or say you have it and we will arrange a way to send it.
 

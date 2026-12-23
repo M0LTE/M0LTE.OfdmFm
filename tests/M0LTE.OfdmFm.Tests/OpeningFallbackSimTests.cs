@@ -27,8 +27,8 @@ public class OpeningFallbackSimTests
             Hostile.Say($"wall at the transmitter, wide receive audio, level 5, seed {run.Seed}: 1->2 {walled}");
             Hostile.Say($"wall at the transmitter, wide receive audio, level 5, seed {run.Seed}: 2->1 {run.TwoToOne}");
             walled.Offered.Should().Be(39);
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(33, "seed {0}: the walled direction carries its traffic (stuck, it delivered 1 of 39)", run.Seed);
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(30, "seed {0}: and so does the other", run.Seed);
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(22, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(28, "seed {0}: and so does the other", run.Seed);
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
         }

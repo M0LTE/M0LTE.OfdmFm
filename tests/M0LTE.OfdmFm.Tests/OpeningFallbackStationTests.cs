@@ -3,7 +3,7 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
-/// <summary>The station's part of the fallback that changes the opening (M0LTE.OfdmFm#152, point 3): after three unanswered queries the next opens a step narrower, and those after it at the first-contact format.</summary>
+/// <summary>The station's part of the fallback that changes the opening (M0LTE.OfdmFm#152, point 3): the last query before the station gives up asking opens a step narrower.</summary>
 public class OpeningFallbackStationTests
 {
     private static void RunUntil(SimRig rig, Func<bool> done, double limit)
@@ -17,7 +17,7 @@ public class OpeningFallbackStationTests
     }
 
     [Fact]
-    public void After_Three_Unanswered_Queries_The_Next_Open_Narrower_And_End_At_The_First_Contact_Format()
+    public void The_Last_Query_Before_Giving_Up_Opens_A_Step_Narrower()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -39,13 +39,11 @@ public class OpeningFallbackStationTests
         StandardFormats.Describe(a.Transmitted[^1].Item2.Format!.Value).Opening.Should().Be(FormatOpening.Full, "a clean wide path is given a full-band format");
         int[] queries = a.ModemSent.Skip(before).Where(m => m.Kind == ModemSentKind.Report).Select(m => m.Format).Take(6).ToArray();
         queries.Length.Should().Be(6);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 5; i++)
         {
-            StandardFormats.Describe(queries[i]).Opening.Should().Be(FormatOpening.Full, "the first three queries open as the data did");
+            StandardFormats.Describe(queries[i]).Opening.Should().Be(FormatOpening.Full, "the first five queries open as the data did");
         }
 
-        StandardFormats.Describe(queries[3]).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the fourth opens one step narrower");
-        queries[4].Should().Be(StandardFormats.FirstContact, "the fifth is at the first-contact format");
-        queries[5].Should().Be(StandardFormats.FirstContact, "and so is the last");
+        StandardFormats.Describe(queries[5]).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the last opens one step narrower");
     }
 }

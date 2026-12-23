@@ -341,28 +341,40 @@ public class RulesOnOldFormatsTests
         nb.OpeningBarCount.Should().Be(0);
     }
 
+    /// <summary>First-contact bursts from them every 200 s from <paramref name="from"/> to <paramref name="to"/>: the record is kept alive (it goes after ten minutes unheard) and the recommendation is worked out again.</summary>
+    private static void KeepHeard(LinkAdaptation station, double from, double to)
+    {
+        int f = StandardFormats.FirstContact;
+        double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
+        for (double t = from; t < to; t += 200)
+        {
+            station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
+            station.HeardData(Sender, 1, f, true, burst, t, LinkAdaptation.Footing(f));
+        }
+
+        station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, to);
+        station.HeardData(Sender, 1, f, true, burst, to, LinkAdaptation.Footing(f));
+        station.HeardData(Sender, 1, f, true, burst, to + 0.5, LinkAdaptation.Footing(f));
+    }
+
     [Fact]
-    public void A_Bar_Runs_Out_And_Each_One_After_It_Lasts_Twice_As_Long_Up_To_Ten_Minutes()
+    public void A_Bar_Runs_Out_After_Ten_Minutes_And_Each_One_After_It_Lasts_Twice_As_Long()
     {
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
         LinkNeighbour nb = View(station);
-        int f = StandardFormats.FirstContact;
-        double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
         double t = 5.0;
-        double[] expected = [60, 120, 240, 480, 600];
-        foreach (double seconds in expected)
+        foreach (double seconds in new[] { 600.0, 1200.0, 2400.0, 4800.0 })
         {
             station.AnswersNotHeard(Sender, t).Should().BeTrue("at {0} s", t);
             nb.OpeningBarUntil.Should().Be(t + seconds);
             StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
 
-            // the bar runs out; the next measured burst (a first-contact one, so that the record is not forgotten) lets the full band be recommended again, and it is told again
-            t += seconds;
-            station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
-            station.HeardData(Sender, 1, f, true, burst, t, LinkAdaptation.Footing(f));
-            station.HeardData(Sender, 1, f, true, burst, t + 0.5, LinkAdaptation.Footing(f));
+            // while it lasts the full band is not asked for; when it runs out the next measured burst lets it be recommended again, and it is told again
+            KeepHeard(station, t + 1, t + seconds - 1);
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the bar has {0} s to run", 1);
+            KeepHeard(station, t + seconds, t + seconds + 1);
             StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full, "after {0} s the opening is tried again", seconds);
-            t += 1.0;
+            t += seconds + 40;
         }
     }
 
@@ -371,8 +383,6 @@ public class RulesOnOldFormatsTests
     {
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
         LinkNeighbour nb = View(station);
-        int f = StandardFormats.FirstContact;
-        double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
         station.AnswersNotHeard(Sender, 5.0).Should().BeTrue();
         station.ReportFor(Sender);
         station.AnswersNotHeard(Sender, 9.0).Should().BeTrue();
@@ -380,13 +390,11 @@ public class RulesOnOldFormatsTests
         double until = nb.OpeningBarUntil;
         until.Should().Be(9.0 + (2 * LinkAdaptation.OpeningBarSeconds), "the second bar lasts twice as long as the first");
 
-        // it runs out: the 3 kHz opening is tried, and the full band waits another minute
-        station.HeardData(Sender, 1, f, true, burst, until + 1, LinkAdaptation.Footing(f));
-        station.HeardData(Sender, 1, f, true, burst, until + 2, LinkAdaptation.Footing(f));
+        // it runs out: the 3 kHz opening is tried, and the full band waits another ten minutes
+        KeepHeard(station, 10, until + 1);
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
         nb.OpeningBar.Should().Be(1);
-        station.HeardData(Sender, 1, f, true, burst, until + LinkAdaptation.OpeningBarSeconds + 1, LinkAdaptation.Footing(f));
-        station.HeardData(Sender, 1, f, true, burst, until + LinkAdaptation.OpeningBarSeconds + 2, LinkAdaptation.Footing(f));
+        KeepHeard(station, until + 2, until + LinkAdaptation.OpeningBarSeconds + 1);
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
         nb.OpeningBar.Should().Be(0);
     }
@@ -418,7 +426,7 @@ public class RulesOnOldFormatsTests
         station.AnswersNotHeard(Sender, 5.0, FormatOpening.UpTo1500Hz).Should().BeFalse();
         station.ReportFor(Sender).Should().Be(told);
 
-        // One that opens up to 3 kHz is their first narrowed query: three at the full band went unanswered before it.
+        // One that opens up to 3 kHz is their last query before giving up: five at the full band went unanswered before it.
         station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 9.0);
         station.AnswersNotHeard(Sender, 9.0, FormatOpening.UpTo3000Hz).Should().BeTrue();
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
@@ -464,26 +472,24 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
-    public void After_Three_Unanswered_Queries_Each_Opens_A_Step_Narrower_Ending_At_The_First_Contact_Format()
+    public void Only_The_Last_Query_Before_Giving_Up_Opens_A_Step_Narrower()
     {
         var station = new LinkAdaptation(1);
         int full = 3 * StandardFormats.Rungs + 18;
-        for (int attempt = 1; attempt <= 3; attempt++)
+        for (int attempt = 1; attempt < Station.QueryAttemptsMax; attempt++)
         {
-            station.QueryFormat(full, attempt).Should().Be(full, "the first three queries open as the data would: a slow-keying neighbour's lead-in grows on three lost answers");
+            station.QueryFormat(full, attempt).Should().Be(full, "every query but the last opens as the data would: a slow-keying neighbour's lead-in grows on lost answers, and goes first");
         }
 
-        StandardFormats.Describe(station.QueryFormat(full, 4)).Opening.Should().Be(FormatOpening.UpTo3000Hz);
-        station.QueryFormat(full, 5).Should().Be(StandardFormats.FirstContact);
-        station.QueryFormat(full, 6).Should().Be(StandardFormats.FirstContact);
+        StandardFormats.Describe(station.QueryFormat(full, Station.QueryAttemptsMax)).Opening.Should().Be(FormatOpening.UpTo3000Hz);
 
         int mid = 5 * StandardFormats.Rungs + 20;
-        station.QueryFormat(mid, 3).Should().Be(mid);
-        station.QueryFormat(mid, 4).Should().Be(StandardFormats.FirstContact);
+        station.QueryFormat(mid, 5).Should().Be(mid);
+        station.QueryFormat(mid, 6).Should().Be(StandardFormats.FirstContact, "a step narrower than the 3 kHz opening is the first-contact format");
 
         int narrow = 6 * StandardFormats.Rungs + 9;
         station.QueryFormat(narrow, 1).Should().Be(narrow);
-        station.QueryFormat(narrow, 4).Should().Be(narrow, "it already opens as first contact does");
+        station.QueryFormat(narrow, 6).Should().Be(narrow, "it already opens as first contact does");
     }
 
     [Fact]
@@ -535,7 +541,7 @@ public class RulesOnOldFormatsTests
             told = station.ReportFor(Sender)!.Value;
         }
 
-        unanswered.Should().BeLessThanOrEqualTo(2, "the full-band opening is given up after the first unanswered query, and tried at most once more when the bar runs out before the band is learned");
+        unanswered.Should().BeLessThanOrEqualTo(2, "the full-band opening is given up when the queries have gone unanswered, and tried at most once more when the bar runs out before the band is learned");
         found.Should().BeGreaterThanOrEqualTo(58);
         delivered.Should().BeGreaterThanOrEqualTo(45, "the link carries traffic; before the rule it carried none");
         rates.TakeLast(20).Should().AllSatisfy(r => r.Should().BeLessThanOrEqualTo(worksKbit * 1.14, "no more than one rung over what works"));

@@ -648,11 +648,11 @@ public sealed class LinkAdaptation
     private const double OutsideBand = 0.0;
 
     /// <summary>
-    /// How long an opening stays barred the first time, seconds: a minute, the longest wait of a query, which is the longest this station waits for anything. Each bar after it, until a burst with a barred
-    /// opening is found, lasts twice as long, up to <see cref="ForgetSeconds"/>. Barring is cheap to be wrong about for a minute (the next opening down still carries the 3 kHz band's rates) and trying the
-    /// barred opening again costs the bursts it takes to find out, so the tries thin out to one every ten minutes on a path that never passes it.
+    /// How long an opening stays barred the first time, seconds: ten minutes, as a drive that did not gain is barred (<see cref="DriveBarSeconds"/>). Each bar after it, until a burst with a barred
+    /// opening is found, lasts twice as long, up to a day. Trying a barred opening again costs what it cost to find out the first time, about a minute of lost bursts and unanswered queries, so the
+    /// first bar is ten times that and the tries thin out from there.
     /// </summary>
-    internal const double OpeningBarSeconds = 60.0;
+    internal const double OpeningBarSeconds = DriveBarSeconds;
 
     private readonly double[] levels = new double[Carriers];
     private readonly double[] bandLevels = new double[Carriers];
@@ -1259,13 +1259,13 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// Something says <paramref name="who"/>'s bursts to this station are not arriving: queries of this station's to them have gone unanswered, or a query has come from them that opens narrower
-    /// than they were asked to (<paramref name="queryOpening"/>; they narrow a query only after three have gone unanswered). If the format they were last told opens wider than anything found
+    /// than they were asked to (<paramref name="queryOpening"/>; they narrow only the last query before giving up). If the format they were last told opens wider than anything found
     /// from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is barred, the recommendation falls to the fastest format
     /// that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact format, which is never barred. A step within
     /// the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3). Returns whether an opening was barred.
     /// </summary>
     /// <remarks>
-    /// A query from them counts only when it opens exactly one step narrower than they were told: that is what their first narrowed query looks like. A query at the first-contact opening from a
+    /// A query from them counts only when it opens exactly one step narrower than they were told: that is what their narrowed query looks like. A query at the first-contact opening from a
     /// station told a full-band format is more likely a station that never received the recommendation, and says nothing about the opening.
     /// </remarks>
     internal bool AnswersNotHeard(int who, double now, FormatOpening? queryOpening = null)
@@ -1297,14 +1297,8 @@ public sealed class LinkAdaptation
             return false;
         }
 
-        double seconds = OpeningBarSeconds;
-        for (int i = 0; i < nb.OpeningBarCount && seconds < ForgetSeconds; i++)
-        {
-            seconds *= 2;
-        }
-
         nb.OpeningBar = bar;
-        nb.OpeningBarUntil = now + Math.Min(seconds, ForgetSeconds);
+        nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
         nb.OpeningBarCount++;
         if (nb.Recommended is not null)
         {
@@ -1340,14 +1334,15 @@ public sealed class LinkAdaptation
     };
 
     /// <summary>
-    /// The format a query goes out at. The first three open as data to the neighbour would, at <paramref name="chosen"/>: three lost answers are what it takes a neighbour whose radio keys up
-    /// slowly to lengthen its lead-in (<see cref="Station.LeadMissesToGrow"/>), and that remedy goes first, because it restores the full rate where a narrower opening only works round the loss.
-    /// The fourth opens one step narrower, at the most robust format with that opening, and from the fifth on it is the first-contact format: a station that cannot find the opening it asked for
-    /// can still be asked what it does hear (M0LTE.OfdmFm#152, point 3). A query has no payload, so only the opening and the drive of the format matter.
+    /// The format a query goes out at. Every query but the last opens as data to the neighbour would, at <paramref name="chosen"/>. The last before the station gives up asking
+    /// (<see cref="Station.QueryAttemptsMax"/>) opens one step narrower, at the most robust format with that opening: a station that cannot find the opening it asked for can still be asked what
+    /// it does hear, and its answer names a format that opens narrower (M0LTE.OfdmFm#152, point 3). It is the last and not an earlier one because lost answers are also how a neighbour whose radio
+    /// keys up slowly learns to lengthen its lead-in, which restores the full rate where a narrower opening only works round the loss: on the key-up cases that takes four or five queries, and a
+    /// narrower opening sent sooner is heard, ends the evidence, and leaves the link slow for good. A query has no payload, so only the opening and the drive of the format matter.
     /// </summary>
     internal int QueryFormat(int chosen, int attempt)
     {
-        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + Math.Max(0, attempt - Station.LeadMissesToGrow), (int)FormatOpening.UpTo1500Hz);
+        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + (attempt >= Station.QueryAttemptsMax ? 1 : 0), (int)FormatOpening.UpTo1500Hz);
         if (opening == (int)StandardFormats.Describe(chosen).Opening)
         {
             return chosen;

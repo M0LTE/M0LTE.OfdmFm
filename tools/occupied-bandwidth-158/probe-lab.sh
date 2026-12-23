@@ -1,9 +1,9 @@
 #!/bin/sh
 # Measures the probe's occupied bandwidth with the probe renderer and table of another branch, over this tree.
-# usage: probe-lab.sh [ref] [outdir]    (ref defaults to origin/feat/158-probe-groundwork, outdir to ./probe-out)
+# usage: probe-lab.sh [ref] [outdir]    (ref defaults to origin/main, outdir to ./probe-out)
 # PREPARE_ONLY=<dir> makes the combined tree in <dir> and stops, for building on another machine.
 set -eu
-ref=${1:-origin/feat/158-probe-groundwork}
+ref=${1:-origin/main}
 out=$(mkdir -p "${2:-probe-out}" && cd "${2:-probe-out}" && pwd)
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 dir=${PREPARE_ONLY:-$(mktemp -d)}

@@ -1,13 +1,10 @@
 KIND name | tones | largest sample | crest dB | finder correlation, worst opening | occupied kHz at 5.85 kHz: whole probe, widest one-symbol window | at 3 kHz: whole probe, widest one-symbol window
+KIND built | 333 | 0.714 | 9.88 | 0.140 | 12.32, 12.77 | 7.09, 7.48
+KIND built | 120 | 0.423 | 9.75 | 0.156 | 5.72, 5.95 | 4.10, 4.41
+KIND built | 56 | 0.287 | 9.69 | 0.135 | 3.45, 3.77 | 2.47, 2.62
 KIND sweep+3 | 333 | 0.581 | 5.08 | 0.148 | 14.20, 14.86 | 10.12, 12.75
 KIND sweep+3 | 120 | 0.547 | 9.00 | 0.127 | 7.29, 9.05 | 5.11, 5.62
 KIND sweep+3 | 56 | 0.550 | 12.35 | 0.119 | 5.71, 6.89 | 2.96, 3.98
-KIND sweep+0 | 333 | 0.411 | 5.08 | 0.148 | 12.46, 14.20 | 7.19, 10.10
-KIND sweep+0 | 120 | 0.387 | 9.00 | 0.127 | 5.68, 6.42 | 4.19, 5.11
-KIND sweep+0 | 56 | 0.390 | 12.35 | 0.119 | 4.46, 5.16 | 2.62, 2.88
-KIND random+0 | 333 | 0.885 | 11.74 | 0.159 | 12.38, 13.12 | 7.06, 7.69
-KIND random+0 | 120 | 0.567 | 12.31 | 0.156 | 5.78, 6.47 | 4.09, 4.43
-KIND random+0 | 56 | 0.369 | 11.89 | 0.159 | 3.59, 4.12 | 2.46, 2.70
 KIND first-contact burst 1 | 56 | - | - | - | 12.21, 12.87 | 6.81, 7.31
 KIND first-contact burst 2 | 56 | - | - | - | 12.24, 12.91 | 6.82, 7.31
 KIND first-contact burst 3 | 56 | - | - | - | 12.27, 12.82 | 6.83, 7.31

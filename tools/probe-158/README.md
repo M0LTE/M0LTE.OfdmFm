@@ -1,14 +1,44 @@
 # The probe, standalone: what was measured (#158, part 2)
 
-The probe's table, renderer and measurer exist as components with tests; nothing in the station uses them. This folder holds the raw output of the measurements and the scripts that tabulate it. The level is the signal to noise ratio on a 1 kHz tone for a full-band burst at full drive. "Truth" is the path's response over the long-run noise in each tone's bin; it leaves out a filter's ringing between symbols.
+The probe's table, renderer and measurer exist as components with tests; nothing in the station uses them. This folder holds the raw output of the measurements on the final probe and the scripts that tabulate it. The level is the signal to noise ratio on a 1 kHz tone for a full-band burst at full drive. "Truth" is the path's response over the long-run noise in each tone's bin; it leaves out a filter's ringing between symbols.
 
-This is the second round, after the review of pull request 161. Three things from the first round are withdrawn or replaced: the claim that a sweep sees less of a filter's ringing than a payload (an artefact of comparing two signals sent at different powers after taking their footings off), the decision percentages against "the true response's format" (replaced by true margin, below), and the disagreement with the payload on a wall (gone once the payload is read with slack).
+The probe is six symbols of random phases at full drive. A low-peak sweep 3 dB hotter was built and measured first; its runs are kept in `sweep/` because the choice between the two, and the choice of the delay search, were made on them.
 
-## Settled
+## The probe
 
-- **Length 6 symbols, detection limit 6 dB** over the noise's own share (a quality of -12.9 dB on the common footing; 2.0% of unsent tones detected, none over -5.3 dB), **smoothing over 11 tones**. As the design now records.
-- **Windows 20 samples early**, the same as the header's and payload's readers are to take (#152). The probe's start is where the payload's tracking ended, not the found start plus the burst's nominal length.
-- **The delay search**: a tone's say follows its signal to noise ratio up to 30 dB; the delays are found again after the resampling and the capture resampled once more if they moved; priors of 20 millionths of a second a symbol on the offset and 1 on each symbol's distance from the line. Chosen from eleven variants (`clock-variants.txt.gz`).
+- **Table**: each row drawn by `x = 1664525 x + 1013904223` (mod 2^32) from a starting value, the top two bits of x giving one of the training's four phases. Starting values 179302, 148534, 145459, 136927, 44876, 131877: of 200,000, among the sixteen with the lowest worst crest factor over the sixteen widths; of 300 sets of six of those, the one with the least occupied bandwidth of a one-symbol window at 333, 120, 56 and 34 tones together (`table-search.txt`).
+- **Level**: each tone at the power of a full-band symbol's tone at full drive. `ProbeRenderer.Render(symbols, tones, samples)`.
+- **Crest factor 9.4 to 9.9 dB at every width. Largest sample 0.71 at full width** (limit 0.95), falling to 0.22 at 34 tones.
+- **Largest correlation with any opening's training, any width and alignment: 0.158** (bound 0.2).
+- **Occupied bandwidth** (the cap lab's windowed model; the bandwidth lane makes the cap's table from the waveform). Widest window of one symbol's length at any alignment, and the whole probe:
+
+| Tones | 5.85 kHz deviation: window, whole | 3 kHz deviation: window, whole | Crest dB |
+|---|---|---|---|
+| 333 | 12.77, 12.32 | 7.48, 7.09 | 9.88 |
+| 269 | 11.06, 10.49 | 6.75, 6.41 | 9.93 |
+| 237 | 9.91, 9.53 | 6.33, 5.99 | 9.79 |
+| 205 | 8.91, 8.53 | 6.05, 5.60 | 9.79 |
+| 184 | 8.16, 7.96 | 5.65, 5.26 | 9.60 |
+| 162 | 7.45, 7.11 | 5.37, 4.90 | 9.73 |
+| 141 | 6.75, 6.40 | 5.02, 4.51 | 9.84 |
+| 120 | 5.95, 5.72 | 4.41, 4.10 | 9.75 |
+| 109 | 5.53, 5.38 | 4.20, 3.87 | 9.39 |
+| 98 | 5.25, 5.02 | 3.75, 3.57 | 9.88 |
+| 88 | 4.92, 4.63 | 3.59, 3.30 | 9.47 |
+| 77 | 4.50, 4.22 | 3.38, 3.04 | 9.84 |
+| 66 | 4.15, 3.81 | 2.95, 2.76 | 9.87 |
+| 56 | 3.77, 3.45 | 2.62, 2.47 | 9.69 |
+| 45 | 3.45, 3.04 | 2.32, 2.13 | 9.81 |
+| 34 | 2.88, 2.61 | 1.90, 1.81 | 9.48 |
+
+A first-contact burst by the same measure: 12.9 and 12.2 kHz at 5.85 kHz of deviation, 7.3 and 6.8 at 3 kHz. The sweep at +3 dB read 14.9 and 14.2, 12.8 and 10.1, and at 34 tones 6.4 kHz where this reads 2.9.
+
+## The measurer
+
+- Six symbols; detection limit 6 dB over the noise's own share (a quality of -9.9 dB on the common footing at this level; 2.1% of unsent tones detected, none over -1.8 dB); smoothing over 11 tones; windows 20 samples early; the start is where the payload's tracking ended.
+- **Not measured.** `Measure` returns false, with `Outcome` NothingFound, when fewer than 20 tones are detected: noise alone, a stretch of payload, or the probe half a symbol out (tests). That is not a measurement of a dead path and the caller is to treat it as no probe.
+- **What an integrator needs for the 300 ppm rule.** The offset over the burst is the payload tracker's: the slope over the burst of the delay it ended on (`TrackedReceiver.Curve` plus `Delays`, the same two the probe's start is taken from; see `ProbeChannel.TrackedStart` in the tests). The measurer also reports the offset it found across the probe's own six symbols (`ClockOffsetPpm`, good to 30 ppm on a strong probe, held towards zero on a weak one), which can serve as a second check.
+- **The smoothing carries a sender's last tones up to five tones past its edge.** Those read as present. An integrator must not take them for sent; the edge rules work in steps of ten tones or more, so they are not moved by it.
 
 ## Clock offsets (`clock.txt`)
 
@@ -16,79 +46,63 @@ Mean error of the detected tones against the truth, worst case over flat, slope 
 
 | Offset, ppm | 0 | 50 | 100 | 200 | 950 |
 |---|---|---|---|---|---|
-| Every coherent tone the same say (as first pushed) | -2.5 | -5.5 | -8.0 | -13.6 | -26.4 |
-| Say follows signal to noise, resampled twice (now) | -0.4 | -0.2 | -0.2 | -0.3 | -0.7 |
+| Every coherent tone the same say (as first pushed) | -2.7 | -3.4 | -5.9 | -11.7 | -23.5 |
+| Say follows signal to noise, resampled twice (now) | -0.2 | -0.2 | -0.2 | -0.4 | -0.3 |
 
-At levels -8 and 0 the two are the same within 0.1 dB up to 200 ppm, and 950 ppm reads up to 1.5 dB low. The 2.7 dB that a 34-tone probe read low at level 35 with no offset at all had the same cause: with the priors left in charge on a strong probe, each symbol's delay wandered inside the prior and showed as noise. It now reads within 0.2 dB. The 400 Hz high-pass is left out of the table because ringing is the limit there (a narrow strong probe reads up to 15 dB under the response alone at any offset, which is what a payload on those tones would see too).
+At levels -8 and 0 the two are the same within 0.2 dB. The choice among eleven variants is in `sweep/clock-variants.txt.gz`. The 400 Hz high-pass is left out because ringing is the limit there at any offset.
 
 ## The target (`target.txt.gz`)
 
-With 3 dB asked, the true margin of the format picked from one probe, on the design's 2048 formats with the dead-tone arithmetic. Six paths, each with the receiver band-limited at 8 kHz and wide; 32 independent seeds a case, 384 probes a row. The probe follows a first-contact burst that is found by the finder (the true start when the finder misses it), read from 20 samples before, and the probe measured from the tracked end. Full width, 50 ppm:
+With 3 dB asked, the true margin of the format picked from one probe, on the design's 2048 formats with the dead-tone arithmetic. Six paths, each with the receiver band-limited at 8 kHz and wide; 32 independent seeds a case, 384 probes a row; 0, 50, 100 and 200 ppm, 333 tones and 56. The probe follows a first-contact burst, read 20 samples before its found start, and is measured from the tracked end. `python3 target.py target.txt.gz T` prints every row; the figures over all four offsets:
 
-| Level | 2.5 dB or more | 2 dB or more | Least dB | Within one rate step slower | Mean rate against the true pick's |
-|---|---|---|---|---|---|
-| -12 | 94.5% | 96.9% | 0.74 | 47.7% | 0.83 |
-| -8 | 91.4% | 98.2% | 1.59 | 77.6% | 0.95 |
-| 0 | 99.2% | 100% | 2.03 | 100% | 0.99 |
-| 8 | 99.2% | 100% | 2.38 | 100% | 0.99 |
-| 20 | 100% | 100% | 2.56 | 100% | 1.00 |
+| Level | 2.5 dB or more | 2 dB or more | Least dB | Within one step slower | Mean rate | Not measured of 384 |
+|---|---|---|---|---|---|---|
+| -12, 333 tones | 97.4 to 98.7% | 97.9 to 99.2% | 0.04 | 17 to 21% | 0.59 to 0.61 | 81 to 92 |
+| -8, 333 tones | 93.5 to 96.9% | 97.9 to 99.7% | 0.89 | 42 to 47% | 0.82 to 0.84 | 0 to 1 |
+| 0, 333 tones | 98.2 to 99.0% | 99.7 to 100% | 1.77 | 97.1 to 98.7% | 0.96 to 0.97 | 0 |
+| 8, 333 tones | 98.7 to 99.7% | 100% | 2.15 | 100% | 0.98 | 0 |
+| 20, 333 tones | 99.7 to 100% | 100% | 2.38 | 100% | 1.00 | 0 |
+| -12, 56 tones | 95.3 to 98.2% | 97.1 to 98.7% | 0.48 | 17 to 22% | 0.57 to 0.59 | 106 to 119 |
+| -8, 56 tones | 94.0 to 96.1% | 98.2 to 99.7% | 0.77 | 41 to 47% | 0.81 to 0.83 | 1 to 6 |
+| 0, 56 tones | 96.4 to 97.9% | 99.2 to 100% | 1.56 | 99.7 to 100% | 0.99 | 0 |
+| 8, 56 tones | 99.5 to 100% | 100% | 2.32 | 100% | 1.00 | 0 |
+| 20, 56 tones | 98.2 to 99.5% | 100% | 2.21 | 100% | 1.01 | 0 |
 
-The design's target (from level 0 up: 2.5 dB on 95%, never under 2 dB, within one step slower on 95%; at -8 and -12: 2 dB on 95%, never under 0) is met at 0, 50 and 100 ppm, full width and on 56 tones (a capped sender; least margins there 2.00 at level 0, at the line, and 0.24 at -12). `python3 target.py target.txt.gz T` prints every row.
+Against the design's target (from level 0 up: 2.5 dB on 95%, never under 2 dB, within one step slower on 95%; at -8 and -12: 2 dB on 95%, never under 0):
 
-**It is not met at a steady 950 ppm.** The payload's own tracking ends tens to hundreds of samples from the truth there (it decodes, after many passes), so the probe is measured in the wrong place: of the probes after a decoded burst at level 20, 12 of 384 started within the slack. Full width the picks are then slow (0.89 of the true rate at level 20) but hold; on 56 tones at level 20, 6% of picks did not hold at all. The measurer itself follows 950 ppm when given the right start (tests). Either the tracking has to end in the right place at 950 ppm or the probe has to be placed by a search of its own; neither is in this pull request.
+- **Met**, except "never under 2 dB" at level 0: one probe of 384 at full width (1.77 dB, at 50 ppm) and up to three of 384 on 56 tones (least 1.56 dB) fell under it. At levels 8 and 20 the least is 2.15 dB.
+- At -8 and -12 it is met (2 dB on 97% or more, least 0.04 dB), with the cost the design expects in the rate picked: 0.82 of the true pick's at -8 and 0.6 at -12. At -12 a fifth to a third of probes are not measured at all (under 20 tones detected) and count here as a pick of the first-contact format.
 
-**Do the picks decode?** For the 256 present formats, 16 bursts of each format picked. On flat and sloping paths the picks decode 84 to 100% of the time. On the walled and low-cut paths at levels 8 and 20 the format the true response itself picks often does not decode (format 114 on the wall with a low cut at level 8: 0 to 6%; 119 on the wall at 20: 0 to 12%; 221 behind a low cut at 20: 0 to 6%), and the probe's picks follow it. That is not the probe misreading: margin on the response alone does not promise a decode there, which is what the learned top and the header rule are for. `python3 target.py target.txt.gz S sweep+3 333 50`.
+**Weak levels as a station sees them.** The bench uses the true start when the finder misses the first-contact burst, which it does often at the weakest levels (found on 16% at -12 and 50% at -8, mostly the receiver that is not band-limited). A missed burst carries no probe in a station. Counting only probes after a burst that was found and decoded, and that were measured (`python3 target.py target.txt.gz F`): at -12, 55 to 61 of 384, 2 dB or more on 94.5 to 100%, least 1.18, mean rate 0.71 to 0.83; at -8, 190 to 192 of 384, 2 dB or more on 97.9 to 100%, least 0.77, mean rate 0.82 to 0.85. Another lane's detector fix will change how many are found; these rows should be run again after it.
 
-**Edges** (the design's rules on the probe's figures against the same rules on the truth): top within one step on 81% of probes at level 8 and 100% at 20; low edge the same step on 70% at 8 and 98% at 20. At level 0 and below the upper tones are under the limit and say nothing, as the design intends.
+**Do the picks decode?** (`S built 333 50`.) On flat and sloping paths, yes. On walled and low-cut paths at levels 8 and 20 the format the true response itself picks often does not decode, and the probe's picks follow it: margin on the response alone does not promise a decode there, which is what the learned top and the header rule are for.
+
+**Edges** (`E`): top within one step on 66% of probes at level 8 and 100% at 20; low edge the same step on 67% at 8 and 88% at 20. Below level 8 the upper tones are under the limit and say nothing. (The sweep 3 dB hotter gave 81% and 70% at level 8.)
+
+**Beyond 200 ppm** the design discards the probe (tracked offset over 300 ppm). On the sweep a steady 950 ppm left the payload's tracking tens to hundreds of samples from the truth and the probe misplaced (`sweep/target.txt.gz`). The picks that "did not hold at all" there were not a misreading of tones: with very strong figures inside the band, the five tones the smoothing carries past a 56-tone sender's edge let a format one top wider hold by the dead-tone arithmetic, and the bench's truth is exactly zero past the edge. A capped sender cannot be recommended wider than it announces. Tested directly: a probe 12, 40 or 70 samples out detects no more unsent tones than noise does (2%), with either table.
 
 ## Agreement with a decoded payload (`agreement.txt.gz`)
 
-The probe's figures less the payload's on the tones they share, both on the common footing; the burst read 20 samples before the found start, the probe from the tracked end; 19 formats of every opening and drive, 8 bursts each, 0 and 100 ppm.
+The probe's figures less the payload's on the tones they share, both on the common footing; 19 formats of every opening and drive, 8 bursts each, 0 and 100 ppm.
 
 | Path | Levels where noise is the limit | Mean dB | Bursts within 1.5 dB |
 |---|---|---|---|
-| Flat | 0 to 28 | -0.35 to -0.49 | 100% |
-| Reading wall | 0 to 28 | -0.11 to -0.50 | 100% |
-| Winchester slope | 0 to 20 | -0.09 to -0.46 | 98 to 100% |
-| 300 and 400 Hz high-pass | 0 and 8 | -0.16 to +0.22 | 98 to 100% |
+| Flat | 0 to 28 | -0.36 to -0.45 | 100% |
+| Reading wall | 0 to 28 | -0.06 to -0.58 | 98 to 100% |
+| Winchester slope | 0 to 20 | -0.05 to -0.29 | 97 to 100% |
+| 300 and 400 Hz high-pass | 0 and 8 | -0.14 to +0.23 | 98 to 100% |
 
-The requirement (mean within 0.6 dB, 95% of bursts within 1.5 dB) holds there and is an ungated test on the flat path. The steady half decibel is the payload's own figure, which reads 0.4 dB over the truth; the probe reads within 0.1 dB of it. By format the mean runs from -0.2 to -0.7 dB. Where ringing or a format's own clipping is the limit (the high-pass paths from level 20, the wall and slope at 35, a few bursts on the flat path at 35) the payload reads 1 to 4 dB under the probe on average: the two are sent at different powers and ringing goes with the signal, so no figure is asked there.
+The requirement (mean within 0.6 dB, 95% of bursts within 1.5 dB) holds there and is an ungated test on the flat path (96 bursts: mean -0.46 dB, all within 1.5 dB; by format the mean runs from -0.2 to -0.7). The steady half decibel is the payload's own figure, which reads 0.4 dB over the truth. Where ringing or a format's own clipping is the limit the payload reads 1 to 4 dB under the probe on average and no figure is asked: the two are sent at different powers and ringing goes with the signal.
 
-Not measured again in this round: the opening's own estimate, which in the first round read 3 to 4 dB over the truth for the full-band opening and 1.2 to 1.7 dB over for the others. A rule that discards a probe "3 dB worse than the opening" should be checked against that before it is built.
-
-## A probe at full drive instead of 3 dB over (`kinds.txt`, `target.txt.gz`)
-
-The sweep at +3 dB (as built), the same sweep at 0 dB, and rows of random phases (four values, as the training) at 0 dB. Full width, 50 ppm.
-
-| | Sweep +3 dB | Sweep 0 dB | Random 0 dB | A first-contact burst |
-|---|---|---|---|---|
-| Occupied, whole probe, 5.85 kHz deviation | 14.2 kHz | 12.5 | 12.4 | 12.2 |
-| Occupied, widest one-symbol window, 5.85 kHz | 14.9 | 14.2 | 13.1 | 12.9 |
-| Occupied, whole probe, 3 kHz deviation | 10.1 | 7.2 | 7.1 | 6.8 |
-| Occupied, widest one-symbol window, 3 kHz | 12.8 | 10.1 | 7.7 | 7.3 |
-| Largest sample (limit 0.95) | 0.58 | 0.41 | 0.89 | |
-| Rate picked against the true pick's, level -12 | 0.83 | 0.62 | 0.59 | |
-| level -8 | 0.95 | 0.82 | 0.82 | |
-| level 0 | 0.99 | 0.96 | 0.97 | |
-| level 8 | 0.99 | 0.98 | 0.98 | |
-| level 20 | 1.00 | 1.00 | 1.00 | |
-| 2 dB or more of true margin, levels -12 / -8 | 96.9% / 98.2% | 97.9% / 98.7% | 97.4% / 99.2% | |
-| Least true margin, levels -12 / 0 | 0.74 / 2.03 | 0.60 / 2.32 | 0.36 / 2.29 | |
-
-All three meet the margin target. Giving up 3 dB costs nothing measurable from level 8 up, 2 to 3% of the rate picked at level 0, 14% at -8 and 25 to 29% at -12 (the pick after one probe; later bursts measure the band in use and correct it). The sweep at 0 dB saves bandwidth over the whole probe but its short windows stay wide, because a window on the top of the sweep is what is wide. The random rows at 0 dB are as narrow as the first-contact burst they follow at every window length, to within 0.2 to 0.4 kHz.
-
-**Recommendation: random phases at 0 dB**, if first contacts and identifications are not to grow wider than they are now and a capped station's probe is to stay inside its cap at every moment. The price is the rate picked at the two weakest levels. Before adopting it: choose the rows for a lower peak (these are the first drawn, 0.89 of full scale; the limit is 0.95), and run this folder's measurements again on that table. The measurer needs no change: it takes any table and level.
-
-## The table as built
-
-Sweep constant 62/64, shifts 184, 1328, 544, 1872, 960, 712 samples. Full-band crest 5.08 dB; largest sample 0.54 to 0.58 at the sixteen widths. Largest correlation with any opening's training at any width and alignment, 2, 4 or 6 symbols: 0.157 (bound 0.2). Occupied bandwidth of the widest window of one or two symbols' length at any alignment: 14.86 kHz at 5.85 kHz of deviation and 12.75 kHz at 3 kHz. Over 1600 shift sets that figure ran from 14.86 to 15.54 and from 12.73 to 14.18, so the shifts buy little (`table-search.txt`). The first round counted windows of whole symbols only and understated it (14.55 and 11.99 for the table then).
+Not measured again: the opening's own estimate, which in the first round read 3 to 4 dB over the truth for the full-band opening and 1.2 to 1.7 dB over for the others. A rule that discards a probe "3 dB worse than the opening" should be checked against that before it is built.
 
 ## Reproducing
 
 Build the tests in Release, then run the test executable with `-class "M0LTE.OfdmFm.Tests.ProbeBench"`, `SM_HOSTILE_OUT=<file>` and `SM_PROBE_BENCH=` one of:
 
-- `target` (about 11 minutes on 4 threads): `python3 target.py <file> T` (every row), `S sweep+3 333 50` (decodes by path), `Q` (950 ppm), `E` (edges).
-- `agreement` (3 minutes): `python3 agreement.py <file> P` (by path and level), `D` (by opening and drive).
-- `clock` (4 minutes; `SM_PROBE_VARIANTS=same-say,snr30-x2,snr40-x2,snr40` for `clock.txt`, all eleven for `clock-variants.txt.gz`, which was run on the previous shift set): `grep -v "| hp400 |" <file> > f; python3 clock.py f`.
+- `target` (9 minutes on 4 threads): `python3 target.py <file> T` (every row), `F` (found, decoded and measured only), `S built 333 50` (decodes by path), `E` (edges).
+- `agreement` (5 minutes): `python3 agreement.py <file> P` (by path and level), `D` (by opening and drive).
+- `clock` with `SM_PROBE_VARIANTS=same-say,snr30-x2` (1 minute): `grep -v "| hp400 |" <file> > f; python3 clock.py f`.
 - `kinds`, `detect`.
-- Table search: `SM_PROBE_TABLE=1 SM_PROBE_TABLE_TRIES=200 SM_PROBE_TABLE_CONSTANTS=56,58,59,60,61,62,63,64`, class `ProbeTableLab`.
+- Table search (3 minutes): `SM_PROBE_TABLE=1`, class `ProbeTableLab`.
+- The widths' crest and bandwidth: class `ProbeSymbolsTests` prints them.

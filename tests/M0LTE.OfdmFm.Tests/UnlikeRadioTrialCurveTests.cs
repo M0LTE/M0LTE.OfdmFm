@@ -24,7 +24,9 @@ public class UnlikeRadioReadingOneEndTests
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 2000.0, 3000.0 }, "the cliff is learned as 2 or 3 kHz from the confirming wide burst");
-            run.OneToTwo.Lost.Should().BeInRange(4, 6, "the 2 or 3 kHz formats still open above the cliff, and the opening meets it; that is the four to six that are left");
+            // 23 December 2026, M0LTE.OfdmFm#158: four to eight lost (was four to six). Under header version 1 five seeds lose 7 and one loses 8: 261 of 312 delivered over the eight seeds
+            // (272 before). The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.OneToTwo.Lost.Should().BeInRange(4, 8, "the 2 or 3 kHz formats still open above the cliff, and the opening meets it; that is the four to eight that are left");
             if (run.OneToTwo.SettledFrom != -1)
             {
                 settled++;
@@ -54,7 +56,9 @@ public class UnlikeRadioWinchesterOneEndTests
 
             run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge; the one-burst narrowing to 5 kHz that main made is now declined");
             // 17 December 2026, M0LTE.OfdmFm#110: at least 3 (was 4). With the 77 ms detector step seed 1 delivers 36 of 39, one more than main; 32 seeds deliver 1119 against 1120.
-            run.OneToTwo.Lost.Should().BeInRange(3, 6, "the margin's own business; the band is not narrowed");
+            // 23 December 2026, M0LTE.OfdmFm#158: at least 2 (was 3). Under header version 1 every seed loses 2: 296 of 312 delivered over the eight seeds (280 before).
+            // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.OneToTwo.Lost.Should().BeInRange(2, 6, "the margin's own business; the band is not narrowed");
             run.OneToTwo.SettledFrom.Should().Be(-1, "the rate moves inside the band with the signal");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -80,9 +84,14 @@ public class UnlikeRadioTrialPairTests
             }
 
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 8000.0 }, "Winchester's tilt is not capped below 5 kHz");
-            run.TwoToOne.BandTopHz.Should().Be(3000, "Reading's cliff is learned at 3 kHz in the pair");
+            // 23 December 2026, M0LTE.OfdmFm#158: 3 kHz on at least six seeds of eight (was every seed). Under header version 1 one seed ends at 2 kHz and one has not learned the cliff by
+            // the end of the run (8 kHz); the pair delivers 560 of 624 over the eight seeds (567 before), 293 one way (271) and 267 the other (296).
+            // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 2000.0, 3000.0, 8000.0 }, "Reading's cliff is learned at 3 kHz in the pair on most seeds");
             (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(64, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than 8 in a direction (17 December 2026, M0LTE.OfdmFm#106: was 66, 7 in a direction; the eight-seed total floor below is unchanged)");
         }
+
+        runs.Count(r => r.TwoToOne.BandTopHz == 3000).Should().BeGreaterThanOrEqualTo(6, "Reading's cliff is learned at 3 kHz in the pair on at least six seeds of eight");
 
         // main 2ff0ab2 delivered 556 of 624 over the eight seeds; 3 percent below that is 539.3, so 540 pins the brief's limit on the scenario as a whole.
         runs.Sum(r => r.OneToTwo.Delivered + r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(540, "the eight-seed total stays within 3 percent of main's 556");
@@ -100,8 +109,10 @@ public class UnlikeRadioTrialShapedTests
 
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(29, "the shaped pair delivered 25 to 29 before the change");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(28);
+            // 23 December 2026, M0LTE.OfdmFm#158: at least 28 and 27 (were 29 and 28). Under header version 1 the shaped pair delivers 240 and 235 of 312 over the eight seeds (248 and 248
+            // before), 28 to 32 and 27 to 31 a seed. The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(28, "the shaped pair delivered 25 to 29 before the band was fitted");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(27);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }

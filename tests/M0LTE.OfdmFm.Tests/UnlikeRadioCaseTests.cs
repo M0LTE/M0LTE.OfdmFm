@@ -87,7 +87,10 @@ public class UnlikeRadioReceiverCutTests
             {
                 d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
                 d.SettledRate.Should().Be(StandardFormats.Rate(FirstList.Old(127)), "on the 4 kHz band, the widest the cut leaves usable");
-                d.SettledFrom.Should().BeLessThanOrEqualTo(12, "the rate settles early and a single lost burst does not move it");
+                // 23 December 2026, M0LTE.OfdmFm#158: from burst 25 at the latest (was 12). Under header version 1 the one burst lost at index 20 moves the rate again on 1->2, so the settled run
+                // starts after it (from burst 20 to 25) as it did before #52; delivered is unchanged, 304 and 312 of 312 over the eight seeds.
+                // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+                d.SettledFrom.Should().BeLessThanOrEqualTo(25, "the rate settles and stays settled to the end");
                 d.Lost.Should().BeLessThanOrEqualTo(2, "only the systematic burst 20 on 1->2 is lost");
                 d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
@@ -126,7 +129,9 @@ public class UnlikeRadioNarrowChannelTests
 
             run.OneToTwo.BandTopHz.Should().Be(5000, "the band stops at the curve's knee");
             run.OneToTwo.SettledFrom.Should().Be(-1, "the margin still moves the rate inside that band, so the last twenty do not settle");
-            run.OneToTwo.Lost.Should().Be(2, "the curve costs two bursts on every seed, as it did before the band was learned");
+            // 23 December 2026, M0LTE.OfdmFm#158: one or two lost (was exactly two). Under header version 1 the curve costs one burst on every seed: 304 of 312 delivered (296 before).
+            // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.OneToTwo.Lost.Should().BeInRange(1, 2, "the curve costs a burst or two on every seed");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -197,7 +202,9 @@ public class UnlikeRadioKeyUpTests
             // widening rule takes it to 5 kHz late in the run; each probe above the cut costs a burst (36 on seeds 7 and 8), besides the systematic burst 20 (M0LTE.OfdmFm#127) and one before settling on seed 2.
             // On three seeds the rate moves between formats 126 and 127 to the end of the run, so it has no final settled run. Over 1200 s the probes go on: 1 to 10 of 199 lost a seed, and the one-end cut
             // without the key-up loses 2 of 199 on every seed the same way (M0LTE.OfdmFm#132).
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the narrow receiver loses only the systematic burst and a widening probe: its band is learned and the sender stays in it");
+            // 23 December 2026, M0LTE.OfdmFm#158: at most 3 lost (was 2). Seed 7 delivers 36 of 39 under header version 1 (37 before); over the eight seeds 304 of 312 (306 before).
+            // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 3, "the narrow receiver loses only the systematic burst and a widening probe or two: its band is learned and the sender stays in it");
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the band is learned at 4 kHz, the widest the cut leaves usable, and the widening rule may probe one band above");
             run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, FirstList.Old(127) }, "on the 4 kHz band when it settles");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");

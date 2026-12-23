@@ -32,6 +32,15 @@ switch (args.Length > 0 ? args[0] : "")
 
 internal static class Tables
 {
+    /// <summary>
+    /// The top edges of the first list's eight bands (8, 6.5, 5, 4, 3, 2, 1.5 and 1 kHz), widest first. The recommender still chooses only among those bands'
+    /// 256 formats, all of which start at the first tone, so those are the ones listed here.
+    /// </summary>
+    private static readonly int[] Tops = [0, 1, 3, 5, 7, 11, 13, 15];
+
+    /// <summary>The format number of band <paramref name="band"/> (0 to 7), rung <paramref name="rung"/>.</summary>
+    public static int Of(int band, int rung) => StandardFormats.Number(0, Tops[band], rung);
+
     /// <summary>The least flat quality, dB on the library's scale, at which the format holds with no margin.</summary>
     public static double RequiredQualityDb(int format)
     {
@@ -65,7 +74,8 @@ internal static class Tables
     public static void Print()
     {
         string[] bands = ["8", "6.5", "5", "4", "3", "2", "1.5", "1"];
-        var need = Enumerable.Range(0, 256).Select(RequiredQualityDb).ToArray();
+        int[] all = [.. Enumerable.Range(0, 8).SelectMany(b => Enumerable.Range(0, 32).Select(rung => Of(b, rung)))];
+        Dictionary<int, double> need = all.ToDictionary(n => n, RequiredQualityDb);
 
         // The ladder a flat path can reach: a format no other format beats in both rate and quality needed.
         Console.WriteLine("### Flat-path ladder\n");
@@ -73,7 +83,7 @@ internal static class Tables
         Console.WriteLine("|---:|---:|---:|---:|---:|---:|");
         double best = double.PositiveInfinity;
         var ladder = new List<int>();
-        foreach (int n in Enumerable.Range(0, 256).OrderByDescending(StandardFormats.Rate).ThenBy(n => need[n]).ThenBy(n => n))
+        foreach (int n in all.OrderByDescending(StandardFormats.Rate).ThenBy(n => need[n]).ThenBy(n => n))
         {
             if (need[n] < best - 0.01)
             {
@@ -86,17 +96,17 @@ internal static class Tables
         foreach (int n in ladder)
         {
             FormatSpec s = StandardFormats.Describe(n);
-            Console.WriteLine($"| {n} | {bands[s.Band]} | {s.KbitPerSecond:0.00} | {s.DriveDb:0} | {need[n]:0.0} | {OwnCarrierDb(n):0.0} |");
+            Console.WriteLine($"| {n} | {bands[Array.IndexOf(Tops, s.Top)]} | {s.KbitPerSecond:0.00} | {s.DriveDb:0} | {need[n]:0.0} | {OwnCarrierDb(n):0.0} |");
         }
 
         Console.WriteLine($"\n{ladder.Count} formats.\n");
-        Console.WriteLine("### All 256 formats\n");
-        Console.WriteLine("| Rung | SNR on own carriers, dB | " + string.Join(" | ", bands.Select((b, i) => $"{b} kHz ({i * 32}+)")) + " |");
+        Console.WriteLine("### The first list's 256 formats\n");
+        Console.WriteLine("| Rung | SNR on own carriers, dB | " + string.Join(" | ", bands.Select((b, i) => $"{b} kHz ({Of(i, 0)}+)")) + " |");
         Console.WriteLine("|---:|---:|" + string.Concat(Enumerable.Repeat("---:|", 8)));
         for (int rung = 0; rung < 32; rung++)
         {
-            var cells = Enumerable.Range(0, 8).Select(b => $"{StandardFormats.Rate(b * 32 + rung):0.00} @ {need[b * 32 + rung]:0.0}");
-            var own = Enumerable.Range(0, 8).Select(b => OwnCarrierDb(b * 32 + rung)).ToArray();
+            var cells = Enumerable.Range(0, 8).Select(b => $"{StandardFormats.Rate(Of(b, rung)):0.00} @ {need[Of(b, rung)]:0.0}");
+            var own = Enumerable.Range(0, 8).Select(b => OwnCarrierDb(Of(b, rung))).ToArray();
             if (own.Max() - own.Min() > 0.01)
             {
                 throw new InvalidOperationException($"rung {rung}: the bands differ on own carriers");
@@ -406,7 +416,7 @@ internal static class Reach
         }
 
         // First contact; the slowest format of each band; the flat-path ladder near each bench rate; some fast ones.
-        int[] formats = [192, 224, 160, 128, 96, 64, 32, 0, 204, 172, 141, 110, 82, 51, 22, 30];
+        int[] formats = [.. new[] { (6, 0), (7, 0), (5, 0), (4, 0), (3, 0), (2, 0), (1, 0), (0, 0), (6, 12), (5, 12), (4, 13), (3, 14), (2, 18), (1, 19), (0, 22), (0, 30) }.Select(f => Tables.Of(f.Item1, f.Item2))];
         foreach (int bytes in new[] { 128, 256 })
         {
             foreach (int format in formats)
@@ -418,7 +428,7 @@ internal static class Reach
                 }
             }
 
-            foreach (int format in new[] { 192, 204 })
+            foreach (int format in new[] { Tables.Of(6, 0), Tables.Of(6, 12) })
             {
                 yield return Ofdm(format, data3, bytes);
             }

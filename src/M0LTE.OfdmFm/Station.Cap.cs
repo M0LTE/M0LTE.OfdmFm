@@ -7,6 +7,10 @@ namespace M0LTE.OfdmFm;
 // The limits are held for each of the sixteen top edges of the standard formats. The table is measured for the eight tops of the first list only: each
 // of the other eight has the limit of the next wider measured top until it is measured (OccupiedBandwidth.MeasuredRow, provisional).
 //
+// The limits are for payloads that start at the first tone. A raised low edge is up to 0.25 kHz wider, so the station holds such a burst lower where that
+// matters (OwnDriveLimit), below drive 0 if it must. The announcement does not say so: a receiver judges the burst at its top's limit and reads the path as
+// that much worse, the safe side.
+//
 // The station announces its limits in a Transmit item in every identification burst and, beside the capability word, in the extension block
 // of a burst to one station. A receiver keeps what a neighbour announces, leaves out a band the neighbour does not use, and judges every other
 // format at the drive the limit leaves it, which is what the neighbour renders it at. An
@@ -133,7 +137,7 @@ public sealed partial class Station
     /// <summary>
     /// Holds the renderer to the drive the cap leaves <paramref name="format"/>'s band before the burst is rendered, and says in the detail trace when
     /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one, and a host
-    /// that names a format does so as a bench override.
+    /// that names a format does so as a bench override. A raised low edge is held inside the cap at any top.
     /// </summary>
     private void ClampRenderer(int format)
     {
@@ -145,13 +149,17 @@ public sealed partial class Station
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        double? drive = _ownTransmitLimits.DriveFor(format);
+        double? drive = OwnDriveLimit(format);
         _renderer.MaxDriveDb = drive ?? 0.0;
         if (drive is double to && to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
         {
             Detail(TraceText.DriveClamped(spec.DriveDb, to, spec.Top, cap));
         }
     }
+
+    /// <summary>The highest drive this station's cap leaves <paramref name="format"/>, its low edge counted, or null when its top is not used. Only with a cap set.</summary>
+    private double? OwnDriveLimit(int format) =>
+        _occupiedBandwidthKhz is double cap ? OccupiedBandwidth.DriveLimit(format, _ownTransmitLimits, cap, PeakDeviationKhz) : _ownTransmitLimits.DriveFor(format);
 
     /// <summary>The first time a burst is built under a cap with no calibration: say that the cap is in force and that its figure is assumed.</summary>
     private void NoteCapOnce()

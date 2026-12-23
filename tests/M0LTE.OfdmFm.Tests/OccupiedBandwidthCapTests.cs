@@ -341,6 +341,70 @@ public class OccupiedBandwidthCapTests
         rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.0, "a report's opening is inside the cap too");
     }
 
+    // M0LTE.OfdmFm#160 measured a payload with a raised low edge up to 0.25 kHz over the table, about 0.1 more than the format spread allows for.
+    [Fact]
+    public void A_raised_low_edge_is_held_to_the_drive_its_own_figure_fits()
+    {
+        OccupiedBandwidth.RaisedLowEdgeKhz.Should().Be(0.25);
+        int lowered = 0;
+        foreach (double cap in new[] { OccupiedBandwidth.MinimumCapKhz, 9.0, 11.0, 12.5, 14.0, 16.0, 20.0 })
+        {
+            foreach (double peak in new[] { 3.0, PeakDeviationKhz, 7.0 })
+            {
+                TransmitLimits limits = OccupiedBandwidth.LimitsFor(cap, peak);
+                for (int n = 0; n < StandardFormats.Count; n++)
+                {
+                    FormatSpec spec = StandardFormats.Describe(n);
+                    double? drive = OccupiedBandwidth.DriveLimit(n, limits, cap, peak);
+                    if (spec.Low == 0)
+                    {
+                        drive.Should().Be(limits.DriveFor(n), "format {0} starts at the first tone: its top's limit is its own", n);
+                        continue;
+                    }
+
+                    double most = limits.DriveFor(n) ?? 0.0;
+                    drive.Should().NotBeNull();
+                    drive!.Value.Should().BeLessThanOrEqualTo(most, "format {0} never goes harder than its top's limit", n);
+                    double rms = OccupiedBandwidth.RmsDeviationKhz(drive.Value, peak);
+                    (OccupiedBandwidth.KhzAt(spec.Top, rms) + 0.25).Should().BeLessThanOrEqualTo(cap, "format {0}'s payload, the measured excess included, is inside {1} kHz", n, cap);
+                    OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(spec.Top), rms).Should().BeLessThanOrEqualTo(cap, "format {0}'s opening is inside {1} kHz", n, cap);
+                    if (drive.Value < most)
+                    {
+                        lowered++;
+                        OccupiedBandwidth.BurstKhzAt(spec.Top, drive.Value + 1, peak, spec.Low).Should().BeGreaterThan(cap, "format {0} is held no lower than it must be", n);
+                    }
+                }
+            }
+        }
+
+        lowered.Should().BeGreaterThan(0, "some raised low edges do not fit at their top's limit");
+    }
+
+    // A host can name any format, so a capped station can be asked for a raised low edge today although the rules never choose one.
+    [Theory]
+    [InlineData(null, 13, 0, -1.0)] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
+    [InlineData(11.0, 7, 0, 1.0)] // the 3 kHz top is allowed 2 dB from the first tone
+    [InlineData(11.0, 7, 31, 0.0)]
+    [InlineData(11.0, 0, 0, -4.0)] // a top the cap does not use at all
+    [InlineData(16.0, 7, 0, 6.0)]
+    public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double driveDb)
+    {
+        double cap = capKhz ?? OccupiedBandwidth.MinimumCapKhz;
+        for (int low = 1; low < StandardFormats.Lows; low++)
+        {
+            int format = StandardFormats.Number(low, top, rung);
+            var rig = new SimRig(2, occupiedBandwidthKhz: cap);
+            rig.Nodes[0].CapMeterPeakDeviationKhz = PeakDeviationKhz;
+            rig.Stations[0].Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: format).Should().Be(SendResult.Accepted);
+            rig.Run(30);
+
+            rig.Nodes[0].Transmitted.Should().ContainSingle(t => t.Event.Format == format, "the burst went at the format the host named");
+            OccupiedBandwidth.DriveLimit(format, rig.Stations[0].OwnTransmitLimits, cap, PeakDeviationKhz).Should().Be(driveDb);
+            rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap, "format {0} under {1} kHz", format, cap);
+            rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
+        }
+    }
+
     [Fact]
     public void A_capped_station_is_heard_with_its_limits()
     {

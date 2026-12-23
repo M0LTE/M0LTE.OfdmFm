@@ -402,7 +402,7 @@ public class StationSendTests
     [Fact]
     public void A_Format_Named_By_The_Host_Is_The_Format_Its_Burst_Uses_And_Is_Heard()
     {
-        // Format 100 is band 3's fifth rung, far faster than the first contact the rules would choose with nothing heard from B.
+        // Format 100 is the 5 kHz top's fifth rung, far faster than the first contact the rules would choose with nothing heard from B.
         const int Named = 100;
         var rig = new SimRig(2, connect: true, locates: (_, _) => false);
         var received = new List<ReceivedEvent>();

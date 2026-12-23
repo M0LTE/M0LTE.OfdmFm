@@ -261,7 +261,7 @@ public sealed partial class Station
         int max = DriveTuningCodec.MaxOffsetDb;
         if (!TransmitLimitsIgnored && _ownTransmitLimits.Known)
         {
-            double? limit = _ownTransmitLimits.DriveFor(format);
+            double? limit = OwnDriveLimit(format);
             if (limit is null)
             {
                 return 0;
@@ -288,7 +288,7 @@ public sealed partial class Station
         double drive = spec.DriveDb + Math.Max(0, requested);
         if (!TransmitLimitsIgnored && _ownTransmitLimits.Known)
         {
-            double? limit = _ownTransmitLimits.DriveFor(format);
+            double? limit = OwnDriveLimit(format);
             drive = limit is double at ? Math.Min(drive, at) : spec.DriveDb;
         }
 

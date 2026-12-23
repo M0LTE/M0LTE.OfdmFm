@@ -163,6 +163,10 @@ public class TimingBench
         {
             Dump();
         }
+        else if (part == "cases")
+        {
+            VectorCases();
+        }
     }
 
     private void Payloads()
@@ -305,5 +309,67 @@ public class TimingBench
 
         File.WriteAllLines(path, lines.Prepend("case,format,bytes,level,seed,burst,offset,k,known,measured,predicted,den,votes,sandwich,pick,gain,kept"));
         Hostile.Say($"TIMING dump {lines.Count} rows to {path}");
+    }
+
+    // The prototype's tracked-receive cases (clock offsets, drifts and steps at every constellation) and the instrumentation tests' drifting dense burst, under each mode.
+    private void VectorCases()
+    {
+        string[] modes = Env("TIMING_MODES", "0").Split(';');
+        var receiver = new TrackedReceiver { RoundLog = [], PassLog = [] };
+        var payload = new byte[20000];
+        Hostile.Say("CASE name | ppm, drift, step | prototype: check, symbol passes, passes | by mode " + string.Join(" ; ", modes) + ": check, symbol passes, passes, first stage, largest curve difference from the prototype us, largest last-pass delay us, residual by pass us");
+        var list = new List<(string Name, string Clock, float[] Capture, int Start, BurstHeader Header, byte[] Bits, string Proto, double[] Curve)>();
+        foreach (TrackedCase c in TrackedVectors.Cases.Value)
+        {
+            list.Add((c.Name, string.Create(CultureInfo.InvariantCulture, $"{c.Ppm}, {c.Drift}, {c.HasStep}"), c.Capture, c.Start, c.Header, c.HeaderBits, $"{c.Check}, {c.SymbolPasses}, {c.Passes}", c.Curve));
+        }
+
+        foreach ((int format, int symbols, double ppm, double drift, double snr) in new[] { (27, 52, 250.0, 40.0, 48.0), (0, 52, 250.0, 40.0, 12.0), (0, 52, -300.0, 0.0, 6.0), (0, 52, 950.0, 0.0, 12.0), (0, 252, 150.0, 200.0, 6.0), (5, 52, 250.0, 40.0, 12.0), (5, 52, -300.0, -100.0, 6.0), (10, 52, 300.0, 40.0, 8.0), (14, 52, 250.0, 40.0, 14.0), (14, 52, -300.0, 0.0, 12.0), (14, 252, -300.0, 100.0, 12.0), (192, 52, 950.0, 0.0, 10.0), (192, 252, 300.0, -100.0, 3.0), (128, 52, -300.0, 300.0, 6.0) })
+        {
+            int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
+            TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, room)], symbols: symbols);
+            float[] capture = TrackedReceiverBenchmark.Impair(burst, ppm, drift, snr);
+            var bits = new byte[BurstHeaderCodec.HeaderBits];
+            BurstHeaderCodec.Write(burst.Header, bits);
+            list.Add((string.Create(CultureInfo.InvariantCulture, $"impaired format {format}, {symbols} symbols, {snr} dB"), string.Create(CultureInfo.InvariantCulture, $"{ppm}, {drift}, False"), capture, TrackedReceiverBenchmark.Pad + burst.Lead, burst.Header, bits, "-", []));
+        }
+
+        foreach (var c in list)
+        {
+            var cells = new List<string>();
+            foreach (string mode in modes)
+            {
+                TimingLab.Current = TimingLab.Parse(mode);
+                PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.Bits, payload);
+                TimingLab.Current = null;
+                double diff = 0;
+                for (int k = 0; k < c.Curve.Length && k < receiver.Curve.Length; k++)
+                {
+                    diff = Math.Max(diff, Math.Abs(receiver.Curve[k] - c.Curve[k]));
+                }
+
+                double last = 0;
+                foreach (double d in receiver.Delays)
+                {
+                    last = Math.Max(last, Math.Abs(d));
+                }
+
+                if (Env("TIMING_PASSLOG", "") is { Length: > 0 } want && c.Name.Contains(want))
+                {
+                    foreach (PassResiduals pass in receiver.PassLog!)
+                    {
+                        Hostile.Say($"PASS {c.Name} | {mode} | attempt {pass.Attempt} pass {pass.Pass} | {string.Join(" ", pass.Values.Select(x => (x * 1e6).ToString("F1", CultureInfo.InvariantCulture)))}");
+                    }
+
+                    Hostile.Say($"PASS {c.Name} | {mode} | curve | {string.Join(" ", receiver.Curve.ToArray().Select(x => (x * 1e6).ToString("F1", CultureInfo.InvariantCulture)))}");
+                    Hostile.Say($"PASS {c.Name} | {mode} | prototype | {string.Join(" ", c.Curve.Select(x => (x * 1e6).ToString("F1", CultureInfo.InvariantCulture)))}");
+                }
+
+                string residuals = string.Join(" ", receiver.RoundLog!.Where(x => x.Kind == RoundKind.SymbolPass).Select(x => (x.LargestResidual * 1e6).ToString("F1", CultureInfo.InvariantCulture)));
+                cells.Add(string.Create(CultureInfo.InvariantCulture, $"{r.CheckPassed}, {receiver.SymbolPasses}, {receiver.Passes}, {receiver.FirstCheckStage}, {diff * 1e6:F1}, {last * 1e6:F2}, [{residuals}]"));
+            }
+
+            Hostile.Say($"CASE {c.Name} | {c.Clock} | {c.Proto} | {string.Join(" ; ", cells)}");
+        }
     }
 }

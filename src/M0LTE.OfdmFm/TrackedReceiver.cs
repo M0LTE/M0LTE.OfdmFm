@@ -957,7 +957,7 @@ public sealed class TrackedReceiver
             double a = parent.Tau[lo];
             double b = parent.Tau[e];
             double c = parent.Tau[hi];
-            double median = Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+            double median = TimingLab.Now is { FullCurve: true, Mode: 4 } lab && StandardFormats.Describe(_streamHeader.Format).ConstellationBits <= lab.MaxBits ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
             node.Curve[e] = parent.Curve[e] + Capped(median, _attemptRelaxation, _attemptCap);
             node.CurveReady++;
         }
@@ -999,6 +999,9 @@ public sealed class TrackedReceiver
 
         if (last)
         {
+            // The pass that is kept reads each symbol's delay again from the whole burst.
+            node.Pass!.Smooth();
+            node.Pass.FollowedDelays.CopyTo(node.Tau);
             ComputeFinalCurve(node);
             PayloadReceiveResult result = node.Pass!.FinishDeferred(_streamHeader, _streamPayload.AsSpan(0, _streamPayloadRoom));
             if (result.CheckPassed)

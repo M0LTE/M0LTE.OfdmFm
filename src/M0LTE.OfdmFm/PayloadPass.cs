@@ -116,6 +116,12 @@ internal sealed class PayloadPass
     private double _followNqM1;
     private bool _followQuadrature;
     private double _drift;
+    private bool _steadyHeld;
+    private bool _smoothed;
+    private double _anchor;
+    private readonly double[] _smoothedDelay = new double[MaxSymbols];
+    private readonly double[] _filtered = new double[MaxSymbols * 5];
+    private readonly double[] _forecast = new double[MaxSymbols * 5];
     private double _clockDelay;
     private double _clockRate;
     private double _p00;
@@ -323,6 +329,7 @@ internal sealed class PayloadPass
         _followedSymbols = _total;
         _openingFollowed = true;
         _followed = true;
+        Smooth();
         MarkStage(2);
         return true;
     }
@@ -487,6 +494,8 @@ internal sealed class PayloadPass
         {
             throw new InvalidOperationException("Finish's header differs from the one Begin started the pass with.");
         }
+
+        Smooth();
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int nb = HeaderReader.OpeningCarriers(spec.Opening);
@@ -791,6 +800,7 @@ internal sealed class PayloadPass
             }
         }
 
+        _steadyHeld = steadyCount >= 12;
         if (steadyCount < 12)
         {
             steadyCount = used;
@@ -812,7 +822,10 @@ internal sealed class PayloadPass
         for (int c = used; c < Carriers; c++)
         {
             _isSteady[c] = false;
+            _sigma2[c] = _var[c] / Math.Max(_h2[c], VarianceFloor) / 2;
         }
+
+        _smoothed = false;
 
         _followSteadyCount = steadyCount;
         _followListed = listed;
@@ -823,6 +836,18 @@ internal sealed class PayloadPass
     {
         TimingLab? lab = TimingLab.Now;
         int mode = lab?.Mode ?? 0;
+        if (mode == 4 && _spec.ConstellationBits > lab!.MaxBits)
+        {
+            lab = null;
+            mode = 0;
+        }
+
+        if (mode == 4)
+        {
+            FollowSoft(rawRe, rawIm, k, lab!, double.NaN);
+            return;
+        }
+
         int used = _followUsed;
         double scale = _followScale;
         double niM1 = _followNiM1;
@@ -1062,6 +1087,354 @@ internal sealed class PayloadPass
 
         _taus[k] = tau;
     }
+    // LAB mode 4: the clock's delay and rate as a filter's state; each symbol's measurement from soft decisions, weighed by what it is worth.
+    private void FollowSoft(ReadOnlySpan<double> rawRe, ReadOnlySpan<double> rawIm, int k, TimingLab lab, double guess)
+    {
+        double scale = _followScale;
+        double niM1 = _followNiM1;
+        double nqM1 = _followNqM1;
+        bool quadrature = _followQuadrature;
+        int listed = _followListed;
+        int steadyCount = _followSteadyCount;
+        bool isKnown = k < _known;
+        int row = k * Carriers;
+        if (k == 0)
+        {
+            // The channel estimate takes up whatever delay the opening's symbols share, so delays are counted from the mean of what was taken out of them.
+            double sum = 0;
+            for (int j = 0; j < _known; j++)
+            {
+                sum += _applied[j];
+            }
+
+            _anchor = lab.Anchor ? sum / _known : 0;
+        }
+
+        double applied = lab.Absolute ? _applied[k] - _anchor : 0;
+        if (k == 0)
+        {
+            _clockDelay = applied;
+
+            // An earlier pass's curve already holds the far clock's rate: the rate is expected near the slope the opening was resampled along (none on the first pass).
+            _clockRate = lab.SlopePrior && lab.Absolute && _known >= 2 ? (_applied[_known - 1] - _applied[0]) / (_known - 1) : 0;
+            _p00 = 1e-6;
+            _p01 = 0;
+            _p11 = lab.RatePrior;
+        }
+        else
+        {
+            _clockDelay += _clockRate;
+            _p00 += (2 * _p01) + _p11 + lab.QDelay;
+            _p01 += _p11;
+            _p11 += lab.QRate;
+        }
+
+        double predicted = _clockDelay - applied;
+        double tau = predicted;
+        _forecast[(k * 5) + 0] = _clockDelay;
+        _forecast[(k * 5) + 1] = _clockRate;
+        _forecast[(k * 5) + 2] = _p00;
+        _forecast[(k * 5) + 3] = _p01;
+        _forecast[(k * 5) + 4] = _p11;
+        for (int c = 0; c < Carriers; c++)
+        {
+            _yRe[c] = rawRe[row + c];
+            _yIm[c] = rawIm[row + c];
+        }
+
+        if (!double.IsNaN(guess))
+        {
+            tau = guess - applied;
+        }
+
+        Rotate(tau);
+        int pick = LadderSteps / 2;
+        if (_steadyHeld && lab.Ladder && double.IsNaN(guess))
+        {
+            pick = ChooseLadderStep(_yRe, _yIm, _hinvRe, _hinvIm, _knownRe, _knownIm, _sigma2, _steady, listed, isKnown, row,
+                scale, niM1, nqM1, quadrature, _ladderMissF, _ladderWRe, _ladderWIm, fullDouble: false);
+            RotateByStep(pick);
+            tau += Ladder[pick];
+        }
+
+        double d = tau - predicted;
+        double info = 0;
+        double hLast = 0;
+        double bLast = 0;
+        for (int iteration = 0; iteration < lab.Iterations; iteration++)
+        {
+            SoftScore(row, isKnown, out double u, out double h, out double b);
+            info = h > 0 ? (b > h ? h * (h / b) : h) * lab.InfoScale : 0;
+            double uEff = h > 0 ? u * (info / h) : 0;
+            double step = double.IsNaN(u) || double.IsNaN(h) ? double.NaN : (uEff - (d / _p00)) / (info + (1 / _p00));
+            Rotate(step);
+            tau += step;
+            d += step;
+            hLast = h;
+            bLast = b;
+        }
+
+        double post = 1 / (info + (1 / _p00));
+        double ratio = post / _p00;
+        _clockDelay += d;
+        _clockRate += _p01 / _p00 * d;
+        _p11 -= _p01 * _p01 / _p00 * (1 - ratio);
+        _p01 *= ratio;
+        _p00 = post;
+        _filtered[(k * 5) + 0] = _clockDelay;
+        _filtered[(k * 5) + 1] = _clockRate;
+        _filtered[(k * 5) + 2] = _p00;
+        _filtered[(k * 5) + 3] = _p01;
+        _filtered[(k * 5) + 4] = _p11;
+        lab.Dump?.Add([k, isKnown ? 1 : 0, tau, predicted, hLast, bLast, info, pick, 1 - ratio, tau]);
+        for (int c = 0; c < Carriers; c++)
+        {
+            _corrRe[row + c] = _yRe[c];
+            _corrIm[row + c] = _yIm[c];
+        }
+
+        double missSum = 0;
+        for (int j = 0; j < listed; j++)
+        {
+            int c = _steady[j];
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
+            double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+            double rr;
+            double ri;
+            if (isKnown)
+            {
+                rr = _knownRe[row + c];
+                ri = _knownIm[row + c];
+            }
+            else
+            {
+                Nearest(zr, zi, scale, niM1, nqM1, quadrature, out rr, out ri);
+            }
+
+            double dr = zr - rr;
+            double di = zi - ri;
+            missSum += ((dr * dr) + (di * di)) / _sigma2[c];
+        }
+
+        _miss[k] = missSum / Math.Max(1, steadyCount);
+        _taus[k] = tau;
+        if (k == _known - 1 && double.IsNaN(guess) && lab.OpeningSmooth)
+        {
+            // The opening is all here at once: its symbols' delays again from the whole of it, so the first of them do not lag.
+            BackwardSweep(k, turnSymbols: true);
+        }
+    }
+
+    /// <summary>
+    /// Once every symbol has been followed: each symbol's delay again, now from the whole burst (what the later symbols say of the clock carried back to the earlier ones),
+    /// and each symbol turned to it. Does nothing a second time.
+    /// </summary>
+    internal void Smooth()
+    {
+        TimingLab? lab = TimingLab.Now;
+        if (lab is not { Mode: 4, Smooth: true } || _smoothed || !_followed || _spec.ConstellationBits > lab.MaxBits)
+        {
+            return;
+        }
+
+        _smoothed = true;
+        int n = _total;
+        for (int sweep = 1; sweep < lab.SmoothSweeps; sweep++)
+        {
+            // Read every symbol again, each from where the whole burst now puts it.
+            BackwardSweep(n - 1, turnSymbols: false);
+            ReadOnlySpan<double> rawRe = _transform.Real;
+            ReadOnlySpan<double> rawIm = _transform.Imaginary;
+            for (int k = 0; k < n; k++)
+            {
+                FollowSoft(rawRe, rawIm, k, lab, _smoothedDelay[k]);
+            }
+        }
+
+        BackwardSweep(n - 1, turnSymbols: true);
+    }
+
+    private void BackwardSweep(int last, bool turnSymbols)
+    {
+        int n = last + 1;
+        bool absolute = TimingLab.Now?.Absolute ?? true;
+        _smoothedDelay[n - 1] = _filtered[((n - 1) * 5) + 0];
+        double scale = _followScale;
+        double niM1 = _followNiM1;
+        double nqM1 = _followNqM1;
+        bool quadrature = _followQuadrature;
+        int listed = _followListed;
+        int steadyCount = _followSteadyCount;
+        double sT = _filtered[((n - 1) * 5) + 0];
+        double sV = _filtered[((n - 1) * 5) + 1];
+        for (int k = n - 2; k >= 0; k--)
+        {
+            int f = k * 5;
+            int p = (k + 1) * 5;
+            double f00 = _filtered[f + 2];
+            double f01 = _filtered[f + 3];
+            double f11 = _filtered[f + 4];
+            double p00 = _forecast[p + 2];
+            double p01 = _forecast[p + 3];
+            double p11 = _forecast[p + 4];
+            double det = (p00 * p11) - (p01 * p01);
+            if (!(det > 0))
+            {
+                sT = _filtered[f + 0];
+                sV = _filtered[f + 1];
+                _smoothedDelay[k] = sT;
+                continue;
+            }
+
+            // The filtered covariance carried one symbol on, times the inverse of the forecast's.
+            double a00 = f00 + f01;
+            double a01 = f01;
+            double a10 = f01 + f11;
+            double a11 = f11;
+            double c00 = ((a00 * p11) - (a01 * p01)) / det;
+            double c01 = ((a01 * p00) - (a00 * p01)) / det;
+            double c10 = ((a10 * p11) - (a11 * p01)) / det;
+            double c11 = ((a11 * p00) - (a10 * p01)) / det;
+            double dT = sT - _forecast[p + 0];
+            double dV = sV - _forecast[p + 1];
+            sT = _filtered[f + 0] + (c00 * dT) + (c01 * dV);
+            sV = _filtered[f + 1] + (c10 * dT) + (c11 * dV);
+            _smoothedDelay[k] = sT;
+            if (!turnSymbols)
+            {
+                continue;
+            }
+
+            double turn = sT - (absolute ? _applied[k] - _anchor : 0) - _taus[k];
+            int row = k * Carriers;
+            bool isKnown = k < _known;
+            double missSum = 0;
+            for (int c = 0; c < Carriers; c++)
+            {
+                (double sn, double cs) = Math.SinCos(TwoPiF[c] * turn);
+                double r = (_corrRe[row + c] * cs) - (_corrIm[row + c] * sn);
+                _corrIm[row + c] = (_corrRe[row + c] * sn) + (_corrIm[row + c] * cs);
+                _corrRe[row + c] = r;
+            }
+
+            for (int j = 0; j < listed; j++)
+            {
+                int c = _steady[j];
+                double zr = (_corrRe[row + c] * _hinvRe[c]) - (_corrIm[row + c] * _hinvIm[c]);
+                double zi = (_corrRe[row + c] * _hinvIm[c]) + (_corrIm[row + c] * _hinvRe[c]);
+                double rr;
+                double ri;
+                if (isKnown)
+                {
+                    rr = _knownRe[row + c];
+                    ri = _knownIm[row + c];
+                }
+                else
+                {
+                    Nearest(zr, zi, scale, niM1, nqM1, quadrature, out rr, out ri);
+                }
+
+                double dr = zr - rr;
+                double di = zi - ri;
+                missSum += ((dr * dr) + (di * di)) / _sigma2[c];
+            }
+
+            _miss[k] = missSum / Math.Max(1, steadyCount);
+            _taus[k] += turn;
+        }
+    }
+
+    // The slope of the log-likelihood of the working symbol against a delay (u), its curvature (h) and the sum of the carriers' squared slopes (b),
+    // each carrier's point taken as the mean of what it could have been given where it fell (the known point, for a known symbol).
+    private void SoftScore(int row, bool isKnown, out double u, out double h, out double b)
+    {
+        int used = isKnown && (TimingLab.Now?.KnownBand ?? false) ? _nb : _followUsed;
+        double scale = _followScale;
+        double niM1 = _followNiM1;
+        double nqM1 = _followNqM1;
+        bool quadrature = _followQuadrature;
+        double su = 0;
+        double sh = 0;
+        double sb = 0;
+        double suh = 0;
+        double shh = 0;
+        for (int c = 0; c < used; c++)
+        {
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
+            double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+            double s1 = _sigma2[c];
+            double mr;
+            double mi;
+            double vr = 0;
+            double vi = 0;
+            if (isKnown)
+            {
+                mr = _knownRe[row + c];
+                mi = _knownIm[row + c];
+            }
+            else
+            {
+                SoftLevel(zr, scale, niM1, s1, out mr, out vr);
+                if (quadrature)
+                {
+                    SoftLevel(zi, scale, nqM1, s1, out mi, out vi);
+                }
+                else
+                {
+                    mi = 0;
+                }
+            }
+
+            double kappa = TwoPiF[c];
+            double uc = -kappa * ((mr * zi) - (mi * zr)) / s1;
+            double hc = kappa * kappa * ((mr * zr) + (mi * zi) - (((vr * zi * zi) + (vi * zr * zr)) / s1)) / s1;
+            su += uc;
+            sb += uc * uc;
+            sh += hc;
+            suh += uc * hc;
+            shh += hc * hc;
+        }
+
+        u = su;
+        h = sh;
+
+        // The carriers' slopes about the step they agree on: what is left is the measurement's own scatter.
+        double agreed = sh > 0 ? su / sh : 0;
+        b = Math.Max(sb - (2 * agreed * suh) + (agreed * agreed * shh), 0);
+    }
+
+    // The mean and variance of one axis of a carrier's point given where it fell (v) and the noise on that axis: levels spaced two apart in units of scale.
+    private static void SoftLevel(double v, double scale, double nM1, double s1, out double mean, out double variance)
+    {
+        if (nM1 == 1)
+        {
+            double t = Math.Tanh(scale * v / s1);
+            mean = scale * t;
+            variance = scale * scale * (1 - (t * t));
+            return;
+        }
+
+        double nearest = Math.Min(Math.Max(Math.Round((v / scale + nM1) / 2), 0), nM1);
+        double lo = Math.Max(nearest - 2, 0);
+        double hi = Math.Min(nearest + 2, nM1);
+        double at = ((2 * nearest) - nM1) * scale;
+        double floor = (v - at) * (v - at);
+        double sw = 0;
+        double sl = 0;
+        double sl2 = 0;
+        for (double l = lo; l <= hi; l++)
+        {
+            double level = ((2 * l) - nM1) * scale;
+            double w = Math.Exp(-(((v - level) * (v - level)) - floor) / (2 * s1));
+            sw += w;
+            sl += w * level;
+            sl2 += w * level * level;
+        }
+
+        mean = sl / sw;
+        variance = Math.Max((sl2 / sw) - (mean * mean), 0);
+    }
+
     // Turns the working symbol's carriers by a delay: carrier c by 2 pi f delay.
     private void Rotate(double delay)
     {

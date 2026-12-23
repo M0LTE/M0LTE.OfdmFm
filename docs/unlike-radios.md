@@ -13,6 +13,11 @@ Nothing in the library was changed for these figures: they are what the rules di
 
 The receive chain is high-pass, then low-pass, then the measured curve, then the gain. `SimChannelTests` checks each filter's response at its points and checks that the receiver's and the transmitter's settings really shape the audio that reaches the other station. The narrow channel swept on the bench is 3 dB down at 3.9 kHz and 20 dB down at 6.3 kHz, still flat below 3 kHz; that is the curve used below.
 
+**Since 23 December 2026 (M0LTE.OfdmFm#151, #153).** The curve filter holds its level at 1 kHz rather than at zero frequency (Reading's curve was about 30 dB low), and a transmit filter's delay and ringing are radiated rather than cut off the end of each burst. Two more things can be set, both off by default:
+
+- band-limited receive audio (`bandLimitedReceiveAudio` on the rig): a fourth-order low-pass at 8 kHz on each receiver, because the simulator's noise otherwise rises to 24 kHz, which no radio's audio does;
+- a sound card noise floor (`SoundCardFloorDbBelowFullScale`), white noise added after the receive filters and gain. Without it a filter at the receiver lowers signal and noise together without limit. The figure used is 72 dB below full scale, 65 dB under a full-drive burst as it arrives; it is an assumption, not a measurement.
+
 ## How the cases were run
 
 Each case is two stations in one process on one sample clock, with the host's addresses already located on both sides (this measures the radios, not address discovery). Station 1 offers one 30 byte datagram to station 2 every 6 s from 6 s (6, 12, 18 ...); station 2 offers one to station 1 every 6 s from 9 s (9, 15, 21 ...). That is 39 datagrams each way over four minutes of simulated time, then forty seconds to drain what is left. Reports go back when the rules ask for one, as on the bench, and ordinary traffic waits for the channel with the usual 0.8 s and a drawn slot.
@@ -88,6 +93,8 @@ This is worth stating for the two slices that follow: a band limit (#887) at the
 
 ## A transmitter cut above 3 kHz, with a wide receiver
 
+*These figures, like every transmit-filter figure before 23 December 2026, were taken with the simulator cutting the end off each burst (M0LTE.OfdmFm#151), and are too pessimistic. See [`band-fitting.md`, "After the harness fix"](band-fitting.md#after-the-harness-fix-151).*
+
 The cut transmitter is not heard until 27.5 s on every seed: its first formats reach 8, 6.5 and 5 kHz, all above the cut, and it has to fall a long way before anything decodes. It then loses 9 or 10 bursts of 39 and never settles, moving between 27 and 39.2 kbit/s in the last twenty. The wide receiver measures it at 6 to 10 dB at 6.3 kHz against 32 to 36 dB at 2 kHz and recommends 29.9 to 30.6 kbit/s; the transmitter keeps choosing formats in the 5, 6.5 and 8 kHz bands because a recommendation is a rate and that rate exists in all of them. The trace at seed 1:
 
 ```
@@ -110,6 +117,24 @@ These are what the figures said before the band fitting; [`band-fitting.md`](ban
 - **#887 is needed separately.** *(Partly superseded by 0.3.12: the receiver's learned band stops the 5, 6.5 and 8 kHz formats, and what is left is the opening. See [`band-fitting.md`](band-fitting.md).)* A transmitter whose own audio is cut above 3 kHz keeps choosing 5, 6.5 and 8 kHz formats and loses a quarter of its bursts. Nothing in the protocol makes it prefer the band its own radio passes; a declared widest band would.
 - **Key-up loss is all or nothing at this size.** 150 ms is past the lead-in and opening, so the end is never heard, and no amount of adaptation helps. The design's lead-in is 88 ms, so the figure to watch is the one #826 and #842 are already about.
 - **300 ms of deafness is invisible in steady traffic.** Do not read this as "it is safe": it is untested where a first slot reply arrives. #891 has the measurement that would give it a real test.
+
+## Receive audio width, at three signal levels
+
+The same traffic with the cut at station 1's transmitter, the sound card floor on, seeds 1 to 8 (23 December 2026). The level is the signal to noise ratio on a carrier at 1 kHz for a full-band burst at full drive. Delivered is out of 312, station 1 to station 2; the rate is the mean of each run's last twenty bursts.
+
+| Transmitter | Level | Band-limited: delivered | rate, kbit/s | Wide: delivered | rate, kbit/s |
+|---|---:|---:|---:|---:|---:|
+| flat | -8 dB | 296 | 1.9 | 0 | - |
+| flat | 5 dB | 283 | 7.6 | 286 | 7.5 |
+| flat | 35 dB | 307 | 47.8 | 310 | 48.5 |
+| high-pass 300 Hz | -8 dB | 298 | 1.7 | 0 | - |
+| high-pass 300 Hz | 5 dB | 277 | 7.3 | 289 | 6.9 |
+| high-pass 300 Hz | 35 dB | 271 | 46.4 | 273 | 46.0 |
+| Reading curve | -8 dB | 303 | 1.5 | 0 | - |
+| Reading curve | 5 dB | 303 | 5.3 | 80 | 6.5 |
+| Reading curve | 35 dB | 270 | 12.8 | 269 | 12.6 |
+
+With wide audio nothing is heard at all at the weak level; with band-limited audio nearly everything is. The odd one is the Reading curve at 5 dB with wide audio, where the seeds run from 1 to 38 of 39 delivered; it is recorded, not explained. These are `ReceiveAudio*Tests`.
 
 ## Where the figures come from
 

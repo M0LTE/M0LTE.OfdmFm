@@ -58,6 +58,8 @@ The cap is a fact about the licence, not a tuning choice, so its cost is recorde
 
 `SM_MASK_GATE=1 dotnet run --project tests/M0LTE.OfdmFm.Tests -- -class "M0LTE.OfdmFm.Tests.CapProof*"` runs the unlike-radio cases and the 20-scenario loss baseline (the 17 baseline scenarios and the three measured-channel ones) at no cap, 11 kHz and 16 kHz, seeds 1 to 8. Every burst was measured with the same FM model at 5.85 kHz full-scale deviation, on the station's own samples after the host's level and the sound card and before the radio's audio filters, over the whole burst and over its opening; the widest window in any capped run is the largest figure any station reached.
 
+*23 December 2026: the simulator fault of M0LTE.OfdmFm#151 lowered the transmit-filter rows behind this table. Rerun on the current library, the six unlike cases with a measured curve or a transmit filter deliver, of 3744, 3417 before the fix and 3524 after with no cap, 3385 and 3528 at 11 kHz, and 3357 and 3522 at 16 kHz; almost all of the difference is the transmit cut and the shaped pair. The loss scenarios use no such filter.*
+
 | cap | unlike delivered | unlike mean settled rate | loss delivered | bursts lost to another station | widest window |
 |---|---:|---:|---:|---:|---:|
 | none | 6127 of 7488 | 35.0 kbit/s | 8339 of 10448 | 802 | not measured |

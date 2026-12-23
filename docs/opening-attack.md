@@ -64,6 +64,8 @@ The trial pair and the shaped pair, per seed and per direction, delivered of 39:
 | 7 | 32 both | 35 both | 29 both | 31 both |
 | 8 | 35 both | 34 both | 29 both | 31 both |
 
+*The transmit-cut and shaped-pair rows here were taken with a simulator fault that cut the end off each filtered burst (M0LTE.OfdmFm#151). They still compare before and after that change like with like; for current figures see [`band-fitting.md`, "After the harness fix"](band-fitting.md#after-the-harness-fix-151).*
+
 ## A sensitivity, not a measured path
 
 A receive attack was also added to the shaped trial pair in a scratch run (each direction filtered twice, which is not a measured path). Its eight-seed total moved from 549 of 624 to 530 with the attack, a 3.5 percent fall. The cause is not the opening measurement: the failed bursts there are 4 kHz formats whose payloads meet the Reading cliff, and the rate no longer collapses into the 1.5 kHz band that happened to carry them, because the 3 kHz opening never reaches above 3 kHz to teach the band rule that 4 kHz is gone. That is the opening gap recorded in [`band-fitting.md`](band-fitting.md), not this change. The measured trial pair is unchanged.

@@ -144,7 +144,7 @@ public class ReceiveAudioWideHighPassTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: false);
         NothingHeard(table[Weak]);
-        EverySeed(table[Medium], delivered: 34);
+        EverySeed(table[Medium], delivered: 32);
         EverySeed(table[Strong], delivered: 33, bandTopHz: 8000);
     }
 }

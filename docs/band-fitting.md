@@ -106,6 +106,8 @@ The vector replay in `LinkAdaptationTests` is unchanged: the prototype's calls, 
 
 ## What it did to the unlike-radio cases
 
+*The transmitter-cut and shaped-pair figures on this page were taken with a fault in the simulator and are too low; see [After the harness fix](#after-the-harness-fix-151). They are kept as the record of each change.*
+
 The four cases of packet-net/pdn-soundmodem#978 were rerun over seeds 1 to 8 and compared with the same seeds before the change, which are the tables in [`unlike-radios.md`](unlike-radios.md). Delivered is out of 39 each way.
 
 | Case | Before (0.3.11) | After (0.3.12) |
@@ -161,6 +163,36 @@ No scenario's eight-seed total falls by more than 3 percent; the worst is the fl
 The transmitter cut gains the most: 193 to 252 delivered in the direction towards the cut (+30.6 percent) and 505 to 564 for the case. The guard waits one confirming burst, so the first datagram is at 27 to 29 s instead of 16 or 17 s, but the band it then learns is 4 or 5 kHz rather than 4 kHz on every seed, and the higher rate more than pays for the wait (14 to 17 lost bursts become 5 to 12). Winchester is the other gain: main's single-burst narrowing to 5 kHz, which its slope did not justify, is declined, the band stays 8 kHz on every seed, and the case goes from 578 to 591.
 
 The widening proof still runs: `WideningSwitchTests` learns the filtered path as 2 kHz at 18 to 20 s (one confirming burst later than before), widens to 3 kHz at 102 to 104 s on every seed with one change and no flap, and the rate goes from 14.4 to 25.4 kbit/s. The brick wall stays at 2 kHz and the wide control at 8 kHz.
+
+## After the harness fix (#151)
+
+23 December 2026. Two faults in the simulator skewed every case with a filter. The measured-curve filter set its level at zero frequency, so Reading's curve was about 30 dB low across its whole passband. A transmit filter ran in place, so its delay and ringing pushed the end of every burst off the buffer. Both are fixed; the modem is unchanged. Winchester's curve also moves, down 1.3 dB at every frequency; the narrow curve does not move.
+
+Delivered of 624 (both directions, seeds 1 to 8), the same library before and after:
+
+| Case | Before the harness fix | After |
+|---|---:|---:|
+| transmit cut at 3 kHz, far end wide | 570 | 608 |
+| trial pair, receive and transmit curves | 496 | 563 |
+| trial pair, receive curves, flat transmitters | 567 | 568 |
+| Reading receive curve, one end | 584 | 585 |
+| Winchester receive curve, one end | 592 | 592 |
+| narrow measured curve, one end | 608 | 608 |
+
+The receive-curve cases barely move: a receiver's level scales signal and noise together. The transmitter cases move a great deal. A transmitter cut at 3 kHz is not the problem the figures above say it is: every seed now loses only the first two bursts, learns the 4 kHz band, settles at 34.2 kbit/s and stays there, where it lost 5 to 9 and never settled.
+
+Per seed, delivered of 39:
+
+| seed | cut 2->1 before | cut 2->1 after | shaped 1->2 before | shaped 1->2 after | shaped 2->1 before | shaped 2->1 after |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 33 | 37 | 30 | 34 | 31 | 37 |
+| 2 | 30 | 37 | 31 | 34 | 32 | 37 |
+| 3 | 32 | 37 | 31 | 32 | 30 | 36 |
+| 4 | 31 | 37 | 32 | 33 | 32 | 37 |
+| 5 | 32 | 37 | 31 | 34 | 31 | 37 |
+| 6 | 34 | 37 | 30 | 33 | 31 | 37 |
+| 7 | 33 | 37 | 31 | 34 | 32 | 37 |
+| 8 | 33 | 37 | 32 | 34 | 29 | 37 |
 
 ## What it does not fix
 

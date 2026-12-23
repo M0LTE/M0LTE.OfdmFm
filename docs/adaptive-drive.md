@@ -63,6 +63,8 @@ The 17-scenario loss baseline and the unlike-radio cases are the same seeds and 
 | The unlike cases | 312 each way except where the impairment says | control 312/312; deaf 312/312; receive cut 304/312; shaped 225/185; all within 3 percent, the receive cut's one lost datagram per seed being the only difference from the off bytes |
 | The real-radio corpus (#65) | passes | passes |
 
+*The shaped figures in this page's tables and text were taken with a simulator fault that cut the end off each filtered burst (M0LTE.OfdmFm#151). After the fix, on the current library, the shaped pair delivers 268 and 295 of 312 with the drive off and on alike.*
+
 The ladder is the measured transmit curve of the peak lab's transmitter, which is linear to full scale, into a flat receiver, at the noise the lab calibrated against the trial's per-carrier figures. The clip-filter drive that the loop can reach is applied to each burst; the table gives the fastest rung that all eight seeds decode, per band, at 0, +1, +2 and +3 dB, and says how many bands gain a rung and whether any loses one.
 
 | band | 0 dB | +1 dB | +2 dB | +3 dB | best |

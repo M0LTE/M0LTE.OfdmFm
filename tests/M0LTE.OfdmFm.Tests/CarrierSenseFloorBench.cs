@@ -277,6 +277,19 @@ public class CarrierSenseFloorBench
             Spells(run, seed, 240, 20, 1.5, 5, 40, ScriptedSignals.From(ScriptedSignals.Afsk(seed, 20 * 48000, 0.4)));
             SendsEvery(run, seed, 240);
         }),
+        new("squelch closes at 60 s onto a sound card's own noise (-86 dBFS), AFSK packets", 240, (run, seed) =>
+        {
+            run.Receiver.CardNoise = 5e-5;
+            run.Receiver.SquelchSteps.Add((S(60), true));
+            Spells(run, seed, 240, 20, 1.5, 5, 40, ScriptedSignals.From(ScriptedSignals.Afsk(seed, 20 * 48000, 0.4)));
+            SendsEvery(run, seed, 240);
+        }),
+        new("squelch closes at 60 s onto a sound card's own noise (-86 dBFS), nothing on", 240, (run, seed) =>
+        {
+            run.Receiver.CardNoise = 5e-5;
+            run.Receiver.SquelchSteps.Add((S(60), true));
+            SendsEvery(run, seed, 240);
+        }),
         new("squelch opens at 60 s (digital silence, then hiss), AFSK packets", 240, (run, seed) =>
         {
             run.Receiver.SquelchSteps.Add((0, true));

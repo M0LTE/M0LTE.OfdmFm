@@ -28,12 +28,14 @@ internal sealed class ScriptedReceiver
     private readonly OpenReceiverNoise _hiss;
     private readonly FmNoise _fm;
     private readonly Filter _fmFilter = new(9000);
+    private readonly Random _card;
     private readonly float[] _scratch = new float[Block];
 
     public ScriptedReceiver(int seed)
     {
         _hiss = new OpenReceiverNoise((seed * 31) + 1, 9000, Block);
         _fm = new FmNoise((seed * 17) + 3, 1.0);
+        _card = new Random((seed * 13) + 9);
     }
 
     /// <summary>The receiver's hiss, root mean square, from each time on. Before the first entry: <see cref="BenchHiss"/>.</summary>
@@ -52,6 +54,9 @@ internal sealed class ScriptedReceiver
 
     /// <summary>The hiss a closed squelch lets through as a carrier drops, samples: 150 ms.</summary>
     public long SquelchTail { get; set; } = 7200;
+
+    /// <summary>The sound card's own noise, white, root mean square, whatever the receiver does and whatever the gain: what is left behind a closed squelch. None by default.</summary>
+    public double CardNoise { get; set; }
 
     public double HissAt(long at) => Last(HissSteps, at, BenchHiss);
 
@@ -173,6 +178,14 @@ internal sealed class ScriptedReceiver
             for (int i = 0; i < block.Length; i++)
             {
                 block[i] = (float)(block[i] * gain);
+            }
+        }
+
+        if (CardNoise > 0)
+        {
+            for (int i = 0; i < block.Length; i++)
+            {
+                block[i] += (float)(CardNoise * Math.Sqrt(-2 * Math.Log(1 - _card.NextDouble())) * Math.Cos(2 * Math.PI * _card.NextDouble()));
             }
         }
     }

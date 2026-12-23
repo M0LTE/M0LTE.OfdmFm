@@ -204,10 +204,11 @@ internal static class UnlikeRadioCase
         }
     }
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, Action<SimRig>? configure = null)
     {
-        var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
+        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
         Configure(rig, kind);
+        configure?.Invoke(rig);
         if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")
         {
             foreach (Station s in rig.Stations)

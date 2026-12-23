@@ -35,10 +35,10 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// index per opening.</para>
 /// <para><b>Threshold.</b> A fixed one, or per opening <see cref="RunningThreshold"/>. A peak is judged against the threshold
 /// as it stands when the peak is first seen. The estimate can be paused and resumed from a sample index.</para>
-/// <para><b>Frame size.</b> The frame is the smallest power of two over the longest reference, so a frame steps 3713 samples (77 ms) and a short burst's header is read within that of its
+/// <para><b>Frame size.</b> The frame is the smallest power of two over the longest reference, so a frame steps 2689 samples (56 ms) and a short burst's header is read within that of its
 /// opening being in. A frame of 32768 (up to 0.8.2) cost under half the transform work a second but stepped 20097 samples (0.419 s), which left most short bursts' headers to be read after the
 /// burst had ended (#110). The correlation values do not depend on the frame size (to rounding), so neither do the candidates.</para>
-/// <para>Memory is fixed at construction (about 2 MB), nothing allocates per push, and there are no threads, clocks or statics.
+/// <para>Memory is fixed at construction (about 3 MB), nothing allocates per push, and there are no threads, clocks or statics.
 /// Not thread-safe. If the candidate queue is full the newest is dropped and counted in <see cref="Lost"/>.</para>
 /// </remarks>
 internal sealed class StreamingBurstDetector

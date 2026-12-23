@@ -6,11 +6,14 @@ namespace M0LTE.OfdmFm;
 public readonly record struct BurstCandidate(int Index, double Peak);
 
 /// <summary>
-/// Finds the bursts of one opening in a whole capture, offline: normalised correlation of the capture with the opening's
-/// training waveform, then every peak over a threshold that is the largest within a symbol either side. Pinned to the
-/// prototype (<c>modem.find_bursts</c> and <c>modem.training_wave</c>).
+/// Finds the bursts of one opening in a whole capture, offline: the capture through the opening's band-pass (<see cref="OpeningBandFilter"/>), its normalised correlation with the opening's
+/// training waveform, then every peak over a threshold that is the largest within a symbol either side. The correlation, the energy and the peak rule are the prototype's
+/// (<c>modem.find_bursts</c> and <c>modem.training_wave</c>), and <see cref="FindWholeBand"/> keeps them pinned to its vectors; the band-pass before them is this library's.
 /// </summary>
 /// <remarks>
+/// <para><b>Why the band-pass.</b> The value is the correlation over the root of the energy under the window, so whatever the audio holds outside the opening's tones (noise above a narrow
+/// opening, a tone, another modem) lowers it without being anything the opening could be confused with. Up to 0.8.4 the whole audio band was summed, and a first contact was lost while its
+/// header and payload still had several dB in hand (M0LTE.OfdmFm#153). The correlation and the energy are taken from the same filtered audio, so the value cannot exceed 1.</para>
 /// <para>The correlation of a weak burst is small in absolute terms, so unless a threshold is given a peak counts when it
 /// stands <see cref="DefaultFactor"/> times above the correlation's own median over the capture (what noise alone makes),
 /// and at least <see cref="DefaultLeast"/>. The caller's header check sorts the real bursts from the rest.</para>
@@ -24,8 +27,16 @@ public static class BurstFinder
     /// <summary>How many times the median correlation a peak must reach when no threshold is given.</summary>
     public const double DefaultFactor = 7.0;
 
-    /// <summary>The lowest threshold used when none is given.</summary>
-    public const double DefaultLeast = 0.1;
+    /// <summary>
+    /// The lowest threshold used when none is given: where <see cref="DefaultFactor"/> times the median settles by itself in noise that is flat across the opening's band, so that the
+    /// threshold is right before any noise has been measured and the median only ever raises it (for noise that is not flat in the band).
+    /// </summary>
+    /// <remarks>
+    /// Not fitted. In band-limited noise alone the value at one start is close to normal with mean 0 and variance 1 / (2BT), where B is the band's width and T the reference's length, and
+    /// the median of its size is 0.6745 of the standard deviation. The three openings were made with nearly the same 2BT: 333 tones for 1 symbol, 120 for 3 and 56 for 6, at 23.4375 Hz a
+    /// tone and 44 ms a symbol, which is 687, 743 and 693. So 7 x 0.6745 / sqrt(2BT) is 0.180, 0.173 and 0.179.
+    /// </remarks>
+    public const double DefaultLeast = 0.18;
 
     private const int Fft = BurstRenderer.FftSize;
     private const int Cp = BurstRenderer.CyclicPrefix;
@@ -58,7 +69,20 @@ public static class BurstFinder
         out double threshold,
         double? fixedThreshold = null,
         double factor = DefaultFactor,
-        double least = DefaultLeast)
+        double least = DefaultLeast) =>
+        Find(capture, opening, out threshold, fixedThreshold, factor, least, wholeBand: false);
+
+    /// <summary>
+    /// The prototype's search exactly, with no band-pass before it and its lowest threshold of 0.1: what <see cref="Find(ReadOnlySpan{float}, FormatOpening, out double, double?, double, double)"/> was up to 0.8.4.
+    /// Kept so that the correlation, the energy and the peak rule stay pinned to the prototype's vectors; nothing in the library calls it.
+    /// </summary>
+    internal static List<BurstCandidate> FindWholeBand(ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold = null) =>
+        Find(capture, opening, out threshold, fixedThreshold, DefaultFactor, PrototypeLeast, wholeBand: true);
+
+    /// <summary>The prototype's lowest threshold, for <see cref="FindWholeBand"/>.</summary>
+    internal const double PrototypeLeast = 0.1;
+
+    private static List<BurstCandidate> Find(ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold, double factor, double least, bool wholeBand)
     {
         double[] reference = Reference(opening);
         var result = new List<BurstCandidate>();
@@ -72,6 +96,11 @@ public static class BurstFinder
         for (int i = 0; i < x.Length; i++)
         {
             x[i] = capture[i];
+        }
+
+        if (!wholeBand)
+        {
+            x = OpeningBandFilter.Apply(opening, x);
         }
 
         double[] correlation = Correlate(x, reference);

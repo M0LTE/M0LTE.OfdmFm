@@ -29,7 +29,7 @@ public sealed class HeaderReader
     private const double VarianceFloor = 1e-30;
     private const int MaxOpeningSymbols = 11;
     private const int MaxHeaderSymbols = 5;
-    private const int MaxCodedBits = 666;
+    private const int MaxCodedBits = 1400;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();
@@ -364,8 +364,8 @@ public sealed class HeaderReader
     {
         var shapes = new OpeningShape[3];
         double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
-        int[] training = [1, 3, OpeningExperiment.Training];
-        int[] headerSymbols = [1, 2, OpeningExperiment.HeaderSymbols];
+        int[] training = [1, OpeningExperiment.Training3k, OpeningExperiment.Training];
+        int[] headerSymbols = [OpeningExperiment.HeaderSymbolsFull, OpeningExperiment.HeaderSymbols3k, OpeningExperiment.HeaderSymbols];
         for (int o = 0; o < shapes.Length; o++)
         {
             int carriers = 0;

@@ -69,7 +69,7 @@ public sealed class BurstRenderer
     private readonly byte[] _tx;
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _headerBits = new byte[BurstHeaderCodec.HeaderBits];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[1400];
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
     private byte[] _scratch = new byte[1024];
@@ -496,7 +496,7 @@ public sealed class BurstRenderer
     private static OpeningShape[] BuildShapes()
     {
         // (training symbols, header symbols, top of the band in Hz): full, up to 3000 Hz, up to 1500 Hz.
-        (int Training, int Header, double Top)[] spec = [(1, 1, 8000.0), (3, 2, 3000.0), (OpeningExperiment.Training, OpeningExperiment.HeaderSymbols, 1500.0)];
+        (int Training, int Header, double Top)[] spec = [(1, OpeningExperiment.HeaderSymbolsFull, 8000.0), (OpeningExperiment.Training3k, OpeningExperiment.HeaderSymbols3k, 3000.0), (OpeningExperiment.Training, OpeningExperiment.HeaderSymbols, 1500.0)];
         var shapes = new OpeningShape[spec.Length];
         for (int i = 0; i < spec.Length; i++)
         {

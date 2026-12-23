@@ -126,8 +126,8 @@ public static partial class StandardFormats
     /// <summary>The training and header symbols the format's opening uses: the part of the burst before its payload. Internal: the cap's window check.</summary>
     internal static int OpeningSymbols(int number) => Describe(number).Opening switch
     {
-        FormatOpening.Full => 2,
-        FormatOpening.UpTo3000Hz => 5,
+        FormatOpening.Full => 1 + OpeningExperiment.HeaderSymbolsFull,
+        FormatOpening.UpTo3000Hz => OpeningExperiment.Training3k + OpeningExperiment.HeaderSymbols3k,
         _ => OpeningExperiment.Training + OpeningExperiment.HeaderSymbols,
     };
 

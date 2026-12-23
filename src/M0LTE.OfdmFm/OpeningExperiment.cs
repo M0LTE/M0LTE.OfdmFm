@@ -18,6 +18,11 @@ internal static class OpeningExperiment
     /// <summary>The first tone of the 1.5 kHz opening that its header symbols use: 0 (standing, 211 Hz), 4 is 305 Hz, 8 is 398 Hz. The tones below it are sent empty in the header symbols and their power goes to the rest.</summary>
     internal static readonly int HeaderFirstTone = Int("REACH_HDR_FIRST", 0);
 
+    /// <summary>Training and header symbols of the 3 kHz opening (3 and 2 standing) and header symbols of the full-band opening (1 standing).</summary>
+    internal static readonly int Training3k = Int("REACH_3K_TRAIN", 3);
+    internal static readonly int HeaderSymbols3k = Int("REACH_3K_SYMS", 2);
+    internal static readonly int HeaderSymbolsFull = Int("REACH_FULL_SYMS", 1);
+
     /// <summary>Whether any of it is on.</summary>
     internal static bool Any => HeaderBits != BurstHeaderCodec.HeaderBits || HeaderSymbols != 3 || Training != 6 || HeaderFirstTone != 0;
 

@@ -35,7 +35,7 @@ public static class BurstFinder
     public static int TrainingSymbolCount(FormatOpening opening) => opening switch
     {
         FormatOpening.Full => 1,
-        FormatOpening.UpTo3000Hz => 3,
+        FormatOpening.UpTo3000Hz => OpeningExperiment.Training3k,
         FormatOpening.UpTo1500Hz => OpeningExperiment.Training,
         _ => throw new ArgumentOutOfRangeException(nameof(opening)),
     };

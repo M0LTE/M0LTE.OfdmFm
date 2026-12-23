@@ -215,7 +215,7 @@ internal static class HeaderCode
         }
 
         // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols.
-        int[] coded = [666, 480, 2 * (HeaderReader.OpeningCarriers(FormatOpening.UpTo1500Hz) - OpeningExperiment.HeaderFirstTone) * OpeningExperiment.HeaderSymbols];
+        int[] coded = [666 * OpeningExperiment.HeaderSymbolsFull, 240 * OpeningExperiment.HeaderSymbols3k, 2 * (HeaderReader.OpeningCarriers(FormatOpening.UpTo1500Hz) - OpeningExperiment.HeaderFirstTone) * OpeningExperiment.HeaderSymbols];
         var plans = new Plan[3];
         for (int p = 0; p < 3; p++)
         {

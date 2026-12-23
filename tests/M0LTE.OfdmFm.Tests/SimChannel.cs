@@ -1217,6 +1217,12 @@ internal sealed class SimChannel
 
         if (n.TransmitCurve is { } curve)
         {
+            if (Environment.GetEnvironmentVariable("SM_TX_FILTER_TAIL") == "1")
+            {
+                // Probe only: room for the filter's delay and ringing, so the end of the burst is not cut off (the curve filter delays by 64 samples).
+                Array.Resize(ref tx, tx.Length + 256);
+            }
+
             curve.Build().Process(tx);
         }
 

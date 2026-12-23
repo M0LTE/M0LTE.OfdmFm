@@ -75,6 +75,8 @@ public class EdgeBench
         }
     }
 
+    private static readonly int StartOffset = int.TryParse(Environment.GetEnvironmentVariable("SM_EDGE_OFFSET"), out int o) ? o : 0;
+
     private sealed record Variant(string Name, Action<float[], int, int>? Tx, Action<float[]>? Rx, int Delay);
 
     [Fact]
@@ -162,6 +164,7 @@ public class EdgeBench
                             errors.Add(hit.Index - expected);
                         }
 
+                        start += StartOffset;
                         SuddenBench.Heard heard = SuddenBench.Receive(receiver, burst, s, start);
                         if (!heard.Decoded)
                         {

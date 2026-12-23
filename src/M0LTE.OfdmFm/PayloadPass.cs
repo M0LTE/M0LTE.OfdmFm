@@ -1088,6 +1088,19 @@ internal sealed class PayloadPass
         _taus[k] = tau;
     }
     // LAB mode 4: the clock's delay and rate as a filter's state; each symbol's measurement from soft decisions, weighed by what it is worth.
+    private bool AppliedAny()
+    {
+        for (int j = 0; j < _known; j++)
+        {
+            if (_applied[j] != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void FollowSoft(ReadOnlySpan<double> rawRe, ReadOnlySpan<double> rawIm, int k, TimingLab lab, double guess)
     {
         double scale = _followScale;
@@ -1145,6 +1158,10 @@ internal sealed class PayloadPass
         if (!double.IsNaN(guess))
         {
             tau = guess - applied;
+        }
+        else if (lab.FromApplied && AppliedAny())
+        {
+            tau = 0;
         }
 
         Rotate(tau);

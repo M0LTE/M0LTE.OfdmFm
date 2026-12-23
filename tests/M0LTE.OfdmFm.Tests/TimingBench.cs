@@ -183,8 +183,16 @@ public class TimingBench
         foreach (double ppm in Numbers("TIMING_PPM", "0"))
         foreach (double bend in bends)
         foreach (double offset in Numbers("TIMING_OFFSETS", "0"))
+        {
+        int full = 0;
         foreach (double level in Levels())
         {
+            // TIMING_STOP: once every mode has read at least TIMING_STOP of the point's bursts at two levels running, the rest of the ladder says nothing.
+            if (Env("TIMING_STOP", "").Length > 0 && full >= 2)
+            {
+                break;
+            }
+
             Case c = Cases.Single(x => x.Name == cn);
             int m = modes.Length;
             var ok = new int[m];
@@ -239,8 +247,10 @@ public class TimingBench
                     }
                 }
             });
+            full = ok.All(x => x >= int.Parse(Env("TIMING_STOP", "0"), CultureInfo.InvariantCulture)) ? full + 1 : 0;
             string Each(Func<int, string> f) => string.Join(" ; ", Enumerable.Range(0, m).Select(f));
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TIMING {cn} | {(white ? "white" : "fm")} | {format} | {bytes} | {symbols} | {ppm} | {bend} | {offset} | {level} | {n} | {Each(i => ok[i].ToString(CultureInfo.InvariantCulture))} | {Each(i => (Math.Sqrt(err[i] / n) * 1e6).ToString("F1", CultureInfo.InvariantCulture))} | {Each(i => ((double)passes[i] / n).ToString("F1", CultureInfo.InvariantCulture))} | {Each(i => (ticks[i] * 1000.0 / Stopwatch.Frequency / n).ToString("F1", CultureInfo.InvariantCulture))} | {Each(i => string.Join(",", Enumerable.Range(1, 8).Select(s => bySeed[i, s])))}"));
+        }
         }
     }
 
@@ -311,6 +321,58 @@ public class TimingBench
         Hostile.Say($"TIMING dump {lines.Count} rows to {path}");
     }
 
+    // Each symbol's true delay in a capture: the phase of the clean burst's carriers against the capture's, by the delay that lines them up best.
+    private static double[] Genie(TestBurst burst, float[] capture)
+    {
+        int n = (burst.Audio.Length - burst.Lead) / Sym;
+        var found = new double[n];
+        double guess = 0;
+        for (int k = 0; k < n; k++)
+        {
+            int at = burst.Lead + (k * Sym) + 64;
+            int from = TrackedReceiverBenchmark.Pad + at;
+            var xr = new double[342];
+            var xi = new double[342];
+            for (int c = 9; c <= 341; c++)
+            {
+                double ar = 0, ai = 0, br = 0, bi = 0;
+                for (int i = 0; i < 2048; i++)
+                {
+                    (double sn, double cs) = Math.SinCos(-2 * Math.PI * c * i / 2048);
+                    ar += burst.Audio[at + i] * cs;
+                    ai += burst.Audio[at + i] * sn;
+                    br += capture[from + i] * cs;
+                    bi += capture[from + i] * sn;
+                }
+
+                xr[c] = (br * ar) + (bi * ai);
+                xi[c] = (bi * ar) - (br * ai);
+            }
+
+            double best = double.NegativeInfinity;
+            double pick = 0;
+            for (double d = guess - 100e-6; d <= guess + 100e-6; d += 0.25e-6)
+            {
+                double sum = 0;
+                for (int c = 9; c <= 341; c++)
+                {
+                    (double sn, double cs) = Math.SinCos(2 * Math.PI * c * 48000 / 2048.0 * d);
+                    sum += (xr[c] * cs) - (xi[c] * sn);
+                }
+
+                if (sum > best)
+                {
+                    best = sum;
+                    pick = d;
+                }
+            }
+
+            found[k] = guess = pick;
+        }
+
+        return found;
+    }
+
     // The prototype's tracked-receive cases (clock offsets, drifts and steps at every constellation) and the instrumentation tests' drifting dense burst, under each mode.
     private void VectorCases()
     {
@@ -331,6 +393,16 @@ public class TimingBench
             float[] capture = TrackedReceiverBenchmark.Impair(burst, ppm, drift, snr);
             var bits = new byte[BurstHeaderCodec.HeaderBits];
             BurstHeaderCodec.Write(burst.Header, bits);
+            if (Env("TIMING_PASSLOG", "").Length > 0)
+            {
+                Hostile.Say($"POWER format {format} symbols {symbols} audio {burst.Audio.Length} lead {burst.Lead} length {burst.Length} header {burst.Header.PayloadSymbols} room {room} | " + string.Join(" ", Enumerable.Range(0, (burst.Audio.Length - burst.Lead + BurstRenderer.SymbolSamples - 1) / BurstRenderer.SymbolSamples).Select(k => { double p = 0; for (int i = burst.Lead + (k * BurstRenderer.SymbolSamples); i < Math.Min(burst.Audio.Length, burst.Lead + ((k + 1) * BurstRenderer.SymbolSamples)); i++) { p += burst.Audio[i] * (double)burst.Audio[i]; } return Math.Sqrt(p / 2112).ToString("F3", CultureInfo.InvariantCulture); })));
+            }
+
+            if (Env("TIMING_PASSLOG", "") is { Length: > 0 } wanted && $"format {format}, {symbols}".Contains(wanted))
+            {
+                Hostile.Say($"TRUTH format {format} symbols {symbols} ppm {ppm} | " + string.Join(" ", Genie(burst, capture).Select(x => (x * 1e6).ToString("F1", CultureInfo.InvariantCulture))));
+            }
+
             list.Add((string.Create(CultureInfo.InvariantCulture, $"impaired format {format}, {symbols} symbols, {snr} dB"), string.Create(CultureInfo.InvariantCulture, $"{ppm}, {drift}, False"), capture, TrackedReceiverBenchmark.Pad + burst.Lead, burst.Header, bits, "-", []));
         }
 

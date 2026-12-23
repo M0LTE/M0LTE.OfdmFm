@@ -90,7 +90,7 @@ public class BandEdgeProbe
             if (Environment.GetEnvironmentVariable("SM_EDGE_TRACE") == "1")
             {
                 Hostile.Say($"TRACE {job.Name} level {job.Level} seed {job.Seed} formats {d.Formats} lost [{d.LostIndices}]");
-                foreach (string l in run.Trace.Take(400))
+                foreach (string l in run.Trace.Take(20000))
                 {
                     Hostile.Say($"TRACE {job.Name} level {job.Level} seed {job.Seed} {l}");
                 }

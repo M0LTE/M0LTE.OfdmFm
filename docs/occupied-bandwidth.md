@@ -42,6 +42,10 @@ The figures, in kHz with the guard, at the assumed deviation:
 | 1.5 kHz | 8.4 | 9.2 | 10.1 | 11.0 | 13.3 |
 | 1 kHz | 8.2 | 9.0 | 9.9 | 10.9 | 13.0 |
 
+Two known faults in this table and its use: the cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164). It does not hold over the first 50 ms of a burst with a narrow opening (#165).
+
+The figures in the table above differ from what the code computes by up to 0.1 kHz in places.
+
 ## The Transmit item
 
 Tag 4, four bytes: a nibble for each of the eight standard bands, band 0 in the top nibble of the first byte and band 7 in the bottom nibble of the fourth. A nibble is the highest total drive in decibels the station will use in that band, 0 to 9, or 15 for "band not used". It travels in the extension block of a burst to one station, beside the capability word and only when "report wanted" is set (so at first contact and whenever a report is being asked for), and in every identification burst after the station id. A station with no cap sends neither: absent means no limits, which is what a receiver assumes anyway. A station that does not know the tag skips it, as it skips any item.
@@ -84,9 +88,17 @@ Measured for the wider format number (`docs/dev/on-air-change-158.md`). Nothing 
 
 The same as the present table's. A data burst of the top rung (31) with the opening included and the lead-in left out, 64 payload symbols, a 30 byte datagram and padding, no clip filter, only the peak limit. Total drives -21 to -3 dB in 3 dB steps and 0 to +9 dB in 1 dB steps. The audio modulates a constant-envelope carrier at 5.85 kHz of full-scale peak deviation; the spectrum is averaged over half-overlapped 8192 point Hann windows and the figure is the width, symmetric about the carrier, holding 99 percent of the power (steps of about 12 Hz). The present table is one burst per point. It adds 0.7 kHz because the model read under a bench measurement and 0.35 kHz for the spread between formats on a measured pair of radios.
 
-The lab first reproduced the present table: all 136 points (eight bands, 17 drives) to within 0.047 kHz, most of them exactly, and the measured root mean square of every burst, at every top and low edge, within 0.0023 of the table's figure for its drive. The lab's own renderer, needed for tone ranges the library does not have, gives the library's samples bit for bit on the library's formats (`CapLabWaveTests`).
+The lab first reproduced the present table: all 136 points (eight bands, 17 drives) to within 0.047 kHz, most of them exactly, and the measured root mean square of every burst, at every top and low edge, within 0.0023 of the table's figure for its drive. The lab's own renderer, needed for tone ranges the library does not have, gives the library's samples bit for bit on the library formats it is tested on (`CapLabWaveTests`).
 
-Run it with `SM_CAP_LAB=1 SM_CAP_LAB_DIR=<dir> M0LTE.OfdmFm.Tests -class "M0LTE.OfdmFm.Tests.CapTableLabTests"` (about two and a half minutes on six cores). The results are in [`occupied-bandwidth-158/`](occupied-bandwidth-158/): `bursts.csv` (every top, low edge and drive, over eight trials that vary the rung, payload and burst number), `openings.csv`, `clipfilter.csv` and `probe.csv`. Figures in the files have no guard added.
+Run it with `SM_CAP_LAB=1 SM_CAP_LAB_DIR=<dir> M0LTE.OfdmFm.Tests -class "M0LTE.OfdmFm.Tests.CapTableLabTests"` (about 15 minutes on six cores; the three larger measurements carry on where they stopped). The results are in [`occupied-bandwidth-158/`](occupied-bandwidth-158/), with no guard added:
+
+- `bursts.csv`: every top, low edge and drive, eight trials each (rungs 31, 0, 4, 12, 20, 26; payload and burst number).
+- `openings.csv`: the opening window, the first 50 ms and bursts of 4, 16 and 252 symbols, every top, low edge and drive, one trial each.
+- `spread.csv`: every top and low edge at drives -6, 0, +2, +3, +6 and +9, 96 trials each over all 32 rungs with varied headers, payloads and burst numbers. Of the short bursts, 24 are 4 symbols and 72 are 8 to 16; 8 trials are 252 symbols.
+- `clipfilter.csv`: the clip filter, every top and low edge, total drives +1 to +9, 4 to 64 symbols, 16 trials each (4 at 64 symbols).
+- `probe.csv` and `probe-windows.csv`: the probe.
+
+Every "largest" figure below is the largest seen in the trials named. None is a bound.
 
 ### The sixteen tops
 
@@ -113,11 +125,11 @@ kHz with the 1.05 kHz guard, at the assumed deviation, and the highest total dri
 
 A new top that opens on the full band (5750, 4500, 3500 Hz) is held by the full-band opening, as 6500, 5000 and 4000 Hz are now, so under 11 kHz none of them is usable.
 
-Spread over the eight trials at one point is at most 0.21 kHz (largest at the narrow tops), and no trial read more than 0.15 kHz over the table's own trial.
+The largest spread at one point in 96 trials (all low edges, six drives) is 0.39 kHz, at 1000 Hz, 211 Hz low edge, +2. The largest reading over the table's own single trial is 0.20 kHz with the low edge at 211 Hz and 0.25 kHz with it raised.
 
 ### The low edge
 
-Cutting tones off the bottom does not matter at the drives a transmitter near the assumed deviation uses. 492 Hz against 211 Hz, top rung, kHz without the guard:
+Cutting tones off the bottom widens the burst a little. 492 Hz against 211 Hz, top rung, one trial, kHz without the guard:
 
 | top | drive 0 | +3 | +6 | +9 |
 |---|---:|---:|---:|---:|
@@ -128,42 +140,65 @@ Cutting tones off the bottom does not matter at the drives a transmitter near th
 | 8000 Hz, from 211 | 12.35 | 14.57 | 17.02 | 19.58 |
 | 8000 Hz, from 492 | 12.43 | 14.63 | 17.04 | 19.69 |
 
-Over every top, drive, trial and the three raised low edges, the widest reading above the 211 Hz table point is 0.21 kHz. At very low deviation (the -21 and -18 dB points, which a calibrated low-deviation transmitter's lookup can reach) a raised low edge reads up to 0.79 kHz narrower, never materially wider. So one row per top is enough and it is the 211 Hz one. The 0.21 kHz comes out of the same 0.35 kHz allowance as the format spread; the two together have not been measured on radios.
+The largest reading over the 211 Hz table point with a raised low edge is 0.25 kHz (1250 Hz from 492 Hz, at +9; 96 trials a point). The mean over 96 trials widens from 211 to 492 Hz by 0.10 kHz at 3000 Hz +2, 0.14 at 3000 Hz +9, 0.06 at 8000 Hz +3, 0.07 at 1500 Hz +3 and at most 0.20 (1000 Hz, +9). At very low deviation (the -21 and -18 dB points, one and eight trials) a raised low edge reads up to 0.79 kHz narrower. One row per top is proposed, the 211 Hz one.
+
+That uses the whole 0.35 kHz allowance. The allowance was made for a spread between formats of 0.33 kHz; adding the low edge needs 0.43 to 0.48, so in the worst case it is short by about 0.1 kHz. Keep 0.35. At the two usual caps it just fits: 3000 Hz at +2 comes to about 10.97 kHz under 11, and at +9 about 15.99 under 16 (row, mean widening, 0.33 and the 0.7 guard). A 3000 Hz top with a 492 Hz low edge at those drives is the deciding recording to make at RF.
 
 ### The opening and short bursts
 
-The cap accounts for the opening by taking the larger of the top's row and the row of the band the opening is on. For sixteen tops that is: 8000 to 3500 Hz open on the full band (row 8000), 3000 to 1750 Hz on 3000, and 1500 to 1000 Hz on 1500. Measured over the opening window alone, the new tops exceed that figure by at most 0.26 kHz, as the present bands do (0.24 at 3000 Hz; 0.40 at 8000 Hz at the -21 dB point only). Whole bursts of 4, 16 and 252 symbols exceed it by at most 0.21 kHz. The first 50 ms reads up to 0.97 kHz over it in the narrow openings, the present bands included; the RF check already allows the onset that much.
+The cap accounts for the opening by taking the larger of the top's row and the row of the band the opening is on. For sixteen tops that is: 8000 to 3500 Hz open on the full band (row 8000), 3000 to 1750 Hz on 3000, and 1500 to 1000 Hz on 1500. Largest readings over that figure, 96 trials a point at six drives:
 
-A drive offset above zero is rendered with the clip filter, which sets the level by the peak and not by the drive. Over every top, offsets to total drive +9, and 8, 16 and 64 symbols, it never read more than 0.04 kHz over the table (usually well under), so the table still bounds it. This was measured with the low edge at 211 Hz only.
+| over the cap's figure, kHz | low edge 211 Hz | raised low edges |
+|---|---:|---:|
+| opening window | 0.36 | 0.36 |
+| 4 symbol bursts (24 trials a point) | 0.23 | 0.27 |
+| 8 to 16 symbol bursts (72 trials a point) | 0.25 | 0.28 |
+| 252 symbol bursts (8 trials a point) | 0.06 | 0.20 |
+| first 50 ms | 1.02 | 1.04 |
+
+The new tops and the present bands come out alike (opening 0.36 for both). The one-trial sweep of all 17 drives (`openings.csv`) has 0.40 for the opening at 8000 Hz, -21 dB, and up to 1.09 for the first 50 ms. The onset is known, not covered by the cap (#165).
+
+A drive offset above zero is rendered with the clip filter, which scales the burst's peak to the limit, so a short burst can end above its nominal level. Compared with the larger of the payload and opening rows at the same total drive, the table does not bound it at total drive +1. The largest reading over in 16 trials a cell is 0.55 kHz (3000 Hz, low edge 305 Hz, 4 symbols); with the low edge at 211 Hz it is 0.52 (2750 Hz, 4 symbols). That is past the 0.35 allowance. It comes from short bursts: 0.55 at 4 symbols, 0.38 at 16, under the table at 64. At +2 one cell reads 0.07 over, and from +3 up every one is under. The review of this work, with the library's own renderer at offset +1, saw 0.42 (format 159, 4 symbols).
 
 ### The probe
 
 **Provisional: the real probe table does not exist yet and this must be measured again on it.** The waveform here is built from the design's description: constant amplitude, phase quadratic in the tone index, a different cyclic shift each symbol, from the first tone to each top, each tone at the power of a full-band tone at 3 dB over full drive. Its crest factor came out at 5.1 to 5.6 dB (design: about 5.5).
 
-| top, Hz | tones | total drive, dB | 64 symbols | 2 | 4 | 6 | widest single symbol | table row at that drive |
+| top, Hz | tones | total drive, dB | 64 symbols | widest 1 | widest 2 | widest 4 | widest 6 | table row at that drive |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 8000 | 333 | +3.0 | 14.05 | 13.73 | 13.69 | 13.78 | 14.91 | 14.57 |
-| 6500 | 269 | +2.1 | 11.55 | 11.45 | 11.45 | 11.47 | 12.21 | 12.38 |
-| 5750 | 237 | +1.5 | 10.36 | 10.20 | 10.21 | 10.22 | 10.90 | 11.32 |
-| 5000 | 205 | +0.9 | 9.23 | 8.99 | 9.03 | 9.11 | 9.61 | 10.20 |
-| 4500 | 184 | +0.4 | 8.45 | 8.25 | 8.30 | 8.37 | 8.81 | 9.49 |
-| 4000 | 162 | -0.1 | 7.62 | 7.45 | 7.51 | 7.57 | 7.97 | 8.75 |
-| 3500 | 141 | -0.7 | 6.94 | 6.63 | 6.82 | 6.90 | 7.12 | 8.08 |
-| 3000 | 120 | -1.4 | 6.15 | 5.99 | 6.07 | 6.11 | 6.47 | 7.21 |
-| 2750 | 109 | -1.9 | 5.77 | 5.54 | 5.70 | 5.74 | 6.21 | 6.82 |
-| 2500 | 98 | -2.3 | 5.39 | 5.19 | 5.29 | 5.38 | 5.91 | 6.44 |
-| 2250 | 88 | -2.8 | 5.07 | 4.79 | 4.95 | 5.07 | 5.65 | 6.07 |
-| 2000 | 77 | -3.4 | 4.73 | 4.45 | 4.63 | 4.72 | 5.34 | 5.59 |
-| 1750 | 66 | -4.0 | 4.36 | 4.05 | 4.24 | 4.33 | 4.97 | 5.15 |
-| 1500 | 56 | -4.7 | 4.03 | 3.80 | 3.97 | 4.00 | 4.57 | 4.66 |
-| 1250 | 45 | -5.7 | 3.59 | 3.46 | 3.53 | 3.55 | 4.03 | 4.12 |
-| 1000 | 34 | -6.9 | 3.12 | 3.02 | 3.06 | 3.08 | 3.40 | 3.56 |
+| 8000 | 333 | +3.0 | 14.05 | 14.91 | 14.94 | 14.32 | 14.22 | 14.57 |
+| 6500 | 269 | +2.1 | 11.55 | 12.21 | 12.26 | 11.92 | 11.70 | 12.38 |
+| 5750 | 237 | +1.5 | 10.36 | 10.90 | 10.97 | 10.69 | 10.59 | 11.32 |
+| 5000 | 205 | +0.9 | 9.23 | 9.61 | 9.68 | 9.43 | 9.36 | 10.20 |
+| 4500 | 184 | +0.4 | 8.45 | 8.81 | 8.91 | 8.60 | 8.57 | 9.49 |
+| 4000 | 162 | -0.1 | 7.62 | 7.97 | 8.02 | 7.82 | 7.71 | 8.75 |
+| 3500 | 141 | -0.7 | 6.94 | 7.12 | 7.17 | 7.05 | 7.01 | 8.08 |
+| 3000 | 120 | -1.4 | 6.15 | 6.47 | 6.50 | 6.27 | 6.21 | 7.21 |
+| 2750 | 109 | -1.9 | 5.77 | 6.21 | 6.13 | 5.86 | 5.81 | 6.82 |
+| 2500 | 98 | -2.3 | 5.39 | 5.91 | 5.89 | 5.54 | 5.46 | 6.44 |
+| 2250 | 88 | -2.8 | 5.07 | 5.65 | 5.57 | 5.22 | 5.16 | 6.07 |
+| 2000 | 77 | -3.4 | 4.73 | 5.34 | 5.26 | 4.87 | 4.83 | 5.59 |
+| 1750 | 66 | -4.0 | 4.36 | 4.97 | 4.85 | 4.52 | 4.48 | 5.15 |
+| 1500 | 56 | -4.7 | 4.03 | 4.57 | 4.55 | 4.17 | 4.15 | 4.66 |
+| 1250 | 45 | -5.7 | 3.59 | 4.03 | 4.08 | 3.73 | 3.70 | 4.12 |
+| 1000 | 34 | -6.9 | 3.12 | 3.40 | 3.41 | 3.23 | 3.18 | 3.56 |
 
-kHz without the guard. The 64 symbol column is the table's method; 2, 4 and 6 are one window each. The steady figure is 0.46 to 1.14 kHz under the table row at the probe's drive, so taking the cap figure from that row, as the design says, is safe for this waveform. The one thing over the row is a single full-width symbol, by 0.34 kHz. With no cap the full-width probe is 14.05 kHz by the model (15.1 with the guard), against the design's estimate of about 15.6. By the table row, under a 16 kHz cap the probe can use all the tones and under 11 kHz it reaches 4500 Hz.
+kHz without the guard, at 5.85 kHz of full-scale deviation. The 64 symbol column is the table's method; "widest" is the widest window of that many symbols over every starting symbol of a 64 symbol probe. The steady figure is 0.46 to 1.14 kHz under the table row at the probe's drive. Short windows are not all under it: at full width one symbol reads 0.34 kHz over and two read 0.38 over (14.94 against 14.57), while four read 0.25 under and six 0.35 under. The narrower tops are under at every length. With no cap the full-width probe is 14.05 kHz steady by the model (15.1 with the guard), against the design's estimate of about 15.6. By the table row, under a 16 kHz cap the probe can use all the tones and under 11 kHz it reaches 4500 Hz.
+
+The above is one deviation only. At low deviation short windows exceed the row by more:
+
+| full width, kHz over the row | 5.85 kHz | 5 kHz | 4 kHz | 3 kHz |
+|---|---:|---:|---:|---:|
+| 1 symbol | +0.34 | +1.08 | +2.04 | +2.85 |
+| 2 symbols | +0.38 | +1.05 | +2.03 | +2.76 |
+| 4 symbols | -0.25 | +0.43 | +0.91 | +0.85 |
+| 6 symbols | -0.34 | +0.15 | +0.59 | +0.64 |
+
+The re-measurement on the real table must cover: every starting symbol and the real shift order at the chosen length; all sixteen tops at deviations of about 2 to 10 kHz; the join from burst to probe, a lone report plus probe and an identification plus probe; and the whole burst with the probe included.
 
 ### The proposed table
 
-In the form `OccupiedBandwidth.cs` holds it, over the same `Rms` points; `RmsAtDrive` is unchanged. The eight present rows are kept exactly as they are.
+In the form `OccupiedBandwidth.cs` holds it, over the same `Rms` points; `RmsAtDrive` is unchanged. The eight present rows are kept exactly as they are. This table inherits #164.
 
 ```csharp
     [0.047, 0.691, 1.336, 2.484, 4.336, 6.902, 9.750, 12.352, 13.125, 13.852, 14.566, 15.293, 16.113, 17.016, 17.906, 18.762, 19.582], // 8000 Hz (as now)
@@ -186,7 +221,10 @@ In the form `OccupiedBandwidth.cs` holds it, over the same `Rms` points; `RmsAtD
 
 `OpeningBand` becomes `top <= 6 ? 0 : top <= 12 ? 7 : 13`, with tops numbered 0 (8000 Hz) to 15 (1000 Hz).
 
+`MinimumCapKhz` must use row 13 (1500 Hz). It is `KhzAt(6, ...)` today, and row 6 of sixteen is 3500 Hz, which would raise the minimum cap from 8.4 to 9.6 kHz without saying so. The other places that count or index bands: `TransmitLimits` (eight nibbles in 32 bits, four bytes, loops of eight, the shift in `MaxDrive`), the loop and bytes in `LimitsFor`, the band arrays of eight and the `< 8` check in `LinkAdaptation`, the adjacent-band step in its narrow-band learning, the band name in `TraceText`, and the row numbers in `CapRfEvidenceTests` (2, 3, 5, 6 become 3, 5, 11, 13) and `OccupiedBandwidthCapTests`.
+
 ### Not established
 
-- Every new figure is simulation. The 0.7 kHz guard and 0.35 kHz spread come from radio measurements of the eight present bands and are carried over unchecked. An IQ recording of a few new tops (3500, 4500 and 5750 Hz, where the opening decides), a raised low edge and the real probe would confirm it.
+- Every new figure is simulation. The 0.7 kHz guard comes from a bench measurement of the eight present bands. The 0.35 kHz allowance is not a radio measurement: it came from the cap proof in the simulator, with two radios' measured audio responses. Both are carried over unchecked. The recording that decides most is a 3000 Hz top with a 492 Hz low edge; then 3500, 4500 and 5750 Hz, where the opening decides, and the real probe.
+- Everything assumes a flat transmitter. On one whose response rises with frequency, a raised low edge moves power to where the deviation is higher and would widen more than 0.2 kHz.
 - The new tops' headers were measured with a stand-in format number, since the library cannot yet name them; the header only changes the bits of the opening's symbols.

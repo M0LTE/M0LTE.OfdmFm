@@ -1,4 +1,4 @@
-lastBin,topHz,tones,driveDb,rms,paprDb,khz64,khz2,khz4,khz6,worstSymbolKhz
+lastBin,topHz,tones,driveDb,rms,paprDb,khz64,khz2From0,khz4From0,khz6From0,worstSymbolKhz
 341,8000,333,3.000,0.323594,5.45,14.051,13.734,13.693,13.781,14.906
 277,6500,269,2.073,0.290840,5.38,11.555,11.449,11.449,11.467,12.211
 245,5750,237,1.523,0.272993,5.29,10.359,10.195,10.207,10.225,10.898

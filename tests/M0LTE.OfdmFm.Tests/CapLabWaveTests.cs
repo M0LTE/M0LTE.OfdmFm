@@ -19,7 +19,9 @@ public class CapLabWaveTests
     [InlineData(3, 0, 8, true)]
     [InlineData(5, 31, 1, true)]
     [InlineData(7, 8, 7, true)]
-    public void The_lab_renders_the_library_formats_sample_for_sample(int band, int rung, int drive, bool clipFilter)
+    [InlineData(4, 31, 1, true, 4)]
+    [InlineData(6, 31, 1, true, 4)]
+    public void The_lab_renders_the_library_formats_sample_for_sample(int band, int rung, int drive, bool clipFilter, int symbols = 16)
     {
         int format = (band * StandardFormats.Rungs) + rung;
         FormatSpec spec = StandardFormats.Describe(format);
@@ -35,17 +37,16 @@ public class CapLabWaveTests
             renderer.ExtraDriveDb = drive - spec.DriveDb;
         }
 
-        const int Symbols = 16;
         var packed = new byte[200_000];
         int length = PayloadCodec.Pack(new PayloadPrelude(false, null, false, null), [new ReadOnlyMemory<byte>(TestBurst.Datagram(3, 30))], packed);
-        length = Math.Min(length, PayloadCodec.Capacity(format, Symbols));
-        var audio = new float[renderer.SamplesFor(format, Symbols)];
-        renderer.RenderData(BurstHeader.Data(1, 2, format, Symbols, 5), packed.AsSpan(0, length), audio);
+        length = Math.Min(length, PayloadCodec.Capacity(format, symbols));
+        var audio = new float[renderer.SamplesFor(format, symbols)];
+        renderer.RenderData(BurstHeader.Data(1, 2, format, symbols, 5), packed.AsSpan(0, length), audio);
 
         int lastBin = CapLabWave.TopLastBins[CapLabWave.OldBandTop[band]];
         (lastBin - CapLabWave.FirstBin + 1).Should().Be(spec.Carriers);
         CapLabWave.OpeningOf(lastBin).Should().Be(spec.Opening);
-        double[] body = new CapLabWave().Burst(CapLabWave.FirstBin, lastBin, rung, drive, Symbols, 3, 5, format, clipFilter);
+        double[] body = new CapLabWave().Burst(CapLabWave.FirstBin, lastBin, rung, drive, symbols, 3, 5, format, clipFilter);
 
         body.Should().Equal(audio.Skip(renderer.LeadSamples).Select(v => (double)v));
     }

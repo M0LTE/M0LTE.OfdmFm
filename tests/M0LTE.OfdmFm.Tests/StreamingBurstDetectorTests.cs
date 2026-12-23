@@ -190,8 +190,8 @@ public class StreamingBurstDetectorTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<BurstCandidate>[]> OfflineCache = new();
 
     /// <summary>What <c>BurstFinder.Find</c> reports at a fixed threshold, for the three openings (cached: the offline form is the slow side).</summary>
-    private static List<BurstCandidate>[] Offline(string key, float[] audio, double threshold) =>
-        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(PrototypeOpening.Layout, audio, o, out _, fixedThreshold: threshold)).ToArray());
+    private static List<BurstCandidate>[] Offline(string key, float[] audio, double threshold, OpeningLayout? layout = null) =>
+        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(layout ?? PrototypeOpening.Layout, audio, o, out _, fixedThreshold: threshold)).ToArray());
 
     private static double AssertSameAsOffline(List<DetectedBurst> got, List<BurstCandidate>[] offline, string where, double tolerance = 1e-9)
     {
@@ -294,7 +294,7 @@ public class StreamingBurstDetectorTests
         float[] audio = new float[20 * 48000];
         noise.Fill(audio);
         List<DetectedBurst> got = Run(new StreamingBurstDetector(0.06), audio, block);
-        List<BurstCandidate>[] offline = Offline("inband20", audio, 0.06);
+        List<BurstCandidate>[] offline = Offline("inband20", audio, 0.06, OpeningLayout.Current);
         double worst = AssertSameAsOffline(got, offline, $"in-band noise in blocks of {block}");
         got.Count.Should().BeGreaterThan(500);
         TestContext.Current.SendDiagnosticMessage($"in-band noise at 0.06, blocks of {(block == 0 ? "random sizes" : block)}: {got.Count} candidates, largest peak difference {worst:E2}");

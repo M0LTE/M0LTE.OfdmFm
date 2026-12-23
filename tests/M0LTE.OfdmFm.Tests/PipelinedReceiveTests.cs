@@ -141,7 +141,7 @@ public class PipelinedReceiveTests
     public void StepPipeline_feeds_at_most_the_capped_number_of_symbols_per_call()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         receiver.BeginStream(c.Start, c.Capture.Length, c.Header, c.HeaderBits, payload.Length);
         receiver.FeedCapture(c.Capture);
@@ -168,7 +168,7 @@ public class PipelinedReceiveTests
         // The long dense case has 8 symbol passes and enough symbols for all eight to be alive at once behind the arriving audio.
         TrackedCase c = TrackedVectors.Cases.Value[6];
         c.SymbolPasses.Should().Be(8);
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         void Run()
         {
@@ -249,7 +249,7 @@ public class PipelinedReceiveTests
     public void Abandoned_streams_and_exceptions_return_their_passes_and_keep_the_pool_bounded()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         int half = c.Capture.Length / 2;
         int createdAfterWarm = 0;

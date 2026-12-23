@@ -125,7 +125,7 @@ public class ParallelReceiveTests
         Assert.SkipWhen(BlockDecodePool.HelperThreads == 0, "one processor: every receive is serial");
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         long blocksBefore = BlockDecodePool.HelperBlocks;

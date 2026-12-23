@@ -13,7 +13,7 @@ public class ReceiveInstrumentationTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var plain = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         PayloadReceiveResult expected = plain.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         byte[] expectedPayload = payload.ToArray();

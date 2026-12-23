@@ -144,8 +144,8 @@ public class PayloadPassTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
         var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
-        int room = PayloadReceiver.PayloadRoom(c.Header);
-        int n = PayloadReceiver.SamplesNeeded(c.Header) / BurstRenderer.SymbolSamples;
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
+        int n = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout) / BurstRenderer.SymbolSamples;
         var payload = new byte[room];
         PayloadPass partial = receiver.CreatePass();
         partial.Begin(c.Header, c.HeaderBits, room).Should().BeTrue();

@@ -408,7 +408,7 @@ internal static class Biquads
 /// A measured audio response, for a radio whose passband is known from a bench sweep rather than guessed as a Butterworth corner: the gain in dB at
 /// frequencies in Hz, joined line by line in log frequency and continued at the last slope both ways, held at -120 dB as a floor. It is applied as a
 /// linear-phase FIR of <see cref="CurveFilter.Taps"/> taps, designed from the points, so it follows a curve of any shape and not only a corner.
-/// Points in Hz, in ascending order; the first at or below 1 Hz sets the gain at zero.
+/// Points in Hz, in ascending order. The filter is held to the curve's target at <see cref="CurveFilter.ReferenceHz"/>.
 /// </summary>
 internal sealed class AudioCurve
 {
@@ -448,6 +448,9 @@ internal sealed class CurveFilter
 {
     /// <summary>The taps: odd, so the delay is whole samples.</summary>
     public const int Taps = 129;
+
+    /// <summary>The passband frequency the filter's gain is held to its curve's target at.</summary>
+    public const double ReferenceHz = 1000.0;
 
     private readonly double[] _taps;
     private readonly float[] _history = new float[Taps];
@@ -491,17 +494,21 @@ internal sealed class CurveFilter
             taps[at] = sum / n * window;
         }
 
-        // the gain at zero, so that a curve whose low end is not 0 dB keeps it
-        double dc = Math.Pow(10, Math.Max(Target(points, 0.0), -120.0) / 20);
-        double total = 0;
-        foreach (double v in taps)
-        {
-            total += v;
-        }
-
+        // The gain is set in the passband, where the window leaves the shape alone. Setting it at zero frequency (until M0LTE.OfdmFm#151, 23 December 2026) is wrong for a curve with a deep low cut:
+        // the window cannot go as low as the target there, and the whole passband was scaled down by the difference, about 30 dB for Reading's curve.
+        double re = 0;
+        double im = 0;
         for (int i = 0; i < n; i++)
         {
-            taps[i] *= dc / total;
+            double angle = 2 * Math.PI * ReferenceHz * i / 48000;
+            re += taps[i] * Math.Cos(angle);
+            im -= taps[i] * Math.Sin(angle);
+        }
+
+        double scale = Math.Pow(10, Math.Max(Target(points, ReferenceHz), -120.0) / 20) / Math.Sqrt((re * re) + (im * im));
+        for (int i = 0; i < n; i++)
+        {
+            taps[i] *= scale;
         }
 
         return taps;
@@ -1189,6 +1196,13 @@ internal sealed class SimChannel
             tx = AddMorse(tx, n.IdentificationTailSamples);
         }
 
+        // Room for the transmit filters' delay and ringing, so that the end of the burst is radiated and not cut off with the buffer (M0LTE.OfdmFm#151). The transmission is that much longer.
+        int tail = TransmitTailSamples(n);
+        if (tail > 0)
+        {
+            Array.Resize(ref tx, tx.Length + tail);
+        }
+
         if (n.TransmitHighPassHz is { } hp)
         {
             new HighPass(hp).Process(tx);
@@ -1242,6 +1256,13 @@ internal sealed class SimChannel
             n.DeafUntil = Math.Max(n.DeafUntil, Clock + n.DeafSamples);
             n.Plans.Remove(plan.Id);
         });
+    }
+
+    /// <summary>The samples a node's transmit filters carry on for after their last input: the curve filter's taps, and for each Butterworth the time its slowest pole takes to fall 60 dB, 3 divided by the corner in seconds. Zero with no filter.</summary>
+    internal static int TransmitTailSamples(SimNode n)
+    {
+        static int Ringing(double? hz) => hz is { } corner ? (int)Math.Ceiling(3 * 48000 / corner) : 0;
+        return Ringing(n.TransmitHighPassHz) + Ringing(n.TransmitLowPassHz) + (n.TransmitCurve is null ? 0 : CurveFilter.Taps - 1);
     }
 
     /// <summary>The host's Morse after an identification burst, as the modem on another station sees it: nothing. The transmitter is keyed for <paramref name="tail"/> samples more and the others' receivers hear silence (the premise of the announced tail: Morse is not a signal the modem finds).</summary>

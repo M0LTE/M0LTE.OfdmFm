@@ -122,7 +122,8 @@ public class StationUnlikeRadioTests
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.
         // 28 November 2026, #899: the narrow station's estimate is 56 dB at 2 kHz and 49 at 6 kHz (was 54 and 46); nothing is lost.
         // 16 December 2026, M0LTE.OfdmFm#106: ReportsByWide is 0 (was 1). The answer to the wide station's datagram is held for the host's datagrams, so the report the narrow station owed rides on that data burst and the redundant lone report is not sent.
-        { 1.0, 0, new Outcome(40, "", 39, 31, 40, "", 40, 31, 56, 49, 0, 1, 0) },
+        // 23 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): the estimate at 2 kHz is 55 dB (was 56).
+        { 1.0, 0, new Outcome(40, "", 39, 31, 40, "", 40, 31, 55, 49, 0, 1, 0) },
     };
 
     [Theory]

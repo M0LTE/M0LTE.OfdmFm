@@ -60,4 +60,4 @@ Write down the mixer settings that work. Different radios need very different le
 
 ## What you do not set
 
-You do not set a TXDELAY, a rate or a mode. The modem measures how quickly your radio keys up, what audio band it passes and what rate each direction supports, and it does this for each station it talks to.
+You do not set a TXDELAY, a rate or a mode. [What adjusts itself](what-adjusts-itself.html) has the full list.

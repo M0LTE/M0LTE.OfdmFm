@@ -542,7 +542,7 @@ public sealed class TrackedReceiver
                     if (!waveAlong)
                     {
                         BeginStage();
-                        DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + PayloadReceiver.SamplesNeeded(_streamHeader), _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
+                        DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + PayloadReceiver.SamplesNeededIf(_streamHeader, ReadsVersion0), _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
                         MarkStage(ReceiveStage.FineResample);
                     }
 

@@ -8,7 +8,7 @@ namespace M0LTE.OfdmFm;
 /// </summary>
 internal sealed class OpeningMeasurer
 {
-    private const int MaxOpeningSymbols = 9;
+    private static readonly int MaxOpeningSymbols = StandardFormats.MaxOpeningSymbols;
 
     private readonly OpeningTransform _transform = new(MaxOpeningSymbols);
     private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[3];
@@ -25,7 +25,7 @@ internal sealed class OpeningMeasurer
     private readonly double[] _qErr = new double[Carriers];
     private readonly double[] _qErrMedian = new double[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly double[] _body = new double[MaxOpeningSymbols * SymbolSamples];

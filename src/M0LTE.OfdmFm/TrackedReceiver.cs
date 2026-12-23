@@ -46,8 +46,8 @@ public sealed class TrackedReceiver
     private const int Carriers = BurstRenderer.Carriers;
     private const int SymbolSamples = BurstRenderer.SymbolSamples;
     private const int Lead = BurstRenderer.DefaultLeadSamples;
-    private const int MaxSymbols = 9 + StandardFormats.MaxSymbols;
-    private const int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
+    private static readonly int MaxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
+    private static readonly int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
     private const double Settle = 2e-6;
     private const double Believable = 60e-6;
     private const double Converged = 0.3e-6;
@@ -66,7 +66,7 @@ public sealed class TrackedReceiver
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly byte[] _loading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _times = new double[MaxSymbols];
     private readonly double[] _curve = new double[MaxSymbols];
     private readonly double[] _knots;

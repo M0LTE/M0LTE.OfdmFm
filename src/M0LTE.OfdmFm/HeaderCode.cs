@@ -188,7 +188,7 @@ internal static class HeaderCode
         int[] headerSizes = [BurstHeaderCodec.HeaderBits, BurstHeaderCodec.Version0HeaderBits];
 
         // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols.
-        int[] coded = [666, 480, 336];
+        int[] coded = [.. Enumerable.Range(0, 3).Select(o => StandardFormats.HeaderCodedBits((FormatOpening)o))];
         var plans = new Plan[headerSizes.Length * coded.Length];
         for (int h = 0; h < headerSizes.Length; h++)
         {

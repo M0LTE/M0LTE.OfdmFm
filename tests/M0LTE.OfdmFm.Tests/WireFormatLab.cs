@@ -236,6 +236,118 @@ public class WireFormatLab
         Hostile.Say($"CLEANQSUM format={format} symbols={symbols} headers={Headers} v0_mean={F(Mean(0))} v0_sd={F(Spread(0))} v1_mean={F(Mean(1))} v1_sd={F(Spread(1))} difference={F(Mean(1) - Mean(0))}");
     }
 
+    /// <summary>
+    /// Why a clean burst's measured quality moves with its header: the same payload under 32 headers (version 1), with the simulator's noise, with a tenth
+    /// of it, and with none, beside how many samples the peak limit touched in the opening and in the whole burst, and the opening's own crest. If the
+    /// figure is the same with no noise it is not noise that sets it; if it follows the limited samples it is the peak limit.
+    /// </summary>
+    [Theory]
+    [InlineData(416, 20)]
+    [InlineData(236, 12)]
+    [InlineData(12, 8)]
+    public void Clean_Burst_Quality_Against_Header_Content(int format, int symbols)
+    {
+        Gate();
+        FormatSpec spec = StandardFormats.Describe(format);
+        var renderer = new BurstRenderer();
+        var receiver = new TrackedReceiver();
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        var rng = new Random(77);
+        var payload = new byte[PayloadCodec.Capacity(format, symbols)];
+        rng.NextBytes(payload);
+        int opening = HeaderReader.OpeningSamples(spec.Opening);
+        const int Headers = 32;
+        var q = new double[3][];
+        for (int i = 0; i < 3; i++)
+        {
+            q[i] = new double[Headers];
+        }
+
+        var byTone = new double[StandardFormats.FullBandCarriers];
+        var delayStep = new double[Headers];
+        var limitedOpening = new double[Headers];
+        var crest = new double[Headers];
+        for (int k = 0; k < Headers; k++)
+        {
+            BurstHeader h = BurstHeader.Data(1 + rng.Next(63), 1 + rng.Next(63), format, symbols, 5);
+            var clean = new float[renderer.SamplesFor(format, symbols) + 2400];
+            renderer.RenderData(h, payload, clean);
+            int lead = renderer.LeadSamples;
+            int touched = 0;
+            double peak = 0;
+            double power = 0;
+            for (int i = lead; i < lead + opening; i++)
+            {
+                double v = Math.Abs(clean[i]);
+                if (v >= BurstRenderer.PeakLimit - 1e-6)
+                {
+                    touched++;
+                }
+
+                peak = Math.Max(peak, v);
+                power += v * v;
+            }
+
+            limitedOpening[k] = touched;
+            crest[k] = 20 * Math.Log10(peak / Math.Sqrt(power / opening));
+            BurstHeaderCodec.Write(h, bits);
+            double[] noise = [0.004, 0.0004, 0.0];
+            for (int n = 0; n < 3; n++)
+            {
+                float[] audio = [.. clean];
+                if (noise[n] > 0)
+                {
+                    new FmNoise(4242, noise[n]).AddTo(audio);
+                }
+
+                receiver.Receive(audio, lead, h, bits, new byte[PayloadReceiver.PayloadRoom(h)]).CheckPassed.Should().BeTrue();
+                double mean = 0;
+                for (int c = spec.FirstCarrier; c < spec.FirstCarrier + spec.Carriers; c++)
+                {
+                    mean += 10 * Math.Log10(receiver.Quality[c]);
+                }
+
+                q[n][k] = mean / spec.Carriers;
+                if (n == 2)
+                {
+                    for (int c = spec.FirstCarrier; c < spec.FirstCarrier + spec.Carriers; c++)
+                    {
+                        byTone[c] += 10 * Math.Log10(receiver.Quality[c]) / Headers;
+                    }
+
+                    ReadOnlySpan<double> delays = receiver.Delays;
+                    double spread = 0;
+                    for (int i = 1; i < delays.Length; i++)
+                    {
+                        spread += (delays[i] - delays[i - 1]) * (delays[i] - delays[i - 1]);
+                    }
+
+                    delayStep[k] = Math.Sqrt(spread / Math.Max(1, delays.Length - 1));
+                }
+            }
+
+            Hostile.Say($"HDRQ format={format} header={k} sender={h.Sender} dest={h.Destination} limited_opening={touched} limited_burst={renderer.LimitedSamples} noise0.004={F(q[0][k])} noise0.0004={F(q[1][k])} noise0={F(q[2][k])}");
+        }
+
+        static double Mean(double[] x) => x.Average();
+        static double Sd(double[] x) => Math.Sqrt(x.Select(v => (v - x.Average()) * (v - x.Average())).Average());
+        static double Corr(double[] x, double[] y)
+        {
+            double mx = x.Average();
+            double my = y.Average();
+            double sxy = x.Zip(y, (a, b) => (a - mx) * (b - my)).Sum();
+            return sxy / Math.Sqrt(x.Sum(a => (a - mx) * (a - mx)) * y.Sum(b => (b - my) * (b - my)));
+        }
+
+        // With no noise: the quality by tone (a delay error costs 6 dB an octave), and whether the bursts that read worse are the ones whose
+        // symbol-to-symbol delay moved more, though the true delay is constant.
+        int last = spec.FirstCarrier + spec.Carriers - 1;
+        string tones = string.Join(" ", new[] { spec.FirstCarrier, spec.FirstCarrier + (spec.Carriers / 8), spec.FirstCarrier + (spec.Carriers / 4), spec.FirstCarrier + (spec.Carriers / 2), last }
+            .Select(c => $"{(c + 9) * 48000.0 / 2048:F0}Hz={F(byTone[c], "F1")}"));
+        Hostile.Say($"HDRQTONES format={format} noise0 quality by tone: {tones}; delay step rms mean={F(delayStep.Average() * 1e9, "F1")} ns; corr(noise0 q, -log delay step)={F(Corr(q[2], [.. delayStep.Select(d => -Math.Log10(Math.Max(d, 1e-15)))]))}");
+        Hostile.Say($"HDRQSUM format={format} opening={spec.Opening} symbols={symbols} noise0.004 mean={F(Mean(q[0]))} sd={F(Sd(q[0]))} range={F(q[0].Max() - q[0].Min())}; noise0.0004 mean={F(Mean(q[1]))} sd={F(Sd(q[1]))}; noise0 mean={F(Mean(q[2]))} sd={F(Sd(q[2]))}; limited_opening mean={F(Mean(limitedOpening), "F0")} sd={F(Sd(limitedOpening), "F0")}; corr(q, limited_opening)={F(Corr(q[0], limitedOpening))} corr(q, noise0 q)={F(Corr(q[0], q[2]))}");
+    }
+
     // ---- decode thresholds on the new tone sets ----
 
     /// <summary>
@@ -325,6 +437,55 @@ public class WireFormatLab
                     Hostile.Say($"LONGTIMING format={format} bins={spec.FirstBin}-{spec.LastBin} tones={spec.Carriers} rung={rung} threshold={F(threshold, "F1")} over_db={F(over, "F0")} ppm={F(ppm, "F0")} decoded={ok}/16");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether the long bursts that fail on the narrowest tone set fail by timing: with no clock offset the true delay is zero throughout, so the delay
+    /// the receiver followed is its own error. For each of 16 seeded bursts, whether it decoded, the followed delay's largest excursion and its root
+    /// mean square over the payload, on 22 tones and on 34.
+    /// </summary>
+    [Theory]
+    [InlineData(6, 4.0)]
+    [InlineData(16, 4.0)]
+    [InlineData(16, 8.0)]
+    public void Long_Burst_Failures_And_The_Followed_Delay(int rung, double over)
+    {
+        Gate();
+        var receiver = new TrackedReceiver();
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        foreach (int low in new[] { 3, 0 })
+        {
+            int format = StandardFormats.Number(low, 15, rung);
+            FormatSpec spec = StandardFormats.Describe(format);
+            double threshold = SuddenBench.Threshold(format);
+            var decodedPeak = new List<double>();
+            var failedPeak = new List<double>();
+            for (int k = 0; k < 16; k++)
+            {
+                int overhead = 4 + PayloadCodec.AddressBlockSize(1, false) + 2;
+                var datagram = new byte[Math.Min(900, PayloadCodec.Capacity(format, StandardFormats.MaxSymbols) - overhead)];
+                new Random(3000 + k).NextBytes(datagram);
+                TestBurst burst = TestBurst.Data(2, 1, format, [datagram], symbols: StandardFormats.MaxSymbols);
+                float[] capture = Impaired(burst, 0, threshold + over - (10 * Math.Log10(1024.0 / spec.Carriers)), 4000 + k);
+                BurstHeaderCodec.Write(burst.Header, bits);
+                bool ok = receiver.Receive(capture, TrackedReceiverBenchmark.Pad + burst.Lead, burst.Header, bits, new byte[PayloadReceiver.PayloadRoom(burst.Header)]).CheckPassed;
+                ReadOnlySpan<double> delays = receiver.Delays;
+                double peak = 0;
+                double square = 0;
+                foreach (double d in delays)
+                {
+                    peak = Math.Max(peak, Math.Abs(d));
+                    square += d * d;
+                }
+
+                double rms = Math.Sqrt(square / Math.Max(1, delays.Length));
+                (ok ? decodedPeak : failedPeak).Add(peak * 1e6);
+                Hostile.Say($"LONGDELAY format={format} tones={spec.Carriers} rung={rung} over_db={F(over, "F0")} burst={k} decoded={ok} sudden={receiver.Sudden} delay_peak_us={F(peak * 1e6)} delay_rms_us={F(rms * 1e6)}");
+            }
+
+            static string Med(List<double> x) => x.Count == 0 ? "-" : F(x.Order().ElementAt(x.Count / 2));
+            Hostile.Say($"LONGDELAYSUM format={format} tones={spec.Carriers} rung={rung} threshold={F(threshold, "F1")} over_db={F(over, "F0")} decoded={decodedPeak.Count}/16 median_delay_peak_us decoded={Med(decodedPeak)} failed={Med(failedPeak)}; one cycle of the top tone (1 kHz) is 1000 us and a tenth of it 100 us");
         }
     }
 

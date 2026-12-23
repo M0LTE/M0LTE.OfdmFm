@@ -189,7 +189,7 @@ public sealed partial class Station
         public byte[] Payload = [];
         public readonly double[] Quality = new double[Carriers];
         public readonly double[] OpeningQuality = new double[Carriers];
-        public readonly double[] Miss = new double[StandardFormats.MaxSymbols + 9];
+        public readonly double[] Miss = new double[StandardFormats.MaxSymbols + StandardFormats.MaxOpeningSymbols];
         public int Length;
         public int Pre;
         public bool Decoded;

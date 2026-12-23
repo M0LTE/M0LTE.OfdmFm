@@ -60,7 +60,7 @@ public sealed class PayloadReceiver
 
     internal const int Carriers = BurstRenderer.Carriers;
     internal const int SymbolSamples = BurstRenderer.SymbolSamples;
-    internal const int MaxSymbols = 9 + StandardFormats.MaxSymbols;
+    internal static readonly int MaxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
     internal const int QualityLadderSteps = 321;
     internal const double VarianceFloor = 1e-30;
     internal const double Guard = 2.0;

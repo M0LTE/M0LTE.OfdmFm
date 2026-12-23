@@ -26,9 +26,9 @@ public sealed class HeaderReader
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
-    private const int MaxOpeningSymbols = 9;
-    private const int MaxHeaderSymbols = 3;
-    private const int MaxCodedBits = 666;
+    private static readonly int MaxOpeningSymbols = StandardFormats.MaxOpeningSymbols;
+    private static readonly int MaxHeaderSymbols = StandardFormats.MaxHeaderSymbols;
+    private static readonly int MaxCodedBits = StandardFormats.MaxHeaderCodedBits;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();
@@ -362,11 +362,10 @@ public sealed class HeaderReader
     private static OpeningShape[] BuildShapes()
     {
         var shapes = new OpeningShape[3];
-        int[] training = [1, 3, 6];
-        int[] headerSymbols = [1, 2, 3];
         for (int o = 0; o < shapes.Length; o++)
         {
-            shapes[o] = new OpeningShape(training[o], headerSymbols[o], StandardFormats.OpeningCarriers((FormatOpening)o));
+            var opening = (FormatOpening)o;
+            shapes[o] = new OpeningShape(StandardFormats.TrainingSymbolCount(opening), StandardFormats.HeaderSymbolCount(opening), StandardFormats.OpeningCarriers(opening));
         }
 
         return shapes;

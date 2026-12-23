@@ -44,10 +44,10 @@ public static class Sounding
     public static ReadOnlySpan<double> HarmonicHz => Harmonics;
 
     /// <summary>Symbols in the ordinary opening and header before the tone: the first-contact format's six training symbols and three header symbols.</summary>
-    public const int OpeningSymbols = 9;
+    public static int OpeningSymbols => StandardFormats.OpeningSymbols(StandardFormats.FirstContact);
 
     /// <summary>Samples in the ordinary opening and header before the tone.</summary>
-    public const int OpeningSamples = OpeningSymbols * BurstRenderer.SymbolSamples;
+    public static int OpeningSamples => OpeningSymbols * BurstRenderer.SymbolSamples;
 
     /// <summary>The most ladder steps a sounding can carry: the full ladder.</summary>
     public const int MaxSteps = 7;

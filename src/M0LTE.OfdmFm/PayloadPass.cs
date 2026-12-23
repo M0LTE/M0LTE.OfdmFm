@@ -22,8 +22,8 @@ internal sealed class PayloadPass
     private readonly RunningMedian _median8 = new(8);
     private readonly RunningMedian _median6 = new(6);
 
-    private readonly double[] _knownRe = new double[9 * Carriers];
-    private readonly double[] _knownIm = new double[9 * Carriers];
+    private readonly double[] _knownRe = new double[StandardFormats.MaxOpeningSymbols * Carriers];
+    private readonly double[] _knownIm = new double[StandardFormats.MaxOpeningSymbols * Carriers];
     private readonly double[] _corrRe = new double[MaxSymbols * Carriers];
     private readonly double[] _corrIm = new double[MaxSymbols * Carriers];
     private readonly double[] _hRe = new double[Carriers];
@@ -51,7 +51,7 @@ internal sealed class PayloadPass
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _scatter = new double[Carriers];
     private readonly double[] _scatterMedian = new double[Carriers];
     private readonly double[] _measured = new double[Carriers];

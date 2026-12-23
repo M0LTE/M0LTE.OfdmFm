@@ -54,7 +54,6 @@ public sealed class BurstRenderer
     /// <summary>Samples are held to plus or minus this.</summary>
     internal const double PeakLimit = 0.95;
 
-    private const int MaxOpeningSymbols = 9;
 
     private static readonly OpeningShape[] Shapes = BuildShapes();
 
@@ -69,7 +68,7 @@ public sealed class BurstRenderer
     private readonly byte[] _tx;
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _headerBits = new byte[BurstHeaderCodec.HeaderBits];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
     private byte[] _scratch = new byte[1024];
@@ -88,7 +87,7 @@ public sealed class BurstRenderer
     {
         ArgumentOutOfRangeException.ThrowIfNegative(leadSamples);
         _lead = leadSamples;
-        int maxSymbols = MaxOpeningSymbols + StandardFormats.MaxSymbols;
+        int maxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
         _gridRe = new double[maxSymbols * Carriers];
         _gridIm = new double[maxSymbols * Carriers];
         _body = new double[maxSymbols * SymbolSamples];
@@ -505,12 +504,12 @@ public sealed class BurstRenderer
 
     private static OpeningShape[] BuildShapes()
     {
-        // (training symbols, header symbols) and the opening's carriers: full, up to 3000 Hz, up to 1500 Hz.
-        (int Training, int Header)[] spec = [(1, 1), (3, 2), (6, 3)];
-        var shapes = new OpeningShape[spec.Length];
-        for (int i = 0; i < spec.Length; i++)
+        // Training symbols, header symbols and the opening's carriers, from the format list's one table: full, up to 3000 Hz, up to 1500 Hz.
+        var shapes = new OpeningShape[3];
+        for (int i = 0; i < shapes.Length; i++)
         {
-            shapes[i] = new OpeningShape(spec[i].Training, spec[i].Header, StandardFormats.OpeningCarriers((FormatOpening)i));
+            var opening = (FormatOpening)i;
+            shapes[i] = new OpeningShape(StandardFormats.TrainingSymbolCount(opening), StandardFormats.HeaderSymbolCount(opening), StandardFormats.OpeningCarriers(opening));
         }
 
         return shapes;

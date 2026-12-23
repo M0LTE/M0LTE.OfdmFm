@@ -219,13 +219,31 @@ public static partial class StandardFormats
         return last <= Opening1500LastBin ? FormatOpening.UpTo1500Hz : last <= Opening3000LastBin ? FormatOpening.UpTo3000Hz : FormatOpening.Full;
     }
 
+    // The one table of how long each opening is, in symbols: training, then header. Everything that needs a count (the renderer, the header reader and
+    // its code, airtime, buffer sizes) takes it from here, so a change is made in this one place.
+    private static readonly int[] OpeningTrainingSymbols = { 1, 3, 6 };
+    private static readonly int[] OpeningHeaderSymbols = { 1, 2, 3 };
+
+    /// <summary>Training symbols an opening starts with: 1, 3 or 6.</summary>
+    internal static int TrainingSymbolCount(FormatOpening opening) => (uint)opening < (uint)OpeningTrainingSymbols.Length ? OpeningTrainingSymbols[(int)opening] : throw new ArgumentOutOfRangeException(nameof(opening));
+
+    /// <summary>Header symbols an opening has: 1, 2 or 3.</summary>
+    internal static int HeaderSymbolCount(FormatOpening opening) => (uint)opening < (uint)OpeningHeaderSymbols.Length ? OpeningHeaderSymbols[(int)opening] : throw new ArgumentOutOfRangeException(nameof(opening));
+
+    /// <summary>Coded bits an opening's header takes: two a carrier over the opening's carriers and header symbols (666, 480 or 336).</summary>
+    internal static int HeaderCodedBits(FormatOpening opening) => 2 * OpeningCarriers(opening) * HeaderSymbolCount(opening);
+
+    /// <summary>The most symbols any opening has, the most header symbols, and the most coded header bits: for buffers.</summary>
+    internal static readonly int MaxOpeningSymbols = Enumerable.Range(0, 3).Max(o => OpeningTrainingSymbols[o] + OpeningHeaderSymbols[o]);
+    internal static readonly int MaxHeaderSymbols = OpeningHeaderSymbols.Max();
+    internal static readonly int MaxHeaderCodedBits = Enumerable.Range(0, 3).Max(o => HeaderCodedBits((FormatOpening)o));
+
     /// <summary>The training and header symbols the format's opening uses: the part of the burst before its payload. Internal: the cap's window check.</summary>
-    internal static int OpeningSymbols(int number) => Describe(number).Opening switch
+    internal static int OpeningSymbols(int number)
     {
-        FormatOpening.Full => 2,
-        FormatOpening.UpTo3000Hz => 5,
-        _ => 9,
-    };
+        FormatOpening opening = Describe(number).Opening;
+        return TrainingSymbolCount(opening) + HeaderSymbolCount(opening);
+    }
 
     /// <summary>The information bits a burst of this format carries in this many payload symbols (the check included): the whole of 8 bits that fit.</summary>
     public static int InfoBits(int number, int payloadSymbols)

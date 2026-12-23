@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Modelled sensitivity figures for docs/sensitivity.md. A tool run by hand: not in the solution, so CI neither builds nor runs it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/M0LTE.OfdmFm/M0LTE.OfdmFm.csproj" />
+    <PackageReference Include="M0LTE.FmChannel" Version="0.7.0" />
+    <PackageReference Include="pdn-soundmodem" Version="0.124.0" />
+  </ItemGroup>
+
+</Project>

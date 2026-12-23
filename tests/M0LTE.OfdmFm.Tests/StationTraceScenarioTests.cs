@@ -7,8 +7,8 @@ namespace M0LTE.OfdmFm.Tests;
 /// The lines of the station's trace as runs produce them: the two runs read as a story, in order, and a run for each family of lines. The runs are the existing rigs on the sample clock. Wording is pinned by <see cref="TraceTextTests"/>;
 /// here it is the moment and the names. A station whose host has not sent to or from an address knows it only by its key, so the first lines of a run name some stations <c>address</c> and a hex number.
 /// </summary>
-// 23 December 2026, M0LTE.OfdmFm#158: with header version 1 three "signal" figures of clean first-contact bursts read 1 dB lower (75 to 74, 72 to 71 and 74 to
-// 73 dB). Nothing else in these stories moved. At 70 dB and more the figure is what is left after the receiver rebuilds the burst, and it moves by a
+// 23 December 2026, M0LTE.OfdmFm#158: with header version 1 four "signal" figures of clean first-contact bursts moved by 1 dB: three lower (75 to 74, 72 to 71
+// and 74 to 73 dB) and one higher (74 to 75). Nothing else in these stories moved. At 70 dB and more the figure is what is left after the receiver rebuilds the burst, and it moves by a
 // decibel or so with the header's own bits: over 24 headers the same burst read 73.1 dB (spread 1.7) with the old header and 73.7 dB (spread 1.1) with
 // the new (WireFormatLab.Clean_Burst_Quality_With_Either_Header).
 public class StationTraceScenarioTests
@@ -279,7 +279,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
         s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 73 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
-        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
+        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 75 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 

@@ -72,7 +72,8 @@ public sealed partial class Station
     /// <summary>If a floor has not become trusted within this many samples (30 s), it is read again from a later steady stretch. A station that started under a long carrier, or read a level that was not hiss, gets another chance.</summary>
     private const int FloorRetrySamples = 30 * 48000;
 
-    /// <summary>Samples after the station's own transmission (and the mute that follows) before the sense is trusted again: 0.5 s. The radio may still be deaf then, and its silence would otherwise look like a carrier.</summary>
+    /// <summary>Samples of the band back at the floor after the station's own transmission (and the mute that follows) before the sense says it is ready again: 0.5 s. A carrier already on when the mute ends does not
+    /// wait for this: with a floor known it holds the channel at once (M0LTE.OfdmFm#169).</summary>
     private const int RearmSamples = 24000;
 
     /// <summary>A floor below this root mean square (5e-3, about -46 dBFS) is not a usable hiss floor: a squelched or very quiet receiver gives no step worth trusting, so the station behaves as it did before.</summary>
@@ -96,6 +97,8 @@ public sealed partial class Station
     private bool _floorWarm;
     private bool _floorUsable;
     private bool _quiet;
+    /// <summary>Whether the start of the current quieting was heard, so that it dates a carrier's edge: false when the carrier was already on as the station's own transmission ended.</summary>
+    private bool _quietEdgeSeen;
     /// <summary>The sample the current run of quiet began: the smoothed band's first sample below a twentieth of the floor, not the sample the confirmation completed at.</summary>
     private long _quietAt;
     private int _belowRun;
@@ -325,9 +328,14 @@ public sealed partial class Station
                     return i + 1;
                 }
             }
-            else if (_floorWarm && _floorUsable && !_rearming && below && _belowRun >= ConfirmSamples && _bandPower > 1e-12)
+            else if (_floorWarm && _floorUsable && below && _belowRun >= ConfirmSamples && _bandPower > 1e-12)
             {
                 _quiet = true;
+
+                // With a floor already known, the band well under it straight after the station's own transmission (or dropped audio) is a carrier that came up meanwhile, and holds the channel like any other: the
+                // wait for the band to come back is only for telling a floor from a deaf radio's silence. Where that carrier began was not seen, so it measures no one's key-up.
+                _quietEdgeSeen = !_rearming;
+                _rearming = false;
 
                 // The sample the run of quiet began, which is when the smoothed band crossed the threshold, not when the confirmation completed: the bound, and the key-up measurement, are dated from it.
                 _quietAt = index - _belowRun + 1;
@@ -665,7 +673,10 @@ public sealed partial class Station
             _access.SetCarrierSense(_quiet);
             if (_quiet)
             {
-                CarrierArrived(_quietAt);
+                if (_quietEdgeSeen)
+                {
+                    CarrierArrived(_quietAt);
+                }
             }
             else
             {

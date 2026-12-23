@@ -192,6 +192,43 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
+    public void A_carrier_that_grows_out_of_a_weak_one_is_heard_and_ends_with_the_hiss()
+    {
+        // The weak carrier has been taken for the level turned down when it deepens to 28 dB, 16 dB under the floor: the level the floor came down from is what it is heard against.
+        FloorRun run = Rig(19);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 40 * Second, 12, null, FmShaped: false));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(40 * Second, 45 * Second, 28, null, FmShaped: false));
+        run.Run(40 * Second);
+        run.QuietBlocks.Should().Be(0);
+        for (long at = (40 * Second) + 4800; at <= 45 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: a carrier 28 dB deep");
+        }
+
+        run.Run((45 * Second) + 9600);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("the hiss is back, 12 dB over the floor: that is not a carrier's signal");
+    }
+
+    [Fact]
+    public void A_carrier_whose_signal_fills_the_audio_band_as_the_hiss_does_holds_the_channel()
+    {
+        // Loud wide data has the hiss's own share at the top of the band. With no lower floor for the hiss to have come back above, it is a carrier's signal.
+        FloorRun run = Rig(20);
+        var wide = new float[4 * (int)Second];
+        new OpenReceiverNoise(20, 9000, wide.Length).AddTo(wide, 0.25);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 24 * Second, 40, i => i < (20 * Second) + 9600 ? 0 : wide[(int)(i - (20 * Second))]));
+        for (long at = (20 * Second) + 4800; at <= 24 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the carrier is on");
+        }
+
+        run.Run((24 * Second) + 9600);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("the carrier has gone");
+    }
+
+    [Fact]
     public void A_level_that_falls_by_20_dB_or_more_is_read_afresh_at_the_bound()
     {
         FloorRun run = Rig(11);

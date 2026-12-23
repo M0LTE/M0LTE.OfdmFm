@@ -40,6 +40,10 @@ public sealed partial class Station
     /// <summary>Samples the band must stay quiet (or not quiet) before the channel changes: 5 ms. The bench's edge completes in about 5 ms.</summary>
     private const int ConfirmSamples = 240;
 
+    /// <summary>Samples the hiss's own share of the whole audio must last for a quieting to end at a level above the floor, where a carrier's signal is the other thing it could be: 20 ms. In the repository's recordings a
+    /// burst's splatter has that share for up to 3.9 ms at a time.</summary>
+    private const int HissReturnSamples = 960;
+
     /// <summary>Samples of unmuted, unquiet audio before the floor is trusted: 5 s, the same start-up the detector's own estimate uses.</summary>
     private const int FloorWarmSamples = 5 * 48000;
 
@@ -177,7 +181,6 @@ public sealed partial class Station
     /// <summary>Whether the band is quiet now. For tests.</summary>
     internal bool CarrierSenseQuiet => _quiet;
 
-
     /// <summary>
     /// A test's seam: false turns the sense off entirely, so that a comparison can run the station as it was before packet-net/pdn-soundmodem#966. Never a host's setting.
     /// </summary>
@@ -277,8 +280,8 @@ public sealed partial class Station
             _belowRun = below ? _belowRun + 1 : 0;
             _aboveRun = above ? _aboveRun + 1 : 0;
 
-            // The hiss itself, back at a level above a floor that had come down: loud overall, as a carrier's signal is, but with the band's own share of the whole audio, which a signal on a carrier does not have.
-            _hissRun = above && signalHigh && ShareHeld(_bandPower, _overallPower) ? _hissRun + 1 : 0;
+            // The hiss itself, back above a floor that had come down (by 3 dB or more: less, and the hiss coming back is not loud): loud overall, as a carrier's signal is, but with the band's own share of the whole audio, which a signal on a carrier does not keep for long.
+            _hissRun = _floorBefore >= _floorPower * SignalPowerShare && above && signalHigh && ShareHeld(_bandPower, _overallPower) ? _hissRun + 1 : 0;
 
             if (!_floorWarm)
             {
@@ -334,7 +337,7 @@ public sealed partial class Station
                     return i + 1;
                 }
 
-                if ((above && !signalHigh && _aboveRun >= ConfirmSamples) || _hissRun >= ConfirmSamples)
+                if ((above && !signalHigh && _aboveRun >= ConfirmSamples) || _hissRun >= HissReturnSamples)
                 {
                     _quiet = false;
                     _transition = true;
@@ -508,7 +511,6 @@ public sealed partial class Station
                 // The floor has moved 3 dB or more from the level last said: say the new one.
                 _announce = true;
             }
-
         }
     }
 

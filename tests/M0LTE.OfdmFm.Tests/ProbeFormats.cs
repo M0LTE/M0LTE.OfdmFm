@@ -84,12 +84,15 @@ internal static class ProbeFormats
         return sum >= f.Eta * (f.To - f.From);
     }
 
-    /// <summary>The fastest format that holds with the margin; the first-contact format if none does. <paramref name="old"/> keeps to the present 256.</summary>
-    public static Format Pick(double[] quality, double marginDb, bool old)
+    /// <summary>
+    /// The fastest format that holds with the margin; the first-contact format if none does. <paramref name="old"/> keeps to the present 256.
+    /// <paramref name="lastTone"/> keeps to formats that use no tone after that one (the first-contact format is still the fallback).
+    /// </summary>
+    public static Format Pick(double[] quality, double marginDb, bool old, int lastTone = int.MaxValue)
     {
         foreach (Format f in All.Value)
         {
-            if (old && f.OldNumber < 0)
+            if ((old && f.OldNumber < 0) || f.To - 1 > lastTone)
             {
                 continue;
             }

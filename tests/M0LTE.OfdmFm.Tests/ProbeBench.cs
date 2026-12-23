@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Measurements, not tests (M0LTE.OfdmFm#158, part 2): what settles the probe's length, detection limit and smoothing width, and how its figures agree with a payload's and an
-/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "edge", "kinds", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
+/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "edge", "noise", "kinds", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
 /// </summary>
 public class ProbeBench
 {
@@ -37,6 +37,8 @@ public class ProbeBench
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_SEEDS"), out int n) ? n : 32;
         int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_THREADS"), out int th) ? th : 4;
         string[] kinds = (Environment.GetEnvironmentVariable("SM_PROBE_KINDS") ?? "built").Split(',');
+        int[] widths = (Environment.GetEnvironmentVariable("SM_PROBE_WIDTHS") ?? "333,56,34").Split(',').Select(int.Parse).ToArray();
+        double[] levels = (Environment.GetEnvironmentVariable("SM_PROBE_LEVELS") ?? string.Join(",", TargetLevels.Select(l => l.ToString(CultureInfo.InvariantCulture)))).Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         var jobs = new List<(string Path, bool LowPass)>();
         foreach (string p in paths)
         {
@@ -44,7 +46,7 @@ public class ProbeBench
             jobs.Add((p, false));
         }
 
-        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded, and m if the probe was measured or n if nothing was found | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off | the pick uses tones the sender did not send");
+        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded, and m if the probe was measured or n if nothing was found | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off | the pick uses tones the sender did not send | the pick when the sender's limit is known (no format uses a tone it does not send): rate over the true pick's under the same rule, true margin dB, uses unsent tones");
         Hostile.Say("DECODE case | level | format | share of 16 bursts decoded | is the true response's pick");
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
         {
@@ -62,12 +64,12 @@ public class ProbeBench
             {
                 ProbeMeasurer measurer = kind.Measurer();
                 bool built = kind.Name == "built";
-                foreach (int width in built ? new[] { 333, 56, 34 } : [333])
+                foreach (int width in built ? widths : [333])
                 {
                     foreach (double ppm in built ? Offsets : [50.0])
                     {
                         (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, kind.Body(6, width), ppm);
-                        foreach (double level in TargetLevels)
+                        foreach (double level in levels)
                         {
                             // What the true response supports from this sender: the tones it does not send are nothing.
                             double[] truth = channel.Truth(level);
@@ -78,6 +80,7 @@ public class ProbeBench
 
                             ProbeFormats.Format trueNew = ProbeFormats.Pick(truth, LinkAdaptation.MarginStart, old: false);
                             ProbeFormats.Format trueOld = ProbeFormats.Pick(truth, LinkAdaptation.MarginStart, old: true);
+                            ProbeFormats.Format trueWithin = ProbeFormats.Pick(truth, LinkAdaptation.MarginStart, old: false, width - 1);
                             int trueTop = TopStep(truth, truth);
                             int trueLow = LowStep(truth, truth);
                             lock (picked)
@@ -108,7 +111,10 @@ public class ProbeBench
                                 ProbeFormats.Format pickNew = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false);
                                 ProbeFormats.Format pickOld = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: true);
                                 picked[level].Add(pickOld.OldNumber);
-                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow} | {(pickNew.To > width ? 1 : 0)}");
+
+                                // The same pick by a receiver that knows the sender's limit (it has heard the sender announce it): no format may use a tone the sender does not send.
+                                ProbeFormats.Format pickWithin = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false, width - 1);
+                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow} | {(pickNew.To > width ? 1 : 0)} | {F(pickWithin.Rate / trueWithin.Rate, "F4")}, {F(ProbeFormats.Margin(pickWithin, truth))}, {(pickWithin.To > width ? 1 : 0)}");
                             }
                         }
                     }
@@ -563,6 +569,43 @@ public class ProbeBench
                     Hostile.Say($"EDGE {(guard ? "on" : "off")} | {job.Path} | {job.Width} | {F(level, "F0")} | {F(ProbeChannel.Db(truth[job.Width - 1]), "F1")} | {reads} | {shares} | {F(100.0 * far / farOf, "F1")}, {(far == 0 ? "-" : F(highest, "F1"))} | {F(100.0 * sent / (5 * Seeds), "F1")}, {(sent == 0 ? "-" : F(sentError / sent))}");
                 }
             }
+        });
+    }
+
+    /// <summary>
+    /// Noise alone: how often it is taken for a measurement (20 tones or more detected), how many tones it then shows and the highest reading. SM_PROBE_SEEDS probes (6000),
+    /// on the receiver band-limited at 8 kHz and the wide one.
+    /// </summary>
+    [Fact]
+    public void Noise()
+    {
+        Assert.SkipWhen(Part != "noise", "set SM_PROBE_BENCH=noise");
+        int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_SEEDS"), out int n) ? n : 6000;
+        Hostile.Say("NOISE receiver | probes | taken for a measurement | most tones detected in one | highest reading dB | tones detected over all probes %");
+        Parallel.ForEach(new[] { true, false }, lowPass =>
+        {
+            var channel = new ProbeChannel("flat", lowPass);
+            var m = new ProbeMeasurer();
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            int taken = 0;
+            int most = 0;
+            long tones = 0;
+            double highest = double.NegativeInfinity;
+            var silence = new float[(6 * BurstRenderer.SymbolSamples) + 9600];
+            for (int seed = 1; seed <= seeds; seed++)
+            {
+                bool measured = m.Measure(channel.Heard(silence, 0.0, Seed(channel.Name + "noise", seed)), 4800, 6, q, bound);
+                tones += m.Detected;
+                most = Math.Max(most, m.Detected);
+                if (measured)
+                {
+                    taken++;
+                    highest = Math.Max(highest, ProbeChannel.Db(q.Max()));
+                }
+            }
+
+            Hostile.Say($"NOISE {channel.Name} | {seeds} | {taken} ({F(100.0 * taken / seeds)}%) | {most} | {(taken == 0 ? "-" : F(highest, "F1"))} | {F(100.0 * tones / ((double)seeds * Tones))}");
         });
     }
 

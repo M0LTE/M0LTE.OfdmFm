@@ -6,7 +6,7 @@ for l in op(sys.argv[1]):
         f=[x.strip() for x in l[5:].split('|')]
         a=f[9].split(','); b=f[10].split(','); e=f[11].split(',')
         P.append(dict(kind=f[0],case=f[1],width=int(f[2]),ppm=float(f[3]),level=float(f[4]),found=int(f[6]),dec=int(f[7][0]),meas=(f[7][1:]!='n'),serr=int(f[8]),
-                      rr=float(a[0]),tm=float(a[1]),old=int(b[0]),orr=float(b[1]),otm=float(b[2]),top=int(e[0]),low=int(e[1])))
+                      rr=float(a[0]),tm=float(a[1]),old=int(b[0]),orr=float(b[1]),otm=float(b[2]),top=int(e[0]),low=int(e[1]),wider=(int(f[12]) if len(f)>12 else 0),wrr=(float(f[13].split(',')[0]) if len(f)>13 else 0),wtm=(float(f[13].split(',')[1]) if len(f)>13 else 0),wwider=(int(f[13].split(',')[2]) if len(f)>13 else 0)))
     elif l.startswith('DECODE ') and not l.startswith('DECODE case'):
         f=[x.strip() for x in l[7:].split('|')]
         D[(f[0],float(f[1]),int(f[2]))]=(float(f[3]),int(f[4]))
@@ -63,3 +63,31 @@ if mode=='Q':  # 950 ppm: decoded bursts only, and start error share within the 
             for lab,y in (('decoded',d),('decoded, start within 20',ok)):
                 tm=[r['tm'] for r in y]
                 if tm: print(f"950ppm {width} L{lv} {lab}: n {len(y)} of {len(x)} | >=2.5: {100*sum(t>=2.45 for t in tm)/len(tm):.1f}% least {min(tm):.2f} | rate {sum(r['rr'] for r in y)/len(y):.3f}")
+
+if mode=='N':
+    # The target as worded after the second review, pooled over the offsets. True margins come from a search that stops at 0.05 dB, so 1.95 counts as 2 and 1.45 as 1.5.
+    print('tones level | probes, measured | of all: 2 dB or more %, under 1.5 dB (count), least | of measured: 2 dB or more %, under 1.5 dB (count), least | pick uses unsent tones % | within one step slower % | mean rate (measured)')
+    for width in sorted(set(r['width'] for r in P), reverse=True):
+        for lv in sorted(set(r['level'] for r in P)):
+            x=[r for r in P if r['kind']=='built' and r['width']==width and r['level']==lv]
+            if not x: continue
+            m=[r for r in x if r['meas']]
+            def part(y):
+                if not y: return '   -      -     -  '
+                tm=[r['tm'] for r in y]
+                return f"{100*sum(t>=1.95 for t in tm)/len(tm):6.2f}% {sum(t<1.45 for t in tm):4} {min(tm):6.2f}"
+            print(f"{width:3} {lv:4.0f} | {len(x):5} {len(m):5} | {part(x)} | {part(m)} | {100*sum(r['wider'] for r in x)/len(x):5.1f} | {100*sum(r['rr']>=0.88 for r in x)/len(x):5.1f} | {(sum(r['rr'] for r in m)/len(m) if m else 0):.3f}")
+
+if mode=='W':
+    # The pick by a receiver that knows the sender's limit, against the same wording.
+    print('tones level | probes, measured | of all: 2 dB or more %, under 1.5 dB (count), least | of measured: the same | uses unsent tones % | within one step slower % | mean rate (measured)')
+    for width in sorted(set(r['width'] for r in P), reverse=True):
+        for lv in sorted(set(r['level'] for r in P)):
+            x=[r for r in P if r['kind']=='built' and r['width']==width and r['level']==lv]
+            if not x: continue
+            m=[r for r in x if r['meas']]
+            def part(y):
+                if not y: return '   -      -     -  '
+                tm=[r['wtm'] for r in y]
+                return f"{100*sum(t>=1.95 for t in tm)/len(tm):6.2f}% {sum(t<1.45 for t in tm):4} {min(tm):6.2f}"
+            print(f"{width:3} {lv:4.0f} | {len(x):5} {len(m):5} | {part(x)} | {part(m)} | {100*sum(r['wwider'] for r in x)/len(x):5.1f} | {100*sum(r['wrr']>=0.88 for r in x)/len(x):5.1f} | {(sum(r['wrr'] for r in m)/len(m) if m else 0):.3f}")

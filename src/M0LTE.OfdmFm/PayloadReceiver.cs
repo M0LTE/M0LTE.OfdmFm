@@ -88,6 +88,9 @@ public sealed class PayloadReceiver
 
     private readonly PayloadPass _main;
     private readonly OpeningMeasurer _opening = new();
+
+    /// <summary>The opening measurer, for <see cref="ReceiveWindow"/>.</summary>
+    internal OpeningMeasurer Opening => _opening;
     private readonly Stack<PayloadPass> _pool = new();
     private PayloadPass _current;
     private long[]? _stageTicks;

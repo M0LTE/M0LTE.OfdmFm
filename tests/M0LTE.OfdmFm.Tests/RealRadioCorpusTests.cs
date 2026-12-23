@@ -17,8 +17,8 @@ public class RealRadioCorpusTests
 {
     private const int Rate = 48000;
 
-    /// <summary>One burst in one clip: the format its header named, whether the library decoded it, a text fragment of the datagram and its length in bytes, and what the capture is.</summary>
-    private sealed record Capture(string Name, int Format, bool Decoded, string? TextFragment, int DatagramBytes, bool Identified, string What);
+    /// <summary>One burst in one clip: the format its header named, whether the library decoded it (null where it is not pinned either way), a text fragment of the datagram and its length in bytes, and what the capture is.</summary>
+    private sealed record Capture(string Name, int Format, bool? Decoded, string? TextFragment, int DatagramBytes, bool Identified, string What);
 
     private static readonly Capture[] Captures =
     [
@@ -39,7 +39,9 @@ public class RealRadioCorpusTests
         // The same flat discriminator with the transmitter at full drive, three bands: 2026-12-02 13:54.
         new("full-188", FirstList.Old(188), true, "ladder3 format 188 try 1", 31, false, "full drive, 2 kHz band, 11.22 kbit/s"),
         new("full-122", FirstList.Old(122), true, "ladder3 format 122 try 1", 31, false, "full drive, 4 kHz band, 18.43 kbit/s"),
-        new("full-189-a", FirstList.Old(189), false, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
+        // The first send at the boundary did not decode on the day, nor from the found start since. It is a boundary burst: of thirteen window positions from 48 samples early to 8 late
+        // it decodes at nine, with no pattern to which (23 December 2026, M0LTE.OfdmFm#152), so any change to timing flips it. It is found and its header read; whether it decodes is not pinned.
+        new("full-189-a", FirstList.Old(189), null, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
         new("full-189-b", FirstList.Old(189), true, "ladder3 format 189 try 2", 31, false, "full drive, boundary, second send"),
         new("full-190-fail", FirstList.Old(190), false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
         new("full-90-fail", FirstList.Old(90), false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),
@@ -153,7 +155,13 @@ public class RealRadioCorpusTests
             return r.StreamedBursts;
         }
 
-        if (capture.Decoded)
+        if (capture.Decoded is null)
+        {
+            r.Received.Should().BeLessThanOrEqualTo(1);
+            return r.StreamedBursts;
+        }
+
+        if (capture.Decoded == true)
         {
             r.Received.Should().Be(1, "the burst decodes");
             r.Payloads.Should().ContainSingle("one datagram was sent");

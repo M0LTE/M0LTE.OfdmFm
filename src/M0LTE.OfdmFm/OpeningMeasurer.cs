@@ -32,6 +32,31 @@ internal sealed class OpeningMeasurer
     private readonly BurstTransformJob _limitTransformJob = new();
     private readonly LimitFftJob _limitFftJob = new();
 
+    private FormatOpening _preparedOpening;
+
+    // The delay found for each header symbol by the first measurement after Prepare. It is the delay of a header symbol against the training, which moving the window does not change
+    // (the channel estimate carries the window's shift for both), so the measurements of the same burst at other starts use it and skip the 321-step search, which is most of the cost.
+    private readonly double[] _preparedDelays = new double[3];
+    private bool _delaysFound;
+
+    /// <summary>What each tone of the opening left over in the last measurement, before the smoothing across tones: the header symbols' mean squared miss against the known symbols, in the known symbols' units. For measurements of the measurement.</summary>
+    internal ReadOnlySpan<double> LastError => _qErr.AsSpan(0, HeaderReader.OpeningCarriers(_preparedOpening));
+
+    /// <summary>The channel's power on each tone of the opening in the last measurement, in the units of the capture's carriers squared. For measurements of the measurement.</summary>
+    internal ReadOnlySpan<double> LastChannelPower => _h2.AsSpan(0, HeaderReader.OpeningCarriers(_preparedOpening));
+
+    /// <summary>The opening's symbols as measured in the last measurement, real parts: training then header, 333 carriers a symbol. For measurements of the measurement.</summary>
+    internal ReadOnlySpan<double> LastCarriersReal => _transform.Real;
+
+    /// <summary>Imaginary parts, as <see cref="LastCarriersReal"/>.</summary>
+    internal ReadOnlySpan<double> LastCarriersImaginary => _transform.Imaginary;
+
+    /// <summary>The opening as sent, as <see cref="Prepare"/> built it, real parts, laid out as <see cref="LastCarriersReal"/>. For measurements of the measurement.</summary>
+    internal ReadOnlySpan<double> KnownReal => _knownRe;
+
+    /// <summary>Imaginary parts, as <see cref="KnownReal"/>.</summary>
+    internal ReadOnlySpan<double> KnownImaginary => _knownIm;
+
     internal OpeningMeasurer()
     {
         for (int o = 0; o < 3; o++)
@@ -78,6 +103,50 @@ internal sealed class OpeningMeasurer
             throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
         }
 
+        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
+        if (start < 0 || capture.Length - start < symbols * SymbolSamples)
+        {
+            return false;
+        }
+
+        Prepare(opening, driveDb, headerBits);
+        return MeasurePrepared(capture, start, quality);
+    }
+
+    /// <summary>
+    /// Builds what the opening holds as sent, once, for several <see cref="MeasurePrepared"/> calls on the same burst at different starts (<see cref="ReceiveWindow"/>): the known
+    /// training and header symbols with the sender's peak limit applied. The known opening does not depend on the start, so measuring it at four starts need build it only once.
+    /// </summary>
+    internal void Prepare(FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits)
+    {
+        if (headerBits.Length is not (BurstHeaderCodec.HeaderBits or BurstHeaderCodec.Version0HeaderBits))
+        {
+            throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
+        }
+
+        _preparedOpening = opening;
+        _delaysFound = false;
+        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
+        BurstGrid.BuildOpening(opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        if (!double.IsNaN(driveDb))
+        {
+            Limit(_knownRe, _knownIm, symbols, driveDb);
+        }
+    }
+
+    /// <summary>
+    /// Measures the opening last given to <see cref="Prepare"/> from <paramref name="start"/>. False, with nothing written, when the capture does not hold the opening from there. The
+    /// first measurement after a <see cref="Prepare"/> searches for each header symbol's delay, exactly as <see cref="MeasureOpening(ReadOnlySpan{float}, int, FormatOpening, double, ReadOnlySpan{byte}, Span{double})"/>
+    /// does; later ones reuse it.
+    /// </summary>
+    internal bool MeasurePrepared(ReadOnlySpan<float> capture, int start, Span<double> quality)
+    {
+        if (quality.Length < Carriers)
+        {
+            throw new ArgumentException("Need room for 333 values.", nameof(quality));
+        }
+
+        FormatOpening opening = _preparedOpening;
         int t = HeaderReader.TrainingSymbolCount(opening);
         int h = HeaderReader.HeaderSymbolCount(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
@@ -90,11 +159,6 @@ internal sealed class OpeningMeasurer
         _transform.Transform(capture, start, symbols);
         ReadOnlySpan<double> yRe = _transform.Real;
         ReadOnlySpan<double> yIm = _transform.Imaginary;
-        BurstGrid.BuildOpening(opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
-        if (!double.IsNaN(driveDb))
-        {
-            Limit(_knownRe, _knownIm, symbols, driveDb);
-        }
 
         // The opening's power in its training and in its header. A receiver's attack is a common gain over the first symbols: it
         // lifts the header above the training, and the channel from the training is then low by that much.
@@ -168,22 +232,28 @@ internal sealed class OpeningMeasurer
         for (int k = 0; k < h; k++)
         {
             int row = (t + k) * Carriers;
-            double bestCost = double.PositiveInfinity;
-            double bestDelay = 0;
-            for (int i = 0; i < QualityLadderSteps; i++)
+            double bestDelay = _preparedDelays[k];
+            if (!_delaysFound)
             {
-                double cost = 0;
-                for (int c = 0; c < nb; c++)
+                double bestCost = double.PositiveInfinity;
+                bestDelay = 0;
+                for (int i = 0; i < QualityLadderSteps; i++)
                 {
-                    HeaderMiss(yRe[row + c], yIm[row + c], c, QualityLadder[i], row, out double e);
-                    cost += e * _h2[c];
+                    double cost = 0;
+                    for (int c = 0; c < nb; c++)
+                    {
+                        HeaderMiss(yRe[row + c], yIm[row + c], c, QualityLadder[i], row, out double e);
+                        cost += e * _h2[c];
+                    }
+
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        bestDelay = QualityLadder[i];
+                    }
                 }
 
-                if (cost < bestCost)
-                {
-                    bestCost = cost;
-                    bestDelay = QualityLadder[i];
-                }
+                _preparedDelays[k] = bestDelay;
             }
 
             for (int c = 0; c < nb; c++)
@@ -192,6 +262,8 @@ internal sealed class OpeningMeasurer
                 _qErr[c] += e;
             }
         }
+
+        _delaysFound = true;
 
         // What is left over holds the header symbol's noise and the channel estimate's; the estimate's share is taken out.
         for (int c = 0; c < nb; c++)

@@ -55,6 +55,9 @@ public sealed class TrackedReceiver
     private static readonly string[] FineRoundNames = ["fine round 1", "fine round 2", "fine round 3"];
 
     private readonly PayloadReceiver _receiver = new();
+
+    /// <summary>The opening measurer, for <see cref="ReceiveWindow"/>.</summary>
+    internal OpeningMeasurer Opening => _receiver.Opening;
     private readonly BlockTracker _tracker = new(MaxSamples);
     private readonly DelayResampler.CoarseResampleJob _resampleJob = new();
     private readonly BurstTransformJob _referenceTransformJob = new();

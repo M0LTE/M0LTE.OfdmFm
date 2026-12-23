@@ -11,6 +11,8 @@ namespace M0LTE.OfdmFm.Tests;
 // and 74 to 73 dB) and one higher (74 to 75). Nothing else in these stories moved. At 70 dB and more the figure is what is left after the receiver rebuilds the burst, and it moves by a
 // decibel or so with the header's own bits: over 24 headers the same burst read 73.1 dB (spread 1.7) with the old header and 73.7 dB (spread 1.1) with
 // the new (WireFormatLab.Clean_Burst_Quality_With_Either_Header).
+// Brought together with the receive window (#152) the same day, two more differ from the figures recorded with either alone: 49 dB (was 48) in the three-station story and 73 dB (was 75) for the
+// identification heard at 14.34 s.
 public class StationTraceScenarioTests
 {
     private static LinkAddress Name(string text) => LinkAddress.FromAscii(text);

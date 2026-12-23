@@ -51,11 +51,11 @@ public class MeasuredTurnRoundTests
     [InlineData(1.0, true, false, 60, 0)]
     [InlineData(3.0, true, false, 275, 0)]
     [InlineData(0.0, false, false, 15, 31)]
-    [InlineData(1.0, false, false, 275, 192)]
+    [InlineData(1.0, false, false, 275, 416)] // the first-contact format: 192 in the first list
     [InlineData(3.0, false, false, 275, 0)]
     [InlineData(0.0, true, true, 60, 0)]
     [InlineData(1.0, true, true, 275, 0)]
-    [InlineData(3.0, true, true, 15, 192)]
+    [InlineData(3.0, true, true, 15, 416)]
     [InlineData(0.0, false, true, 275, 0)]
     [InlineData(1.0, false, true, 60, 31)]
     [InlineData(3.0, false, true, 275, 0)]

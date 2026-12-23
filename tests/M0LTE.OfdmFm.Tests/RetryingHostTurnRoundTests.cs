@@ -86,10 +86,10 @@ public class RetryingHostTurnRoundTests
     [InlineData(3.0, true, 31)]
     [InlineData(1.0, false, 31)]
     [InlineData(3.0, false, 31)]
-    [InlineData(1.0, true, 192)]
-    [InlineData(3.0, true, 192)]
-    [InlineData(1.0, false, 192)]
-    [InlineData(3.0, false, 192)]
+    [InlineData(1.0, true, 416)] // the first-contact format: 192 in the first list
+    [InlineData(3.0, true, 416)]
+    [InlineData(1.0, false, 416)]
+    [InlineData(3.0, false, 416)]
     public void A_retrying_host_learns_a_slow_peer_and_stops_retrying(double t2, bool expedited, int format)
     {
         Hostile.Gate();

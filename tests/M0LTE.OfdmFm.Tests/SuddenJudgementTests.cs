@@ -60,13 +60,14 @@ public class SuddenJudgementTests
     /// <summary>Receives each of <paramref name="jobs"/> (kind, level over the threshold or <see cref="SuddenBench.SimClean"/>, fraction, interferer dB, index) at <paramref name="format"/>, over the cores.</summary>
     private static List<Trial> Run(int format, double threshold, IEnumerable<(string Kind, double Level, double Fraction, double RelativeDb, int K)> jobs)
     {
+        int noise = FirstList.ToOld(format); // seeds the bursts and the noise, as it did before formats were renumbered
         var trials = new ConcurrentBag<Trial>();
         Parallel.ForEach(jobs, () => new TrackedReceiver(), (j, _, receiver) =>
         {
-            TestBurst a = SuddenBench.Burst(format, 2, (format * 100_000) + j.K);
-            TestBurst? b = j.Kind == "collide" ? SuddenBench.Burst(format, 3, (format * 100_000) + 50_000 + j.K, 64, 64) : null;
+            TestBurst a = SuddenBench.Burst(format, 2, (noise * 100_000) + j.K);
+            TestBurst? b = j.Kind == "collide" ? SuddenBench.Burst(format, 3, (noise * 100_000) + 50_000 + j.K, 64, 64) : null;
             double snr = double.IsPositiveInfinity(j.Level) ? j.Level : threshold + j.Level;
-            (float[] capture, int start) = SuddenBench.Capture(a, snr, (format * 7919) + (j.K * 31) + (int)(j.Level * 10) + 1, b, j.Fraction, j.RelativeDb);
+            (float[] capture, int start) = SuddenBench.Capture(a, snr, (noise * 7919) + (j.K * 31) + (int)(j.Level * 10) + 1, b, j.Fraction, j.RelativeDb);
             SuddenBench.Heard h = SuddenBench.Receive(receiver, a, capture, start);
             trials.Add(new Trial(format, j.Kind, j.Level, j.Fraction, j.RelativeDb, h.Decoded, PrototypeRule(h.Miss, h.Known), PayloadReceiver.IsSudden(h.Miss, h.Known)));
             return receiver;

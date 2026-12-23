@@ -79,7 +79,10 @@ public class OpeningAttackTests
         StandardFormats.Rate(calls[0].Recommended!.Value).Should().BeGreaterThanOrEqualTo(1.9, "the 174 decoded, and the receiver recommends a rung it can carry");
         calls[1].Format.Should().Be(Failed);
         calls[1].Decoded.Should().BeFalse();
-        StandardFormats.Rate(calls[1].Recommended!.Value).Should().BeGreaterThanOrEqualTo(1.4,
+        // 23 December 2026 (M0LTE.OfdmFm#152): the bound was 1.4. Read from the receive window's start, 20 samples before the found start, the failed burst's opening measures
+        // 0.4 dB lower (1.1 dB, from 1.5; one opening at this level reads half a decibel either way from one window position to the next) and the recommendation is one rung lower,
+        // 1.27 kbit/s where it was 1.44. The point stands: a little down, not the 0.25 kbit/s of first contact.
+        StandardFormats.Rate(calls[1].Recommended!.Value).Should().BeGreaterThanOrEqualTo(1.2,
             "one failed 176 steps the rate down a little, not to the first-contact rate it did before the opening was measured past the attack");
 
         // The same two qualities into the rules alone: the failed burst's own measurement keeps the rate up, and six decibels less signal
@@ -87,7 +90,7 @@ public class OpeningAttackTests
         int kept = Adapted(calls[0].Quality, calls[1].Quality);
         double[] weaker = [.. calls[1].Quality.Select(q => q / 4.0)];
         int stepped = Adapted(calls[0].Quality, weaker);
-        StandardFormats.Rate(kept).Should().BeGreaterThanOrEqualTo(1.4);
+        StandardFormats.Rate(kept).Should().BeGreaterThanOrEqualTo(1.2);
         StandardFormats.Rate(stepped).Should().BeLessThan(StandardFormats.Rate(kept), "a genuinely weaker path still steps down");
     }
 

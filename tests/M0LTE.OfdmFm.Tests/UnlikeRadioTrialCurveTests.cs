@@ -9,34 +9,28 @@ namespace M0LTE.OfdmFm.Tests;
 public class UnlikeRadioReadingOneEndTests
 {
     [Fact]
-    public void Reading_At_One_End_Learns_Two_Or_Three_kHz_And_Loses_At_Most_Six()
+    public void Reading_At_One_End_Learns_Three_kHz_And_Loses_At_Most_Two()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReadingOneEnd);
 
-        int settled = 0;
         foreach (UnlikeRun run in runs)
         {
-            // Two measured bursts are needed now. On some seeds the first wide burst proposes 2 kHz, the sender backs off before a second wide burst, and the
-            // next wide measurement, after the proposal has aged out, names 3 kHz; both are within the rule's 14 dB test and the eight-seed total is within a
-            // percent of main's. One burst of the wide direction is lost on one seed while the other direction's band is being confirmed.
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 1, "the wide station's transmission is unharmed but for at most one burst at the top rate");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 2000.0, 3000.0 }, "the cliff is learned as 2 or 3 kHz from the confirming wide burst");
-            // 23 December 2026, M0LTE.OfdmFm#158: four to eight lost (was four to six). Under header version 1 five seeds lose 7 and one loses 8: 261 of 312 delivered over the eight seeds
-            // (272 before). The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
-            run.OneToTwo.Lost.Should().BeInRange(4, 8, "the 2 or 3 kHz formats still open above the cliff, and the opening meets it; that is the four to eight that are left");
-            if (run.OneToTwo.SettledFrom != -1)
-            {
-                settled++;
-            }
-
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was "learns 2 or 3 kHz and loses at most six": band 2 or 3 kHz, 4 to 6 lost, and the rate still moving at the end on 7 seeds of 8
+            // (17.5 kbit/s on the one that settled). The curve's steep edges ring either side of the found start, and read from the found start the passband was capped near 32 dB and the
+            // tones by the edges lower. Read from the window's start the band is learned as 3 kHz on every seed and the direction settles on format 159 (25.4 kbit/s, the top of that band)
+            // from its fourth or fifth burst, with one or two lost before that (the wide bursts sent while the band was being learned). Over the eight seeds 303 of 312 are delivered (was 272).
+            run.OneToTwo.BandTopHz.Should().Be(3000, "the cliff is learned as 3 kHz from the confirming wide burst");
+            run.OneToTwo.Lost.Should().BeInRange(1, 2, "only the wide bursts sent before the band was learned");
+            run.OneToTwo.LostBursts.Should().Be(run.OneToTwo.LostBeforeSettling, "nothing is lost once the rate has settled");
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 4, "the rate settles once the band is learned");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(FirstList.Old(159)), "at the top of the 3 kHz band");
+            run.OneToTwo.StayedSettled.Should().BeTrue();
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
-
-        // 16 December 2026, M0LTE.OfdmFm#106: the margin keeps moving the rate inside the band, so the last twenty do not settle on most seeds; a minority do (seed 24 settles on main too: 1 of 32 on main, 3 of 32 on the branch).
-        settled.Should().BeLessThanOrEqualTo(4, "a minority of seeds may settle: 1 of 32 on main, 3 of 32 with the reply hold");
     }
 }
 
@@ -44,7 +38,7 @@ public class UnlikeRadioReadingOneEndTests
 public class UnlikeRadioWinchesterOneEndTests
 {
     [Fact]
-    public void Winchester_At_One_End_Is_Not_Narrowed_And_Costs_At_Most_Six()
+    public void Winchester_At_One_End_Is_Not_Narrowed_And_Costs_Nothing()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.WinchesterOneEnd);
@@ -54,12 +48,14 @@ public class UnlikeRadioWinchesterOneEndTests
             run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge; the one-burst narrowing to 5 kHz that main made is now declined");
-            // 17 December 2026, M0LTE.OfdmFm#110: at least 3 (was 4). With the 77 ms detector step seed 1 delivers 36 of 39, one more than main; 32 seeds deliver 1119 against 1120.
-            // 23 December 2026, M0LTE.OfdmFm#158: at least 2 (was 3). Under header version 1 every seed loses 2: 296 of 312 delivered over the eight seeds (280 before).
-            // The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
-            run.OneToTwo.Lost.Should().BeInRange(2, 6, "the margin's own business; the band is not narrowed");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the rate moves inside the band with the signal");
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was "costs at most six": 3 to 6 lost and the rate never settling (28.7 kbit/s on average over the last twenty). The tilt is a curve at
+            // the receiver, which takes signal and noise alike; what it cost was the late start its filter gave. Now the direction settles at the top format from its third burst and loses
+            // nothing on all eight seeds: 312 of 312 (was 280). The estimate still shows the tilt, 47 to 50 dB at 2 kHz and 35 to 37 dB at 6.3 kHz.
+            run.OneToTwo.BandTopHz.Should().Be(8000, "a 6 dB an octave tilt steps two or three dB a band, which is not an edge");
+            run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 2, "the rate settles at once");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
+            run.OneToTwo.StayedSettled.Should().BeTrue();
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
@@ -102,17 +98,20 @@ public class UnlikeRadioTrialPairTests
 public class UnlikeRadioTrialShapedTests
 {
     [Fact]
-    public void The_Shaped_Trial_Pair_Delivers_More_Than_Before()
+    public void The_Shaped_Trial_Pair_Delivers_Most_Of_What_Is_Offered()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TrialReadingWinchesterShaped);
 
         foreach (UnlikeRun run in runs)
         {
-            // 23 December 2026, M0LTE.OfdmFm#158: at least 28 and 27 (were 29 and 28). Under header version 1 the shaped pair delivers 240 and 235 of 312 over the eight seeds (248 and 248
-            // before), 28 to 32 and 27 to 31 a seed. The header is four bits longer, which changes every burst's waveform a little and with it every measurement, by the same amount on every seed; this change with the old bits put back on the air meets the old bound on all eight seeds.
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(28, "the shaped pair delivered 25 to 29 before the band was fitted");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(27);
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): the floors were 29 and 28. This case is governed by a fault of the harness, not by the modem (M0LTE.OfdmFm#151): a transmit curve is
+            // applied in place, so its 64-sample delay cuts the last 64 samples off every burst, and the curve's level is some 30 dB low. Reading early leaves less of the last symbol missing, so
+            // the bursts measure better, the rate climbs (10.1 and 10.3 kbit/s over the last twenty, from 8.8 and 8.5) and more of them then fail on the broken last symbol: 28 to 32 and 26 to 29
+            // delivered a seed, 238 and 219 of 312 over the eight seeds where it was 248 and 248. With the tail restored (the probe's switch) the fall is gone: see the pull request. These floors
+            // record the faulty harness and will move again when #151 is fixed.
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(28, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(26, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }

@@ -1,0 +1,743 @@
+FORMAT flat level -8 fmt 177 rate 2.87 honest 1.09 library 1.09
+FORMAT flat level -8 fmt 178 rate 3.25 honest -0.16 library -0.16
+FORMAT flat level -8 fmt 209 rate 2.09 honest 4.06 library 4.06
+FORMAT flat level -8 fmt 210 rate 2.37 honest 2.97 library 2.97
+FORMAT flat level -8 fmt 212 rate 3.03 honest 0.62 library 0.62
+FORMAT flat level -8 fmt 242 rate 1.44 honest 7.50 library 7.50
+FORMAT flat level -8 fmt 243 rate 1.63 honest 6.41 library 6.41
+FORMAT flat level -8 fmt 244 rate 1.84 honest 5.16 library 5.16
+FORMAT flat level 0 fmt 113 rate 6.05 honest 1.09 library 1.09
+FORMAT flat level 0 fmt 114 rate 6.84 honest -0.16 library -0.16
+FORMAT flat level 0 fmt 145 rate 4.48 honest 4.38 library 4.38
+FORMAT flat level 0 fmt 146 rate 5.07 honest 3.28 library 3.28
+FORMAT flat level 0 fmt 148 rate 6.49 honest 0.47 library 0.47
+FORMAT flat level 0 fmt 178 rate 3.25 honest 7.97 library 7.97
+FORMAT flat level 0 fmt 179 rate 3.68 honest 6.72 library 6.72
+FORMAT flat level 0 fmt 180 rate 4.17 honest 5.31 library 5.31
+FORMAT flat level 8 fmt 18 rate 14.07 honest -0.78 library -0.78
+FORMAT flat level 8 fmt 49 rate 10.04 honest 3.12 library 3.12
+FORMAT flat level 8 fmt 50 rate 11.36 honest 1.88 library 1.88
+FORMAT flat level 8 fmt 51 rate 12.86 honest 0.31 library 0.31
+FORMAT flat level 8 fmt 84 rate 11.09 honest 2.19 library 2.19
+FORMAT flat level 8 fmt 114 rate 6.84 honest 7.81 library 7.81
+FORMAT flat level 8 fmt 115 rate 7.75 honest 6.41 library 6.41
+FORMAT flat level 8 fmt 116 rate 8.77 honest 5.00 library 5.00
+FORMAT flat level 16 fmt 18 rate 14.07 honest 7.19 library 7.19
+FORMAT flat level 16 fmt 19 rate 15.92 honest 5.78 library 5.78
+FORMAT flat level 16 fmt 20 rate 18.02 honest 4.22 library 4.22
+FORMAT flat level 16 fmt 52 rate 14.56 honest 6.88 library 6.88
+FORMAT flat level 16 fmt 55 rate 21.11 honest 0.00 library 0.00
+FORMAT flat level 16 fmt 88 rate 18.21 honest 1.41 library 1.41
+FORMAT flat level 28 fmt 24 rate 29.58 honest 7.50 library 7.50
+FORMAT flat level 28 fmt 25 rate 33.48 honest 5.31 library 5.31
+FORMAT flat level 28 fmt 26 rate 37.89 honest 1.09 library 1.09
+FORMAT flat level 28 fmt 60 rate 39.21 honest -0.78 library -0.78
+FORMAT wall level -8 fmt 173 rate 1.75 honest 3.12 library 3.12
+FORMAT wall level -8 fmt 174 rate 1.98 honest 2.34 library 2.34
+FORMAT wall level -8 fmt 175 rate 2.24 honest 1.25 library 1.25
+FORMAT wall level -8 fmt 176 rate 2.54 honest 0.16 library 0.16
+FORMAT wall level -8 fmt 177 rate 2.87 honest -0.47 library -0.47
+FORMAT wall level -8 fmt 202 rate 0.88 honest 7.66 library 7.66
+FORMAT wall level -8 fmt 204 rate 1.13 honest 6.09 library 6.09
+FORMAT wall level -8 fmt 205 rate 1.27 honest 5.31 library 5.31
+FORMAT wall level -8 fmt 206 rate 1.44 honest 4.53 library 4.53
+FORMAT wall level 0 fmt 145 rate 4.48 honest 2.66 library 2.66
+FORMAT wall level 0 fmt 146 rate 5.07 honest 1.56 library 1.56
+FORMAT wall level 0 fmt 147 rate 5.74 honest 0.16 library 0.16
+FORMAT wall level 0 fmt 177 rate 2.87 honest 7.50 library 7.50
+FORMAT wall level 0 fmt 178 rate 3.25 honest 6.56 library 6.56
+FORMAT wall level 0 fmt 179 rate 3.68 honest 5.62 library 5.62
+FORMAT wall level 0 fmt 180 rate 4.17 honest 4.38 library 4.38
+FORMAT wall level 8 fmt 114 rate 6.84 honest 4.53 library 4.84
+FORMAT wall level 8 fmt 115 rate 7.75 honest 2.19 library 2.50
+FORMAT wall level 8 fmt 147 rate 5.74 honest 8.12 library 8.28
+FORMAT wall level 8 fmt 148 rate 6.49 honest 6.56 library 6.72
+FORMAT wall level 8 fmt 151 rate 9.42 honest -0.62 library -0.62
+FORMAT wall level 16 fmt 119 rate 12.71 honest 0.00 library 0.16
+FORMAT wall level 16 fmt 151 rate 9.42 honest 7.34 library 7.34
+FORMAT wall level 16 fmt 152 rate 10.66 honest 5.47 library 5.47
+FORMAT wall level 16 fmt 153 rate 12.06 honest 2.81 library 2.81
+FORMAT wall level 28 fmt 155 rate 15.45 honest 8.12 library 8.12
+FORMAT wall level 28 fmt 156 rate 17.49 honest 5.78 library 5.78
+FORMAT wall level 28 fmt 157 rate 19.80 honest 2.97 library 2.97
+FORMAT wall level 28 fmt 158 rate 22.41 honest -0.94 library -0.94
+FORMAT slope level -8 fmt 178 rate 3.25 honest -0.47 library -0.47
+FORMAT slope level -8 fmt 209 rate 2.09 honest 5.47 library 5.47
+FORMAT slope level -8 fmt 210 rate 2.37 honest 4.22 library 4.22
+FORMAT slope level -8 fmt 211 rate 2.68 honest 2.81 library 2.81
+FORMAT slope level -8 fmt 212 rate 3.03 honest 1.25 library 1.25
+FORMAT slope level -8 fmt 244 rate 1.84 honest 7.66 library 7.66
+FORMAT slope level 0 fmt 145 rate 4.48 honest 1.41 library 1.56
+FORMAT slope level 0 fmt 146 rate 5.07 honest -0.47 library -0.47
+FORMAT slope level 0 fmt 178 rate 3.25 honest 7.50 library 7.50
+FORMAT slope level 0 fmt 179 rate 3.68 honest 5.94 library 5.94
+FORMAT slope level 0 fmt 180 rate 4.17 honest 3.91 library 3.91
+FORMAT slope level 0 fmt 215 rate 4.39 honest 2.34 library 2.34
+FORMAT slope level 0 fmt 216 rate 4.97 honest 0.47 library 0.47
+FORMAT slope level 8 fmt 146 rate 5.07 honest 7.50 library 7.50
+FORMAT slope level 8 fmt 183 rate 6.04 honest 5.31 library 5.31
+FORMAT slope level 8 fmt 184 rate 6.84 honest 3.12 library 3.12
+FORMAT slope level 8 fmt 185 rate 7.74 honest 0.47 library 0.47
+FORMAT slope level 8 fmt 217 rate 5.63 honest 6.09 library 6.09
+FORMAT slope level 16 fmt 115 rate 7.75 honest 6.25 library 6.25
+FORMAT slope level 16 fmt 151 rate 9.42 honest 4.53 library 4.53
+FORMAT slope level 16 fmt 152 rate 10.66 honest 1.88 library 1.88
+FORMAT slope level 16 fmt 185 rate 7.74 honest 8.44 library 8.44
+FORMAT slope level 16 fmt 187 rate 9.92 honest 2.19 library 2.19
+FORMAT slope level 16 fmt 188 rate 11.22 honest 0.47 library 0.47
+FORMAT slope level 16 fmt 220 rate 8.16 honest 5.47 library 5.47
+FORMAT slope level 28 fmt 120 rate 14.39 honest 6.25 library 6.25
+FORMAT slope level 28 fmt 154 rate 13.65 honest 7.97 library 7.97
+FORMAT slope level 28 fmt 155 rate 15.45 honest 4.69 library 4.69
+FORMAT slope level 28 fmt 156 rate 17.49 honest 3.59 library 3.59
+FORMAT slope level 28 fmt 157 rate 19.80 honest 0.00 library 0.00
+MC flat wide level -8 fmt 177 short seed 1 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.48 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 177 long seed 1 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 178 short seed 1 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 177 short seed 1 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 178 short seed 1 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.48 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 177 long seed 1 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 178 long seed 1 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 178 long seed 1 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.36 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 209 short seed 1 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.8 footing 13.7
+MC flat wide level -8 fmt 209 short seed 1 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 209 long seed 1 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.36 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 209 long seed 1 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss TooAmbitious:2,WeakerPath:1 | q1k 5.2 footing 13.7
+MC flat lp8 level -8 fmt 210 short seed 1 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:5,WeakerPath:1 | q1k 5.9 footing 13.7
+MC flat wide level -8 fmt 210 short seed 1 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 210 long seed 1 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 212 short seed 1 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 210 long seed 1 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss WeakerPath:2 | q1k 5.2 footing 13.7
+MC flat lp8 level -8 fmt 212 short seed 1 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 212 long seed 1 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 242 short seed 1 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 212 long seed 1 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 242 short seed 1 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 8.8 footing 15.9
+MC flat lp8 level -8 fmt 242 long seed 1 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 8.5 footing 15.9
+MC flat wide level -8 fmt 242 long seed 1 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 243 short seed 1 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 243 short seed 1 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 8.9 footing 15.9
+MC flat lp8 level -8 fmt 243 long seed 1 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 8.4 footing 15.9
+MC flat wide level -8 fmt 243 long seed 1 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 244 short seed 1 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 244 short seed 1 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 8.8 footing 15.9
+MC flat wide level -8 fmt 244 long seed 1 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 244 long seed 1 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 8.6 footing 15.9
+MC wall lp8 level -8 fmt 173 short seed 1 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss HitAtStart:1,TooAmbitious:1,WeakerPath:1 | q1k 4.5 footing 12.4
+MC wall wide level -8 fmt 173 short seed 1 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 173 long seed 1 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 173 long seed 1 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 4.1 footing 12.4
+MC wall wide level -8 fmt 174 short seed 1 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 174 short seed 1 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 8 payload 7 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:6,WeakerPath:1 | q1k 4.6 footing 12.4
+MC wall lp8 level -8 fmt 174 long seed 1 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 10 payload 5 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss TooAmbitious:2,WeakerPath:3 | q1k 4.1 footing 12.4
+MC wall wide level -8 fmt 174 long seed 1 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.19 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 175 short seed 1 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 175 short seed 1 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 2 payload 13 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:11,WeakerPath:2 | q1k 4.9 footing 12.4
+MC wall lp8 level -8 fmt 175 long seed 1 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 175 long seed 1 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.19 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 176 short seed 1 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 176 short seed 1 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 176 long seed 1 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 176 long seed 1 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 177 short seed 1 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 177 short seed 1 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 177 long seed 1 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 202 short seed 1 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss - | q1k 5.7 footing 13.7
+MC wall lp8 level -8 fmt 177 long seed 1 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 202 short seed 1 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.01 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 202 long seed 1 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 5.6 footing 13.7
+MC wall wide level -8 fmt 202 long seed 1 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 204 short seed 1 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 204 short seed 1 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.6 footing 13.7
+MC wall wide level -8 fmt 204 long seed 1 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 204 long seed 1 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 5.7 footing 13.7
+MC wall wide level -8 fmt 205 short seed 1 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 205 short seed 1 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.7 footing 13.7
+MC wall lp8 level -8 fmt 205 long seed 1 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 5.7 footing 13.7
+MC wall wide level -8 fmt 205 long seed 1 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 206 short seed 1 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 206 short seed 1 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.8 footing 13.7
+MC wall lp8 level -8 fmt 206 long seed 1 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 5.7 footing 13.7
+MC wall wide level -8 fmt 206 long seed 1 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 178 short seed 1 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 178 short seed 1 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level -8 fmt 178 long seed 1 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 178 long seed 1 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level -8 fmt 209 short seed 1 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 209 short seed 1 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.7 footing 13.7
+MC slope lp8 level -8 fmt 209 long seed 1 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 5.4 footing 13.7
+MC slope wide level -8 fmt 209 long seed 1 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 210 short seed 1 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 210 short seed 1 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss - | q1k 5.6 footing 13.7
+MC slope wide level -8 fmt 210 long seed 1 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 211 short seed 1 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss WeakerPath:1 | q1k 5.8 footing 13.7
+MC slope wide level -8 fmt 211 short seed 1 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 210 long seed 1 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 5.6 footing 13.7
+MC slope lp8 level -8 fmt 211 long seed 1 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss Flutter:1,TooAmbitious:1,WeakerPath:1 | q1k 5.6 footing 13.7
+MC slope wide level -8 fmt 211 long seed 1 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 212 short seed 1 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 212 short seed 1 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:13,WeakerPath:1 | q1k 6.3 footing 13.7
+MC slope wide level -8 fmt 212 long seed 1 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 212 long seed 1 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 244 short seed 1 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 9.7 footing 15.9
+MC slope wide level -8 fmt 244 short seed 1 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 244 long seed 1 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss WeakerPath:1 | q1k 9.3 footing 15.9
+MC slope wide level -8 fmt 244 long seed 1 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 113 short seed 1 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 113 short seed 1 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 12 notfound 3 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:12 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 113 long seed 1 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 114 short seed 1 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 12 notfound 3 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:12 | q1k NaN footing NaN
+MC flat wide level 0 fmt 113 long seed 1 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 13 notfound 2 unreadable 0 unsent 0 | air 1.58 | loss TooAmbitious:13 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 114 short seed 1 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 114 long seed 1 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.76 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 145 short seed 1 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss WeakerPath:1 | q1k 10.6 footing 10.4
+MC flat lp8 level 0 fmt 145 short seed 1 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 10.8 footing 10.4
+MC flat wide level 0 fmt 114 long seed 1 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 13 notfound 2 unreadable 0 unsent 0 | air 1.76 | loss TooAmbitious:13 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 145 long seed 1 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 10.3 footing 10.4
+MC flat lp8 level 0 fmt 146 short seed 1 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 10.7 footing 10.4
+MC flat wide level 0 fmt 145 long seed 1 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 10.1 footing 10.4
+MC flat wide level 0 fmt 146 short seed 1 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:1,WeakerPath:1 | q1k 10.6 footing 10.4
+MC flat lp8 level 0 fmt 146 long seed 1 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 10.0 footing 10.4
+MC flat wide level 0 fmt 146 long seed 1 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:3 | q1k 10.1 footing 10.4
+MC flat lp8 level 0 fmt 148 short seed 1 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 148 short seed 1 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 14 notfound 1 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:14 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 148 long seed 1 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 178 short seed 1 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.5 footing 12.4
+MC flat lp8 level 0 fmt 178 short seed 1 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.8 footing 12.4
+MC flat wide level 0 fmt 148 long seed 1 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 178 long seed 1 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss - | q1k 12.4 footing 12.4
+MC flat wide level 0 fmt 179 short seed 1 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.6 footing 12.4
+MC flat lp8 level 0 fmt 179 short seed 1 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.8 footing 12.4
+MC flat wide level 0 fmt 178 long seed 1 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 14 payload 0 notfound 1 unreadable 0 unsent 0 | air 1.36 | loss - | q1k 12.2 footing 12.4
+MC flat lp8 level 0 fmt 179 long seed 1 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.3 footing 12.4
+MC flat wide level 0 fmt 180 short seed 1 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 14 payload 0 notfound 1 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.5 footing 12.4
+MC flat wide level 0 fmt 179 long seed 1 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.2 footing 12.4
+MC flat lp8 level 0 fmt 180 short seed 1 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.7 footing 12.4
+MC flat lp8 level 0 fmt 180 long seed 1 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.3 footing 12.4
+MC wall wide level 0 fmt 145 short seed 1 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC flat wide level 0 fmt 180 long seed 1 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.2 footing 12.4
+MC wall lp8 level 0 fmt 145 short seed 1 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:3,WeakerPath:3 | q1k 10.6 footing 10.4
+MC wall wide level 0 fmt 145 long seed 1 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 145 long seed 1 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 2 payload 13 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:12,WeakerPath:1 | q1k 9.9 footing 10.4
+MC wall wide level 0 fmt 146 short seed 1 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 146 short seed 1 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:13,WeakerPath:1 | q1k 10.2 footing 10.4
+MC wall wide level 0 fmt 146 long seed 1 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 147 short seed 1 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 146 long seed 1 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 147 short seed 1 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 0 fmt 177 short seed 1 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 147 long seed 1 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 0 fmt 147 long seed 1 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 177 short seed 1 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.7 footing 12.4
+MC wall lp8 level 0 fmt 177 long seed 1 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.0 footing 12.4
+MC wall wide level 0 fmt 177 long seed 1 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 178 short seed 1 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 178 short seed 1 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.7 footing 12.4
+MC wall lp8 level 0 fmt 178 long seed 1 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 12.1 footing 12.4
+MC wall wide level 0 fmt 178 long seed 1 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 179 short seed 1 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 179 short seed 1 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.5 footing 12.4
+MC wall wide level 0 fmt 179 long seed 1 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 179 long seed 1 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.2 footing 12.4
+MC wall lp8 level 0 fmt 180 short seed 1 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.6 footing 12.4
+MC wall wide level 0 fmt 180 short seed 1 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 180 long seed 1 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.0 footing 12.4
+MC wall wide level 0 fmt 180 long seed 1 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 145 short seed 1 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 145 short seed 1 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 145 long seed 1 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 145 long seed 1 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 146 short seed 1 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 146 short seed 1 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 146 long seed 1 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 178 short seed 1 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 146 long seed 1 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 178 short seed 1 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.6 footing 12.4
+MC slope lp8 level 0 fmt 178 long seed 1 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 12.2 footing 12.4
+MC slope wide level 0 fmt 178 long seed 1 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 179 short seed 1 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 179 short seed 1 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.6 footing 12.4
+MC slope wide level 0 fmt 179 long seed 1 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 179 long seed 1 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.2 footing 12.4
+MC slope wide level 0 fmt 180 short seed 1 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 180 short seed 1 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss WeakerPath:1 | q1k 12.5 footing 12.4
+MC slope wide level 0 fmt 180 long seed 1 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 180 long seed 1 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.2 footing 12.4
+MC slope wide level 0 fmt 215 short seed 1 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 215 short seed 1 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:1,WeakerPath:3 | q1k 11.0 footing 10.7
+MC slope lp8 level 0 fmt 215 long seed 1 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss IsolatedSymbols:1,TooAmbitious:2,WeakerPath:1 | q1k 10.7 footing 10.7
+MC slope wide level 0 fmt 216 short seed 1 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 215 long seed 1 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 216 short seed 1 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 216 long seed 1 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 216 long seed 1 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 18 short seed 1 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 18 short seed 1 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 18 long seed 1 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 49 short seed 1 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:4 | q1k 16.0 footing 6.9
+MC flat wide level 8 fmt 49 short seed 1 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:3,WeakerPath:1 | q1k 15.6 footing 6.9
+MC flat lp8 level 8 fmt 49 long seed 1 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 7 payload 8 notfound 0 unreadable 0 unsent 0 | air 1.41 | loss TooAmbitious:8 | q1k 15.1 footing 6.9
+MC flat wide level 8 fmt 18 long seed 1 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 50 short seed 1 | rate 11.36 honest 1.88 library 1.88 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 49 long seed 1 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 8 payload 7 notfound 0 unreadable 0 unsent 0 | air 1.41 | loss TooAmbitious:7 | q1k 14.9 footing 6.9
+MC flat wide level 8 fmt 50 short seed 1 | rate 11.36 honest 1.88 library 1.88 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 50 long seed 1 | rate 11.36 honest 1.88 library 1.88 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 51 short seed 1 | rate 12.86 honest 0.31 library 0.31 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 50 long seed 1 | rate 11.36 honest 1.88 library 1.88 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 51 short seed 1 | rate 12.86 honest 0.31 library 0.31 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 51 long seed 1 | rate 12.86 honest 0.31 library 0.31 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 84 short seed 1 | rate 11.09 honest 2.19 library 2.19 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:13,WeakerPath:1 | q1k 17.3 footing 8.1
+MC flat wide level 8 fmt 51 long seed 1 | rate 12.86 honest 0.31 library 0.31 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 84 short seed 1 | rate 11.09 honest 2.19 library 2.19 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:13,WeakerPath:1 | q1k 17.0 footing 8.1
+MC flat lp8 level 8 fmt 84 long seed 1 | rate 11.09 honest 2.19 library 2.19 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 114 short seed 1 | rate 6.84 honest 7.81 library 7.81 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 18.1 footing 9.1
+MC flat wide level 8 fmt 84 long seed 1 | rate 11.09 honest 2.19 library 2.19 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 114 short seed 1 | rate 6.84 honest 7.81 library 7.81 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 17.9 footing 9.1
+MC flat lp8 level 8 fmt 114 long seed 1 | rate 6.84 honest 7.81 library 7.81 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.76 | loss - | q1k 17.2 footing 9.1
+MC flat lp8 level 8 fmt 115 short seed 1 | rate 7.75 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 18.3 footing 9.1
+MC flat wide level 8 fmt 115 short seed 1 | rate 7.75 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 18.1 footing 9.1
+MC flat wide level 8 fmt 114 long seed 1 | rate 6.84 honest 7.81 library 7.81 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.76 | loss - | q1k 16.9 footing 9.1
+MC flat lp8 level 8 fmt 115 long seed 1 | rate 7.75 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss - | q1k 17.0 footing 9.1
+MC flat lp8 level 8 fmt 116 short seed 1 | rate 8.77 honest 5.00 library 5.00 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 18.1 footing 9.1
+MC flat wide level 8 fmt 116 short seed 1 | rate 8.77 honest 5.00 library 5.00 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 17.9 footing 9.1
+MC flat wide level 8 fmt 115 long seed 1 | rate 7.75 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss - | q1k 16.9 footing 9.1
+MC flat lp8 level 8 fmt 116 long seed 1 | rate 8.77 honest 5.00 library 5.00 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss - | q1k 16.9 footing 9.1
+MC wall lp8 level 8 fmt 114 short seed 1 | rate 6.84 honest 4.53 library 4.84 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss WeakerPath:2 | q1k 18.0 footing 9.1
+MC wall wide level 8 fmt 114 short seed 1 | rate 6.84 honest 4.53 library 4.84 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.35 | loss - | q1k NaN footing NaN
+MC flat wide level 8 fmt 116 long seed 1 | rate 8.77 honest 5.00 library 5.00 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss - | q1k 16.9 footing 9.1
+MC wall wide level 8 fmt 114 long seed 1 | rate 6.84 honest 4.53 library 4.84 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.76 | loss - | q1k NaN footing NaN
+MC wall lp8 level 8 fmt 114 long seed 1 | rate 6.84 honest 4.53 library 4.84 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 1.76 | loss HitAtStart:1,TooAmbitious:2 | q1k 16.9 footing 9.1
+MC wall wide level 8 fmt 115 short seed 1 | rate 7.75 honest 2.19 library 2.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.35 | loss - | q1k NaN footing NaN
+MC wall lp8 level 8 fmt 115 short seed 1 | rate 7.75 honest 2.19 library 2.50 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 8 fmt 115 long seed 1 | rate 7.75 honest 2.19 library 2.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.59 | loss - | q1k NaN footing NaN
+MC wall lp8 level 8 fmt 115 long seed 1 | rate 7.75 honest 2.19 library 2.50 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.59 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 8 fmt 147 short seed 1 | rate 5.74 honest 8.12 library 8.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.4 footing 10.4
+MC wall wide level 8 fmt 147 short seed 1 | rate 5.74 honest 8.12 library 8.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.4 footing 10.4
+MC wall lp8 level 8 fmt 147 long seed 1 | rate 5.74 honest 8.12 library 8.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 18.3 footing 10.4
+MC wall lp8 level 8 fmt 148 short seed 1 | rate 6.49 honest 6.56 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.6 footing 10.4
+MC wall wide level 8 fmt 148 short seed 1 | rate 6.49 honest 6.56 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.5 footing 10.4
+MC wall wide level 8 fmt 147 long seed 1 | rate 5.74 honest 8.12 library 8.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 18.1 footing 10.4
+MC wall lp8 level 8 fmt 148 long seed 1 | rate 6.49 honest 6.56 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 18.2 footing 10.4
+MC wall lp8 level 8 fmt 151 short seed 1 | rate 9.42 honest -0.62 library -0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 8 fmt 151 short seed 1 | rate 9.42 honest -0.62 library -0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC wall wide level 8 fmt 148 long seed 1 | rate 6.49 honest 6.56 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 18.0 footing 10.4
+MC wall lp8 level 8 fmt 151 long seed 1 | rate 9.42 honest -0.62 library -0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 8 fmt 146 short seed 1 | rate 5.07 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.6 footing 10.4
+MC wall wide level 8 fmt 151 long seed 1 | rate 9.42 honest -0.62 library -0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 8 fmt 146 short seed 1 | rate 5.07 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 18.3 footing 10.4
+MC slope lp8 level 8 fmt 183 short seed 1 | rate 6.04 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 17.5 footing 9.4
+MC slope lp8 level 8 fmt 146 long seed 1 | rate 5.07 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 18.3 footing 10.4
+MC slope wide level 8 fmt 146 long seed 1 | rate 5.07 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 18.2 footing 10.4
+MC slope wide level 8 fmt 183 short seed 1 | rate 6.04 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 17.3 footing 9.4
+MC slope lp8 level 8 fmt 183 long seed 1 | rate 6.04 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 17.1 footing 9.4
+MC slope lp8 level 8 fmt 184 short seed 1 | rate 6.84 honest 3.12 library 3.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 17.6 footing 9.4
+MC slope wide level 8 fmt 184 short seed 1 | rate 6.84 honest 3.12 library 3.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 17.4 footing 9.4
+MC slope wide level 8 fmt 183 long seed 1 | rate 6.04 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 17.0 footing 9.4
+MC slope lp8 level 8 fmt 184 long seed 1 | rate 6.84 honest 3.12 library 3.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 17.3 footing 9.4
+MC slope lp8 level 8 fmt 185 short seed 1 | rate 7.74 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 8 fmt 185 short seed 1 | rate 7.74 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 8 fmt 184 long seed 1 | rate 6.84 honest 3.12 library 3.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 17.1 footing 9.4
+MC slope lp8 level 8 fmt 185 long seed 1 | rate 7.74 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 8 fmt 217 short seed 1 | rate 5.63 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss - | q1k 18.7 footing 10.7
+MC slope wide level 8 fmt 217 short seed 1 | rate 5.63 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss - | q1k 18.4 footing 10.7
+MC slope wide level 8 fmt 185 long seed 1 | rate 7.74 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 8 fmt 217 long seed 1 | rate 5.63 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 18.3 footing 10.7
+MC flat lp8 level 16 fmt 18 short seed 1 | rate 14.07 honest 7.19 library 7.19 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.9 footing 6.0
+MC flat wide level 16 fmt 18 short seed 1 | rate 14.07 honest 7.19 library 7.19 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.8 footing 6.0
+MC slope wide level 8 fmt 217 long seed 1 | rate 5.63 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 18.2 footing 10.7
+MC flat lp8 level 16 fmt 18 long seed 1 | rate 14.07 honest 7.19 library 7.19 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 22.2 footing 6.0
+MC flat lp8 level 16 fmt 19 short seed 1 | rate 15.92 honest 5.78 library 5.78 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.9 footing 6.0
+MC flat wide level 16 fmt 19 short seed 1 | rate 15.92 honest 5.78 library 5.78 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.7 footing 6.0
+MC flat wide level 16 fmt 18 long seed 1 | rate 14.07 honest 7.19 library 7.19 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 22.0 footing 6.0
+MC flat lp8 level 16 fmt 19 long seed 1 | rate 15.92 honest 5.78 library 5.78 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 22.2 footing 6.0
+MC flat lp8 level 16 fmt 20 short seed 1 | rate 18.02 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.9 footing 6.0
+MC flat wide level 16 fmt 20 short seed 1 | rate 18.02 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 22.8 footing 6.0
+MC flat wide level 16 fmt 19 long seed 1 | rate 15.92 honest 5.78 library 5.78 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 21.9 footing 6.0
+MC flat lp8 level 16 fmt 20 long seed 1 | rate 18.02 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss - | q1k 22.1 footing 6.0
+MC flat lp8 level 16 fmt 52 short seed 1 | rate 14.56 honest 6.88 library 6.88 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 24.0 footing 6.9
+MC flat wide level 16 fmt 20 long seed 1 | rate 18.02 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss - | q1k 21.8 footing 6.0
+MC flat wide level 16 fmt 52 short seed 1 | rate 14.56 honest 6.88 library 6.88 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 23.8 footing 6.9
+MC flat lp8 level 16 fmt 52 long seed 1 | rate 14.56 honest 6.88 library 6.88 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 23.1 footing 6.9
+MC flat wide level 16 fmt 52 long seed 1 | rate 14.56 honest 6.88 library 6.88 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 22.9 footing 6.9
+MC flat lp8 level 16 fmt 55 short seed 1 | rate 21.11 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 16 fmt 55 short seed 1 | rate 21.11 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 16 fmt 55 long seed 1 | rate 21.11 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 16 fmt 88 short seed 1 | rate 18.21 honest 1.41 library 1.41 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 16 fmt 88 short seed 1 | rate 18.21 honest 1.41 library 1.41 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 16 fmt 55 long seed 1 | rate 21.11 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 16 fmt 88 long seed 1 | rate 18.21 honest 1.41 library 1.41 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 16 fmt 88 long seed 1 | rate 18.21 honest 1.41 library 1.41 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.88 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 16 fmt 119 short seed 1 | rate 12.71 honest 0.00 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 16 fmt 119 short seed 1 | rate 12.71 honest 0.00 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 16 fmt 119 long seed 1 | rate 12.71 honest 0.00 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 16 fmt 119 long seed 1 | rate 12.71 honest 0.00 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.23 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 16 fmt 151 short seed 1 | rate 9.42 honest 7.34 library 7.34 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.8 footing 7.4
+MC wall wide level 16 fmt 151 short seed 1 | rate 9.42 honest 7.34 library 7.34 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.9 footing 7.4
+MC wall lp8 level 16 fmt 152 short seed 1 | rate 10.66 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.9 footing 7.4
+MC wall lp8 level 16 fmt 151 long seed 1 | rate 9.42 honest 7.34 library 7.34 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.7 footing 7.4
+MC wall wide level 16 fmt 152 short seed 1 | rate 10.66 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.8 footing 7.4
+MC wall wide level 16 fmt 151 long seed 1 | rate 9.42 honest 7.34 library 7.34 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.5 footing 7.4
+MC wall lp8 level 16 fmt 152 long seed 1 | rate 10.66 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.8 footing 7.4
+MC wall lp8 level 16 fmt 153 short seed 1 | rate 12.06 honest 2.81 library 2.81 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss HitAtStart:1,WeakerPath:1 | q1k 23.0 footing 7.4
+MC wall wide level 16 fmt 153 short seed 1 | rate 12.06 honest 2.81 library 2.81 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss HitAtStart:1,TooAmbitious:1,WeakerPath:2 | q1k 22.8 footing 7.4
+MC wall wide level 16 fmt 152 long seed 1 | rate 10.66 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.6 footing 7.4
+MC wall lp8 level 16 fmt 153 long seed 1 | rate 12.06 honest 2.81 library 2.81 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss HitAtStart:1 | q1k 22.8 footing 7.4
+MC slope lp8 level 16 fmt 115 short seed 1 | rate 7.75 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 25.0 footing 9.1
+MC wall wide level 16 fmt 153 long seed 1 | rate 12.06 honest 2.81 library 2.81 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss TooAmbitious:3,WeakerPath:1 | q1k 22.8 footing 7.4
+MC slope wide level 16 fmt 115 short seed 1 | rate 7.75 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 25.0 footing 9.1
+MC slope lp8 level 16 fmt 151 short seed 1 | rate 9.42 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.7 footing 7.4
+MC slope lp8 level 16 fmt 115 long seed 1 | rate 7.75 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.59 | loss - | q1k 23.7 footing 9.1
+MC slope wide level 16 fmt 115 long seed 1 | rate 7.75 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.59 | loss - | q1k 23.8 footing 9.1
+MC slope wide level 16 fmt 151 short seed 1 | rate 9.42 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 22.9 footing 7.4
+MC slope lp8 level 16 fmt 152 short seed 1 | rate 10.66 honest 1.88 library 1.88 | sent 15 decoded 7 payload 8 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:7,WeakerPath:1 | q1k 22.6 footing 7.4
+MC slope lp8 level 16 fmt 151 long seed 1 | rate 9.42 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.4 footing 7.4
+MC slope wide level 16 fmt 152 short seed 1 | rate 10.66 honest 1.88 library 1.88 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:4,WeakerPath:2 | q1k 23.1 footing 7.4
+MC slope wide level 16 fmt 151 long seed 1 | rate 9.42 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 22.3 footing 7.4
+MC slope lp8 level 16 fmt 152 long seed 1 | rate 10.66 honest 1.88 library 1.88 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:12,WeakerPath:2 | q1k 23.1 footing 7.4
+MC slope lp8 level 16 fmt 185 short seed 1 | rate 7.74 honest 8.44 library 8.44 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 24.5 footing 9.4
+MC slope wide level 16 fmt 185 short seed 1 | rate 7.74 honest 8.44 library 8.44 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 24.4 footing 9.4
+MC slope wide level 16 fmt 152 long seed 1 | rate 10.66 honest 1.88 library 1.88 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 16 fmt 185 long seed 1 | rate 7.74 honest 8.44 library 8.44 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 24.7 footing 9.4
+MC slope lp8 level 16 fmt 187 short seed 1 | rate 9.92 honest 2.19 library 2.19 | sent 15 decoded 4 payload 11 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:9,WeakerPath:2 | q1k 22.5 footing 6.4
+MC slope wide level 16 fmt 187 short seed 1 | rate 9.92 honest 2.19 library 2.19 | sent 15 decoded 3 payload 12 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:10,WeakerPath:2 | q1k 22.2 footing 6.4
+MC slope wide level 16 fmt 185 long seed 1 | rate 7.74 honest 8.44 library 8.44 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 24.5 footing 9.4
+MC slope lp8 level 16 fmt 187 long seed 1 | rate 9.92 honest 2.19 library 2.19 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 16 fmt 188 short seed 1 | rate 11.22 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 16 fmt 187 long seed 1 | rate 9.92 honest 2.19 library 2.19 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 16 fmt 188 short seed 1 | rate 11.22 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 16 fmt 188 long seed 1 | rate 11.22 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 16 fmt 220 short seed 1 | rate 8.16 honest 5.47 library 5.47 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss WeakerPath:2 | q1k 23.4 footing 7.7
+MC slope wide level 16 fmt 220 short seed 1 | rate 8.16 honest 5.47 library 5.47 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:1,WeakerPath:2 | q1k 23.3 footing 7.7
+MC slope wide level 16 fmt 188 long seed 1 | rate 11.22 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 16 fmt 220 long seed 1 | rate 8.16 honest 5.47 library 5.47 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss HitAtStart:1,IsolatedSymbols:1,TooAmbitious:4 | q1k 22.2 footing 7.7
+MC flat lp8 level 28 fmt 24 short seed 1 | rate 29.58 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 31.4 footing 3.0
+MC flat wide level 28 fmt 24 short seed 1 | rate 29.58 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 31.8 footing 3.0
+MC slope wide level 16 fmt 220 long seed 1 | rate 8.16 honest 5.47 library 5.47 | sent 15 decoded 8 payload 7 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss Flutter:1,TooAmbitious:5,WeakerPath:1 | q1k 22.2 footing 7.7
+MC flat lp8 level 28 fmt 24 long seed 1 | rate 29.58 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.70 | loss - | q1k 30.8 footing 3.0
+MC flat wide level 28 fmt 24 long seed 1 | rate 29.58 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.70 | loss - | q1k 31.1 footing 3.0
+MC flat lp8 level 28 fmt 25 short seed 1 | rate 33.48 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 31.5 footing 3.0
+MC flat wide level 28 fmt 25 short seed 1 | rate 33.48 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 31.7 footing 3.0
+MC flat lp8 level 28 fmt 25 long seed 1 | rate 33.48 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss - | q1k 30.7 footing 3.0
+MC flat wide level 28 fmt 25 long seed 1 | rate 33.48 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss - | q1k 31.1 footing 3.0
+MC flat lp8 level 28 fmt 26 short seed 1 | rate 37.89 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 28 fmt 26 short seed 1 | rate 37.89 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 28 fmt 26 long seed 1 | rate 37.89 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 28 fmt 26 long seed 1 | rate 37.89 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 28 fmt 60 short seed 1 | rate 39.21 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 28 fmt 60 short seed 1 | rate 39.21 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 28 fmt 60 long seed 1 | rate 39.21 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 28 fmt 60 long seed 1 | rate 39.21 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.53 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 28 fmt 155 short seed 1 | rate 15.45 honest 8.12 library 8.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 30.3 footing 4.4
+MC wall lp8 level 28 fmt 155 long seed 1 | rate 15.45 honest 8.12 library 8.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss - | q1k 29.4 footing 4.4
+MC wall wide level 28 fmt 155 short seed 1 | rate 15.45 honest 8.12 library 8.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 29.9 footing 4.4
+MC wall lp8 level 28 fmt 156 short seed 1 | rate 17.49 honest 5.78 library 5.78 | sent 15 decoded 3 payload 12 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:9,WeakerPath:3 | q1k 30.4 footing 4.4
+MC wall wide level 28 fmt 155 long seed 1 | rate 15.45 honest 8.12 library 8.12 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss - | q1k 29.0 footing 4.4
+MC wall wide level 28 fmt 156 short seed 1 | rate 17.49 honest 5.78 library 5.78 | sent 15 decoded 2 payload 13 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:11,WeakerPath:2 | q1k 29.1 footing 4.4
+MC wall lp8 level 28 fmt 156 long seed 1 | rate 17.49 honest 5.78 library 5.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC wall wide level 28 fmt 156 long seed 1 | rate 17.49 honest 5.78 library 5.78 | sent 15 decoded 2 payload 13 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss TooAmbitious:12,WeakerPath:1 | q1k 28.9 footing 4.4
+MC wall lp8 level 28 fmt 157 short seed 1 | rate 19.80 honest 2.97 library 2.97 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 28 fmt 157 short seed 1 | rate 19.80 honest 2.97 library 2.97 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 28 fmt 157 long seed 1 | rate 19.80 honest 2.97 library 2.97 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC wall lp8 level 28 fmt 158 short seed 1 | rate 22.41 honest -0.94 library -0.94 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 28 fmt 157 long seed 1 | rate 19.80 honest 2.97 library 2.97 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC wall wide level 28 fmt 158 short seed 1 | rate 22.41 honest -0.94 library -0.94 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 28 fmt 158 long seed 1 | rate 22.41 honest -0.94 library -0.94 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 28 fmt 158 long seed 1 | rate 22.41 honest -0.94 library -0.94 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 28 fmt 120 short seed 1 | rate 14.39 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 31.0 footing 6.1
+MC slope wide level 28 fmt 120 short seed 1 | rate 14.39 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss - | q1k 30.7 footing 6.1
+MC slope lp8 level 28 fmt 120 long seed 1 | rate 14.39 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 29.2 footing 6.1
+MC slope wide level 28 fmt 120 long seed 1 | rate 14.39 honest 6.25 library 6.25 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss - | q1k 29.1 footing 6.1
+MC slope lp8 level 28 fmt 154 short seed 1 | rate 13.65 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 29.7 footing 4.4
+MC slope wide level 28 fmt 154 short seed 1 | rate 13.65 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 29.4 footing 4.4
+MC slope lp8 level 28 fmt 154 long seed 1 | rate 13.65 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss - | q1k 28.5 footing 4.4
+MC slope lp8 level 28 fmt 155 short seed 1 | rate 15.45 honest 4.69 library 4.69 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 29.3 footing 4.4
+MC slope wide level 28 fmt 154 long seed 1 | rate 13.65 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss - | q1k 28.2 footing 4.4
+MC slope wide level 28 fmt 155 short seed 1 | rate 15.45 honest 4.69 library 4.69 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 29.2 footing 4.4
+MC slope lp8 level 28 fmt 155 long seed 1 | rate 15.45 honest 4.69 library 4.69 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss - | q1k 28.7 footing 4.4
+MC slope wide level 28 fmt 155 long seed 1 | rate 15.45 honest 4.69 library 4.69 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss HitAtStart:1 | q1k 28.5 footing 4.4
+MC slope lp8 level 28 fmt 156 short seed 1 | rate 17.49 honest 3.59 library 3.59 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:13,WeakerPath:1 | q1k 31.0 footing 4.4
+MC slope wide level 28 fmt 156 short seed 1 | rate 17.49 honest 3.59 library 3.59 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC slope lp8 level 28 fmt 156 long seed 1 | rate 17.49 honest 3.59 library 3.59 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss Flutter:5,IsolatedSymbols:1,TooAmbitious:8,WeakerPath:1 | q1k NaN footing NaN
+MC slope lp8 level 28 fmt 157 short seed 1 | rate 19.80 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 28 fmt 156 long seed 1 | rate 17.49 honest 3.59 library 3.59 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss Flutter:6,TooAmbitious:9 | q1k NaN footing NaN
+MC slope wide level 28 fmt 157 short seed 1 | rate 19.80 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 28 fmt 157 long seed 1 | rate 19.80 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss Flutter:4,TooAmbitious:10,WeakerPath:1 | q1k NaN footing NaN
+MC slope wide level 28 fmt 157 long seed 1 | rate 19.80 honest 0.00 library 0.00 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss Flutter:4,TooAmbitious:10,WeakerPath:1 | q1k NaN footing NaN
+FORMAT flat level -8 fmt 177 rate 2.87 honest 1.09 library 1.09
+FORMAT flat level -8 fmt 178 rate 3.25 honest -0.16 library -0.16
+FORMAT flat level -8 fmt 209 rate 2.09 honest 4.06 library 4.06
+FORMAT flat level -8 fmt 210 rate 2.37 honest 2.97 library 2.97
+FORMAT flat level -8 fmt 212 rate 3.03 honest 0.62 library 0.62
+FORMAT flat level -8 fmt 242 rate 1.44 honest 7.50 library 7.50
+FORMAT flat level -8 fmt 243 rate 1.63 honest 6.41 library 6.41
+FORMAT flat level -8 fmt 244 rate 1.84 honest 5.16 library 5.16
+FORMAT flat level 0 fmt 113 rate 6.05 honest 1.09 library 1.09
+FORMAT flat level 0 fmt 114 rate 6.84 honest -0.16 library -0.16
+FORMAT flat level 0 fmt 145 rate 4.48 honest 4.38 library 4.38
+FORMAT flat level 0 fmt 146 rate 5.07 honest 3.28 library 3.28
+FORMAT flat level 0 fmt 148 rate 6.49 honest 0.47 library 0.47
+FORMAT flat level 0 fmt 178 rate 3.25 honest 7.97 library 7.97
+FORMAT flat level 0 fmt 179 rate 3.68 honest 6.72 library 6.72
+FORMAT flat level 0 fmt 180 rate 4.17 honest 5.31 library 5.31
+FORMAT flat level 8 fmt 18 rate 14.07 honest -0.78 library -0.78
+FORMAT flat level 8 fmt 49 rate 10.04 honest 3.12 library 3.12
+FORMAT flat level 8 fmt 50 rate 11.36 honest 1.88 library 1.88
+FORMAT flat level 8 fmt 51 rate 12.86 honest 0.31 library 0.31
+FORMAT flat level 8 fmt 84 rate 11.09 honest 2.19 library 2.19
+FORMAT flat level 8 fmt 114 rate 6.84 honest 7.81 library 7.81
+FORMAT flat level 8 fmt 115 rate 7.75 honest 6.41 library 6.41
+FORMAT flat level 8 fmt 116 rate 8.77 honest 5.00 library 5.00
+FORMAT flat level 16 fmt 18 rate 14.07 honest 7.19 library 7.19
+FORMAT flat level 16 fmt 19 rate 15.92 honest 5.78 library 5.78
+FORMAT flat level 16 fmt 20 rate 18.02 honest 4.22 library 4.22
+FORMAT flat level 16 fmt 52 rate 14.56 honest 6.88 library 6.88
+FORMAT flat level 16 fmt 55 rate 21.11 honest 0.00 library 0.00
+FORMAT flat level 16 fmt 88 rate 18.21 honest 1.41 library 1.41
+FORMAT flat level 28 fmt 24 rate 29.58 honest 7.50 library 7.50
+FORMAT flat level 28 fmt 25 rate 33.48 honest 5.31 library 5.31
+FORMAT flat level 28 fmt 26 rate 37.89 honest 1.09 library 1.09
+FORMAT flat level 28 fmt 60 rate 39.21 honest -0.78 library -0.78
+FORMAT wall level -8 fmt 173 rate 1.75 honest 3.12 library 3.12
+FORMAT wall level -8 fmt 174 rate 1.98 honest 2.34 library 2.34
+FORMAT wall level -8 fmt 175 rate 2.24 honest 1.25 library 1.25
+FORMAT wall level -8 fmt 176 rate 2.54 honest 0.16 library 0.16
+FORMAT wall level -8 fmt 177 rate 2.87 honest -0.47 library -0.47
+FORMAT wall level -8 fmt 202 rate 0.88 honest 7.66 library 7.66
+FORMAT wall level -8 fmt 204 rate 1.13 honest 6.09 library 6.09
+FORMAT wall level -8 fmt 205 rate 1.27 honest 5.31 library 5.31
+FORMAT wall level -8 fmt 206 rate 1.44 honest 4.53 library 4.53
+FORMAT wall level 0 fmt 145 rate 4.48 honest 2.66 library 2.66
+FORMAT wall level 0 fmt 146 rate 5.07 honest 1.56 library 1.56
+FORMAT wall level 0 fmt 147 rate 5.74 honest 0.16 library 0.16
+FORMAT wall level 0 fmt 177 rate 2.87 honest 7.50 library 7.50
+FORMAT wall level 0 fmt 178 rate 3.25 honest 6.56 library 6.56
+FORMAT wall level 0 fmt 179 rate 3.68 honest 5.62 library 5.62
+FORMAT wall level 0 fmt 180 rate 4.17 honest 4.38 library 4.38
+FORMAT wall level 8 fmt 114 rate 6.84 honest 4.53 library 4.84
+FORMAT wall level 8 fmt 115 rate 7.75 honest 2.19 library 2.50
+FORMAT wall level 8 fmt 147 rate 5.74 honest 8.12 library 8.28
+FORMAT wall level 8 fmt 148 rate 6.49 honest 6.56 library 6.72
+FORMAT wall level 8 fmt 151 rate 9.42 honest -0.62 library -0.62
+FORMAT wall level 16 fmt 119 rate 12.71 honest 0.00 library 0.16
+FORMAT wall level 16 fmt 151 rate 9.42 honest 7.34 library 7.34
+FORMAT wall level 16 fmt 152 rate 10.66 honest 5.47 library 5.47
+FORMAT wall level 16 fmt 153 rate 12.06 honest 2.81 library 2.81
+FORMAT wall level 28 fmt 155 rate 15.45 honest 8.12 library 8.12
+FORMAT wall level 28 fmt 156 rate 17.49 honest 5.78 library 5.78
+FORMAT wall level 28 fmt 157 rate 19.80 honest 2.97 library 2.97
+FORMAT wall level 28 fmt 158 rate 22.41 honest -0.94 library -0.94
+FORMAT slope level -8 fmt 178 rate 3.25 honest -0.47 library -0.47
+FORMAT slope level -8 fmt 209 rate 2.09 honest 5.47 library 5.47
+FORMAT slope level -8 fmt 210 rate 2.37 honest 4.22 library 4.22
+FORMAT slope level -8 fmt 211 rate 2.68 honest 2.81 library 2.81
+FORMAT slope level -8 fmt 212 rate 3.03 honest 1.25 library 1.25
+FORMAT slope level -8 fmt 244 rate 1.84 honest 7.66 library 7.66
+FORMAT slope level 0 fmt 145 rate 4.48 honest 1.41 library 1.56
+FORMAT slope level 0 fmt 146 rate 5.07 honest -0.47 library -0.47
+FORMAT slope level 0 fmt 178 rate 3.25 honest 7.50 library 7.50
+FORMAT slope level 0 fmt 179 rate 3.68 honest 5.94 library 5.94
+FORMAT slope level 0 fmt 180 rate 4.17 honest 3.91 library 3.91
+FORMAT slope level 0 fmt 215 rate 4.39 honest 2.34 library 2.34
+FORMAT slope level 0 fmt 216 rate 4.97 honest 0.47 library 0.47
+FORMAT slope level 8 fmt 146 rate 5.07 honest 7.50 library 7.50
+FORMAT slope level 8 fmt 183 rate 6.04 honest 5.31 library 5.31
+FORMAT slope level 8 fmt 184 rate 6.84 honest 3.12 library 3.12
+FORMAT slope level 8 fmt 185 rate 7.74 honest 0.47 library 0.47
+FORMAT slope level 8 fmt 217 rate 5.63 honest 6.09 library 6.09
+FORMAT slope level 16 fmt 115 rate 7.75 honest 6.25 library 6.25
+FORMAT slope level 16 fmt 151 rate 9.42 honest 4.53 library 4.53
+FORMAT slope level 16 fmt 152 rate 10.66 honest 1.88 library 1.88
+FORMAT slope level 16 fmt 185 rate 7.74 honest 8.44 library 8.44
+FORMAT slope level 16 fmt 187 rate 9.92 honest 2.19 library 2.19
+FORMAT slope level 16 fmt 188 rate 11.22 honest 0.47 library 0.47
+FORMAT slope level 16 fmt 220 rate 8.16 honest 5.47 library 5.47
+FORMAT slope level 28 fmt 120 rate 14.39 honest 6.25 library 6.25
+FORMAT slope level 28 fmt 154 rate 13.65 honest 7.97 library 7.97
+FORMAT slope level 28 fmt 155 rate 15.45 honest 4.69 library 4.69
+FORMAT slope level 28 fmt 156 rate 17.49 honest 3.59 library 3.59
+FORMAT slope level 28 fmt 157 rate 19.80 honest 0.00 library 0.00
+MC flat wide level -8 fmt 177 short seed 2 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.48 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 177 long seed 2 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 178 short seed 2 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 177 short seed 2 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 177 long seed 2 | rate 2.87 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC flat wide level -8 fmt 178 short seed 2 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.48 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 178 long seed 2 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 178 long seed 2 | rate 3.25 honest -0.16 library -0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.36 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 209 short seed 2 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 209 short seed 2 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss WeakerPath:1 | q1k 5.9 footing 13.7
+MC flat lp8 level -8 fmt 209 long seed 2 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss HitAtStart:1 | q1k 5.5 footing 13.7
+MC flat wide level -8 fmt 209 long seed 2 | rate 2.09 honest 4.06 library 4.06 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.36 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 210 short seed 2 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 210 short seed 2 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:1,WeakerPath:2 | q1k 6.2 footing 13.7
+MC flat wide level -8 fmt 212 short seed 2 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 210 long seed 2 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 210 long seed 2 | rate 2.37 honest 2.97 library 2.97 | sent 15 decoded 10 payload 5 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss TooAmbitious:2,WeakerPath:3 | q1k 5.4 footing 13.7
+MC flat lp8 level -8 fmt 212 short seed 2 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 212 long seed 2 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 212 long seed 2 | rate 3.03 honest 0.62 library 0.62 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level -8 fmt 242 short seed 2 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 242 short seed 2 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 9.0 footing 15.9
+MC flat lp8 level -8 fmt 242 long seed 2 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 8.5 footing 15.9
+MC flat wide level -8 fmt 242 long seed 2 | rate 1.44 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 243 short seed 2 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 243 short seed 2 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 9.2 footing 15.9
+MC flat lp8 level -8 fmt 243 long seed 2 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 8.6 footing 15.9
+MC flat wide level -8 fmt 243 long seed 2 | rate 1.63 honest 6.41 library 6.41 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC flat wide level -8 fmt 244 short seed 2 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC flat lp8 level -8 fmt 244 short seed 2 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 8.8 footing 15.9
+MC flat lp8 level -8 fmt 244 long seed 2 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 8.5 footing 15.9
+MC flat wide level -8 fmt 244 long seed 2 | rate 1.84 honest 5.16 library 5.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 173 short seed 2 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss HitAtStart:1 | q1k 4.5 footing 12.4
+MC wall wide level -8 fmt 173 short seed 2 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 173 long seed 2 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss HitAtStart:1,TooAmbitious:3 | q1k 4.0 footing 12.4
+MC wall wide level -8 fmt 174 short seed 2 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 173 long seed 2 | rate 1.75 honest 3.12 library 3.12 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 174 short seed 2 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss HitAtStart:1,TooAmbitious:3,WeakerPath:2 | q1k 4.8 footing 12.4
+MC wall lp8 level -8 fmt 174 long seed 2 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 10 payload 5 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss TooAmbitious:3,WeakerPath:2 | q1k 4.3 footing 12.4
+MC wall wide level -8 fmt 174 long seed 2 | rate 1.98 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.19 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 175 short seed 2 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 175 short seed 2 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 2 payload 13 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:11,WeakerPath:2 | q1k 5.4 footing 12.4
+MC wall lp8 level -8 fmt 175 long seed 2 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.19 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC wall wide level -8 fmt 175 long seed 2 | rate 2.24 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.19 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 176 short seed 2 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 176 short seed 2 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 176 long seed 2 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 177 short seed 2 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 176 long seed 2 | rate 2.54 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 177 short seed 2 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 177 long seed 2 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 177 long seed 2 | rate 2.87 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level -8 fmt 202 short seed 2 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.01 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 202 short seed 2 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.01 | loss - | q1k 5.9 footing 13.7
+MC wall lp8 level -8 fmt 202 long seed 2 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 5.6 footing 13.7
+MC wall wide level -8 fmt 202 long seed 2 | rate 0.88 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 204 short seed 2 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.9 footing 13.7
+MC wall wide level -8 fmt 204 short seed 2 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall wide level -8 fmt 204 long seed 2 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 204 long seed 2 | rate 1.13 honest 6.09 library 6.09 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 5.7 footing 13.7
+MC wall wide level -8 fmt 205 short seed 2 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 205 short seed 2 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.8 footing 13.7
+MC wall lp8 level -8 fmt 205 long seed 2 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss - | q1k 5.5 footing 13.7
+MC wall wide level -8 fmt 205 long seed 2 | rate 1.27 honest 5.31 library 5.31 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 206 short seed 2 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 5.8 footing 13.7
+MC wall wide level -8 fmt 206 short seed 2 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC wall lp8 level -8 fmt 206 long seed 2 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 5.6 footing 13.7
+MC wall wide level -8 fmt 206 long seed 2 | rate 1.44 honest 4.53 library 4.53 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 178 short seed 2 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 178 short seed 2 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 178 long seed 2 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level -8 fmt 178 long seed 2 | rate 3.25 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 209 short seed 2 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 209 short seed 2 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 6.0 footing 13.7
+MC slope lp8 level -8 fmt 209 long seed 2 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 5.6 footing 13.7
+MC slope wide level -8 fmt 209 long seed 2 | rate 2.09 honest 5.47 library 5.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 210 short seed 2 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 210 short seed 2 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss - | q1k 5.9 footing 13.7
+MC slope wide level -8 fmt 210 long seed 2 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 2.07 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 211 short seed 2 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:1,WeakerPath:3 | q1k 6.4 footing 13.7
+MC slope lp8 level -8 fmt 210 long seed 2 | rate 2.37 honest 4.22 library 4.22 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 2.07 | loss - | q1k 5.6 footing 13.7
+MC slope wide level -8 fmt 211 short seed 2 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 211 long seed 2 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 13 payload 2 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss WeakerPath:2 | q1k 5.5 footing 13.7
+MC slope wide level -8 fmt 212 short seed 2 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 211 long seed 2 | rate 2.68 honest 2.81 library 2.81 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 212 short seed 2 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 1 payload 14 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:13,WeakerPath:1 | q1k 5.9 footing 13.7
+MC slope lp8 level -8 fmt 212 long seed 2 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level -8 fmt 212 long seed 2 | rate 3.03 honest 1.25 library 1.25 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope wide level -8 fmt 244 short seed 2 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.84 | loss - | q1k NaN footing NaN
+MC slope lp8 level -8 fmt 244 short seed 2 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.84 | loss - | q1k 10.0 footing 15.9
+MC slope lp8 level -8 fmt 244 long seed 2 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 9.7 footing 15.9
+MC slope wide level -8 fmt 244 long seed 2 | rate 1.84 honest 7.66 library 7.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 113 short seed 2 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 113 short seed 2 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 12 notfound 3 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:12 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 113 long seed 2 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.58 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 114 short seed 2 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 113 long seed 2 | rate 6.05 honest 1.09 library 1.09 | sent 15 decoded 0 payload 12 notfound 3 unreadable 0 unsent 0 | air 1.58 | loss TooAmbitious:12 | q1k NaN footing NaN
+MC flat wide level 0 fmt 114 short seed 2 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 11 notfound 4 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:11 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 114 long seed 2 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.76 | loss TooAmbitious:14,WeakerPath:1 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 145 short seed 2 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 11.1 footing 10.4
+MC flat wide level 0 fmt 145 short seed 2 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 11.1 footing 10.4
+MC flat wide level 0 fmt 114 long seed 2 | rate 6.84 honest -0.16 library -0.16 | sent 15 decoded 0 payload 10 notfound 5 unreadable 0 unsent 0 | air 1.76 | loss TooAmbitious:9,WeakerPath:1 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 145 long seed 2 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 10.3 footing 10.4
+MC flat lp8 level 0 fmt 146 short seed 2 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 11.0 footing 10.4
+MC flat wide level 0 fmt 146 short seed 2 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 10.7 footing 10.4
+MC flat wide level 0 fmt 145 long seed 2 | rate 4.48 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 10.1 footing 10.4
+MC flat lp8 level 0 fmt 146 long seed 2 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 10.4 footing 10.4
+MC flat lp8 level 0 fmt 148 short seed 2 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 146 long seed 2 | rate 5.07 honest 3.28 library 3.28 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 10.1 footing 10.4
+MC flat wide level 0 fmt 148 short seed 2 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 148 long seed 2 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 0 fmt 178 short seed 2 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 13.0 footing 12.4
+MC flat wide level 0 fmt 148 long seed 2 | rate 6.49 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 0 fmt 178 short seed 2 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.8 footing 12.4
+MC flat lp8 level 0 fmt 178 long seed 2 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss - | q1k 12.4 footing 12.4
+MC flat lp8 level 0 fmt 179 short seed 2 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.9 footing 12.4
+MC flat wide level 0 fmt 179 short seed 2 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.8 footing 12.4
+MC flat wide level 0 fmt 178 long seed 2 | rate 3.25 honest 7.97 library 7.97 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.36 | loss - | q1k 12.2 footing 12.4
+MC flat lp8 level 0 fmt 179 long seed 2 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.5 footing 12.4
+MC flat wide level 0 fmt 179 long seed 2 | rate 3.68 honest 6.72 library 6.72 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.1 footing 12.4
+MC flat lp8 level 0 fmt 180 short seed 2 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 13.0 footing 12.4
+MC flat wide level 0 fmt 180 short seed 2 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.48 | loss - | q1k 12.7 footing 12.4
+MC flat lp8 level 0 fmt 180 long seed 2 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.3 footing 12.4
+MC wall wide level 0 fmt 145 short seed 2 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 145 short seed 2 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 6 payload 9 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:6,WeakerPath:3 | q1k 10.7 footing 10.4
+MC flat wide level 0 fmt 180 long seed 2 | rate 4.17 honest 5.31 library 5.31 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.2 footing 12.4
+MC wall wide level 0 fmt 145 long seed 2 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 145 long seed 2 | rate 4.48 honest 2.66 library 2.66 | sent 15 decoded 4 payload 11 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:9,WeakerPath:2 | q1k 10.1 footing 10.4
+MC wall wide level 0 fmt 146 short seed 2 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 146 short seed 2 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 146 long seed 2 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 0 fmt 147 short seed 2 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 146 long seed 2 | rate 5.07 honest 1.56 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 147 short seed 2 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall wide level 0 fmt 177 short seed 2 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 147 long seed 2 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 177 short seed 2 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.9 footing 12.4
+MC wall wide level 0 fmt 147 long seed 2 | rate 5.74 honest 0.16 library 0.16 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 177 long seed 2 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.3 footing 12.4
+MC wall wide level 0 fmt 177 long seed 2 | rate 2.87 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 178 short seed 2 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 178 short seed 2 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.7 footing 12.4
+MC wall lp8 level 0 fmt 178 long seed 2 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 12.2 footing 12.4
+MC wall wide level 0 fmt 178 long seed 2 | rate 3.25 honest 6.56 library 6.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 179 short seed 2 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 179 short seed 2 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.7 footing 12.4
+MC wall wide level 0 fmt 179 long seed 2 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 180 short seed 2 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 13.1 footing 12.4
+MC wall lp8 level 0 fmt 179 long seed 2 | rate 3.68 honest 5.62 library 5.62 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.1 footing 12.4
+MC wall wide level 0 fmt 180 short seed 2 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall lp8 level 0 fmt 180 long seed 2 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.3 footing 12.4
+MC slope wide level 0 fmt 145 short seed 2 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC wall wide level 0 fmt 180 long seed 2 | rate 4.17 honest 4.38 library 4.38 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 145 short seed 2 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 145 long seed 2 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 145 long seed 2 | rate 4.48 honest 1.41 library 1.56 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 146 short seed 2 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 146 short seed 2 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 146 long seed 2 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 146 long seed 2 | rate 5.07 honest -0.47 library -0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 178 short seed 2 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 178 short seed 2 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.9 footing 12.4
+MC slope wide level 0 fmt 178 long seed 2 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.37 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 178 long seed 2 | rate 3.25 honest 7.50 library 7.50 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.37 | loss - | q1k 12.4 footing 12.4
+MC slope wide level 0 fmt 179 short seed 2 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 179 short seed 2 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss - | q1k 12.8 footing 12.4
+MC slope wide level 0 fmt 179 long seed 2 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 179 long seed 2 | rate 3.68 honest 5.94 library 5.94 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss - | q1k 12.3 footing 12.4
+MC slope lp8 level 0 fmt 180 short seed 2 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 0.49 | loss WeakerPath:1 | q1k 12.9 footing 12.4
+MC slope wide level 0 fmt 180 short seed 2 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.49 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 180 long seed 2 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 15 payload 0 notfound 0 unreadable 0 unsent 0 | air 1.54 | loss - | q1k 12.3 footing 12.4
+MC slope wide level 0 fmt 215 short seed 2 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope wide level 0 fmt 180 long seed 2 | rate 4.17 honest 3.91 library 3.91 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.54 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 215 short seed 2 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 9 payload 6 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:3,WeakerPath:3 | q1k 11.0 footing 10.7
+MC slope wide level 0 fmt 215 long seed 2 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.72 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 215 long seed 2 | rate 4.39 honest 2.34 library 2.34 | sent 15 decoded 14 payload 1 notfound 0 unreadable 0 unsent 0 | air 1.72 | loss WeakerPath:1 | q1k 10.6 footing 10.7
+MC slope wide level 0 fmt 216 short seed 2 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 0.66 | loss - | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 216 short seed 2 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.66 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope lp8 level 0 fmt 216 long seed 2 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.89 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC slope wide level 0 fmt 216 long seed 2 | rate 4.97 honest 0.47 library 0.47 | sent 15 decoded 0 payload 0 notfound 15 unreadable 0 unsent 0 | air 1.89 | loss - | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 18 short seed 2 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 18 short seed 2 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat lp8 level 8 fmt 49 short seed 2 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 11 payload 4 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss HitAtStart:1,TooAmbitious:3 | q1k 15.9 footing 6.9
+MC flat lp8 level 8 fmt 18 long seed 2 | rate 14.07 honest -0.78 library -0.78 | sent 15 decoded 0 payload 15 notfound 0 unreadable 0 unsent 0 | air 1.06 | loss TooAmbitious:15 | q1k NaN footing NaN
+MC flat wide level 8 fmt 49 short seed 2 | rate 10.04 honest 3.12 library 3.12 | sent 15 decoded 12 payload 3 notfound 0 unreadable 0 unsent 0 | air 0.35 | loss HitAtStart:1,TooAmbitious:2 | q1k 15.6 footing 6.9

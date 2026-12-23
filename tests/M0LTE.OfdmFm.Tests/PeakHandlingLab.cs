@@ -672,6 +672,9 @@ internal static class PeakHandlingLab
         var noisy = (float[])audio.Clone();
         if (transmitCurve is not null)
         {
+            // room for the filter's delay and ringing, so the end of the burst is not cut off (M0LTE.OfdmFm#151)
+            Array.Resize(ref noisy, noisy.Length + CurveFilter.Taps - 1);
+
             transmitCurve.Build().Process(noisy);
         }
 

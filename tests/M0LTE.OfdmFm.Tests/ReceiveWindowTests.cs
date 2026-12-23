@@ -111,9 +111,9 @@ public class ReceiveWindowTests
     [InlineData(6 * StandardFormats.Rungs)]
     public void A_high_pass_at_the_receiver_no_longer_caps_a_strong_bursts_quality(int format)
     {
-        // A 400 Hz fourth-order high-pass delays the tones next to it, which pulls the found start 9 to 14 samples late on the openings that reach 3 kHz and 1.5 kHz. Read from the
-        // found start, every tone was capped near 28 dB (3 kHz opening) and 24 dB (1.5 kHz) however strong the burst; read from the window's start the passband follows the signal.
-        // The sims' own link is about 60 dB at 1 kHz. Seeds 1 to 8 are in the pull request (ReceiveWindowBench).
+        // A 400 Hz fourth-order high-pass delays the tones next to it, which pulls the found start 9 samples late on the opening that reaches 3 kHz and 14 late on the one that reaches
+        // 1.5 kHz. Read from the found start, the passband was capped near 28 dB on both however strong the burst (ReceiveWindowBench, single bursts, seeds 1 to 8); read from the window's
+        // start it measures 38 and 39.6 dB here. The sims' own link is about 60 dB at 1 kHz; what is left is the filter's own ringing.
         for (int seed = 1; seed <= 8; seed++)
         {
             (Station.AdaptationCall call, _, _, _, _) = OneBurst(format, 400, seed);
@@ -123,7 +123,7 @@ public class ReceiveWindowTests
         }
     }
 
-    // Measured 23 December 2026 on seeds 1 to 8: see the test's output. Read from the found start the same bursts measure 24 to 29 dB.
+    // Measured 23 December 2026 on seeds 1 to 8: 37.9 to 38.0 dB (format 128) and 39.6 dB (format 192). The floor sits between that and the 28 dB of a read from the found start.
     private const double PassbandFloorDb = 34.0;
 
     [Theory]

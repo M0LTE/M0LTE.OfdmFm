@@ -341,6 +341,133 @@ public class ReceiveWindowBench
         }
     }
 
+    private static double MeanDb(ReadOnlySpan<double> q, int carriers)
+    {
+        double sum = 0;
+        int n = 0;
+        for (int c = 0; c < carriers && c < q.Length; c++)
+        {
+            if (!double.IsNaN(q[c]))
+            {
+                sum += 10 * Math.Log10(Math.Max(q[c], 1e-12));
+                n++;
+            }
+        }
+
+        return n == 0 ? double.NaN : sum / n;
+    }
+
+    /// <summary>
+    /// Seeds 1 to 8: for a window chosen burst by burst instead of a fixed slack. At each candidate (samples before the found start) the opening's mean quality, which a
+    /// receiver could measure before the payload, and the payload's mean quality, which is what the choice is for. Then what each rule would have picked and got: the fixed
+    /// slack, the candidate whose opening reads best, and the fixed slack unless another candidate's opening reads better by a margin.
+    /// </summary>
+    [Fact]
+    public void Choice()
+    {
+        Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
+        int[] candidates = Ints("SM_WINDOW_CANDIDATES", "0,10,20,30");
+        double margin = Doubles("SM_WINDOW_MARGIN", "1.0")[0];
+        (double Level, int[] Formats)[] plan =
+        [
+            (5, [0, 128, 192]), (12, [0, 128, 192]), (20, [20, 152, 192]), (35, [20, 152, 192]), (50, [20, 152, 192]),
+        ];
+        Hostile.Say("CHOICE case | level | format | start error | what | " + string.Join(" | ", candidates.Select(c => $"{c} early")) + " | fixed | best opening | fixed unless better by margin | picks (best opening) | picks (margin)");
+        var receiver = new TrackedReceiver();
+        var q = new double[BurstRenderer.Carriers];
+        int fixedAt = Array.IndexOf(candidates, ReceiveWindow.Slack);
+        foreach (Variant v in Chosen("flat,tx-hp300,rx-hp300,tx-hp400,rx-hp400,tx-wall,rx-wall,rx-lp4k,rx-hp300-lp4k"))
+        {
+            foreach ((double level, int[] formats) in plan)
+            {
+                foreach (int format in formats)
+                {
+                    FormatSpec spec = StandardFormats.Describe(format);
+                    int openingCarriers = HeaderReader.OpeningCarriers(spec.Opening);
+                    var opening = candidates.Select(_ => new List<double>()).ToArray();
+                    var payload = candidates.Select(_ => new List<double>()).ToArray();
+                    var decoded = new int[candidates.Length];
+                    var errors = new List<int>();
+                    var got = new List<double>[3];
+                    var ok = new int[3];
+                    var picks = new int[2][];
+                    picks[0] = new int[candidates.Length];
+                    picks[1] = new int[candidates.Length];
+                    for (int i = 0; i < 3; i++)
+                    {
+                        got[i] = [];
+                    }
+
+                    for (int seed = 1; seed <= 8; seed++)
+                    {
+                        (TestBurst burst, float[] s, int expected) = Make(v, level, format, seed);
+                        if (Nearest(s, spec.Opening, expected) is not { } hit)
+                        {
+                            continue;
+                        }
+
+                        errors.Add(hit.Index - expected);
+                        var bits = new byte[BurstHeaderCodec.HeaderBits];
+                        BurstHeaderCodec.Write(burst.Header, bits);
+                        var o = new double[candidates.Length];
+                        var p = new double[candidates.Length];
+                        for (int i = 0; i < candidates.Length; i++)
+                        {
+                            int from = hit.Index - candidates[i];
+                            o[i] = receiver.MeasureOpening(s, from, burst.Header, bits, q) ? MeanDb(q, openingCarriers) : double.NaN;
+                            SuddenBench.Heard heard = SuddenBench.Receive(receiver, burst, s, from);
+                            p[i] = heard.Decoded ? MeanDb(receiver.Quality, spec.Carriers) : double.NaN;
+                            if (!double.IsNaN(o[i]))
+                            {
+                                opening[i].Add(o[i]);
+                            }
+
+                            if (heard.Decoded)
+                            {
+                                decoded[i]++;
+                                payload[i].Add(p[i]);
+                            }
+                        }
+
+                        int best = 0;
+                        for (int i = 1; i < candidates.Length; i++)
+                        {
+                            if (o[i] > o[best] || double.IsNaN(o[best]))
+                            {
+                                best = i;
+                            }
+                        }
+
+                        int held = fixedAt;
+                        if (!double.IsNaN(o[best]) && (double.IsNaN(o[fixedAt]) || o[best] >= o[fixedAt] + margin))
+                        {
+                            held = best;
+                        }
+
+                        picks[0][best]++;
+                        picks[1][held]++;
+                        int[] chosen = [fixedAt, best, held];
+                        for (int r = 0; r < 3; r++)
+                        {
+                            if (!double.IsNaN(p[chosen[r]]))
+                            {
+                                ok[r]++;
+                                got[r].Add(p[chosen[r]]);
+                            }
+                        }
+                    }
+
+                    string Avg(List<double> x) => x.Count == 0 ? "-" : Hostile.F(x.Average());
+                    string err = errors.Count == 0 ? "-" : $"{errors.Min()}..{errors.Max()}";
+                    string head = $"CHOICE {v.Name} | {Hostile.F(level, "0.#")} | {Label(format)} | {err}";
+                    Hostile.Say($"{head} | opening dB | " + string.Join(" | ", opening.Select(Avg)) + " | | | | |");
+                    Hostile.Say($"{head} | payload dB | " + string.Join(" | ", payload.Select(Avg)) + $" | {Avg(got[0])} | {Avg(got[1])} | {Avg(got[2])} | {string.Join("/", picks[0])} | {string.Join("/", picks[1])}");
+                    Hostile.Say($"{head} | decoded | " + string.Join(" | ", decoded.Select(d => $"{d}/8")) + $" | {ok[0]}/8 | {ok[1]}/8 | {ok[2]}/8 | |");
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Weak signal: many seeded bursts in white noise at each signal to noise ratio (per payload carrier), about the level where half fail. For each, whether the header reads
     /// and whether the payload decodes, from the start the finder gives and from the window's start, on the same capture, so a difference of a few bursts in a thousand shows.

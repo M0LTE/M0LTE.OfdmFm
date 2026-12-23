@@ -4,15 +4,18 @@ namespace M0LTE.OfdmFm;
 /// Where the receiver reads a burst from, given where the burst was found (M0LTE.OfdmFm#152).
 /// </summary>
 /// <remarks>
-/// <para>A finder's start is the delay at which the opening's energy lines up best. Where the path delays some of the band (a
-/// high-pass or a steep edge delays the tones next to it), that is later than the first of the burst to arrive, and a symbol's
-/// 2048-sample transform window taken from a late start runs into the next symbol's prefix: every tone is then capped, whatever
-/// the signal (4 samples late near 28 dB, 16 late near 21 dB). An early start costs nothing while it stays inside the 64-sample
-/// prefix, less what the path's own ringing needs: the training symbols are read through the same windows, so the channel
-/// estimate carries the shift.</para>
-/// <para>So the header and the payload are read from <see cref="Slack"/> samples before the found start. Only the reading moves.
-/// The found start stays the burst's start for everything timed from it: the burst's extent, the key-up lead, the reply turn and
-/// a sounding's steps.</para>
+/// <para>A finder's start is the delay at which the opening's energy lines up best. Where the path delays part of the band, that is
+/// later than the first of the burst to arrive: a high-pass delays the tones next to it and pulls the start 9 to 16 samples late on
+/// the two narrow openings, a low-pass pulls it 5 to 6 late on all three, and a linear-phase filter rings as far ahead of the start
+/// as behind it. A symbol's 2048-sample transform window taken from a late start runs into the next symbol's prefix, and every tone
+/// is then capped whatever the signal: 4 samples late near 28 dB, 16 late near 21 dB.</para>
+/// <para>An early start costs nothing on a flat path while it stays inside the 64-sample prefix, because the training symbols are
+/// read through the same windows and the channel estimate carries the shift. On a path that rings it costs a little: each sample
+/// earlier lets in a sample more of the previous symbol's tail. The late side is a cliff and the early side a gentle slope (about a
+/// decibel in the passband for 10 samples, above 35 dB of signal), so the header and the payload are read from <see cref="Slack"/>
+/// samples before the found start: the latest start measured, 16, and 4 in hand.</para>
+/// <para>Only the reading moves. The found start stays the burst's start for everything timed from it: the burst's extent, the
+/// key-up lead, the reply turn and a sounding's steps.</para>
 /// </remarks>
 public static class ReceiveWindow
 {

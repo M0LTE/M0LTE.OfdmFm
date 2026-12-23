@@ -253,6 +253,68 @@ public class RulesOnOldFormatsTests
         StandardFormats.MarginDb(format, below).Should().BeGreaterThanOrEqualTo(nb.Margin);
     }
 
+    // Nothing in the next three tests is a format number, on purpose: they are to hold, or fail, whatever the numbers mean.
+    [Fact]
+    public void A_Learned_Band_Names_A_Format_With_That_Top_And_Its_Opening()
+    {
+        for (int band = 0; band < LinkAdaptation.BandTops.Length; band++)
+        {
+            double top = LinkAdaptation.BandTops[band];
+            FormatSpec spec = StandardFormats.Describe(LinkAdaptation.SlowestInBand(band));
+            spec.TopHz.Should().Be(top, "band {0}", band);
+            spec.Rung.Should().Be(0, "band {0}: its slowest", band);
+            FormatOpening expected = top > 3000 ? FormatOpening.Full : top > 1500 ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
+            LinkAdaptation.OpeningOfBand(band).Should().Be(expected, "band {0}", band);
+        }
+
+        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.Full)].Should().Be(8000);
+        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.UpTo3000Hz)].Should().Be(3000);
+        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.UpTo1500Hz)].Should().Be(1500);
+    }
+
+    [Theory]
+    [InlineData(3000.0)]
+    [InlineData(2000.0)]
+    [InlineData(1500.0)]
+    [InlineData(1000.0)]
+    public void Across_A_Learned_Wall_No_Wider_Opening_Is_Recommended_Even_When_It_Is_All_The_Sender_Has_Left(double learnedHz)
+    {
+        // The sender may use no band that opens as the learned one does, which leaves the wider ones, and the path under the wall is good enough for their slow formats. A wider opening does not get
+        // through the wall, so the answer is still a format that opens no wider.
+        FormatOpening learned = learnedHz > 1500 ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
+        Span<byte> packed = stackalloc byte[TransmitLimits.BandBytes];
+        for (int band = 0; band < LinkAdaptation.BandTops.Length; band++)
+        {
+            bool opensAsLearned = LinkAdaptation.OpeningOfBand(band) == learned;
+            packed[band / 2] |= (byte)((opensAsLearned ? TransmitLimits.NotUsed : TransmitLimits.Highest) << (band % 2 == 0 ? 4 : 0));
+        }
+
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        View(station).BandTop = Array.IndexOf(LinkAdaptation.BandTops, learnedHz);
+        station.HeardTransmitLimits(Sender, TransmitLimits.FromBytes(packed), 1.5);
+        int f = StandardFormats.FirstContact;
+        for (int i = 0; i < 4; i++)
+        {
+            double t = 2.0 + i;
+            station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
+            station.HeardData(Sender, 1, f, true, Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN), t, LinkAdaptation.Footing(f));
+        }
+
+        ((int)StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening).Should().BeGreaterThanOrEqualTo((int)learned, "learned {0} Hz", learnedHz);
+    }
+
+    [Fact]
+    public void The_Last_Query_Opens_One_Step_Narrower_Than_Any_Format_It_Is_Asked_From()
+    {
+        var station = new LinkAdaptation(1);
+        for (int format = 0; format < 256; format++)
+        {
+            FormatOpening opens = StandardFormats.Describe(format).Opening;
+            FormatOpening expected = opens == FormatOpening.Full ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
+            StandardFormats.Describe(station.QueryFormat(format, Station.QueryAttemptsMax)).Opening.Should().Be(expected, "format {0}", format);
+        }
+    }
+
     // ---- an opening that goes unanswered is given up for a narrower one ----
 
     /// <summary>A neighbour known only from a first-contact burst on a strong path, told the full-band format the estimate supports.</summary>

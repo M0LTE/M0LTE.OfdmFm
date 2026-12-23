@@ -151,6 +151,25 @@ internal sealed class ProbeMeasurer
         }
     }
 
+    /// <summary>
+    /// The fewest tones that must be detected for a probe to count as found. Noise alone detects about seven of the 333 (2%), in clumps; a probe in the right place
+    /// on a path that carries anything detects many more. Under this the capture does not hold this table where the caller said, or holds too little of it to use.
+    /// </summary>
+    public const int FewestDetected = 20;
+
+    /// <summary>How the last measurement ended.</summary>
+    internal ProbeOutcome Outcome { get; private set; }
+
+    /// <summary>Tones detected in the last measurement.</summary>
+    internal int Detected { get; private set; }
+
+    /// <summary>
+    /// The clock offset the last measurement found across the probe's own symbols, in parts in a million: positive when the symbols came early (the receiver's clock
+    /// the faster). It is good to a few tens of ppm on a strong probe and held towards zero on a weak one. The offset over the whole burst, which the design's rule
+    /// for discarding a probe uses (beyond 300 ppm), is the payload tracker's: the slope of the delay it ended on (TrackedReceiver's curve and delays) over the burst's length.
+    /// </summary>
+    internal double ClockOffsetPpm { get; private set; }
+
     /// <summary>The delay found for each symbol of the last measurement against the mean of them, seconds: what the resampling took out plus what was turned out after it.</summary>
     internal ReadOnlySpan<double> Delays => _tau;
 
@@ -164,7 +183,10 @@ internal sealed class ProbeMeasurer
     /// Measures a probe of <paramref name="symbols"/> symbols whose first sample (its prefix's) is <paramref name="start"/>.
     /// <paramref name="quality"/> takes 333 values: the signal to noise ratio (a power ratio) a tone of a full-band burst at full drive
     /// would have, or 0 for a tone not detected. <paramref name="bound"/> takes, for each tone, the most its quality could be and still
-    /// go undetected: what an undetected tone is worth as an upper bound. False, with nothing written, when the capture does not hold the probe.
+    /// go undetected: what an undetected tone is worth as an upper bound. False when the probe was not measured: either the capture does not hold
+    /// the samples (nothing is written), or fewer than <see cref="FewestDetected"/> tones were detected, which is what the wrong place, or no probe, or a path that
+    /// carries next to nothing gives (every quality is then 0 and the bounds stand). <see cref="Outcome"/> says which. A probe not measured tells the caller nothing
+    /// about the path: it is not a measurement of a dead one.
     /// </summary>
     internal bool Measure(ReadOnlySpan<float> capture, int start, int symbols, Span<double> quality, Span<double> bound)
     {
@@ -180,6 +202,8 @@ internal sealed class ProbeMeasurer
 
         if (start < WindowSlack || capture.Length - start < symbols * SymbolSamples)
         {
+            Outcome = ProbeOutcome.NotInCapture;
+            Detected = 0;
             return false;
         }
 
@@ -285,15 +309,28 @@ internal sealed class ProbeMeasurer
             _noise[c] = Math.Max(sum / (hi - lo), VarianceFloor);
         }
 
+        int detected = 0;
         for (int c = 0; c < Carriers; c++)
         {
             double power = (_sRe[c] * _sRe[c]) + (_sIm[c] * _sIm[c]);
             double own = _gain[c] * _noise[c] / symbols;
             _ratio[c] = power / own;
             bound[c] = (_limitRatio - 1) * _gain[c] / symbols / FootingRatio;
-            quality[c] = _ratio[c] >= _limitRatio ? (power - own) / _noise[c] / FootingRatio : 0;
+            bool found = _ratio[c] >= _limitRatio;
+            quality[c] = found ? (power - own) / _noise[c] / FootingRatio : 0;
+            detected += found ? 1 : 0;
         }
 
+        Detected = detected;
+        ClockOffsetPpm = -(_tau[symbols - 1] - _tau[0]) / (symbols - 1) / symbolSeconds * 1e6;
+        if (detected < FewestDetected)
+        {
+            quality.Slice(0, Carriers).Clear();
+            Outcome = ProbeOutcome.NothingFound;
+            return false;
+        }
+
+        Outcome = ProbeOutcome.Measured;
         return true;
     }
 
@@ -506,3 +543,16 @@ internal sealed class ProbeMeasurer
 /// <param name="LinePrior">How far from the straight line a symbol is expected to be or less, seconds.</param>
 /// <param name="Passes">How many times the capture may be resampled.</param>
 internal sealed record ProbeTuning(short[]? Table = null, double LevelDb = ProbeRenderer.LevelDb, double CoherenceFloor = ProbeMeasurer.DefaultCoherenceFloor, double OffsetPrior = ProbeMeasurer.DefaultOffsetPrior, double LinePrior = ProbeMeasurer.DefaultLinePrior, int Passes = ProbeMeasurer.DefaultPasses);
+
+/// <summary>How a probe's measurement ended.</summary>
+internal enum ProbeOutcome
+{
+    /// <summary>Measured: the figures are the path's.</summary>
+    Measured,
+
+    /// <summary>Too few tones of the table were found where the probe was said to be: no probe there, the wrong place, or a path carrying next to nothing. Not a measurement.</summary>
+    NothingFound,
+
+    /// <summary>The capture does not hold the samples.</summary>
+    NotInCapture,
+}

@@ -9,11 +9,12 @@ public class ProbeRendererTests
     private const int Sym = BurstRenderer.SymbolSamples;
 
     [Fact]
-    public void A_Full_Band_Probe_Has_The_Level_Of_A_Full_Band_Symbol_Three_Decibels_Over_Full_Drive()
+    public void A_Full_Band_Probe_Has_The_Level_Of_A_Full_Band_Symbol_At_Full_Drive()
     {
         var samples = new float[ProbeRenderer.Samples(6)];
         ProbeRenderer.Render(6, 333, samples).Should().Be(6 * Sym);
-        double want = BurstRenderer.RmsFull * Math.Pow(10, 3.0 / 20);
+        ProbeRenderer.LevelDb.Should().Be(0.0);
+        double want = BurstRenderer.RmsFull;
         for (int s = 0; s < 6; s++)
         {
             Rms(samples.AsSpan((s * Sym) + 64, 2048)).Should().BeApproximately(want, want * 1e-6);
@@ -47,7 +48,7 @@ public class ProbeRendererTests
     [Fact]
     public void A_Full_Band_Payload_At_Its_Drive_Has_The_Level_The_Footing_Assumes()
     {
-        // The footing the receiver's arithmetic assumes: a full-band data burst's payload symbols sit at the format's drive over full drive, the probe at 3 dB over it.
+        // The footing the receiver's arithmetic assumes: a full-band data burst's payload symbols sit at the format's drive over full drive, the probe at full drive.
         // Format 31 is the full band at full drive (0 dB), which the peak limit hardly touches; a format driven 6 dB over is clipped and sits about 0.3 dB under its nominal level.
         int format = 31;
         FormatSpec spec = StandardFormats.Describe(format);

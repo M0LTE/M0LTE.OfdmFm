@@ -156,45 +156,86 @@ public class ProbeMeasurerTests
     }
 
     [Fact]
-    public void Noise_Alone_Is_Almost_Never_Detected()
+    public void Noise_Alone_Is_Not_A_Measurement()
     {
         int detected = 0;
         var m = new ProbeMeasurer();
         var q = new double[333];
         var b = new double[333];
-        for (int seed = 1; seed <= 8; seed++)
+        for (int seed = 1; seed <= 16; seed++)
         {
             var s = new float[(6 * BurstRenderer.SymbolSamples) + 9600];
             float[] heard = Flat.Heard(s, 0.0, seed);
-            m.Measure(heard, 4800, 4, q, b).Should().BeTrue();
-            detected += q.Count(v => v > 0);
+            m.Measure(heard, 4800, 6, q, b).Should().BeFalse();
+            m.Outcome.Should().Be(ProbeOutcome.NothingFound);
+            q.Should().OnlyContain(v => v == 0);
+            detected += m.Detected;
         }
 
-        Hostile.Say($"PROBE-MEASURE noise alone, seeds 1 to 8: {detected} of {8 * 333} tones detected");
-        detected.Should().BeLessThan(8 * 333 / 20);
+        Hostile.Say($"PROBE-MEASURE noise alone, seeds 1 to 16: {detected} of {16 * 333} tones detected");
+        detected.Should().BeLessThan(16 * 333 / 20);
     }
 
     [Fact]
-    public void Empty_Upper_Tones_Do_Not_Steer_The_Delay_And_Cost_The_Low_Tones()
+    public void Something_Else_Where_The_Probe_Should_Be_Is_Not_A_Measurement()
     {
-        // A sloping path at a middling level: the probe reaches the receiver on the low tones only, which hardly turn with delay, and two hundred tones above them are noise.
-        // A delay search that gave every tone the same say put the symbols tens of millionths of a second apart here and read the low tones up to 4 dB low.
-        var slope = new ProbeChannel("slope", receiverLowPass: true);
-        double[] truth = slope.Truth(8.0);
-        double worst = 0;
-        double widest = 0;
+        // A tracker that ended in the wrong place hands the measurer a stretch of payload, or the probe half a symbol out: strong signal, none of it the table's.
+        var m = new ProbeMeasurer();
+        var q = new double[333];
+        var b = new double[333];
         for (int seed = 1; seed <= 8; seed++)
         {
-            (double[] q, _, ProbeMeasurer m) = Measure(slope, 6, 333, 50, 8.0, seed);
-            (double low, int detected) = Against(q, truth, 0, 34);
-            detected.Should().Be(34);
-            worst = Math.Max(worst, Math.Abs(low));
-            widest = Math.Max(widest, Math.Abs(m.Delays[5] - m.Delays[0]));
+            TestBurst burst = SuddenBench.Burst(20, 2, 900_000 + seed, 16, 16);
+            (float[] clean, int burstStart, int probeStart) = Flat.Clean(burst, 6, 333, 0);
+            float[] heard = Flat.Heard(clean, 30.0, seed);
+            m.Measure(heard, burstStart + (4 * BurstRenderer.SymbolSamples), 6, q, b).Should().BeFalse("a payload is not the probe");
+            m.Outcome.Should().Be(ProbeOutcome.NothingFound);
+            m.Measure(heard, probeStart - (BurstRenderer.SymbolSamples / 2), 6, q, b).Should().BeFalse("half a symbol out is not the probe");
+            m.Measure(heard, probeStart, 6, q, b).Should().BeTrue();
+            m.Outcome.Should().Be(ProbeOutcome.Measured);
+            m.Detected.Should().Be(333);
+        }
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(-70)]
+    [InlineData(12)]
+    public void A_Misplaced_Narrow_Probe_Does_Not_Read_Tones_The_Sender_Never_Sent(int error)
+    {
+        // The dangerous direction: a window in the wrong place must not make tones appear that the sender did not send. What the sent tones spill past the sender's
+        // last tone when a window takes in the next symbol does not follow the table, so it reads as noise. (The smoothing does carry the sender's last tones up to
+        // five tones past its edge, in the right place or the wrong one: those are left out here, and an integrator should not take them for sent.)
+        int spilt = 0;
+        var q = new double[333];
+        var b = new double[333];
+        var m = new ProbeMeasurer();
+        foreach (double ppm in new[] { 0.0, 200.0 })
+        {
+            for (int seed = 1; seed <= 8; seed++)
+            {
+                (float[] clean, int _, int start) = Flat.Clean(null, 6, 56, ppm);
+                m.Measure(Flat.Heard(clean, 20.0, seed), start + error, 6, q, b);
+                spilt += q.Skip(56 + ProbeMeasurer.SmoothHalf + 1).Count(v => v > 0);
+            }
         }
 
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE slope, level 8, 6 symbols: 0.2 to 1 kHz reads within {worst:F2} dB of the truth on seeds 1 to 8; first to last symbol at most {widest * 1e6:F1} millionths of a second apart"));
-        worst.Should().BeLessThan(0.7);
-        widest.Should().BeLessThan(25e-6);
+        Hostile.Say($"PROBE-MEASURE 56 tones, start {error} samples out, 0 and 200 ppm, seeds 1 to 8: {spilt} of {16 * 271} unsent tones detected");
+        spilt.Should().BeLessThan(16 * 271 / 20);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(-200)]
+    [InlineData(400)]
+    public void The_Clock_Offset_It_Found_Is_Reported(double ppm)
+    {
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (double[] _, _, ProbeMeasurer m) = Measure(Flat, 6, 333, ppm, 20.0, seed);
+            m.ClockOffsetPpm.Should().BeApproximately(ppm, 30);
+        }
     }
 
     // The mean error over a stretch of tones, over seeds 1 to 8, and the fewest tones of the stretch any seed detected.
@@ -335,7 +376,11 @@ public class ProbeMeasurerTests
         var s = new float[(4 * BurstRenderer.SymbolSamples) + 100];
         m.Measure(s, 101, 4, q, b).Should().BeFalse();
         m.Measure(s, 8, 4, q, b).Should().BeFalse();
-        m.Measure(s, 100, 4, q, b).Should().BeTrue();
+        // The samples are there (silence, so nothing is found in them).
+        m.Measure(s, 100, 4, q, b).Should().BeFalse();
+        m.Outcome.Should().Be(ProbeOutcome.NothingFound);
+        m.Measure(s, 101, 4, q, b);
+        m.Outcome.Should().Be(ProbeOutcome.NotInCapture);
         ((Action)(() => m.Measure(s, 100, 1, q, b))).Should().Throw<ArgumentOutOfRangeException>();
         ((Action)(() => m.Measure(s, 100, 7, q, b))).Should().Throw<ArgumentOutOfRangeException>();
         ((Action)(() => m.Measure(s, 100, 4, new double[10], b))).Should().Throw<ArgumentException>();

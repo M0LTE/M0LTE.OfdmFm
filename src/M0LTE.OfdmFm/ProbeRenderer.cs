@@ -1,25 +1,27 @@
 namespace M0LTE.OfdmFm;
 
 /// <summary>
-/// Renders a probe (M0LTE.OfdmFm#158, part 2): P symbols of <see cref="ProbeSymbols"/> on the sender's first so many tones,
+/// Renders a probe (M0LTE.OfdmFm#158, part 2): the six symbols of <see cref="ProbeSymbols"/> on the sender's first so many tones,
 /// each an inverse transform behind its last 64 samples, as every other symbol is.
 /// </summary>
 /// <remarks>
 /// The level is fixed and does not follow the burst it is sent after: each tone has the power a tone of a full-band symbol has
-/// at <see cref="LevelDb"/> over full drive, whatever the number of tones. So a probe on fewer tones has less power in all, and
-/// its peak, which the sweep sets, stays where the full band's is. Nothing here limits or clips: the tests prove the peak is
-/// under <see cref="BurstRenderer.PeakLimit"/> for every width, and a table that broke that would fail them.
+/// at full drive, whatever the number of tones. So a probe on fewer tones has less power in all. Nothing here limits or clips:
+/// the tests prove the peak is well under <see cref="BurstRenderer.PeakLimit"/> for every width, and a table that broke that would fail them.
 /// </remarks>
 internal static class ProbeRenderer
 {
     /// <summary>
-    /// The symbols in a probe. Settled by measurement from 2, 4 and 6 (the probe bench in the tests): six gave the steadiest figures and edges, and the longer probe is
-    /// also the narrower on the air over short windows. Nothing in the station sends a probe yet.
+    /// The symbols in a probe. Settled by measurement from 2, 4 and 6 (the probe bench in the tests): six gave the steadiest figures and edges.
+    /// Nothing in the station sends a probe yet.
     /// </summary>
     public const int Symbols = 6;
 
-    /// <summary>The probe's level: decibels over full drive that a full-band probe has.</summary>
-    public const double LevelDb = 3.0;
+    /// <summary>
+    /// The probe's level: decibels over full drive that a full-band probe has. Full drive: 3 dB hotter read weak paths a little better, but made the probe
+    /// wider on the air than the first-contact burst it follows.
+    /// </summary>
+    public const double LevelDb = 0.0;
 
     /// <summary>
     /// The size of each tone's bin before the inverse transform. A symbol of 333 such tones has a root mean square of the full-drive

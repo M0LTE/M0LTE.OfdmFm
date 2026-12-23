@@ -5,128 +5,99 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// A search, not a test (M0LTE.OfdmFm#158, part 2): sweep constants and sets of six cyclic shifts for the probe's table, each scored by the occupied bandwidth of its
-/// widest window of one or two symbols' length at any alignment (the cap lab's measure, at 5.85 and 3 kHz of deviation), given a correlation with every opening's training under 0.16 at any alignment and width. Set SM_PROBE_TABLE=1; SM_PROBE_TABLE_TRIES sets how many shift sets are tried for each constant.
-/// The chosen constant and shifts are the ones in <see cref="ProbeSymbols"/>.
+/// A search, not a test (M0LTE.OfdmFm#158, part 2): the rows of the probe's table. First, every starting value from 1 to SM_PROBE_TABLE_SEEDS (200,000) is scored by its
+/// row's worst crest factor over the sixteen widths a sender may probe, and the best sixteen kept. Then sets of six of those, in some order, are scored by the occupied
+/// bandwidth of their widest window of one symbol's length at any alignment (the cap lab's measure, at 5.85 and 3 kHz of deviation, at 333, 120, 56 and 34 tones alike),
+/// given a correlation with every opening's training under 0.17 at any alignment and width. Set SM_PROBE_TABLE=1. The chosen values are in <see cref="ProbeSymbols"/>.
 /// </summary>
 public class ProbeTableLab
 {
+    private static readonly int[] Judged = [333, 120, 56, 34];
+
     [Fact]
     public void Search()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_PROBE_TABLE") != "1", "set SM_PROBE_TABLE=1");
-        int tries = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_TABLE_TRIES"), out int t) ? t : 40;
-        int[] constants = (Environment.GetEnvironmentVariable("SM_PROBE_TABLE_CONSTANTS") ?? "48,52,56,60,62,64,66,68,72,80,96,128").Split(',').Select(int.Parse).ToArray();
-        var jobs = new List<(int Constant, int[] Shifts)>();
-        var rng = new Random(158);
-        foreach (int a in constants)
+        int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_TABLE_SEEDS"), out int n) ? n : 200_000;
+        int sets = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_TABLE_SETS"), out int m) ? m : 300;
+        var rows = new ConcurrentBag<(double Crest, uint Seed)>();
+        double bar = double.PositiveInfinity;
+        Parallel.For(1, seeds + 1, new ParallelOptions { MaxDegreeOfParallelism = 4 }, () => new short[ProbeSymbols.Rows * ProbeSymbols.Carriers], (i, _, table) =>
         {
-            for (int i = 0; i < tries; i++)
+            ProbeSymbols.Generate((uint)i, table.AsSpan(0, ProbeSymbols.Carriers));
+            double worst = 0;
+            foreach (int width in ProbeKit.Widths)
             {
-                jobs.Add((a, Shifts(rng)));
+                worst = Math.Max(worst, ProbeKit.Crest(table, 1, width).CrestDb);
+                if (worst > bar)
+                {
+                    return table;
+                }
             }
+
+            rows.Add((worst, (uint)i));
+            if (rows.Count > 64)
+            {
+                bar = rows.OrderBy(r => r.Crest).ElementAt(15).Crest;
+            }
+
+            return table;
+        }, _ => { });
+
+        (double Crest, uint Seed)[] best = rows.OrderBy(r => r.Crest).ThenBy(r => r.Seed).Take(16).ToArray();
+        foreach ((double crest, uint seed) in best)
+        {
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"ROW start {seed} | worst crest over the sixteen widths {crest:F2} dB"));
+        }
+
+        var rng = new Random(158);
+        var jobs = new List<uint[]>();
+        for (int i = 0; i < sets; i++)
+        {
+            jobs.Add(best.OrderBy(_ => rng.Next()).Take(6).Select(b => b.Seed).ToArray());
         }
 
         var lines = new ConcurrentBag<(double Score, string Line)>();
         var spread = new ConcurrentBag<(double High, double Low, double Correlation)>();
-        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, set =>
         {
-            short[] table = ProbeKit.Table(job.Constant, job.Shifts);
-            double worst = 0;
-            string where = "";
+            short[] table = ProbeKit.Table(set);
+            double correlation = 0;
             foreach (FormatOpening opening in ProbeKit.Openings)
             {
                 foreach (int width in ProbeKit.Widths)
                 {
-                    double peak = ProbeKit.FinderPeak(table, 6, width, opening);
-                    if (peak > worst)
-                    {
-                        worst = peak;
-                        where = $"{opening}/{width}";
-                    }
+                    correlation = Math.Max(correlation, ProbeKit.FinderPeak(table, 6, width, opening));
                 }
             }
 
-            double largest = 0;
-            double crestFull = ProbeKit.Crest(table, 6, 333).CrestDb;
-            foreach (int width in ProbeKit.Widths)
+            double high = 0;
+            double low = 0;
+            string cells = "";
+            foreach (int width in Judged)
             {
-                largest = Math.Max(largest, ProbeKit.Crest(table, 6, width).Peak);
+                double one = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 5850, 64);
+                double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 3000, 64);
+                high += one;
+                low += oneLow;
+                cells += string.Create(CultureInfo.InvariantCulture, $" {width}: {one:F2}, {oneLow:F2};");
             }
 
-            double like = 0;
-            foreach (int width in ProbeKit.Widths)
-            {
-                like = Math.Max(like, ProbeKit.NeighbourLikeness(table, 6, width, 64));
-            }
-
-            double whole = 0;
-            foreach (int width in ProbeKit.Widths)
-            {
-                whole = Math.Max(whole, ProbeKit.SymbolLikeness(table, 6, width));
-            }
-
-            // Occupied bandwidth over windows of one symbol's length and of two at any alignment (one every 64 samples), full width, at 5.85 and at 3 kHz of peak deviation: the short windows are where a probe is widest.
-            double one = ProbeKit.WorstOccupiedKhz(table, 6, 333, 1, 5850, 64);
-            double two = ProbeKit.WorstOccupiedKhz(table, 6, 333, 2, 5850, 64);
-            double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, 333, 1, 3000, 64);
-            double twoLow = ProbeKit.WorstOccupiedKhz(table, 6, 333, 2, 3000, 64);
-            double firstTwo = PeakHandlingLab.FmOccupiedKhz(ProbeKit.Body(table, 6, 333), 5850, 0, 2 * BurstRenderer.SymbolSamples);
-            double firstTwoLow = PeakHandlingLab.FmOccupiedKhz(ProbeKit.Body(table, 6, 333), 3000, 0, 2 * BurstRenderer.SymbolSamples);
-            string line = string.Create(CultureInfo.InvariantCulture, $"TABLE a {job.Constant} shifts {string.Join(",", job.Shifts)} | correlation {worst:F3} at {where} | full crest {crestFull:F2} dB | largest sample {largest:F3} | neighbours alike {like:F2} | symbols alike {whole:F2} | occupied kHz, widest window of one symbol's length, of two, any alignment, at 5.85 kHz: {one:F2}, {two:F2}; at 3 kHz: {oneLow:F2}, {twoLow:F2}; first two symbols: {firstTwo:F2}, {firstTwoLow:F2}");
-
-            // The score: the widest short window at each deviation, added; a table whose correlation is over 0.16, or whose neighbours are alike past 0.7, is put last.
-            double score = Math.Max(one, two) + Math.Max(oneLow, twoLow) + (worst > 0.16 || like > 0.7 ? 100 : 0);
-            lines.Add((score, line));
-            spread.Add((Math.Max(one, two), Math.Max(oneLow, twoLow), worst));
+            double alike = ProbeKit.Widths.Max(w => ProbeKit.SymbolLikeness(table, 6, w));
+            double peak = ProbeKit.Widths.Max(w => ProbeKit.Crest(table, 6, w).Peak);
+            string line = string.Create(CultureInfo.InvariantCulture, $"TABLE starts {string.Join(",", set)} | correlation {correlation:F3} | largest sample {peak:F3} | symbols alike {alike:F2} | widest one-symbol window, kHz at 5.85 and 3 kHz of deviation, by tones:{cells}");
+            lines.Add((high + low + (correlation > 0.17 ? 1000 : 0), line));
+            spread.Add((high, low, correlation));
         });
 
-        foreach ((double _, string line) in lines.OrderBy(l => l.Score).Take(12))
+        foreach ((double _, string line) in lines.OrderBy(l => l.Score).Take(10))
         {
             Hostile.Say(line);
         }
 
-        double[] high = spread.Select(x => x.High).Order().ToArray();
-        double[] low = spread.Select(x => x.Low).Order().ToArray();
-        double[] corr = spread.Select(x => x.Correlation).Order().ToArray();
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"SPREAD over {high.Length} tables: widest window of one or two symbols' length at any alignment at 5.85 kHz, least {high[0]:F2} median {high[high.Length / 2]:F2} most {high[^1]:F2} kHz; at 3 kHz, least {low[0]:F2} median {low[low.Length / 2]:F2} most {low[^1]:F2} kHz; correlation least {corr[0]:F3} median {corr[corr.Length / 2]:F3} most {corr[^1]:F3}"));
-        foreach (int a in constants)
-        {
-            var mine = lines.Where(l => l.Line.StartsWith($"TABLE a {a} ", StringComparison.Ordinal)).OrderBy(l => l.Score).ToArray();
-            Hostile.Say($"BEST-OF a {a}: {mine[0].Line}");
-        }
-    }
-
-    // Six shifts, multiples of 8 samples, no two closer than 128 samples round the symbol.
-    private static int[] Shifts(Random rng)
-    {
-        while (true)
-        {
-            var d = new int[6];
-            for (int i = 0; i < 6; i++)
-            {
-                d[i] = 8 * rng.Next(0, 256);
-            }
-
-            bool ok = true;
-            for (int i = 0; i < 6 && ok; i++)
-            {
-                for (int j = i + 1; j < 6; j++)
-                {
-                    int gap = Math.Abs(d[i] - d[j]);
-                    gap = Math.Min(gap, 2048 - gap);
-                    if (gap < 128)
-                    {
-                        ok = false;
-                        break;
-                    }
-                }
-            }
-
-            if (ok)
-            {
-                return d;
-            }
-        }
+        double[] h = spread.Select(x => x.High).Order().ToArray();
+        double[] l = spread.Select(x => x.Low).Order().ToArray();
+        double[] c = spread.Select(x => x.Correlation).Order().ToArray();
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"SPREAD over {h.Length} tables: the four widths' widest one-symbol windows added, at 5.85 kHz least {h[0]:F2} median {h[h.Length / 2]:F2} most {h[^1]:F2} kHz; at 3 kHz least {l[0]:F2} median {l[l.Length / 2]:F2} most {l[^1]:F2} kHz; correlation least {c[0]:F3} median {c[c.Length / 2]:F3} most {c[^1]:F3}"));
     }
 }

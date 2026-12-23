@@ -14,15 +14,32 @@ internal static class ProbeKit
 
     public static readonly FormatOpening[] Openings = [FormatOpening.Full, FormatOpening.UpTo3000Hz, FormatOpening.UpTo1500Hz];
 
-    /// <summary>A table by the rule: six rows for a sweep constant and six shifts.</summary>
-    public static short[] Table(int phaseConstant, ReadOnlySpan<int> shifts)
+    /// <summary>A table by the rule: six rows from six starting values.</summary>
+    public static short[] Table(ReadOnlySpan<uint> seeds)
     {
+        var t = new short[ProbeSymbols.Rows * ProbeSymbols.Carriers];
+        for (int s = 0; s < ProbeSymbols.Rows; s++)
+        {
+            ProbeSymbols.Generate(seeds[s], t.AsSpan(s * ProbeSymbols.Carriers, ProbeSymbols.Carriers));
+        }
+
+        return t;
+    }
+
+    /// <summary>
+    /// The sweep that was built and measured first, for comparison: constant amplitude, a quadratic phase across the tones (constant 62/64) and a cyclic shift a symbol.
+    /// Row s, tone c: phase in turns = 62 c c / (2 * 333 * 64) - (9 + c) d(s) / 2048, to the nearest 4096th.
+    /// </summary>
+    public static short[] SweepTable()
+    {
+        int[] shifts = [184, 1328, 544, 1872, 960, 712];
         var t = new short[ProbeSymbols.Rows * ProbeSymbols.Carriers];
         for (int s = 0; s < ProbeSymbols.Rows; s++)
         {
             for (int c = 0; c < ProbeSymbols.Carriers; c++)
             {
-                t[(s * ProbeSymbols.Carriers) + c] = (short)ProbeSymbols.Generate(phaseConstant, shifts[s], c);
+                double turns = (62.0 * c * c / (2.0 * 333 * 64)) - ((9.0 + c) * shifts[s] / 2048);
+                t[(s * ProbeSymbols.Carriers) + c] = (short)((int)Math.Round((turns - Math.Floor(turns)) * 4096) & 4095);
             }
         }
 
@@ -228,23 +245,10 @@ internal static class ProbeKit
             new(ProbeMeasurer.SmoothHalf, detectionLimitDb, new ProbeTuning(Table: Table, LevelDb: LevelDb));
     }
 
-    /// <summary>The probe as built (the sweep, 3 dB over full drive), the same at full drive, and the reviewer's rows of random phases (four values, as training; seed 158) at full drive.</summary>
+    /// <summary>The probe as built (random phases at full drive), and the sweep measured before it at 3 dB over full drive.</summary>
     public static readonly Lazy<Kind[]> Kinds = new(() =>
     [
-        new Kind("sweep+3", Frozen(), 3),
-        new Kind("sweep+0", Frozen(), 0),
-        new Kind("random+0", RandomTable(158), 0),
+        new Kind("built", Frozen(), ProbeRenderer.LevelDb),
+        new Kind("sweep+3", SweepTable(), 3),
     ]);
-
-    private static short[] RandomTable(int seed)
-    {
-        var rng = new Random(seed);
-        var t = new short[ProbeSymbols.Rows * ProbeSymbols.Carriers];
-        for (int i = 0; i < t.Length; i++)
-        {
-            t[i] = (short)(512 + (1024 * rng.Next(4)));
-        }
-
-        return t;
-    }
 }

@@ -14,7 +14,7 @@ public class ProbeBench
     private static readonly double[] Levels = [-12, -8, 0, 8, 20];
     private static readonly int[] Lengths = [2, 4, 6];
     private static readonly int[] Halves = [3, 5, 8];
-    private static readonly double[] Offsets = [0, 50, 100, 950];
+    private static readonly double[] Offsets = [0, 50, 100, 200];
     private static readonly int[] TopBins = ProbeFormats.TopBins;
     private static readonly int[] LowBins = ProbeFormats.LowBins;
 
@@ -35,7 +35,7 @@ public class ProbeBench
         string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? string.Join(",", ProbeChannel.Paths)).Split(',');
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_SEEDS"), out int n) ? n : 32;
         int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_THREADS"), out int th) ? th : 4;
-        string[] kinds = (Environment.GetEnvironmentVariable("SM_PROBE_KINDS") ?? "sweep+3,sweep+0,random+0").Split(',');
+        string[] kinds = (Environment.GetEnvironmentVariable("SM_PROBE_KINDS") ?? "built").Split(',');
         var jobs = new List<(string Path, bool LowPass)>();
         foreach (string p in paths)
         {
@@ -43,7 +43,7 @@ public class ProbeBench
             jobs.Add((p, false));
         }
 
-        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off");
+        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded, and m if the probe was measured or n if nothing was found | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off");
         Hostile.Say("DECODE case | level | format | share of 16 bursts decoded | is the true response's pick");
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
         {
@@ -60,7 +60,7 @@ public class ProbeBench
             foreach (ProbeKit.Kind kind in ProbeKit.Kinds.Value.Where(k => kinds.Contains(k.Name)))
             {
                 ProbeMeasurer measurer = kind.Measurer();
-                bool built = kind.Name == "sweep+3";
+                bool built = kind.Name == "built";
                 foreach (int width in built ? new[] { 333, 56 } : [333])
                 {
                     foreach (double ppm in built ? Offsets : [50.0])
@@ -98,7 +98,7 @@ public class ProbeBench
                                 int at = found ?? burstStart;
                                 bool decoded = SuddenBench.Receive(receiver, burst, heard, at - ProbeMeasurer.WindowSlack).Decoded;
                                 int start = ProbeChannel.TrackedStart(receiver, at, burstSymbols);
-                                measurer.Measure(heard, start, 6, q, bound);
+                                bool measured = measurer.Measure(heard, start, 6, q, bound);
                                 for (int c = 0; c < Tones; c++)
                                 {
                                     upper[c] = q[c] > 0 ? q[c] : bound[c];
@@ -107,7 +107,7 @@ public class ProbeBench
                                 ProbeFormats.Format pickNew = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false);
                                 ProbeFormats.Format pickOld = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: true);
                                 picked[level].Add(pickOld.OldNumber);
-                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow}");
+                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow}");
                             }
                         }
                     }
@@ -453,7 +453,7 @@ public class ProbeBench
 
     /// <summary>
     /// The probes compared in <see cref="Target"/>, on the air: largest sample, the finder's largest correlation, and occupied bandwidth (the whole probe, and the widest
-    /// window of one symbol's length at any alignment) at 5.85 and 3 kHz of deviation, with a first-contact burst's own figure beside them.
+    /// window of one symbol's length at any alignment) at 5.85 and 3 kHz of deviation, with a first-contact burst's own figure beside them. The sweep that was built first is there for comparison.
     /// </summary>
     [Fact]
     public void Kinds()

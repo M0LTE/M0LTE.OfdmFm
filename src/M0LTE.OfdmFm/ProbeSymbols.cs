@@ -3,22 +3,20 @@ using System.Reflection;
 namespace M0LTE.OfdmFm;
 
 /// <summary>
-/// The probe's symbols (M0LTE.OfdmFm#158, part 2): six rows of 333 phases, constant amplitude. Row s is one base symbol,
-/// whose phase runs quadratically across the tones (a sweep in time, so a low peak), turned by a cyclic shift of its own,
-/// so that no two rows are alike where one symbol ends and the next begins. A probe of P symbols is the first P rows, cut
-/// to the tones the sender uses; that cut is not made here.
+/// The probe's symbols (M0LTE.OfdmFm#158, part 2): six rows of 333 phases, constant amplitude, each phase one of the four the training has (an odd eighth of a turn),
+/// drawn at random. A probe is the six rows, cut to the tones the sender uses; that cut is not made here.
 /// </summary>
 /// <remarks>
-/// <para>The table is the embedded resource <c>link-probe.txt</c>: each phase a whole number of 4096ths of a turn, three
-/// hexadecimal digits. It is defined by a rule in whole numbers, so that any implementation gives the same table: for row s
-/// and tone c (0 to 332, bin 9 + c) the phase in turns is <c>A c c / (2 * 333 * 64) - (9 + c) d(s) / 2048</c>, rounded to
-/// the nearest 4096th (halves up) and taken modulo one turn. <see cref="PhaseConstant"/> is A and <see cref="Shifts"/> are
-/// d: the values a search settled on (see the probe table lab in the tests). <see cref="Generate"/> is that rule and a test
-/// holds the resource to it.</para>
+/// <para>The table is the embedded resource <c>link-probe.txt</c>: each phase a whole number of 4096ths of a turn, three hexadecimal digits (200, 600, a00 or e00).
+/// The file is the definition. It was made by a rule that any implementation can repeat, and a test holds the file to it: row s is drawn from the 32-bit generator
+/// <c>x = 1664525 x + 1013904223</c> started at <see cref="RowSeeds"/>[s]; each step gives one tone, whose phase is the top two bits of x as quarter turns plus an eighth.</para>
+/// <para>The rows were chosen (the probe table lab in the tests) for the lowest crest factor at every one of the sixteen widths a sender may probe, and among
+/// those for the least occupied bandwidth over short windows at narrow widths and full, with the correlation against every opening's training held under 0.17. Random
+/// phases rather than a sweep because a sweep, though its full-band peak is lower, is wider on the air over short windows and has a high crest when cut narrow.</para>
 /// </remarks>
 internal static class ProbeSymbols
 {
-    /// <summary>Rows in the table: the most symbols a probe may have.</summary>
+    /// <summary>Rows in the table: the symbols of a probe.</summary>
     public const int Rows = 6;
 
     /// <summary>Tones in a row.</summary>
@@ -27,19 +25,14 @@ internal static class ProbeSymbols
     /// <summary>Phase steps in a turn.</summary>
     public const int Steps = 4096;
 
-    /// <summary>The sweep's constant A, in 64ths: 64 would sweep the 333 tones across exactly one symbol; 62 leaves the sweep a little short of it.</summary>
-    public const int PhaseConstant = 62;
-
-    // Of 1600 sets searched, the one whose widest window of one or two symbols' length, at any alignment, occupies the least radio bandwidth, among those least like
-    // any opening's training. The shifts move that figure little (0.7 kHz from best to worst at 5.85 kHz of deviation): a window on the top of the sweep is the widest.
-    private static readonly int[] ShiftTable = [184, 1328, 544, 1872, 960, 712];
+    private static readonly uint[] SeedTable = [179302, 148534, 145459, 136927, 44876, 131877];
 
     private static readonly Lazy<short[]> Table = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly double[] StepRe = BuildSteps(false);
     private static readonly double[] StepIm = BuildSteps(true);
 
-    /// <summary>The cyclic shift of each row, in samples of the 2048-sample symbol.</summary>
-    public static ReadOnlySpan<int> Shifts => ShiftTable;
+    /// <summary>The generator's starting value for each row.</summary>
+    public static ReadOnlySpan<uint> RowSeeds => SeedTable;
 
     /// <summary>Row <paramref name="row"/> (0 to 5) as 333 phases, each 0 to 4095 steps of a 4096th of a turn.</summary>
     public static ReadOnlySpan<short> Phases(int row)
@@ -68,20 +61,15 @@ internal static class ProbeSymbols
         }
     }
 
-    /// <summary>The rule: the phase of tone <paramref name="carrier"/> for a sweep constant and a cyclic shift, in 4096ths of a turn.</summary>
-    internal static int Generate(int phaseConstant, int shift, int carrier)
+    /// <summary>The rule: a row of 333 phases, in 4096ths of a turn, from a starting value.</summary>
+    internal static void Generate(uint seed, Span<short> row)
     {
-        // turns = A c^2 / (2 * 333 * 64) - (9 + c) d / 2048, over the common denominator 2 * 333 * 64 * 2048.
-        const long Denominator = 2L * Carriers * 64 * BurstRenderer.FftSize;
-        long numerator = ((long)phaseConstant * carrier * carrier * BurstRenderer.FftSize) - ((long)(BurstRenderer.FirstBin + carrier) * shift * 2L * Carriers * 64);
-        long scaled = (2 * numerator * Steps) + Denominator;
-        long step = Math.DivRem(scaled, 2 * Denominator, out long remainder);
-        if (remainder < 0)
+        uint x = seed;
+        for (int c = 0; c < row.Length; c++)
         {
-            step--;
+            x = unchecked((x * 1664525u) + 1013904223u);
+            row[c] = (short)(512 + (1024 * (int)(x >> 30)));
         }
-
-        return (int)(((step % Steps) + Steps) % Steps);
     }
 
     private static double[] BuildSteps(bool imaginary)

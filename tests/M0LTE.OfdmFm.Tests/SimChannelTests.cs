@@ -105,6 +105,25 @@ public class SimChannelTests
     }
 
     [Fact]
+    public void A_Sound_Card_Floor_Is_Added_After_The_Receive_Filter_And_Gain()
+    {
+        // Nothing on the air and a receiver that cuts everything above 300 Hz and turns the rest down 40 dB: what it is given is the card's own noise, at its own level.
+        double Heard(double? floorDb)
+        {
+            var rig = new SimRig(2, noise: 0);
+            rig.Nodes[1].ReceiveLowPassHz = 300;
+            rig.Nodes[1].ReceiveGain = 0.01;
+            rig.Nodes[1].SoundCardFloorDbBelowFullScale = floorDb;
+            rig.Nodes[1].RecordInput = true;
+            rig.RunTo(2);
+            return Math.Sqrt(rig.Nodes[1].Input.Select(v => (double)v * v).Average());
+        }
+
+        Heard(null).Should().Be(0);
+        (20 * Math.Log10(Heard(60))).Should().BeApproximately(-60, 0.2);
+    }
+
+    [Fact]
     public void The_Fm_Noise_Is_Flat_Below_300_Hz_And_Rises_20_dB_A_Decade_Above()
     {
         var noise = new FmNoise(9, 0.1);

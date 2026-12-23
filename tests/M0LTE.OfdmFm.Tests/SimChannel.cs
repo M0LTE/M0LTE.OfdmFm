@@ -64,6 +64,12 @@ internal sealed class SimNode
     /// <summary>Linear gain of the receiver's audio (after its noise and filter).</summary>
     public double ReceiveGain { get; set; } = 1.0;
 
+    /// <summary>
+    /// The noise of the sound card and its input stage: white Gaussian noise whose rms is this many decibels below full scale (1.0), added to what the receiver passes after its filters and gain, so no receive filter takes it away.
+    /// Without it a receive filter lowers signal and noise together without limit and costs nothing, which no sound card allows. Null (the default): none.
+    /// </summary>
+    public double? SoundCardFloorDbBelowFullScale { get; set; }
+
     /// <summary>The receiver's audio level per kHz of deviation: the fact the calibration calls an anchor when the host knows it (1000 units per kHz, say). 1.0, the default, leaves every earlier test exactly as it was, its radio one unit per kHz.</summary>
     public double ReceiveUnitsPerKhz { get; set; } = 1.0;
 
@@ -212,6 +218,7 @@ internal sealed class SimNode
     internal ImpulseSource? ImpulseStream;
     internal ForeignSource? ForeignStream;
     internal OpenReceiverNoise? OpenNoise;
+    internal SoundCardFloor? Floor;
 
     /// <summary>The impulses this receiver has been given so far, in order, when <see cref="Impulses"/> is set (ground truth for a test).</summary>
     public IReadOnlyList<ImpulsePulse> ImpulsePulses => (IReadOnlyList<ImpulsePulse>?)ImpulseStream?.Pulses ?? [];
@@ -609,6 +616,23 @@ internal sealed class FmNoise
     }
 }
 
+/// <summary>A sound card's noise floor (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>): white Gaussian noise from a seeded generator, drawn a sample at a time, so that any block size gives the same noise.</summary>
+internal sealed class SoundCardFloor(int seed, double dbBelowFullScale)
+{
+    private readonly Random _rng = new(seed);
+    private readonly double _rms = Math.Pow(10, -dbBelowFullScale / 20);
+
+    public void AddTo(Span<float> block)
+    {
+        for (int i = 0; i < block.Length; i++)
+        {
+            double u1 = 1 - _rng.NextDouble();
+            double u2 = _rng.NextDouble();
+            block[i] += (float)(_rms * Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2));
+        }
+    }
+}
+
 /// <summary>The noise of an unsquelched FM receiver (see <see cref="OpenReceiverModel"/>): white Gaussian noise band-limited by a low-pass, drawn a sample at a time in order from a seeded generator, at the level the caller gives for each block (the hiss with no carrier, the residual while one is present). The bench's open receivers give hiss roughly flat across the audio band and rolling off above it; band-limiting white noise reproduces its correlation and so its false-candidate rate. The level is constant within a block because the sim cuts every block at a carrier edge.</summary>
 internal sealed class OpenReceiverNoise
 {
@@ -849,6 +873,11 @@ internal sealed class SimChannel
             n.OpenNoise = new OpenReceiverNoise(unchecked((_seed * 7919) + (n.Index * 17) + 5), open.HissBandHz, _block);
         }
 
+        if (n.Floor is null && n.SoundCardFloorDbBelowFullScale is { } floorDb)
+        {
+            n.Floor = new SoundCardFloor(unchecked((_seed * 15485863) + (n.Index * 7907) + 41), floorDb);
+        }
+
         foreach (SimNode from in _nodes)
         {
             if (from != n && _links.TryGetValue((from.Index, n.Index), out SimLink? l) && l.Noise is null && l.NoiseRms > 0)
@@ -946,6 +975,7 @@ internal sealed class SimChannel
             }
         }
 
+        n.Floor?.AddTo(block);
         if (n.ReceiveUnitsPerKhz != 1.0)
         {
             for (int i = 0; i < block.Length; i++)

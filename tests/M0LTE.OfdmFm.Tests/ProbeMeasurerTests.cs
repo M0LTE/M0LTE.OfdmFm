@@ -162,8 +162,13 @@ public class ProbeMeasurerTests
     {
         // The smoothing reaches five tones either way, so past the last tone sent it still shows what the tones before it had: before a tone had to be borne out by
         // its own unsmoothed power, the five tones past a 34-tone sender's edge read 12 to 27 dB at levels 20 to 35 and a wider format than the sender sends was
-        // picked. Now, at every level from 8 to 45: the strong claims are refused outright, and what slips through at the middling levels reads as noise does.
-        foreach (double level in new[] { 8.0, 20.0, 28.0, 35.0, 45.0 })
+        // picked. Now, at every level from 0 to 45: the strong claims are refused outright, and what slips through at the weak and middling levels reads a few dB at most.
+        //
+        // This tests the readings, not a pick. A tone or two just past the edge still reads weakly detected (-1 to -8 dB) on some probes at levels 0 to 8, and on a
+        // 34-tone sender that is enough to tip about 1% of picks one top wider with too little margin. The design's rule (after a probe the top is no wider than the
+        // widest top whose edge is open, an undetected tone counting as nothing at the edge and the passband taken over detected tones only) is what closes that.
+        // When that rule is built, test the pick itself on a 34-tone sender at levels 0, 4 and 8.
+        foreach (double level in new[] { 0.0, 4.0, 8.0, 20.0, 28.0, 35.0, 45.0 })
         {
             double[] truth = Flat.Truth(level);
             int near = 0;
@@ -210,7 +215,10 @@ public class ProbeMeasurerTests
             }
 
             far.Should().BeLessThan(8 * (333 - tones - 5) / 20);
-            near.Should().BeLessThanOrEqualTo(24);
+
+            // Of the forty readings of the five tones past the edge (eight seeds), with the guard at most 14 are detected in any case here, and none or nearly none
+            // past a strong edge; without it all forty are from level 20 up.
+            near.Should().BeLessThanOrEqualTo(edge >= 30 ? 8 : 20);
         }
     }
 

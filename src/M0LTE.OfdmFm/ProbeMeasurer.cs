@@ -67,14 +67,18 @@ internal sealed class ProbeMeasurer
     private const int WeighHalf = 8;
     private const double CoherenceGate = 2.5;
 
-    // A detected tone's own support: the unsmoothed power of the three tones ending at it, and of the three starting at it, must each be at least this share
-    // of what the smoothed figure says a tone holds (signal and noise). A true tone falls under it about once in two hundred (three tones of six symbols give
-    // a power that is under 0.12 of its mean that seldom); three tones of noise alone fall under it whenever the smoothed figure claims much more than noise.
+    // A detected tone's own support. The unsmoothed power of the three tones ending at it, and of the three starting at it, are each looked at, and the weaker
+    // of the two decides. Three things are asked of it, of which the first matters least:
+    //  - it must be at least this share of what the smoothed figure says a tone holds (signal and noise). Shares from 0.06 to 0.25 pick alike; it only
+    //    refuses the strongest false claims a little sooner.
+    //  - it must stand above the noise's own mean, or the tone is not detected (the signal left after the cap below is not above nothing). This does most of the
+    //    work: past a sender's edge the weaker side is noise alone, and is under its own mean about half the time.
+    //  - the tone reads no more than CapTimes what the weaker side shows over the noise. This matters: without a cap, four times as many picks on a 34-tone
+    //    sender at level 8 lose their margin. The last tone a sender sent has one of the three tones after it, so a third of its signal there: three times
+    //    keeps it whole. A smaller cap closes more of what is left past an edge but costs rate at full width on a weak path.
+    // What is left: a tone or two just past an edge reads weakly detected, a few dB at most, on some probes at weak and middling levels.
     private const double SupportShare = 0.12;
     private const int SupportTones = 3;
-
-    // A detected tone reads at most this many times the signal the weaker of those two stretches shows. The last tone a sender sent has one of the three
-    // tones after it, so a third of its signal there: three times keeps it whole.
     private const double CapTimes = 3.0;
 
     // What is sought after a resampling: the little the first search left.

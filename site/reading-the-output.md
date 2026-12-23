@@ -9,7 +9,7 @@ Every line starts with the time in UTC. Most are the modem saying what it just d
 
 | Line | Meaning |
 | --- | --- |
-| `pdn-ofdm 0.122.0, M0LTE.OfdmFm 0.8.4` | The versions. Compare with the other station |
+| `pdn-ofdm 0.123.0, M0LTE.OfdmFm 0.8.4` | The versions. Compare with the other station |
 | `ptt: cm108 /dev/hidraw0 (gpio 3)` | The PTT it opened |
 | `Listening as M0XYZ-1, answering pings` | `listen` is ready. `receive only` means no `--ptt` was given |
 | `Mixer on hw:1: AGC off and mic boost off` | What it switched off on the sound card. No line means the card has neither |

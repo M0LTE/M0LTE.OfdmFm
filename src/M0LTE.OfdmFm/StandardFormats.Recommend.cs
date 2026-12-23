@@ -119,10 +119,12 @@ public static partial class StandardFormats
 
     /// <summary>
     /// The bits an opening's header symbols must be able to carry, by <see cref="HeaderCarried"/>, for the header to be read nine times in ten: measured on the real header reader, burst start known,
-    /// for each opening at 0, 3 and 6 dB of drive, in white noise and in noise that rises with frequency as FM's does (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Indexed by
-    /// <see cref="FormatOpening"/>. These are for the 51-bit header; the same document gives them for 55 bits.
+    /// for each opening at 0, 3 and 6 dB of drive, in white noise and in noise that rises with frequency as FM's does (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Each is the
+    /// largest of the six, which is white noise at 6 dB of drive for the two wider openings and rising noise at 6 dB for the narrowest: the sum is not the same in every shape of noise (the full
+    /// band's is 118 in rising noise), so on a path whose noise rises steeply the full-band opening is held to about 3 dB more than it needs. Indexed by <see cref="FormatOpening"/>. These are
+    /// for the 51-bit header; by rate, 55 bits needs 185, 125 and 113.
     /// </summary>
-    private static readonly double[] HeaderNeedBits = [178.0, 130.0, 95.0];
+    private static readonly double[] HeaderNeedBits = [177.0, 120.0, 108.0];
 
     /// <summary>What the header of a burst that opens as <paramref name="opening"/> needs its opening to carry (see <see cref="HeaderCarried"/>).</summary>
     internal static double HeaderNeed(FormatOpening opening) => HeaderNeedBits[(int)opening];
@@ -130,7 +132,8 @@ public static partial class StandardFormats
     /// <summary>
     /// What an opening's header symbols can carry on a path, in bits: the two-bit row of the bits table (the header is sent two bits a carrier) at each of the opening's carriers, summed, times its
     /// header symbols. <paramref name="quality"/> is as for <see cref="MarginDb(int, ReadOnlySpan{double}, double)"/> and <paramref name="lift"/> the power ratio a carrier of the opening has over a
-    /// carrier of a full-band burst at full drive, less whatever is kept in hand. A carrier with no value gives no value.
+    /// carrier of a full-band burst at full drive, less whatever is kept in hand. A carrier with no value counts as nothing here, where the payload's arithmetic refuses any format that uses
+    /// one: an opening reaches past the payload of the narrowest formats, and a few carriers nobody has measured must not take a header that the rest of the opening carries.
     /// </summary>
     internal static double HeaderCarried(ReadOnlySpan<double> quality, FormatOpening opening, double lift)
     {
@@ -140,7 +143,8 @@ public static partial class StandardFormats
         Span<double> carried = stackalloc double[FullBandCarriers];
         for (int i = 0; i < carriers; i++)
         {
-            carried[i] = gmi.Bits(row, lift * quality[i]);
+            double q = quality[i];
+            carried[i] = double.IsNaN(q) ? 0.0 : gmi.Bits(row, lift * q);
         }
 
         return PairwiseSum.Sum(carried[..carriers]) * HeaderReader.HeaderSymbolCount(opening);
@@ -272,6 +276,12 @@ public static partial class StandardFormats
 
     /// <summary>Bits a carrier gets from a constellation of this many bits at this signal to noise ratio in dB (the prototype's <c>carried</c>, for one carrier).</summary>
     internal static double Carried(int constellationBits, double snrDb) => Gmi.Value.Interpolate(Gmi.Value.Row(constellationBits), snrDb);
+
+    /// <summary>
+    /// Bits a carrier gets from a constellation of this many bits at this signal to noise ratio, a power ratio, as the margin arithmetic counts them: the table from its first point up, and below it
+    /// the first entry times the ratio of the signal to that point, so that a dead carrier counts as nothing.
+    /// </summary>
+    internal static double CarriedBits(int constellationBits, double snr) => Gmi.Value.Bits(Gmi.Value.Row(constellationBits), snr);
 
     /// <summary>
     /// False only when the margin is certain to come out under <paramref name="marginDb"/>, from one evaluation instead

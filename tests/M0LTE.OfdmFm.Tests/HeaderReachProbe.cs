@@ -49,11 +49,11 @@ public class HeaderReachProbe
 
                     var points = new List<(double NoiseDb, double Carried, double Rate, double MeanSnrDb)>();
                     // noiseDb is the noise's rms against the rms that gives a carrier at 1 kHz of a full-band burst at full drive 0 dB; searched downward from plenty of noise
-                    for (double noiseDb = 16; noiseDb >= -16; noiseDb -= stepDb)
+                    for (double noiseDb = 26; noiseDb >= -16; noiseDb -= stepDb)
                     {
                         double[] quality = Quality(reference, fm, noiseDb, out double rms);
                         double carried = StandardFormats.HeaderCarried(quality, opening, lift);
-                        if (carried < 0.25 * StandardFormats.HeaderNeed(opening) || carried > 4 * StandardFormats.HeaderNeed(opening))
+                        if (carried < 0.45 * StandardFormats.HeaderNeed(opening) || carried > 4 * StandardFormats.HeaderNeed(opening))
                         {
                             continue;
                         }

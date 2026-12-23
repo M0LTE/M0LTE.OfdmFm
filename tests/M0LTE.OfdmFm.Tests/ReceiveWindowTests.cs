@@ -12,7 +12,6 @@ public class ReceiveWindowTests
     public void A_burst_is_read_from_the_slack_before_its_found_start()
     {
         ReceiveWindow.ReadFrom(4224).Should().Be(4224 - ReceiveWindow.Slack);
-        ReceiveWindow.ReadFrom(4224L).Should().Be(4224L - ReceiveWindow.Slack);
     }
 
     [Fact]
@@ -20,7 +19,6 @@ public class ReceiveWindowTests
     {
         ReceiveWindow.ReadFrom(ReceiveWindow.Slack - 1).Should().Be(0);
         ReceiveWindow.ReadFrom(0).Should().Be(0);
-        ReceiveWindow.ReadFrom((long)ReceiveWindow.Slack - 1).Should().Be(0);
     }
 
     [Fact]
@@ -28,7 +26,6 @@ public class ReceiveWindowTests
     {
         // The receivers refuse a negative start; the window must not turn one into a start they would accept.
         ReceiveWindow.ReadFrom(-1).Should().Be(-1);
-        ReceiveWindow.ReadFrom(-1L).Should().Be(-1L);
     }
 
     [Fact]

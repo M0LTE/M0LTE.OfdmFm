@@ -145,6 +145,9 @@ public class ReceiveWindowBench
             new("rx-hp250", null, a => new HighPass(250).Process(a), 0),
             new("rx-hp500", null, a => new HighPass(500).Process(a), 0),
             new("rx-lp4k", null, lp4k, 0),
+            new("tx-hp300-rx-lp8k", T(hp300), a => new Filter(8000).Process(a), 0),
+            new("tx-hp400-rx-lp8k", T(hp400), a => new Filter(8000).Process(a), 0),
+            new("tx-wall-rx-lp8k", T(wall), a => new Filter(8000).Process(a), 64),
             new("rx-hp300-lp4k", null, hp300lp4k, 0),
             new("tx-hp300-rx-lp4k", T(hp300), lp4k, 0),
             new("tx-hp300-circular", C(Response(hp300, 0)), null, 0),
@@ -473,6 +476,191 @@ public class ReceiveWindowBench
                     Hostile.Say($"{head} | decoded | " + string.Join(" | ", decoded.Select(d => $"{d}/8")) + $" | {ok[0]}/8 | {ok[1]}/8 | {ok[2]}/8 | |");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The choice at formats on the edge of decoding, where a fraction of a decibel shows as bursts: many seeded bursts of one format on one path at one level, each read at every
+    /// candidate, counted as decoded under each rule. The rules: the found start; the fixed slack; the station's rule (the candidate whose opening's mean quality in decibels is best);
+    /// and other figures from the same opening, to see whether any picks better: the mean in decibels of each tone's own miss before it is smoothed across tones; the total miss over
+    /// all tones (which the worst tones dominate); the mean quality with a small penalty for each sample earlier; the total miss with each tone weighted by its signal (what is left
+    /// over as a share of the power received, so dead tones count for little); the capacity the measured quality gives (bits a tone, capped at 10); and, where the opening has more than
+    /// one training symbol, the quality from the training symbols after the first alone (each follows another symbol, where the first follows silence), else the station's figure. SM_WINDOW_PLAN is rows of path:level:format
+    /// separated by semicolons; SM_WINDOW_SEEDS how many bursts (192); SM_WINDOW_SEED0 the first seed (1, and 1000 for a second set that no rule was chosen on).
+    /// </summary>
+    [Fact]
+    public void Boundary()
+    {
+        Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
+        string plan = Environment.GetEnvironmentVariable("SM_WINDOW_PLAN")
+            ?? "tx-hp300-rx-lp8k:35:28;rx-hp300-lp4k:36:28;tx-hp400-rx-lp8k:35:28;tx-wall-rx-lp8k:20:188;tx-wall-rx-lp8k:27:157;rx-wall:35:26;rx-lp4k:34:28";
+        int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_WINDOW_SEEDS"), out int n) ? n : 192;
+        int seed0 = int.TryParse(Environment.GetEnvironmentVariable("SM_WINDOW_SEED0"), out int z) ? z : 1;
+        int[] candidates = [.. ReceiveWindow.Candidates];
+        string[] rules = ["found start", "fixed slack", "best opening (the station)", "best unsmoothed", "least total miss", "best opening less 0.05 dB per 10 early", "least miss weighted by signal", "most capacity", "later training symbols"];
+        Hostile.Say($"BOUNDARY first seed {seed0} | path | level | format | bursts found | " + string.Join(" | ", rules) + " | picks by the station (0/10/20/30) | picks, unsmoothed | picks, total miss | picks, weighted miss | picks that a search at every start would change");
+        Variant[] all = Variants();
+        foreach (string row in plan.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = row.Split(':');
+            Variant v = all.Single(x => x.Name == parts[0]);
+            double level = double.Parse(parts[1], CultureInfo.InvariantCulture);
+            int format = int.Parse(parts[2], CultureInfo.InvariantCulture);
+            FormatSpec spec = StandardFormats.Describe(format);
+            int tones = HeaderReader.OpeningCarriers(spec.Opening);
+            var decoded = new int[rules.Length];
+            var picks = new int[4][];
+            for (int i = 0; i < 4; i++)
+            {
+                picks[i] = new int[candidates.Length];
+            }
+
+            int found = 0;
+            int searched = 0;
+            object gate = new();
+            Parallel.For(0, seeds, new ParallelOptions { MaxDegreeOfParallelism = Threads }, () => (new TrackedReceiver(), new PayloadReceiver(), new double[BurstRenderer.Carriers]), (k, _, tools) =>
+            {
+                int seed = seed0 + k;
+                (TestBurst burst, float[] s, int expected) = Make(v, level, format, seed);
+                if (Nearest(s, spec.Opening, expected) is not { } hit)
+                {
+                    return tools;
+                }
+
+                var bits = new byte[BurstHeaderCodec.HeaderBits];
+                BurstHeaderCodec.Write(burst.Header, bits);
+                OpeningMeasurer measurer = tools.Item2.Opening;
+                var mean = new double[candidates.Length];
+                var raw = new double[candidates.Length];
+                var total = new double[candidates.Length];
+                var weighted = new double[candidates.Length];
+                var capacity = new double[candidates.Length];
+                var later = new double[candidates.Length];
+                var ok = new bool[candidates.Length];
+                int training = HeaderReader.TrainingSymbolCount(spec.Opening);
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    int from = hit.Index - candidates[i];
+                    mean[i] = raw[i] = total[i] = weighted[i] = capacity[i] = later[i] = double.NegativeInfinity;
+
+                    // Prepared afresh for each start, so each is measured with its own search for the header symbols' delay (the station searches once and reuses it).
+                    measurer.Prepare(spec.Opening, spec.DriveDb, bits);
+                    if (from >= 0 && measurer.MeasurePrepared(s, from, tools.Item3))
+                    {
+                        mean[i] = MeanDb(tools.Item3, tones);
+                        ReadOnlySpan<double> miss = measurer.LastError;
+                        double sumDb = 0;
+                        double sum = 0;
+                        for (int c = 0; c < miss.Length; c++)
+                        {
+                            sumDb += -10 * Math.Log10(Math.Max(miss[c], 1e-12));
+                            sum += miss[c];
+                        }
+
+                        raw[i] = sumDb / miss.Length;
+                        total[i] = -10 * Math.Log10(Math.Max(sum / miss.Length, 1e-12));
+                        ReadOnlySpan<double> power = measurer.LastChannelPower;
+                        double missPower = 0;
+                        double signal = 0;
+                        double bitsSum = 0;
+                        for (int c = 0; c < miss.Length; c++)
+                        {
+                            missPower += miss[c] * power[c];
+                            signal += power[c];
+                            bitsSum += double.IsNaN(tools.Item3[c]) ? 0 : Math.Min(10, Math.Log2(1 + Math.Max(tools.Item3[c], 0)));
+                        }
+
+                        weighted[i] = -10 * Math.Log10(Math.Max(missPower / Math.Max(signal, 1e-30), 1e-12));
+                        capacity[i] = bitsSum;
+                        later[i] = mean[i];
+                        if (training > 2)
+                        {
+                            // The channel on each tone from each training symbol after the first; their mean is the channel, their scatter about it the noise and whatever rings in from the symbol before.
+                            ReadOnlySpan<double> yRe = measurer.LastCarriersReal;
+                            ReadOnlySpan<double> yIm = measurer.LastCarriersImaginary;
+                            ReadOnlySpan<double> xRe = measurer.KnownReal;
+                            ReadOnlySpan<double> xIm = measurer.KnownImaginary;
+                            double laterDb = 0;
+                            var hr = new double[training];
+                            var hi = new double[training];
+                            for (int c = 0; c < tones; c++)
+                            {
+                                double mr = 0;
+                                double mi = 0;
+                                for (int r = 1; r < training; r++)
+                                {
+                                    int at = (r * BurstRenderer.Carriers) + c;
+                                    double x2 = Math.Max((xRe[at] * xRe[at]) + (xIm[at] * xIm[at]), 1e-30);
+                                    hr[r] = ((yRe[at] * xRe[at]) + (yIm[at] * xIm[at])) / x2;
+                                    hi[r] = ((yIm[at] * xRe[at]) - (yRe[at] * xIm[at])) / x2;
+                                    mr += hr[r];
+                                    mi += hi[r];
+                                }
+
+                                mr /= training - 1;
+                                mi /= training - 1;
+                                double scatter = 0;
+                                for (int r = 1; r < training; r++)
+                                {
+                                    scatter += ((hr[r] - mr) * (hr[r] - mr)) + ((hi[r] - mi) * (hi[r] - mi));
+                                }
+
+                                scatter /= training - 2;
+                                laterDb += 10 * Math.Log10(Math.Max(((mr * mr) + (mi * mi)) / Math.Max(scatter, 1e-30), 1e-12));
+                            }
+
+                            later[i] = laterDb / tones;
+                        }
+                    }
+
+                    ok[i] = from >= 0 && SuddenBench.Receive(tools.Item1, burst, s, from).Decoded;
+                }
+
+                static int Best(double[] x, int start, Func<int, double>? less = null)
+                {
+                    int best = start;
+                    for (int i = 0; i < x.Length; i++)
+                    {
+                        if (x[i] - (less?.Invoke(i) ?? 0) > x[best] - (less?.Invoke(best) ?? 0))
+                        {
+                            best = i;
+                        }
+                    }
+
+                    return best;
+                }
+
+                int slack = Array.IndexOf(candidates, ReceiveWindow.Slack);
+                int station = Array.IndexOf(candidates, hit.Index - ReceiveWindow.Choose(tools.Item2, s, hit.Index, burst.Header, bits));
+                int byRaw = Best(raw, slack);
+                int byTotal = Best(total, slack);
+                int penalised = Best(mean, slack, i => 0.05 * candidates[i] / 10);
+                int[] chosen = [0, slack, station, byRaw, byTotal, penalised, Best(weighted, slack), Best(capacity, slack), Best(later, slack)];
+                lock (gate)
+                {
+                    found++;
+                    if (station != Best(mean, slack))
+                    {
+                        searched++;
+                    }
+
+                    for (int r = 0; r < chosen.Length; r++)
+                    {
+                        if (ok[chosen[r]])
+                        {
+                            decoded[r]++;
+                        }
+                    }
+
+                    picks[0][station]++;
+                    picks[1][byRaw]++;
+                    picks[2][byTotal]++;
+                    picks[3][chosen[6]]++;
+                }
+
+                return tools;
+            }, _ => { });
+            Hostile.Say($"BOUNDARY {seed0} | {v.Name} | {Hostile.F(level, "0.#")} | {Label(format)} | {found}/{seeds} | " + string.Join(" | ", decoded) + " | " + string.Join(" | ", picks.Select(p => string.Join("/", p))) + $" | {searched}");
         }
     }
 

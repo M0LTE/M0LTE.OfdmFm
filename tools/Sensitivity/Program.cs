@@ -141,6 +141,9 @@ internal abstract class Subject
 
 internal sealed class OfdmSubject : Subject
 {
+    // Measures the opening for the receive window's choice, as a station's header job does.
+    private readonly ThreadLocal<PayloadReceiver> _measurer = new(() => new PayloadReceiver());
+
     private readonly ThreadLocal<(BurstRenderer Renderer, HeaderReader Header, TrackedReceiver Receiver)> _tools =
         new(() => (new BurstRenderer(), new HeaderReader(), new TrackedReceiver()));
 
@@ -186,7 +189,7 @@ internal sealed class OfdmSubject : Subject
 
             stage = 1;
             var received = new byte[PayloadReceiver.PayloadRoom(read)];
-            PayloadReceiveResult result = receiver.Receive(heard, ReceiveWindow.Choose(receiver, heard, found.Index, read, headerReader.Bits), read, headerReader.Bits, received);
+            PayloadReceiveResult result = receiver.Receive(heard, ReceiveWindow.Choose(_measurer.Value!, heard, found.Index, read, headerReader.Bits), read, headerReader.Bits, received);
             if (result.Accepted && result.CheckPassed && result.PayloadBytes >= length && received.AsSpan(0, length).SequenceEqual(payload.AsSpan(0, length)))
             {
                 // The figure pdn-ofdm prints as "signal N dB": the mean over the format's carriers of the measured quality in dB.

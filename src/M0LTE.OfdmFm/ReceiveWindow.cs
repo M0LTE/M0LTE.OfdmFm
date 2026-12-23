@@ -13,7 +13,9 @@ namespace M0LTE.OfdmFm;
 /// read through the same windows and the channel estimate carries the shift. On a path that rings it costs a little: each sample
 /// earlier lets in a sample more of the previous symbol's tail. The late side is a cliff and the early side a gentle slope (about a
 /// decibel in the passband for 10 samples, above 35 dB of signal), so the header and the payload are read from <see cref="Slack"/>
-/// samples before the found start: the latest start measured, 16, and 4 in hand.</para>
+/// samples before the found start. That figure is taken from the sweep, not from a margin over the latest start: the latest start
+/// measured is 21 (a 300 Hz high-pass with a 4 kHz low-pass, on the 1.5 kHz opening), one more than the slack, and there 20 early
+/// reads within 0.3 dB of the best start. A detector that lands later than today's leaves nothing in hand.</para>
 /// <para>Where the opening can tell (see <see cref="Chosen"/>) a station does better than a fixed slack: it measures the opening at each of
 /// <see cref="Candidates"/> and reads the burst from the one that measures best. A high-pass on a full-band burst, whose start is found
 /// right, is then read from the found start; a linear-phase filter from 30 early.</para>
@@ -58,7 +60,7 @@ public static class ReceiveWindow
     }
 
     /// <summary>As <see cref="Choose(PayloadReceiver, ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte})"/>, measuring with a tracked receiver.</summary>
-    public static int Choose(TrackedReceiver measurer, ReadOnlySpan<float> capture, int found, in BurstHeader header, ReadOnlySpan<byte> headerBits)
+    internal static int Choose(TrackedReceiver measurer, ReadOnlySpan<float> capture, int found, in BurstHeader header, ReadOnlySpan<byte> headerBits)
     {
         ArgumentNullException.ThrowIfNull(measurer);
         return Choose(measurer.Opening, capture, found, header, headerBits, new double[BurstRenderer.Carriers]);
@@ -73,8 +75,10 @@ public static class ReceiveWindow
             return otherwise;
         }
 
-        int tones = HeaderReader.OpeningCarriers(StandardFormats.Describe(header.Format).Opening);
-        double best = MeanDb(measurer, capture, otherwise, header, headerBits, quality, tones);
+        FormatSpec spec = StandardFormats.Describe(header.Format);
+        int tones = HeaderReader.OpeningCarriers(spec.Opening);
+        measurer.Prepare(spec.Opening, spec.DriveDb, headerBits);
+        double best = MeanDb(measurer, capture, otherwise, quality, tones);
         if (double.IsNaN(best))
         {
             return otherwise;
@@ -89,7 +93,7 @@ public static class ReceiveWindow
                 continue;
             }
 
-            double mean = MeanDb(measurer, capture, at, header, headerBits, quality, tones);
+            double mean = MeanDb(measurer, capture, at, quality, tones);
             if (mean > best)
             {
                 best = mean;
@@ -100,9 +104,9 @@ public static class ReceiveWindow
         return start;
     }
 
-    private static double MeanDb(OpeningMeasurer measurer, ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, double[] quality, int tones)
+    private static double MeanDb(OpeningMeasurer measurer, ReadOnlySpan<float> capture, int start, double[] quality, int tones)
     {
-        if (!measurer.MeasureOpening(capture, start, header, headerBits, quality))
+        if (!measurer.MeasurePrepared(capture, start, quality))
         {
             return double.NaN;
         }
@@ -124,7 +128,4 @@ public static class ReceiveWindow
 
     /// <summary>The sample to hand a reader for a burst found at <paramref name="found"/>: <see cref="Slack"/> earlier, or the capture's first sample when the burst starts nearer to it than that.</summary>
     public static int ReadFrom(int found) => found < 0 ? found : Math.Max(0, found - Slack);
-
-    /// <summary>As <see cref="ReadFrom(int)"/> for a position in a stream.</summary>
-    public static long ReadFrom(long found) => found < 0 ? found : Math.Max(0, found - Slack);
 }

@@ -56,6 +56,54 @@ public class SimChannelTests
         GainDb(curve.Build().Process, 9000).Should().BeApproximately(-40, 2.5);
     }
 
+    // M0LTE.OfdmFm#151: a curve with a deep low cut had its whole passband 30 dB low, and only a curve flat from zero was tested.
+    [Fact]
+    public void The_Readings_Curve_Holds_Its_Level_In_The_Passband()
+    {
+        CurveFilter Build() => UnlikeRadioCase.ReadingCurve.Build();
+        GainDb(Build().Process, 1000).Should().BeApproximately(0, 0.1);
+        GainDb(Build().Process, 500).Should().BeApproximately(-3, 2.5);
+        GainDb(Build().Process, 1500).Should().BeApproximately(1, 2.5);
+        GainDb(Build().Process, 2000).Should().BeApproximately(2, 2.5);
+        GainDb(Build().Process, 2500).Should().BeApproximately(-7, 2.5);
+        GainDb(Build().Process, 5000).Should().BeApproximately(-50, 2.5);
+    }
+
+    [Fact]
+    public void The_Winchester_Curve_Meets_Its_Points()
+    {
+        foreach ((double hz, double db) in UnlikeRadioCase.WinchesterCurve.Points.Where(p => p.Hz >= 500))
+        {
+            GainDb(UnlikeRadioCase.WinchesterCurve.Build().Process, hz).Should().BeApproximately(db, 1.0, $"at {hz} Hz");
+        }
+    }
+
+    [Fact]
+    public void A_Burst_Through_A_Transmit_Curve_Arrives_Whole()
+    {
+        // A flat curve is the filter's 64 samples of delay and nothing else, so what the other station is given must be the station's samples, to the last one, 64 samples late.
+        var rig = new SimRig(2, noise: 0);
+        rig.Nodes[0].TransmitCurve = new AudioCurve((0, 0), (20000, 0));
+        rig.Nodes[1].RecordInput = true;
+        float[] sent = [];
+        rig.Stations[0].TransmitRequest += e => sent = e.Samples.ToArray();
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, priority: SendPriority.Expedited);
+        rig.Run(10);
+
+        SimTransmission burst = rig.Nodes[0].Transmissions.Should().ContainSingle().Which;
+        burst.Length.Should().Be(sent.Length + CurveFilter.Taps - 1, "the transmission lasts as long as what is radiated");
+        int from = (int)burst.Start + (CurveFilter.Taps / 2);
+        double worst = 0;
+        for (int i = 0; i < sent.Length; i++)
+        {
+            worst = Math.Max(worst, Math.Abs(rig.Nodes[1].Input[from + i] - sent[i]));
+        }
+
+        worst.Should().BeLessThan(1e-5, "no sample of the burst is cut off");
+        sent.AsSpan(sent.Length - (CurveFilter.Taps / 2)).ToArray().Max(Math.Abs).Should().BeGreaterThan(0.01f, "the samples an in-place filter lost carry signal");
+    }
+
     [Fact]
     public void The_Fm_Noise_Is_Flat_Below_300_Hz_And_Rises_20_dB_A_Decade_Above()
     {

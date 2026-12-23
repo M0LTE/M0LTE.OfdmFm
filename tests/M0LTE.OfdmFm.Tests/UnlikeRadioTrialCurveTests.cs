@@ -101,12 +101,12 @@ public class UnlikeRadioTrialShapedTests
         foreach (UnlikeRun run in runs)
         {
             // 23 December 2026, M0LTE.OfdmFm#152 (receive window): the floors were 29 and 28. This case is governed by a fault of the harness, not by the modem (M0LTE.OfdmFm#151): a transmit curve is
-            // applied in place, so its 64-sample delay cuts the last 64 samples off every burst, and the curve's level is some 30 dB low. Reading 20 samples early leaves 44 of the last symbol's
-            // samples missing instead of 64, so the bursts measure better, the rate climbs (9.9 and 9.6 kbit/s over the last twenty, from 8.8 and 8.5) and more of them then fail on the broken
-            // last symbol: 26 to 32 and 25 to 30 delivered a seed, 229 and 216 of 312 over the eight seeds where it was 248 and 248. With the tail restored (the probe's switch) the same eight
-            // seeds deliver 312 and 304 of 312 with the window and 273 and 295 without it. These floors record the faulty harness and will move again when #151 is fixed.
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(26, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(25, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
+            // applied in place, so its 64-sample delay cuts the last 64 samples off every burst, and the curve's level is some 30 dB low. Reading early leaves less of the last symbol missing, so
+            // the bursts measure better, the rate climbs (10.1 and 10.3 kbit/s over the last twenty, from 8.8 and 8.5) and more of them then fail on the broken last symbol: 28 to 32 and 26 to 29
+            // delivered a seed, 238 and 219 of 312 over the eight seeds where it was 248 and 248. With the tail restored (the probe's switch) the fall is gone: see the pull request. These floors
+            // record the faulty harness and will move again when #151 is fixed.
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(28, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(26, "with the harness cutting every burst's tail (M0LTE.OfdmFm#151)");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }

@@ -35,6 +35,15 @@ internal sealed class TrackedCase
 
     public bool Check { get; init; }
 
+    /// <summary>What the prototype made of the case, where this library's own values have taken their place (BPSK and QPSK, see <see cref="ClockFollowVectors"/>); otherwise the same as the case's.</summary>
+    public bool PrototypeCheck { get; init; }
+
+    public int PrototypeSymbolPasses { get; init; }
+
+    public double[] PrototypeCurve { get; init; } = [];
+
+    public int Index { get; init; }
+
     public byte[] Payload { get; init; } = [];
 
     public int Passes { get; init; }
@@ -190,8 +199,24 @@ internal static class TrackedVectors
 
             JsonElement step = e.GetProperty("step");
             bool check = e.GetProperty("check").GetBoolean();
+            bool converged = e.GetProperty("converged").GetBoolean();
+            byte[] sent = check ? Convert.FromHexString(e.GetProperty("payload").GetString()!) : [];
+            int passes = e.GetProperty("passes").GetInt32();
+            int symbolPasses = e.GetProperty("symbol_passes").GetInt32();
+            bool prototypeCheck = check;
+            int prototypeSymbolPasses = symbolPasses;
+            double[] prototypeCurve = curve;
+            if (e.GetProperty("bits_per_carrier").GetInt32() <= PayloadPass.ClockFollowedBits && ClockFollowVectors.Tracked(index) is { } own)
+            {
+                (converged, check, passes, symbolPasses, sent, curve) = (own.Converged, own.Check, own.Passes, own.SymbolPasses, own.Payload, own.Curve);
+            }
+
             list.Add(new TrackedCase
             {
+                Index = index,
+                PrototypeCheck = prototypeCheck,
+                PrototypeSymbolPasses = prototypeSymbolPasses,
+                PrototypeCurve = prototypeCurve,
                 Name = $"case {index++} ({e.GetProperty("name").GetString()})",
                 Opening = e.GetProperty("opening").GetString()!,
                 Group = e.GetProperty("group").GetString()!,
@@ -204,11 +229,11 @@ internal static class TrackedVectors
                 Capture = capture,
                 Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").GetInt32(), symbols, h.GetProperty("burst").GetInt32()),
                 HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.HeaderBits),
-                Converged = e.GetProperty("converged").GetBoolean(),
+                Converged = converged,
                 Check = check,
-                Payload = check ? Convert.FromHexString(e.GetProperty("payload").GetString()!) : [],
-                Passes = e.GetProperty("passes").GetInt32(),
-                SymbolPasses = e.GetProperty("symbol_passes").GetInt32(),
+                Payload = sent,
+                Passes = passes,
+                SymbolPasses = symbolPasses,
                 FineRan = e.GetProperty("fine_ran").GetBoolean(),
                 UntrackedCheck = e.GetProperty("untracked").GetProperty("check").GetBoolean(),
                 UntrackedConverged = e.GetProperty("untracked").GetProperty("converged").GetBoolean(),

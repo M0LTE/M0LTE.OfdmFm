@@ -252,7 +252,7 @@ internal sealed class SerialTrackedReference
                 DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave, _resampleJob);
             }
 
-            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length);
+            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length, _curve.AsSpan(0, n));
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
             if (p == 0)
@@ -278,6 +278,7 @@ internal sealed class SerialTrackedReference
             RoundLog?.Add(new RoundOutcome(RoundKind.SymbolPass, attempt, p + 1, largest, converged, 0, true, 0, false, false, 0));
             if (last)
             {
+                // Finish reads the clock filter's delays again from the whole burst (tau is a view of them), and the curve takes those.
                 result = _receiver.FinishDeferred(header, payload);
                 for (int i = 0; i < n; i++)
                 {
@@ -287,12 +288,13 @@ internal sealed class SerialTrackedReference
                 break;
             }
 
+            bool clockFollowed = StandardFormats.Describe(header.Format).ConstellationBits <= PayloadPass.ClockFollowedBits;
             for (int i = 0; i < n; i++)
             {
                 double a = tau[Math.Max(i - 1, 0)];
                 double b = tau[i];
                 double c = tau[Math.Min(i + 1, n - 1)];
-                _curve[i] += Capped(Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
+                _curve[i] += Capped(clockFollowed ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
             }
         }
 

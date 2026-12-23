@@ -198,18 +198,15 @@ internal sealed class ProbeChannel
 
     /// <summary>
     /// Where a probe starts after a burst the receiver has just tracked: the burst's found start, the burst's symbols, and the delay the payload's tracking ended on
-    /// (the curve it resampled along and what its last pass found beyond that), carried one symbol on. With nothing tracked, the nominal place.
+    /// (<see cref="TrackedReceiver.SymbolDelays"/>: all it took out of each symbol), carried one symbol on. With nothing tracked, the nominal place.
     /// </summary>
     public static int TrackedStart(TrackedReceiver receiver, int found, int burstSymbols)
     {
-        ReadOnlySpan<double> curve = receiver.Curve;
-        ReadOnlySpan<double> beyond = receiver.Delays;
+        ReadOnlySpan<double> delays = receiver.SymbolDelays;
         double delay = 0;
-        if (curve.Length >= 2 && beyond.Length == curve.Length)
+        if (delays.Length >= 2)
         {
-            double last = curve[^1] + beyond[^1];
-            double before = curve[^2] + beyond[^2];
-            delay = (2 * last) - before;
+            delay = (2 * delays[^1]) - delays[^2];
         }
 
         return found + (burstSymbols * Sym) + (int)Math.Round(delay * BurstRenderer.SampleRate);

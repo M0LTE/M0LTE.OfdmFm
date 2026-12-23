@@ -9,6 +9,12 @@ public class PayloadReceiverTests
 {
     private static readonly Lazy<Vectors> Loaded = new(Vectors.Load);
 
+    /// <summary>
+    /// Every case, for <see cref="ClockFollowVectorsTests"/>. What a case expects is the prototype's on 16-QAM and denser; on BPSK and QPSK it is this library's own
+    /// (<see cref="ClockFollowVectors"/>), because the timing of those payloads is the library's, and the prototype's values are kept beside it.
+    /// </summary>
+    internal static IReadOnlyList<Case> AllCases => Loaded.Value.Cases;
+
     [Fact]
     public void The_Vectors_Cover_Every_Opening_Constellation_Drive_And_Outcome()
     {
@@ -79,6 +85,7 @@ public class PayloadReceiverTests
         }
     }
 
+    // On BPSK and QPSK cases the delays (and the misses, guarded tones, quality and decided symbols that follow from them) are this library's own values: see ClockFollowVectors.
     [Fact]
     public void The_Delay_Of_Every_Symbol_Matches_The_Prototype_To_A_Picosecond()
     {
@@ -329,8 +336,19 @@ public class PayloadReceiverTests
         return worst;
     }
 
-    private sealed class Case
+    internal sealed class Case
     {
+        public int Index { get; init; }
+
+        /// <summary>What the prototype made of the case, where the library's own values have taken their place (BPSK and QPSK); otherwise the same as the case's.</summary>
+        public bool PrototypeConverged { get; init; }
+
+        public bool PrototypeCheck { get; init; }
+
+        public double[] PrototypeDelays { get; init; } = [];
+
+        public int CodedBits { get; init; }
+
         public string Name { get; init; } = "";
 
         public string Opening { get; init; } = "";
@@ -387,7 +405,7 @@ public class PayloadReceiverTests
             receiver.Receive(Capture, Start, Header, HeaderBits, payload);
     }
 
-    private sealed class Vectors
+    internal sealed class Vectors
     {
         public List<Case> Cases { get; } = [];
 
@@ -436,8 +454,25 @@ public class PayloadReceiverTests
                 byte[] decided = LinkVectorFile.Bits(Convert.ToHexString(values.AsSpan((int)at, (coded + 7) / 8)), coded);
                 JsonElement pre = e.GetProperty("prelude");
                 bool check = e.GetProperty("check").GetBoolean();
+                bool converged = e.GetProperty("converged").GetBoolean();
+                byte[] sent = check ? Convert.FromHexString(e.GetProperty("payload").GetString()!) : [];
+                int guarded = e.GetProperty("guarded").GetInt32();
+                bool sudden = e.GetProperty("sudden").GetBoolean();
+                bool prototypeCheck = check;
+                bool prototypeConverged = converged;
+                double[] prototypeDelays = delays;
+                if (e.GetProperty("bits_per_carrier").GetInt32() <= PayloadPass.ClockFollowedBits && ClockFollowVectors.Payload(index) is { } own)
+                {
+                    (converged, check, guarded, sudden, sent, delays, miss, quality, decided) = (own.Converged, own.Check, own.Guarded, own.Sudden, own.Payload, own.Delays, own.Miss, own.Quality, own.DecidedBits);
+                }
+
                 v.Cases.Add(new Case
                 {
+                    Index = index,
+                    PrototypeConverged = prototypeConverged,
+                    PrototypeCheck = prototypeCheck,
+                    PrototypeDelays = prototypeDelays,
+                    CodedBits = coded,
                     Name = $"case {index++} ({e.GetProperty("name").GetString()})",
                     Opening = e.GetProperty("opening").GetString()!,
                     Group = e.GetProperty("group").GetString()!,
@@ -450,11 +485,11 @@ public class PayloadReceiverTests
                     Capture = capture,
                     Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").GetInt32(), symbols, h.GetProperty("burst").GetInt32()),
                     HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.HeaderBits),
-                    Converged = e.GetProperty("converged").GetBoolean(),
+                    Converged = converged,
                     Check = check,
-                    Payload = check ? Convert.FromHexString(e.GetProperty("payload").GetString()!) : [],
-                    Guarded = e.GetProperty("guarded").GetInt32(),
-                    Sudden = e.GetProperty("sudden").GetBoolean(),
+                    Payload = sent,
+                    Guarded = guarded,
+                    Sudden = sudden,
                     Delays = delays,
                     Miss = miss,
                     Quality = quality,

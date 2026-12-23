@@ -8,6 +8,7 @@ using Packet.SoundModem.Modems;
 //   table                      the figure the recommender ranks each standard format by (not what a decode needs)
 //   floor                      the noise floor used to set the model beside bench figures in dBm
 //   reach [--threads n] [--only text]   carrier-to-noise at which bursts decode, OFDM-FM and 1200 baud AFSK, through one FM link model
+//   timing FORMAT BYTES LINK FROM:TO:STEP THREADS [PPM]   the payload receiver alone and the whole chain, through the same link model
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
@@ -25,8 +26,11 @@ switch (args.Length > 0 ? args[0] : "")
     case "reach":
         Reach.Run(args[1..]);
         return 0;
+    case "timing":
+        Timing.Run(args[1..]);
+        return 0;
     default:
-        Console.Error.WriteLine("usage: table | floor | reach [--threads n] [--only text,text]");
+        Console.Error.WriteLine("usage: table | floor | reach [--threads n] [--only text,text] | timing FORMAT BYTES LINK FROM:TO:STEP THREADS [PPM]");
         return 2;
 }
 

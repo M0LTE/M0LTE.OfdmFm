@@ -72,6 +72,7 @@ public sealed class TrackedReceiver
     private readonly byte[] _headerCoded = new byte[666];
     private readonly double[] _times = new double[MaxSymbols];
     private readonly double[] _curve = new double[MaxSymbols];
+    private readonly double[] _symbolDelays = new double[MaxSymbols];
     private readonly double[] _knots;
     private readonly double[] _along;
     private readonly double[] _fineTimes;
@@ -104,6 +105,7 @@ public sealed class TrackedReceiver
     private int _streamPayloadRoom;
     private int _streamSymbols;
     private int _streamSymbolsFed;
+    private bool _streamClockFollowed;
     private int _streamPayloadWritten;
     private PayloadPass? _heldResultPass;
 
@@ -241,6 +243,14 @@ public sealed class TrackedReceiver
     /// <summary>The delay curve the per-symbol loop settled on, one value for each symbol (the opening's first) in seconds: the capture was resampled along it, and a positive value reads the capture later.</summary>
     internal ReadOnlySpan<double> Curve => _valid ? _curve.AsSpan(0, _symbols) : default;
 
+    /// <summary>
+    /// The delay of each symbol of the burst, all told (the opening's first, seconds; a positive value is later in the capture): everything the last receive
+    /// took out of the symbol, by resampling and by turning its carriers. With no fine track that is <see cref="Curve"/>, whose last step already holds the
+    /// kept pass's <see cref="Delays"/>; after a fine round that was received, the fine curve at the symbol's middle plus that receive's <see cref="Delays"/>.
+    /// Use this, not Curve plus Delays, for where a symbol stood: that sum counts the kept pass's delays twice when no fine round was received.
+    /// </summary>
+    internal ReadOnlySpan<double> SymbolDelays => _valid ? _symbolDelays.AsSpan(0, _symbols) : default;
+
     /// <summary>The knots (seconds from the burst's first sample) of the curve the fine track ended on: the last round it believed, or the symbols' own times when it believed none. Empty when it did not run.</summary>
     internal ReadOnlySpan<double> FineKnots => _valid && _fineRan ? _knots.AsSpan(0, _knotCount) : default;
 
@@ -351,6 +361,7 @@ public sealed class TrackedReceiver
         _streamPayloadRoom = payloadRoom;
         _streamPayloadWritten = 0;
         _streamSymbols = need / SymbolSamples;
+        _streamClockFollowed = StandardFormats.Describe(header.Format).ConstellationBits <= PayloadPass.ClockFollowedBits;
         _streamSymbolsFed = 0;
         _allFed = false;
         _streamActive = true;
@@ -519,11 +530,11 @@ public sealed class TrackedReceiver
             _symbolPasses = _finalPasses;
             _fineRan = spec.ConstellationBits > 2;
             _knotCount = n;
+            bool waveAlong = false;
             if (_fineRan)
             {
                 _times.AsSpan(0, n).CopyTo(_knots);
                 _curve.AsSpan(0, n).CopyTo(_along);
-                bool waveAlong = false;
                 for (int round = 0; round < MaxFinePasses; round++)
                 {
                     BeginStage();
@@ -600,6 +611,20 @@ public sealed class TrackedReceiver
                 }
 
                 _streamPayload.AsSpan(0, written).CopyTo(payload);
+            }
+
+            if (waveAlong)
+            {
+                ReadOnlySpan<double> left = _receiver.Delays;
+                int at = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    _symbolDelays[k] = DelayResampler.Interpolate(_times[k], _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), ref at) + left[k];
+                }
+            }
+            else
+            {
+                _curve.AsSpan(0, n).CopyTo(_symbolDelays);
             }
 
             _passes = passes;
@@ -857,11 +882,11 @@ public sealed class TrackedReceiver
         MarkStage(resampleStage);
         if (count == 1)
         {
-            node.Pass!.FeedSymbol(_wave.AsSpan(0, SymbolSamples));
+            node.Pass!.FeedSymbol(_wave.AsSpan(0, SymbolSamples), node.Curve[k]);
         }
         else
         {
-            node.Pass!.FeedSymbols(_wave.AsSpan(0, samples), count);
+            node.Pass!.FeedSymbols(_wave.AsSpan(0, samples), count, node.Curve.AsSpan(k, count));
         }
 
         node.Fed += count;
@@ -960,8 +985,11 @@ public sealed class TrackedReceiver
             double a = parent.Tau[lo];
             double b = parent.Tau[e];
             double c = parent.Tau[hi];
-            double median = Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
-            node.Curve[e] = parent.Curve[e] + Capped(median, _attemptRelaxation, _attemptCap);
+
+            // The clock filter's delays are already weighed against their neighbours, and a median of them would leave every turning point behind for good:
+            // the curve takes each whole. The prototype's follower gives each symbol's own measurement, and the median of three keeps a wild one out.
+            double step = _streamClockFollowed ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+            node.Curve[e] = parent.Curve[e] + Capped(step, _attemptRelaxation, _attemptCap);
             node.CurveReady++;
         }
 
@@ -1002,6 +1030,9 @@ public sealed class TrackedReceiver
 
         if (last)
         {
+            // The pass that is kept reads each symbol's delay again from the whole burst (where the clock filter follows the payload), and the curve takes those.
+            node.Pass!.SmoothClock();
+            node.Pass.FollowedDelays.CopyTo(node.Tau);
             ComputeFinalCurve(node);
             PayloadReceiveResult result = node.Pass!.FinishDeferred(_streamHeader, _streamPayload.AsSpan(0, _streamPayloadRoom));
             if (result.CheckPassed)

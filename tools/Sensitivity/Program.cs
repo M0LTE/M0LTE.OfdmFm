@@ -5,7 +5,7 @@ using M0LTE.OfdmFm;
 using Packet.SoundModem.Modems;
 
 // Modelled sensitivity figures for docs/sensitivity.md. Nothing here touches a radio or a sound card.
-//   table                      the quality each standard format needs
+//   table                      the figure the recommender ranks each standard format by (not what a decode needs)
 //   floor                      the noise floor used to set the model beside bench figures in dBm
 //   reach [--threads n] [--only text]   carrier-to-noise at which bursts decode, OFDM-FM and 1200 baud AFSK, through one FM link model
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -69,7 +69,7 @@ internal static class Tables
 
         // The ladder a flat path can reach: a format no other format beats in both rate and quality needed.
         Console.WriteLine("### Flat-path ladder\n");
-        Console.WriteLine("| Format | Band, kHz | Rate, kbit/s | Drive, dB | Quality needed, dB | SNR on own carriers, dB |");
+        Console.WriteLine("| Format | Band, kHz | Rate, kbit/s | Drive, dB | Ranking quality, dB | SNR on own carriers, dB |");
         Console.WriteLine("|---:|---:|---:|---:|---:|---:|");
         double best = double.PositiveInfinity;
         var ladder = new List<int>();
@@ -144,12 +144,17 @@ internal sealed class OfdmSubject : Subject
     private readonly ThreadLocal<(BurstRenderer Renderer, HeaderReader Header, TrackedReceiver Receiver)> _tools =
         new(() => (new BurstRenderer(), new HeaderReader(), new TrackedReceiver()));
 
+    private const int StationOverheadBytes = 4 + 9 + 2;
+
     public required int Format { get; init; }
 
     public Subject Ready()
     {
-        var (header, payload, length) = Burst(1, 0);
-        AirSeconds = new BurstRenderer().SamplesFor(Format, header.PayloadSymbols) / 48000.0;
+        // The air time of the burst a Station sends for this datagram, which carries more than the bare burst simulated here: up to
+        // 4 bytes of prelude, 9 of address items and 2 of length (Station's datagram overhead).
+        int symbols = PayloadCodec.SymbolsFor(Format, Frame(1, 0).Length + StationOverheadBytes)
+            ?? PayloadCodec.SymbolsFor(Format, Frame(1, 0).Length + 2)!.Value;
+        AirSeconds = new BurstRenderer().SamplesFor(Format, symbols) / 48000.0;
         return this;
     }
 
@@ -208,7 +213,7 @@ internal sealed class OfdmSubject : Subject
 
 internal sealed class AfskSubject : Subject
 {
-    public const int TxDelayMs = 300;
+    public required int TxDelayMs { get; init; }
 
     public required string Mode { get; init; }
 
@@ -318,7 +323,7 @@ internal static class Reach
             points[at] = Point(subject, at, FramesPerSeed, threads);
         }
 
-        while ((Share(points.Last().Value) < 0.97 || Enumerable.Range(0, Seeds).Any(s => double.IsNaN(Crossing(points, 0.9, k => k % Seeds == s))))
+        while ((Share(points.Last().Value) < 0.97 || Enumerable.Range(0, Seeds).Any(s => !points.Values.Any(t => Share(t.Where((_, k) => k % Seeds == s)) >= 0.9)))
             && points.Last().Key < 50 && points.Count < 40)
         {
             double at = points.Last().Key + Step;
@@ -342,24 +347,31 @@ internal static class Reach
             $"{subject.Name},{subject.Link.Name},{subject.InfoBytes},{subject.AirSeconds:0.000},{half:0.00},{ninety:0.00},{perSeed.Min():0.00},{perSeed.Max():0.00},{Seeds * FramesPerSeed},{signal:0.0},{goodput:0},{detail}");
     }
 
-    /// <summary>The lowest level at which the share decoded reaches <paramref name="share"/>, by straight line between measured points.</summary>
+    /// <summary>
+    /// The level at which the share decoded reaches <paramref name="share"/>: a rising curve is fitted to the measured points
+    /// (isotonic regression, neighbours that go the wrong way pooled), then a straight line between the two points either side.
+    /// </summary>
     private static double Crossing(SortedDictionary<double, Trial[]> points, double share, Func<int, bool> pick)
     {
-        double lastAt = double.NaN;
-        double last = double.NaN;
-        foreach (var (at, trials) in points)
+        var blocks = new List<(double Sum, int Count)>();
+        foreach (var (_, trials) in points)
         {
-            double now = Share(trials.Where((_, k) => pick(k)));
-            if (now >= share)
+            (double Sum, int Count) block = (Share(trials.Where((_, k) => pick(k))), 1);
+            while (blocks.Count > 0 && blocks[^1].Sum / blocks[^1].Count >= block.Sum / block.Count)
             {
-                return double.IsNaN(last) ? at : lastAt + (at - lastAt) * (share - last) / (now - last);
+                block = (block.Sum + blocks[^1].Sum, block.Count + blocks[^1].Count);
+                blocks.RemoveAt(blocks.Count - 1);
             }
 
-            lastAt = at;
-            last = now;
+            blocks.Add(block);
         }
 
-        return double.NaN;
+        double[] levels = [.. points.Keys];
+        double[] fitted = [.. blocks.SelectMany(b => Enumerable.Repeat(b.Sum / b.Count, b.Count))];
+        int at = Array.FindIndex(fitted, v => v >= share - 1e-9);
+        return at < 0 ? double.NaN
+            : at == 0 ? levels[0]
+            : levels[at - 1] + (levels[at] - levels[at - 1]) * (share - fitted[at - 1]) / (fitted[at] - fitted[at - 1]);
     }
 
     private static IEnumerable<Subject> Subjects()
@@ -367,18 +379,29 @@ internal static class Reach
         // One link for both: a 25 kHz channel, data port (flat audio, no emphasis), full scale audio = 5 kHz peak deviation,
         // hard limit there, 16 kHz IF, audio 20 Hz to 8 kHz. The others are variations on it.
         Link Flat(double deviation) => new($"data-{deviation / 1000:0}k", FmLinkProfile.DataPort(deviation, ifBandwidthHz: 16000) with { LimitAtDeviationHz = deviation });
-        Link Mic(double deviation) => new($"mic-{deviation / 1000:0}k", FmLinkProfile.MicAndSpeaker(deviation, 16000) with { LimitAtDeviationHz = deviation });
         Link data5 = Flat(5000);
         Link data3 = Flat(3000);
 
+        // Microphone path: no fixed gain into the limiter. Each burst's peak after pre-emphasis is set to the stated deviation.
+        Link MicPeak(double deviation) => new($"mic-{deviation / 1000:0.#}k", FmLinkProfile.MicAndSpeaker(deviation, 16000));
+
+        // AFSK with 300 ms of TXDELAY on every path; then on the main link with 88 ms, the same key-up allowance as an OFDM-FM burst's lead-in.
         foreach (int bytes in new[] { 128, 256 })
         {
-            foreach (string mode in new[] { "afsk1200", "afsk1200-multi" })
+            foreach (string mode in new[] { "afsk1200", "afsk1200-multi", "afsk1200-il2p", "afsk1200-fx25" })
             {
-                foreach (Link link in new[] { data5, data3, Mic(5000), Mic(3000) })
+                // An FX.25 block cannot hold the 256 byte frame.
+                if (mode == "afsk1200-fx25" && bytes == 256)
                 {
-                    yield return new AfskSubject { Name = mode, Mode = mode, Link = link, InfoBytes = bytes, StartCnrDb = 8 }.Ready();
+                    continue;
                 }
+
+                foreach (Link link in new[] { data5, data3, MicPeak(5000), MicPeak(3500) })
+                {
+                    yield return new AfskSubject { Name = mode, Mode = mode, TxDelayMs = 300, Link = link, InfoBytes = bytes, StartCnrDb = 8 }.Ready();
+                }
+
+                yield return new AfskSubject { Name = $"{mode}@88", Mode = mode, TxDelayMs = 88, Link = data5, InfoBytes = bytes, StartCnrDb = 8 }.Ready();
             }
         }
 

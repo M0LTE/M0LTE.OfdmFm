@@ -25,6 +25,8 @@ public class BandEdgeProbe
         ("control-lp8", r => Lp8(r)),
         ("tx-hp400-lp8", r => { Lp8(r); r.Nodes[0].TransmitHighPassHz = 400; }),
         ("rx-hp400-lp8", r => { Lp8(r); r.Nodes[1].ReceiveHighPassHz = 400; }),
+        ("tx-hp300-lp8", r => { Lp8(r); r.Nodes[0].TransmitHighPassHz = 300; }),
+        ("rx-hp300-lp8", r => { Lp8(r); r.Nodes[1].ReceiveHighPassHz = 300; }),
         ("tx-reading-lp8", r => { Lp8(r); r.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve; }),
     ];
 

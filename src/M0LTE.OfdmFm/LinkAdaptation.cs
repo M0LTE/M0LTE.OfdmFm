@@ -1305,12 +1305,17 @@ public sealed class LinkAdaptation
         return true;
     }
 
-    /// <summary>The openings barred for a neighbour now (see <see cref="LinkNeighbour.OpeningBar"/>); a bar that has run out is dropped.</summary>
+    /// <summary>
+    /// The openings barred for a neighbour now (see <see cref="LinkNeighbour.OpeningBar"/>). A bar that has run out comes off one opening at a time, as it went on: the 3 kHz opening is allowed
+    /// first and the full band stays barred for a further <see cref="OpeningBarSeconds"/>, so that the opening tried again is the one next to what works. Bursts that open up to 3 kHz also show
+    /// a wall under 3 kHz, which those that open up to 1.5 kHz cannot, and once the band is learned the full-band opening is not asked for at all.
+    /// </summary>
     private static int ActiveOpeningBar(LinkNeighbour nb, double now)
     {
-        if (nb.OpeningBar != 0 && now >= nb.OpeningBarUntil)
+        while (nb.OpeningBar != 0 && now >= nb.OpeningBarUntil)
         {
-            nb.OpeningBar = 0;
+            nb.OpeningBar--;
+            nb.OpeningBarUntil += OpeningBarSeconds;
         }
 
         return nb.OpeningBar;

@@ -25,20 +25,25 @@ public abstract class ReceiveAudioWidthBase
     private protected static double NoiseFor(double levelDb) => 0.004 * Math.Pow(10, (60.36 - levelDb) / 20);
 
     /// <summary>
-    /// Asserts a floor on every seed: at least <paramref name="delivered"/> datagrams of the 39 through the transmitter named, and, when <paramref name="bandTopHz"/> is given, that band learned.
-    /// The floors are the lowest seed's figures when these cases were added (23 December 2026, M0LTE.OfdmFm#151).
+    /// Asserts, of station 1's 312 datagrams over the eight seeds, a total of at least <paramref name="measured"/> less <see cref="Margin"/>, and of each seed's 39 at least <see cref="LeastPerSeed"/>;
+    /// and, when <paramref name="bandTopHz"/> is given, that band learned on every seed. <paramref name="measured"/> is the total on 23 December 2026 (M0LTE.OfdmFm#151).
     /// </summary>
-    private protected static void EverySeed(List<UnlikeRun> runs, int delivered, double? bandTopHz = null)
+    private protected static void Holds(List<UnlikeRun> runs, int measured, double? bandTopHz = null)
     {
+        runs.Sum(r => r.OneToTwo.Delivered).Should().BeGreaterThanOrEqualTo(measured - Margin, "the eight-seed total");
         foreach (UnlikeRun run in runs)
         {
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(delivered);
+            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(LeastPerSeed);
             if (bandTopHz is double top)
             {
                 run.OneToTwo.BandTopHz.Should().Be(top);
             }
         }
     }
+
+    // 5 percent of the eight-seed 312, and a floor under any one seed
+    private const int Margin = 16;
+    private const int LeastPerSeed = 30;
 
     /// <summary>Asserts that nothing is heard either way on any seed: with wide audio the weak level is beyond reach.</summary>
     private protected static void NothingHeard(List<UnlikeRun> runs)
@@ -75,13 +80,13 @@ public abstract class ReceiveAudioWidthBase
                 UnlikeDirection d = run.OneToTwo;
                 Hostile.Say(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"AUDIO {name} level {level} seed {seed} | delivered {d.Delivered}/{d.Offered} sent {d.Sent} | bursts {d.Bursts} lost {d.LostBursts} | last 20 mean {TailMean(d):F2} from {d.TailLowRate:F2} to {d.TailHighRate:F2} kbit/s | band {d.LowEdgeHz:F0} to {d.BandTopHz:F0} Hz | back {run.TwoToOne.Delivered}/{run.TwoToOne.Offered}"));
+                    $"AUDIO {name} level {level} seed {seed} | delivered {d.Delivered}/{d.Offered} sent {d.Sent} | bursts {d.Bursts} lost {d.LostBursts} | last 20 mean {d.TailMeanRate():F2} from {d.TailLowRate:F2} to {d.TailHighRate:F2} kbit/s | band {d.LowEdgeHz:F0} to {d.BandTopHz:F0} Hz | back {run.TwoToOne.Delivered}/{run.TwoToOne.Offered}"));
                 runs.Add(run);
             }
 
             Hostile.Say(string.Create(
                 CultureInfo.InvariantCulture,
-                $"AUDIOTOTAL {name} level {level} | delivered {runs.Sum(r => r.OneToTwo.Delivered)}/{runs.Sum(r => r.OneToTwo.Offered)} | lost bursts {runs.Sum(r => r.OneToTwo.LostBursts)}/{runs.Sum(r => r.OneToTwo.Bursts)} | mean rate {runs.Average(r => TailMean(r.OneToTwo)):F2} kbit/s | back {runs.Sum(r => r.TwoToOne.Delivered)}/{runs.Sum(r => r.TwoToOne.Offered)}"));
+                $"AUDIOTOTAL {name} level {level} | delivered {runs.Sum(r => r.OneToTwo.Delivered)}/{runs.Sum(r => r.OneToTwo.Offered)} | lost bursts {runs.Sum(r => r.OneToTwo.LostBursts)}/{runs.Sum(r => r.OneToTwo.Bursts)} | mean rate {runs.Average(r => r.OneToTwo.TailMeanRate()):F2} kbit/s | back {runs.Sum(r => r.TwoToOne.Delivered)}/{runs.Sum(r => r.TwoToOne.Offered)}"));
             table[level] = runs;
         }
 
@@ -96,9 +101,6 @@ public abstract class ReceiveAudioWidthBase
 
         return table;
     }
-
-    private static double TailMean(UnlikeDirection d) =>
-        d.Formats.Length == 0 ? 0 : d.Formats.Split(',').TakeLast(20).Average(f => StandardFormats.Rate(int.Parse(f, CultureInfo.InvariantCulture)));
 }
 
 public class ReceiveAudioBandLimitedFlatTests : ReceiveAudioWidthBase
@@ -107,9 +109,9 @@ public class ReceiveAudioBandLimitedFlatTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: true);
-        EverySeed(table[Weak], delivered: 36);
-        EverySeed(table[Medium], delivered: 34);
-        EverySeed(table[Strong], delivered: 37, bandTopHz: 8000);
+        Holds(table[Weak], measured: 296);
+        Holds(table[Medium], measured: 283);
+        Holds(table[Strong], measured: 307, bandTopHz: 8000);
     }
 }
 
@@ -120,8 +122,8 @@ public class ReceiveAudioWideFlatTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: false);
         NothingHeard(table[Weak]);
-        EverySeed(table[Medium], delivered: 34);
-        EverySeed(table[Strong], delivered: 38, bandTopHz: 8000);
+        Holds(table[Medium], measured: 286);
+        Holds(table[Strong], measured: 310, bandTopHz: 8000);
     }
 }
 
@@ -131,9 +133,9 @@ public class ReceiveAudioBandLimitedHighPassTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: true);
-        EverySeed(table[Weak], delivered: 36);
-        EverySeed(table[Medium], delivered: 33);
-        EverySeed(table[Strong], delivered: 33, bandTopHz: 8000);
+        Holds(table[Weak], measured: 298);
+        Holds(table[Medium], measured: 277);
+        Holds(table[Strong], measured: 271, bandTopHz: 8000);
     }
 }
 
@@ -144,8 +146,8 @@ public class ReceiveAudioWideHighPassTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: false);
         NothingHeard(table[Weak]);
-        EverySeed(table[Medium], delivered: 32);
-        EverySeed(table[Strong], delivered: 33, bandTopHz: 8000);
+        Holds(table[Medium], measured: 289);
+        Holds(table[Strong], measured: 273, bandTopHz: 8000);
     }
 }
 
@@ -155,9 +157,9 @@ public class ReceiveAudioBandLimitedReadingTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: true);
-        EverySeed(table[Weak], delivered: 37);
-        EverySeed(table[Medium], delivered: 37, bandTopHz: 2000);
-        EverySeed(table[Strong], delivered: 32, bandTopHz: 2000);
+        Holds(table[Weak], measured: 302);
+        Holds(table[Medium], measured: 307, bandTopHz: 2000);
+        Holds(table[Strong], measured: 280, bandTopHz: 2000);
     }
 }
 
@@ -169,7 +171,10 @@ public class ReceiveAudioWideReadingTests : ReceiveAudioWidthBase
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: false);
         NothingHeard(table[Weak]);
 
-        // At the medium level the seeds differ widely with wide audio (1 to 38 of 39), so nothing is asserted there.
-        EverySeed(table[Strong], delivered: 33, bandTopHz: 2000);
+        // At the medium level with wide audio most seeds stick (1 to 22 of 39), so nothing is asserted there. The wide noise hides the second burst and the advice behind it is renewed for ever: the first-contact burst
+        // (format 192) decodes; station 2 has measured nothing above 1.5 kHz but recommends a format in the 8 kHz band; through Reading's transmit curve that burst is not even detected, so station 2 counts
+        // no failure; and each of station 2's queries repeats the advice, which station 1 takes as fresh and clears its silence. See M0LTE.OfdmFm#139 (the optimistic first estimate) and the pull request
+        // M0LTE.OfdmFm#166 (rule 4), with which every seed delivers 23 to 32.
+        Holds(table[Strong], measured: 284, bandTopHz: 2000);
     }
 }

@@ -4,11 +4,12 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
+/// A lab, not a proof: it prints figures and asserts nothing about them.
 /// What a filter at station 2's receiver costs station 1's traffic (<see cref="UnlikeRadioCase"/>) at a medium and a strong signal, seeds 1 to 8, with the sound card's noise floor at several levels and without one
 /// (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>). Receive audio is band-limited at <see cref="SimRig.ReceiveAudioTopHz"/> in every case. Gated; prints its table and asserts only that nothing arrives twice.
 /// The floor figures are dB below a full-drive burst as it arrives (7 dB under full scale): 70, 65 (<see cref="SimRig.SoundCardFloorDb"/>), 60 and 50, and no floor.
 /// </summary>
-public abstract class ReceiveFilterFloorBase
+public abstract class ReceiveFilterFloorLabBase
 {
     private static readonly double?[] Floors = [null, 77, SimRig.SoundCardFloorDb, 67, 57];
 
@@ -49,29 +50,28 @@ public abstract class ReceiveFilterFloorBase
         }
     }
 
-    private static double Tail(UnlikeDirection d) =>
-        d.Formats.Length == 0 ? 0 : d.Formats.Split(',').TakeLast(20).Average(f => StandardFormats.Rate(int.Parse(f, CultureInfo.InvariantCulture)));
+    private static double Tail(UnlikeDirection d) => d.TailMeanRate();
 }
 
-public class ReceiveFilterFloorControlTests : ReceiveFilterFloorBase
+public class ReceiveFilterFloorControlLab : ReceiveFilterFloorLabBase
 {
     [Fact]
     public void Table_By_Floor() => Table("control");
 }
 
-public class ReceiveFilterFloorWallTests : ReceiveFilterFloorBase
+public class ReceiveFilterFloorWallLab : ReceiveFilterFloorLabBase
 {
     [Fact]
     public void Table_By_Floor() => Table("receive wall at 3 kHz");
 }
 
-public class ReceiveFilterFloorReadingTests : ReceiveFilterFloorBase
+public class ReceiveFilterFloorReadingLab : ReceiveFilterFloorLabBase
 {
     [Fact]
     public void Table_By_Floor() => Table("Reading receive curve");
 }
 
-public class ReceiveFilterFloorLowCutTests : ReceiveFilterFloorBase
+public class ReceiveFilterFloorLowCutLab : ReceiveFilterFloorLabBase
 {
     [Fact]
     public void Table_By_Floor() => Table("receive low cut at 300 Hz");

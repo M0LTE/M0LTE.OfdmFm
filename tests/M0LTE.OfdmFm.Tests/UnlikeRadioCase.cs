@@ -99,6 +99,9 @@ internal sealed record UnlikeDirection(
     /// <summary>The top of the settled format's band, Hz, or 0 when the rate never settled.</summary>
     public double SettledTopHz() => SettledFormat < 0 ? 0 : StandardFormats.Describe(SettledFormat).TopHz;
 
+    /// <summary>The mean rate of the last twenty bursts, kbit/s, or 0 when none went.</summary>
+    public double TailMeanRate() => Formats.Length == 0 ? 0 : Formats.Split(',').TakeLast(20).Average(f => StandardFormats.Rate(int.Parse(f, CultureInfo.InvariantCulture)));
+
     public override string ToString() =>
         string.Create(CultureInfo.InvariantCulture, $"offered {Offered} refused {Refused} sent {Sent} delivered {Delivered} lost {Lost} queued {NeverSent} | bursts {Bursts} lost {LostBursts} [{LostIndices}] before settling {LostBeforeSettling} | settled {SettledRate:F1} kbit/s fmt {SettledFormat} from burst {SettledFrom} stayed {StayedSettled}; last 20 {TailLowRate:F1} to {TailHighRate:F1} kbit/s | first heard {FirstHeard:F2} s | recommended {RecommendRate:F1} kbit/s, estimate at 2k {EstimateLowDb:F0} dB 6.3k {EstimateHighDb:F0} dB | band to {BandTopHz:F0} Hz from {LowEdgeHz:F0} Hz");
 }

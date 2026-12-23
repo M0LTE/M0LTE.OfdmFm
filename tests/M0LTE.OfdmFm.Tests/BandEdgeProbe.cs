@@ -31,6 +31,10 @@ public class BandEdgeProbe
 
         // A path that slopes with no wall: the Winchester curve at the transmitter (13 dB down at 3 kHz, 38 dB at 8 kHz).
         ("tx-slope-lp8", r => { Lp8(r); r.Nodes[0].TransmitCurve = UnlikeRadioCase.WinchesterCurve; }),
+
+        // The key-up cases of the unlike-radio tier (run them at level 60.36, the tier's own noise): station 2 loses the first 150 ms of every transmission.
+        ("keyup150", r => r.Nodes[1].KeyUpSamples = UnlikeRadioCase.LostFirst150msSamples),
+        ("keyup150-rxcut3k", r => { r.Nodes[1].KeyUpSamples = UnlikeRadioCase.LostFirst150msSamples; r.Nodes[1].ReceiveLowPassHz = UnlikeRadioCase.Cut3k; }),
     ];
 
     private static void Lp8(SimRig r)

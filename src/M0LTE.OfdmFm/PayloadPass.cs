@@ -1088,6 +1088,99 @@ internal sealed class PayloadPass
         _taus[k] = tau;
     }
     // LAB mode 4: the clock's delay and rate as a filter's state; each symbol's measurement from soft decisions, weighed by what it is worth.
+    private double[]? _jumpRe;
+    private double[]? _jumpIm;
+
+    // Whether the clock jumped: the symbol's likelihood over delays about where it was expected (or put), against where the filter's own measurement ended.
+    private void Jump(int row, int k, TimingLab lab, double predicted, double applied, ref double tau, ref double d, ref double info)
+    {
+        double jumpDelay = lab.JumpSteps / 16.0 / (TwoPiF[_followUsed - 1] / (2 * Math.PI));
+        double here = LogLikelihood() - (d * d / (2 * _p00));
+        _jumpRe ??= new double[Carriers];
+        _jumpIm ??= new double[Carriers];
+        _yRe.AsSpan().CopyTo(_jumpRe);
+        _yIm.AsSpan().CopyTo(_jumpIm);
+        double tauHere = tau;
+        double step = jumpDelay / lab.JumpSteps;
+        double from = (lab.FromApplied && AppliedAny() ? 0 : predicted) - jumpDelay;
+        Rotate(from - tau);
+        double best = double.NegativeInfinity;
+        double at = 0;
+        for (int i = 0; i <= 2 * lab.JumpSteps; i++)
+        {
+            double l = LogLikelihood();
+            if (l > best)
+            {
+                best = l;
+                at = from + (i * step);
+            }
+
+            Rotate(step);
+        }
+
+        double p00 = _p00 + (jumpDelay * jumpDelay / 3);
+        double p11 = _p11 + lab.RatePrior;
+        double end = from + (((2 * lab.JumpSteps) + 1) * step);
+        double t = at;
+        double e = at - predicted;
+        double w = 0;
+        if (best - lab.JumpPenalty > here - 3)
+        {
+            Rotate(at - end);
+            for (int iteration = 0; iteration < lab.Iterations; iteration++)
+            {
+                SoftScore(row, false, out double u, out double h, out double b);
+                w = h > 0 ? (b > h ? h * (h / b) : h) : 0;
+                double uEff = h > 0 ? u * (w / h) : 0;
+                double s = (uEff - (e / p00)) / (w + (1 / p00));
+                Rotate(s);
+                t += s;
+                e += s;
+            }
+
+            double there = LogLikelihood() - (e * e / (2 * p00)) - lab.JumpPenalty;
+            if (there > here)
+            {
+                _p00 = p00;
+                _p11 = p11;
+                _forecast[(k * 5) + 2] = _p00;
+                _forecast[(k * 5) + 4] = _p11;
+                tau = t;
+                d = e;
+                info = w;
+                lab.Jumps++;
+                return;
+            }
+        }
+
+        _jumpRe.AsSpan().CopyTo(_yRe);
+        _jumpIm.AsSpan().CopyTo(_yIm);
+        tau = tauHere;
+    }
+
+    private double LogLikelihood()
+    {
+        double sum = 0;
+        for (int c = 0; c < _followUsed; c++)
+        {
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
+            sum += LogCosh(_followScale * zr / _sigma2[c]);
+            if (_followQuadrature)
+            {
+                double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+                sum += LogCosh(_followScale * zi / _sigma2[c]);
+            }
+        }
+
+        return sum;
+    }
+
+    private static double LogCosh(double x)
+    {
+        x = Math.Abs(x);
+        return x > 12 ? x - 0.6931471805599453 : x + Math.Log(0.5 * (1 + Math.Exp(-2 * x)));
+    }
+
     private bool AppliedAny()
     {
         for (int j = 0; j < _known; j++)
@@ -1189,6 +1282,11 @@ internal sealed class PayloadPass
             d += step;
             hLast = h;
             bLast = b;
+        }
+
+        if (lab.JumpPenalty > 0 && !isKnown)
+        {
+            Jump(row, k, lab, predicted, applied, ref tau, ref d, ref info);
         }
 
         double post = 1 / (info + (1 / _p00));

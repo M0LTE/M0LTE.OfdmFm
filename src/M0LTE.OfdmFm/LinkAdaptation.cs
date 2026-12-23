@@ -2278,7 +2278,14 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, nb.BandTop, nb.TransmitLimits);
+        // Probe only (M0LTE.OfdmFm#152): let the margin choose the widest band that opens the same way as the learned one, with the carriers above the learned top counted as dead.
+        int narrowest = nb.BandTop;
+        if (Environment.GetEnvironmentVariable("SM_BAND_SLACK") == "1")
+        {
+            narrowest = nb.BandTop >= 6 ? 6 : nb.BandTop >= 4 ? 4 : nb.BandTop;
+        }
+
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, narrowest, nb.TransmitLimits);
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

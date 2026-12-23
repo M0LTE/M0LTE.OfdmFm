@@ -1258,12 +1258,17 @@ public sealed class LinkAdaptation
     }
 
     /// <summary>
-    /// Something says <paramref name="who"/>'s bursts to this station are not arriving: a query of this station's to them went unanswered, or a query came from them (they heard no answer). If the
-    /// format they were last told opens wider than anything found from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is barred,
-    /// the recommendation falls to the fastest format that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact
-    /// format, which is never barred. A step within the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3). Returns whether an opening was barred.
+    /// Something says <paramref name="who"/>'s bursts to this station are not arriving: queries of this station's to them have gone unanswered, or a query has come from them that opens narrower
+    /// than they were asked to (<paramref name="queryOpening"/>; they narrow a query only after three have gone unanswered). If the format they were last told opens wider than anything found
+    /// from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is barred, the recommendation falls to the fastest format
+    /// that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact format, which is never barred. A step within
+    /// the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3). Returns whether an opening was barred.
     /// </summary>
-    internal bool AnswersNotHeard(int who, double now)
+    /// <remarks>
+    /// A query from them counts only when it opens exactly one step narrower than they were told: that is what their first narrowed query looks like. A query at the first-contact opening from a
+    /// station told a full-band format is more likely a station that never received the recommendation, and says nothing about the opening.
+    /// </remarks>
+    internal bool AnswersNotHeard(int who, double now, FormatOpening? queryOpening = null)
     {
         LinkNeighbour nb = Neighbour(who, now);
         if (nb.Told is not int told)
@@ -1272,6 +1277,11 @@ public sealed class LinkAdaptation
         }
 
         int asked = (int)StandardFormats.Describe(told).Opening;
+        if (queryOpening is FormatOpening heard && (int)heard != asked + 1)
+        {
+            return false;
+        }
+
         for (int o = 0; o <= asked; o++)
         {
             if (now - nb.OpeningHeardAt[o] <= FreshSeconds)
@@ -1330,13 +1340,14 @@ public sealed class LinkAdaptation
     };
 
     /// <summary>
-    /// The format a query goes out at. The first opens as data to the neighbour would, at <paramref name="chosen"/>. Each one after it that goes unanswered opens one step narrower, at the most robust
-    /// format with that opening, and from the third on that is the first-contact format: a station that cannot find the opening it asked for can still be asked what it does hear (M0LTE.OfdmFm#152, point 3).
-    /// A query has no payload, so only the opening and the drive of the format matter.
+    /// The format a query goes out at. The first three open as data to the neighbour would, at <paramref name="chosen"/>: three lost answers are what it takes a neighbour whose radio keys up
+    /// slowly to lengthen its lead-in (<see cref="Station.LeadMissesToGrow"/>), and that remedy goes first, because it restores the full rate where a narrower opening only works round the loss.
+    /// The fourth opens one step narrower, at the most robust format with that opening, and from the fifth on it is the first-contact format: a station that cannot find the opening it asked for
+    /// can still be asked what it does hear (M0LTE.OfdmFm#152, point 3). A query has no payload, so only the opening and the drive of the format matter.
     /// </summary>
     internal int QueryFormat(int chosen, int attempt)
     {
-        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + Math.Max(0, attempt - 1), (int)FormatOpening.UpTo1500Hz);
+        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + Math.Max(0, attempt - Station.LeadMissesToGrow), (int)FormatOpening.UpTo1500Hz);
         if (opening == (int)StandardFormats.Describe(chosen).Opening)
         {
             return chosen;

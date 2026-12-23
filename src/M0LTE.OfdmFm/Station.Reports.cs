@@ -696,7 +696,7 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
 
-        // A query that follows an unanswered one opens a step narrower each time, down to the first-contact format: the neighbour may not be finding the opening the data uses (M0LTE.OfdmFm#152).
+        // After three unanswered queries the next opens a step narrower, and those after it at the first-contact format: the neighbour may not be finding the opening the data uses (M0LTE.OfdmFm#152).
         int sendFormat = slot.Kind == OwedKind.Query ? _link.QueryFormat(choice.Format, slot.Attempt) : choice.Format;
         FormatSpec spec = StandardFormats.Describe(sendFormat);
         _renderer ??= NewRenderer();
@@ -728,12 +728,12 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// Bursts from <paramref name="who"/> to this station are not arriving (a query of this station's went unanswered, or one came from them). The rules bar the opening this station asked them for
-    /// if it has not been found from them lately, and the trace says so.
+    /// Bursts from <paramref name="who"/> to this station are not arriving (queries of this station's went unanswered, or a narrowed one came from them, opening as <paramref name="queryOpening"/>).
+    /// The rules bar the opening this station asked them for if it has not been found from them lately, and the trace says so.
     /// </summary>
-    private void NoteAnswersNotHeard(int who, double now)
+    private void NoteAnswersNotHeard(int who, double now, FormatOpening? queryOpening)
     {
-        if (!_link.AnswersNotHeard(who, now))
+        if (!_link.AnswersNotHeard(who, now, queryOpening))
         {
             return;
         }

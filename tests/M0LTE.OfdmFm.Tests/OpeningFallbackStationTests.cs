@@ -3,7 +3,7 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
-/// <summary>The station's part of the fallback that changes the opening (M0LTE.OfdmFm#152, point 3): each query that follows an unanswered one opens a step narrower, ending at the first-contact format.</summary>
+/// <summary>The station's part of the fallback that changes the opening (M0LTE.OfdmFm#152, point 3): after three unanswered queries the next opens a step narrower, and those after it at the first-contact format.</summary>
 public class OpeningFallbackStationTests
 {
     private static void RunUntil(SimRig rig, Func<bool> done, double limit)
@@ -17,7 +17,7 @@ public class OpeningFallbackStationTests
     }
 
     [Fact]
-    public void Queries_That_Go_Unanswered_Open_Narrower_Each_Time_And_End_At_The_First_Contact_Format()
+    public void After_Three_Unanswered_Queries_The_Next_Open_Narrower_And_End_At_The_First_Contact_Format()
     {
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
@@ -34,14 +34,18 @@ public class OpeningFallbackStationTests
         rig.Channel.Link(b, a).Gain = 0;
         int before = a.ModemSent.Count;
         rig.Send(1, 2, 12, reportWanted: true).Should().Be(SendResult.Accepted);
-        RunUntil(rig, () => rig.Stations[0].QueriesSent >= 4, 60);
+        RunUntil(rig, () => rig.Stations[0].QueriesSent >= 6, 150);
 
         StandardFormats.Describe(a.Transmitted[^1].Item2.Format!.Value).Opening.Should().Be(FormatOpening.Full, "a clean wide path is given a full-band format");
-        int[] queries = a.ModemSent.Skip(before).Where(m => m.Kind == ModemSentKind.Report).Select(m => m.Format).Take(4).ToArray();
-        queries.Length.Should().Be(4);
-        StandardFormats.Describe(queries[0]).Opening.Should().Be(FormatOpening.Full, "the first query opens as the data did");
-        StandardFormats.Describe(queries[1]).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the second opens one step narrower");
-        queries[2].Should().Be(StandardFormats.FirstContact, "the third is at the first-contact format");
-        queries[3].Should().Be(StandardFormats.FirstContact, "and so is every one after it");
+        int[] queries = a.ModemSent.Skip(before).Where(m => m.Kind == ModemSentKind.Report).Select(m => m.Format).Take(6).ToArray();
+        queries.Length.Should().Be(6);
+        for (int i = 0; i < 3; i++)
+        {
+            StandardFormats.Describe(queries[i]).Opening.Should().Be(FormatOpening.Full, "the first three queries open as the data did");
+        }
+
+        StandardFormats.Describe(queries[3]).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the fourth opens one step narrower");
+        queries[4].Should().Be(StandardFormats.FirstContact, "the fifth is at the first-contact format");
+        queries[5].Should().Be(StandardFormats.FirstContact, "and so is the last");
     }
 }

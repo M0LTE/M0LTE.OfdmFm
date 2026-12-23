@@ -20,6 +20,18 @@ public class StationUnlikeRadioTests
     {
         var rig = new SimRig(2, 4800, 1, 0.004, gain);
         rig.Nodes[1].ReceiveLowPassHz = narrowReceiveHz;
+
+        // Where the narrow station read each of the wide station's data bursts from, for the record: format, samples before the found start.
+        var windows = new Dictionary<long, int>();
+        var reads = new List<string>();
+        rig.Stations[1].WindowChosen = (index, early) => windows[index] = early;
+        rig.Stations[1].BurstApplied = (start, _, header, _) =>
+        {
+            if (header.Kind == BurstKind.Data && header.Sender == rig.Stations[0].StationNumber)
+            {
+                reads.Add($"{reads.Count}:{header.Format}@{(windows.TryGetValue(start, out int early) ? early : -1)}");
+            }
+        };
         rig.RunTo(6);
         for (int i = 0; i < pairs; i++)
         {
@@ -54,6 +66,7 @@ public class StationUnlikeRadioTests
             return (from.Transmitted.Count, string.Join(",", lost), wide, from.Transmitted[^1].Event.Format!.Value);
         }
 
+        Hostile.Say($"unlike radios, gain {gain}, cut {narrowReceiveHz ?? 0}: the wide station's data bursts as the narrow one read them (index:format@samples early): {string.Join(" ", reads)}");
         var toNarrow = Direction(rig.Nodes[0], rig.Nodes[1]);
         var toWide = Direction(rig.Nodes[1], rig.Nodes[0]);
         rig.Stations[1].Adaptation.TryGetNeighbour(1, out LinkNeighbour? narrowsView).Should().BeTrue();
@@ -75,17 +88,27 @@ public class StationUnlikeRadioTests
         // station, one other, and the wide station's one; 8 hints). It hears the wide station's fast formats well enough to settle on 28 (48.5 kbit/s, band 0) and 61 and 62 (band 1) for it, and 70 kbit/s the other way, where nothing is lost. Its estimate of the path from the wide station falls from 41 dB at 2 kHz to 19 dB at 6 kHz: it does know.
         // 28 November 2026, packet-net/pdn-soundmodem#899: the wait moved the timing, two more bursts were lost and each was named in a hint; the formats it is sent and the other way are unchanged.
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. The learned band (#47) keeps the wide station in the band the narrow station learned: 2 lost (was 8), the last burst at format 127 (was 28), 5 reports from the narrow station (was 12), 2 hints (was 8). Lost bursts still equal hints, nothing arrives twice.
-        { 1.0, 3000, new Outcome(40, "2,36", 39, 127, 40, "", 40, 31, 37, 14, 0, 5, 2) },
+        // 23 December 2026, M0LTE.OfdmFm#152 (receive window): re-recorded; was Outcome(40, "2,36", 39, 127, 40, "", 40, 31, 37, 14, 0, 5, 2). The 3 kHz cut is at the narrow station's receiver, where it takes signal and noise
+        // alike; what it cost was the late start a low-pass gives the burst finder, which capped every tone. Read from the window's start the narrow station's estimate is 55 dB at 2 kHz and 47 at 6 kHz (was 37 and 14), no band
+        // is learned, nothing is lost (was 2), the last burst goes at format 31 (was 127), and one report and no hint are sent (was 5 and 2). The cut row now matches the control but for a decibel or two.
+        { 1.0, 3000, new Outcome(40, "", 39, 31, 40, "", 40, 31, 55, 47, 0, 1, 0) },
 
         // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
         // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. The pin was already stale at #46, before the learned band, which moved it to bursts 3,12,19,21,35 at format 60 (still 5 lost); #47 then kept the sender in the learned band: nothing lost (was 5), the last burst at format 94 (was 28), 3 reports, no hints.
-        { 0.1, 3000, new Outcome(40, "", 39, 94, 40, "", 40, 30, 35, 20, 0, 3, 0) },
+        // 23 December 2026, M0LTE.OfdmFm#152 (receive window): re-recorded; was Outcome(40, "", 39, 94, 40, "", 40, 30, 35, 20, 0, 3, 0). As the row above: the estimate is 37 dB at 2 kHz and 28 at 6 kHz (was 35 and 20), the last burst
+        // goes at format 30 (was 94), the same as the other direction. One burst of the 40 is lost (index 18) and named in a hint, with 2 reports (was none lost, 3 reports). Format 30 is sent at
+        // full drive, so its window is chosen, and at this level it is on its edge. The run prints where each burst was read from: burst 18 was read 30 early, as 10 others at format 30 were
+        // (10 early 11 times, 20 early 11 times, never from the found start). Behind a low-pass every start from 10 early on reads alike to within a few tenths of a decibel, so the choice
+        // among them falls where the noise puts it; why this one burst failed at 30 early is not established. With every burst read 20 early (the first form of this change) this row lost nothing.
+        { 0.1, 3000, new Outcome(40, "18", 39, 30, 40, "", 40, 30, 37, 28, 0, 2, 1) },
 
         // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
         // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. This single noisy seed wanders across unrelated changes: it did not move at #47; #52 moved it to 10,27,28 at format 92; #63 through #107 gave 10,24,27,28 at format 25; #116 to #120 gave 10,27,28 at format 92 again. It is now 1 worse than the old pin (was 2 of 40, bursts 8 and 13), each loss named in a hint, with 6 reports from the narrow station. Over seeds 1 to 8 this case delivers 612 of 640 against 623 of 640 before #47, slightly worse, tracked in M0LTE.OfdmFm#128.
-        { 0.03, 3000, new Outcome(40, "10,27,28", 39, 92, 40, "", 40, 26, 26, 10, 0, 6, 3) },
+        // 23 December 2026, M0LTE.OfdmFm#152 (receive window): re-recorded; was Outcome(40, "10,27,28", 39, 92, 40, "", 40, 26, 26, 10, 0, 6, 3). As the rows above: nothing is lost (was 3), the estimate is 25 dB at 2 kHz and 18 at
+        // 6 kHz (was 26 and 10), the last burst goes at format 26 (was 92), the same as the other direction, with one report and no hint (was 6 and 3).
+        { 0.03, 3000, new Outcome(40, "", 39, 26, 40, "", 40, 26, 25, 18, 0, 1, 0) },
 
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.
         // 28 November 2026, #899: the narrow station's estimate is 56 dB at 2 kHz and 49 at 6 kHz (was 54 and 46); nothing is lost.

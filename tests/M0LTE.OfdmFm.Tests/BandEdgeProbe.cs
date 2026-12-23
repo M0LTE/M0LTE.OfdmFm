@@ -20,7 +20,19 @@ public class BandEdgeProbe
         ("rx-hp400", r => r.Nodes[1].ReceiveHighPassHz = 400),
         ("tx-reading", r => r.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve),
         ("rx-reading", r => r.Nodes[1].ReceiveCurve = UnlikeRadioCase.ReadingCurve),
+
+        // With both receivers band-limited at 8 kHz, as a radio's audio is: the sim's noise otherwise rises to 24 kHz and the weak levels fail to detect.
+        ("control-lp8", r => Lp8(r)),
+        ("tx-hp400-lp8", r => { Lp8(r); r.Nodes[0].TransmitHighPassHz = 400; }),
+        ("rx-hp400-lp8", r => { Lp8(r); r.Nodes[1].ReceiveHighPassHz = 400; }),
+        ("tx-reading-lp8", r => { Lp8(r); r.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve; }),
     ];
+
+    private static void Lp8(SimRig r)
+    {
+        r.Nodes[0].ReceiveLowPassHz = 8000;
+        r.Nodes[1].ReceiveLowPassHz = 8000;
+    }
 
     [Fact]
     public void Probe()
@@ -75,6 +87,14 @@ public class BandEdgeProbe
             string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | last {Shape(last)} | widest {Shape(widest)}");
             lines.Add(line);
             Hostile.Say(line);
+            if (Environment.GetEnvironmentVariable("SM_EDGE_TRACE") == "1")
+            {
+                Hostile.Say($"TRACE {job.Name} level {job.Level} seed {job.Seed} formats {d.Formats} lost [{d.LostIndices}]");
+                foreach (string l in run.Trace.Take(400))
+                {
+                    Hostile.Say($"TRACE {job.Name} level {job.Level} seed {job.Seed} {l}");
+                }
+            }
         });
         Assert.Equal(jobs.Count, lines.Count);
     }

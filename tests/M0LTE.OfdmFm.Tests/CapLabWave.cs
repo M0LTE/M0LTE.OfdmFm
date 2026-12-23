@@ -6,8 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// The cap lab's own rendering path (#158): a burst whose payload is on any tone range, built from the same parts as
 /// <see cref="BurstRenderer"/> (opening, coding, interleaving, mapping, transform, level, peak limit, and the clip filter of a
 /// drive offset), so that tops and low edges the library does not have yet can be measured. For the library's own formats it gives the
-/// library's samples exactly (<c>CapLabWaveTests</c>). It also builds the probe as the design on <c>docs/dev/on-air-change-158.md</c>
-/// describes it. Lab code only.
+/// library's samples exactly (<c>CapLabWaveTests</c>). Lab code only.
 /// </summary>
 internal sealed class CapLabWave
 {
@@ -106,36 +105,6 @@ internal sealed class CapLabWave
 
         return Output(body);
     }
-
-    /// <summary>
-    /// The probe as the design describes it: constant amplitude, quadratic phases across the tones from the first tone to
-    /// <paramref name="lastBin"/>, each symbol a different cyclic shift, each tone at the power a tone of a full-band symbol has at
-    /// 3 dB over full drive. The real table is not built yet: this must be measured again on it.
-    /// </summary>
-    public double[] Probe(int lastBin, int symbols)
-    {
-        int tones = lastBin - FirstBin + 1;
-        var gridRe = new double[symbols * Carriers];
-        var gridIm = new double[symbols * Carriers];
-        for (int s = 0; s < symbols; s++)
-        {
-            int shift = s * 331 % Fft;
-            for (int c = 0; c < tones; c++)
-            {
-                double phase = (Math.PI * c * c / tones) - (2 * Math.PI * (FirstBin + c) * shift / Fft);
-                gridRe[(s * Carriers) + c] = Math.Cos(phase);
-                gridIm[(s * Carriers) + c] = Math.Sin(phase);
-            }
-        }
-
-        var body = new double[symbols * Sym];
-        BurstGrid.Transform(gridRe, gridIm, symbols, _fftRe, _fftIm, body);
-        Scale(body, BurstGrid.Level(body, ProbeDriveDb(tones)));
-        return Output(body);
-    }
-
-    /// <summary>The total drive of a probe on this many tones: 3 dB over full drive on all 333, less on fewer.</summary>
-    public static double ProbeDriveDb(int tones) => 3.0 + (10 * Math.Log10((double)tones / Carriers));
 
     private static void Scale(double[] body, double scale)
     {

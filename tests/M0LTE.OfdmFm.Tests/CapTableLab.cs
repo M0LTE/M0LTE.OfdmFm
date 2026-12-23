@@ -54,7 +54,7 @@ public class CapTableLabTests
     }
 
     /// <summary>
-    /// The sixteen tops, the four low edges and the probe (#158), by the same method: the same FM model over the whole body at 5.85 kHz of
+    /// The sixteen tops and the four low edges (#158), by the same method: the same FM model over the whole body at 5.85 kHz of
     /// full-scale peak deviation, the same drives, a payload of 64 symbols. Writes one CSV into the directory <c>SM_CAP_LAB_DIR</c> names (or
     /// the working directory) for each kind of measurement. All figures are the model's own, without the table's guard.
     /// </summary>
@@ -139,30 +139,6 @@ public class CapTableLabTests
             Path.Combine(dir, "openings.csv"),
             openings.OrderBy(o => o.Key).Select(o => o.Value).Prepend("firstBin,lastBin,topHz,driveDb,openingKhz,onset50msKhz,burst4Khz,burst16Khz,burst252Khz"));
         Hostile.Say($"CAPLAB openings {openings.Count}");
-
-        // The probe at each top. 64 symbols gives the steady figure by the table's method; 2, 4 and 6 are the lengths the design considers,
-        // measured as one window because they are too short to average.
-        var probe = new List<string> { "lastBin,topHz,tones,driveDb,rms,paprDb,khz64,khz2From0,khz4From0,khz6From0,worstSymbolKhz" };
-        CapLabWave wave = lab.Value!;
-        for (int top = 0; top < 16; top++)
-        {
-            int lastBin = CapLabWave.TopLastBins[top];
-            int tones = lastBin - CapLabWave.FirstBin + 1;
-            double[] body = wave.Probe(lastBin, 64);
-            (double rms, _, double papr) = PeakHandlingLab.Levels(body);
-            double Window(int symbols)
-            {
-                double[] p = wave.Probe(lastBin, symbols);
-                return PeakHandlingLab.FmOccupiedKhz(p, 5850.0, 0, p.Length);
-            }
-
-            double worst = Enumerable.Range(0, 64).Max(s => PeakHandlingLab.FmOccupiedKhz(body, 5850.0, s * BurstRenderer.SymbolSamples, BurstRenderer.SymbolSamples));
-            probe.Add(Csv(
-                $"{lastBin},{CapLabWave.TopHz[top]},{tones},{CapLabWave.ProbeDriveDb(tones):F3},{rms:F6},{papr:F2},{PeakHandlingLab.FmOccupiedKhz(body):F3},{Window(2):F3},{Window(4):F3},{Window(6):F3},{worst:F3}"));
-        }
-
-        File.WriteAllLines(Path.Combine(dir, "probe.csv"), probe);
-        Hostile.Say($"CAPLAB probe {probe.Count - 1}");
     }
 
     /// <summary>
@@ -269,46 +245,6 @@ public class CapTableLabTests
         }
     }
 
-    /// <summary>
-    /// The widest window of the provisional probe over every starting symbol, at four deviations, against the table row at the probe's drive.
-    /// Writes <c>probe-windows.csv</c>.
-    /// </summary>
-    [Fact]
-    public void Measure_probe_windows()
-    {
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_LAB") != "1", "set SM_CAP_LAB=1 to measure the occupied-bandwidth tables");
-        var lab = new CapLabWave();
-        var rows = new LabRows(lab);
-        using var file = new ResumableCsv("probe-windows.csv", "topHz,lastBin,deviationKhz,symbols,khzMax,startSymbol,rowKhz,over");
-        for (int top = 0; top < 16; top++)
-        {
-            if (file.Has(top))
-            {
-                continue;
-            }
-
-            int lastBin = CapLabWave.TopLastBins[top];
-            double drive = CapLabWave.ProbeDriveDb(lastBin - CapLabWave.FirstBin + 1);
-            double[] body = lab.Probe(lastBin, 64);
-            var lines = new List<string>();
-            foreach (double deviation in new[] { 3.0, 4.0, 5.0, 5.85 })
-            {
-                double row = rows.At(top, drive, deviation);
-                foreach (int symbols in new[] { 1, 2, 4, 6 })
-                {
-                    double[] windows = Enumerable.Range(0, 64 - symbols + 1)
-                        .Select(s => PeakHandlingLab.FmOccupiedKhz(body, deviation * 1000, s * BurstRenderer.SymbolSamples, symbols * BurstRenderer.SymbolSamples))
-                        .ToArray();
-                    double widest = windows.Max();
-                    lines.Add(Csv(
-                        $"{CapLabWave.TopHz[top]},{lastBin},{deviation},{symbols},{widest:F3},{Array.IndexOf(windows, widest)},{row:F3},{widest - row:F3}"));
-                }
-            }
-
-            file.Add(lines);
-        }
-    }
-
     // The first rung from this one that carries at least the payload's check in a burst this small.
     private static int Carrying(int rung, int tones, int symbols)
     {
@@ -324,7 +260,7 @@ public class CapTableLabTests
     /// The proposed sixteen rows without the guard: the present table's own figures for its eight bands, and for the new tops the same method
     /// rendered here (top rung, 211 Hz, one burst).
     /// </summary>
-    private sealed class LabRows
+    internal sealed class LabRows
     {
         private readonly double[] _x = CapLabWave.Drives.Select(d => OccupiedBandwidth.RmsDeviationKhz(d, 5.85) / 5.85).ToArray();
         private readonly double[][] _khz = new double[16][];
@@ -365,16 +301,21 @@ public class CapTableLabTests
     }
 
     // Rows are appended a top at a time, so a run that stops part way carries on from the tops already written.
-    private sealed class ResumableCsv : IDisposable
+    internal sealed class ResumableCsv : IDisposable
     {
         private readonly StreamWriter _writer;
         private readonly HashSet<string> _done = [];
 
-        public ResumableCsv(string name, string header)
+        public ResumableCsv(string name, string header, bool fresh = false)
         {
             string dir = Environment.GetEnvironmentVariable("SM_CAP_LAB_DIR") ?? ".";
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, name);
+            if (fresh)
+            {
+                File.Delete(path);
+            }
+
             bool exists = File.Exists(path);
             if (exists)
             {
@@ -404,12 +345,12 @@ public class CapTableLabTests
     }
 
     // The header only sets the bits of the header's symbols: the library format of the same opening and rung stands in for one it does not have.
-    private static int HeaderFormat(int lastBin, int rung) => CapLabWave.OpeningOf(lastBin) switch
+    internal static int HeaderFormat(int lastBin, int rung) => CapLabWave.OpeningOf(lastBin) switch
     {
         FormatOpening.Full => rung,
         FormatOpening.UpTo3000Hz => (4 * StandardFormats.Rungs) + rung,
         _ => (6 * StandardFormats.Rungs) + rung,
     };
 
-    private static string Csv(FormattableString row) => row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    internal static string Csv(FormattableString row) => row.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

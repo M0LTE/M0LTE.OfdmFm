@@ -551,6 +551,9 @@ public sealed partial class Station
     /// </summary>
     internal const double ClearOfNoise = 2.0;
 
+    /// <summary>The factor in use: <see cref="ClearOfNoise"/>, unless a measurement sets another to compare them. Not a setting.</summary>
+    internal double ClearOfNoiseFactor { get; set; } = ClearOfNoise;
+
     /// <summary>
     /// A header that would not read, or read as nothing a burst can be. A candidate that stood clear of the noise (<see cref="Candidate.Strong"/>) holds the channel for its opening and a second more from its first sample, unless
     /// the host supplies a carrier indication (the radio then says whether anything is on the air); the hold is kept back until every candidate waiting has been judged, so that one that is the shadow of a burst read under

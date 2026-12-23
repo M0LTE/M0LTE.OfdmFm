@@ -770,7 +770,7 @@ public sealed partial class Station
             }
 
             bool warm = _detector.EstimateWarm(d.Opening);
-            bool strong = d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening);
+            bool strong = d.Peak >= ClearOfNoiseFactor * _detector.ThresholdOf(d.Opening);
             if (strong)
             {
                 CarrierSenseBurstOrCandidate(d.Index);

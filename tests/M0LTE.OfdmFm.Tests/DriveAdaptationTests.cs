@@ -247,8 +247,8 @@ public class DriveAdaptationTests
             rules.NoteSent(Peer, Format, 0, false, Now + i);
         }
 
-        rules.NoteSent(Peer, 123, 0, false, Now + 12);
-        rules.DriveFor(Peer, 123, Now + 12, 3).Trial.Should().BeFalse();
+        rules.NoteSent(Peer, FirstList.Old(123), 0, false, Now + 12);
+        rules.DriveFor(Peer, FirstList.Old(123), Now + 12, 3).Trial.Should().BeFalse();
     }
 
     [Fact]

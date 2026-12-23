@@ -73,7 +73,7 @@ public class PeakLadderTests
 
     private static void Calibrate()
     {
-        (float[] diag, _, _, _) = PeakHandlingLab.Render(122, symbols: 4);
+        (float[] diag, _, _, _) = PeakHandlingLab.Render(FirstList.Old(122), symbols: 4);
         var dn = (float[])diag.Clone();
         new FmNoise(1234, 0.128).AddTo(dn);
         Say($"DIAG clean rms {Rms(diag)} noisy rms {Rms(dn)} snr {20 * Math.Log10(Rms(diag) / Math.Sqrt(Math.Max(1e-30, (Rms(dn) * Rms(dn)) - (Rms(diag) * Rms(diag)))))}");

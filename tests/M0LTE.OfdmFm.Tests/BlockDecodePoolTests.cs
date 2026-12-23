@@ -60,7 +60,7 @@ public class BlockDecodePoolTests
     [InlineData(27, 52, 2.0)]
     [InlineData(31, 52, 1.2)]
     [InlineData(20, 52, 1.1)]
-    [InlineData(192, 252, 1.0)]
+    [InlineData(416, 252, 1.0)] // the first-contact format: 192 in the first list
     public void Parallel_decode_equals_serial_decode(int format, int symbols, double noise)
     {
         for (int seed = 1; seed <= 6; seed++)

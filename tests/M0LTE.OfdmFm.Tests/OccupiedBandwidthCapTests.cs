@@ -167,6 +167,17 @@ public class OccupiedBandwidthCapTests
     }
 
     [Fact]
+    public void The_minimum_cap_is_still_the_first_contact_formats_at_drive_0()
+    {
+        // The 1.5 kHz top is top edge 13 and the measured table's row 6: 7.371 kHz at drive 0 plus the 1.05 kHz of guards. Indexing the table by the old
+        // band number 6 as a top edge would read the 3.5 kHz top instead and raise the minimum to 9.6 kHz.
+        StandardFormats.Describe(StandardFormats.FirstContact).Top.Should().Be(13);
+        OccupiedBandwidth.MeasuredRow(13).Should().Be(6);
+        OccupiedBandwidth.MinimumCapKhz.Should().BeApproximately(8.42, 0.005);
+        Station.MinimumOccupiedBandwidthKhz.Should().Be(OccupiedBandwidth.MinimumCapKhz);
+    }
+
+    [Fact]
     public void The_table_never_narrows_as_the_top_widens_at_the_drives_the_limits_use()
     {
         for (int drive = 0; drive <= TransmitLimits.Highest; drive++)

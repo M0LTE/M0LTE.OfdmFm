@@ -56,7 +56,7 @@ public class RetryingHostTurnRoundTests
     /// <summary>The lost original and the fast peer, over every seed, at both format extremes: the figure is the constant for its burst on every seed and every turn. Gated; every seed is printed.</summary>
     [Theory]
     [InlineData(31)]
-    [InlineData(192)]
+    [InlineData(416)] // the first-contact format: 192 in the first list
     public void A_lost_original_and_a_fast_peer_never_inflate_the_figure(int format)
     {
         Hostile.Gate();

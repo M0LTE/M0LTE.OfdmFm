@@ -109,11 +109,11 @@ public class DriveStationTests
     {
         var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0S1");
         LinkAdaptation rules = station.Adaptation;
-        rules.NoteDriveBurst(2, 127, true, 0, 20, 0);
+        rules.NoteDriveBurst(2, FirstList.Old(127), true, 0, 20, 0);
         for (int i = 0; i < 2; i++)
         {
-            rules.NoteDriveBurst(2, 127, true, 1, 20, 1 + (i * 2));
-            rules.NoteDriveBurst(2, 127, true, 0, 20, 2 + (i * 2));
+            rules.NoteDriveBurst(2, FirstList.Old(127), true, 1, 20, 1 + (i * 2));
+            rules.NoteDriveBurst(2, FirstList.Old(127), true, 0, 20, 2 + (i * 2));
         }
 
         // The two directions are in different bands, as when one side is capped narrower: the neighbour's trial is at

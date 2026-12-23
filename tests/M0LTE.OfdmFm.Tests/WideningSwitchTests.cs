@@ -38,6 +38,12 @@ public class WideningSwitchTests
     private static Run Play(Case kind, int seed)
     {
         var rig = new SimRig(2, seed: seed);
+        if (kind != Case.Wide)
+        {
+            // The sound card's noise after the filter (M0LTE.OfdmFm#151). Without it a receive filter costs nothing since the window fix (M0LTE.OfdmFm#152) and no band is learned at all.
+            rig.Nodes[1].SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
+        }
+
         if (kind == Case.Switched)
         {
             rig.Nodes[1].SetReceiveLowPass(FilteredLowPassHz);

@@ -4,7 +4,7 @@ Status: the simulator proof of packet-net/pdn-soundmodem#887, slice 1, with the 
 
 ## Unlike radios, no cap
 
-*The "transmit cut" and "pair of measured receive and transmit curves" rows in all three tables were taken with a simulator fault that cut the end off each filtered burst (M0LTE.OfdmFm#151) and are too low. They are kept as the record of that proof.*
+*The "transmit cut" and "pair of measured receive and transmit curves" rows in all three tables were taken with simulator faults (M0LTE.OfdmFm#151): each filtered burst was cut short, and the pair's Reading transmit curve was about 30 dB low. They are too low. They are kept as the record of that proof.*
 
 Each cell is `1->2 delivered/39 at the settled rate; 2->1 delivered/39 at the settled rate`. A rate of 0.0 means the rate never settled; the case summary in [occupied-bandwidth.md](occupied-bandwidth.md) has the mean.
 

@@ -156,13 +156,17 @@ internal static class UnlikeRadioCase
                 break;
             case UnlikeCase.ReceiveCut3kOneEnd:
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReceiveCut3kBothEnds:
                 rig.Nodes[0].ReceiveLowPassHz = Cut3k;
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReceiveNarrowCurveOneEnd:
                 rig.Nodes[1].ReceiveCurve = NarrowCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.LostFirst150ms:
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
@@ -173,6 +177,7 @@ internal static class UnlikeRadioCase
             case UnlikeCase.ReceiveCut3kAndLostFirst150ms:
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.TransmitCut3k:
                 rig.Nodes[1].TransmitLowPassHz = Cut3k;
@@ -180,18 +185,24 @@ internal static class UnlikeRadioCase
             case UnlikeCase.TrialReadingWinchester:
                 rig.Nodes[0].ReceiveCurve = ReadingCurve;
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.TrialReadingWinchesterShaped:
                 rig.Nodes[0].ReceiveCurve = ReadingCurve;
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
                 rig.Nodes[0].TransmitCurve = ReadingCurve;
                 rig.Nodes[1].TransmitCurve = WinchesterCurve;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReadingOneEnd:
                 rig.Nodes[1].ReceiveCurve = ReadingCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.WinchesterOneEnd:
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ControlWithCarrierIndication:
                 rig.Nodes[0].CarrierDelaySamples = CarrierIndicationSamples;
@@ -206,6 +217,9 @@ internal static class UnlikeRadioCase
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
     }
+
+    // A receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151).
+    private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
 
     public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null)
     {

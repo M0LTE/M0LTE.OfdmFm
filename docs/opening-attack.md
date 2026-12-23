@@ -64,7 +64,7 @@ The trial pair and the shaped pair, per seed and per direction, delivered of 39:
 | 7 | 32 both | 35 both | 29 both | 31 both |
 | 8 | 35 both | 34 both | 29 both | 31 both |
 
-*The transmit-cut and shaped-pair rows here were taken with a simulator fault that cut the end off each filtered burst (M0LTE.OfdmFm#151). They still compare before and after that change like with like; for current figures see [`band-fitting.md`, "After the harness fix"](band-fitting.md#after-the-harness-fix-151).*
+*The rows for filtered cases here were taken with simulator faults (M0LTE.OfdmFm#151): each filtered burst was cut short, and Reading's transmit curve was about 30 dB low. They still compare before and after that change like with like; for current figures see [`band-fitting.md`, "After the harness fix"](band-fitting.md#after-the-harness-fix-151).*
 
 ## A sensitivity, not a measured path
 

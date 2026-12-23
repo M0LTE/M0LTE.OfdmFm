@@ -682,7 +682,7 @@ A review of the query, report and classification code found these, each now fixe
 
 The hit-at-the-start row (#976) let off every failure behind a good opening at a format that had decoded in the last 30 s. On the shaped trial pair, where nothing hits the bursts, it let off failure after failure at a format that decoded about half the time: four in a row at format 188 on one seed, with the margin never rising. That pair delivered 198 and 187 of 312 over eight seeds, against 240 and 236 before #976. A hit at the start is now let off only when the five bursts before it decoded running; anything more often is too ambitious and is held against the path. Over the 20 loss scenarios and eight seeds the delivered total is 8533 with the lead-in loop (8437 on main). Every scenario is level or better except two. A hidden station with impulses gives 588 against 596, which comes from this change: the lead-in turned off gives the same figure. Moderate impulses give 481 against 484. The shaped pair delivers 248 and 248. Variants measured on the way (two decodes to close, three, no row at all) are in the pull request.
 
-*The shaped-pair figures above were taken with a simulator fault that cut the end off each filtered burst (M0LTE.OfdmFm#151); they compare the two rules under the same fault, and are not current delivered figures.*
+*The shaped-pair figures above were taken with simulator faults (M0LTE.OfdmFm#151): each filtered burst was cut short, and Reading's transmit curve was about 30 dB low. They compare the two rules under the same fault, and are not current delivered figures.*
 
 ## Decided (Tom, 26 November 2026)
 

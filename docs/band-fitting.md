@@ -106,7 +106,7 @@ The vector replay in `LinkAdaptationTests` is unchanged: the prototype's calls, 
 
 ## What it did to the unlike-radio cases
 
-*The transmitter-cut and shaped-pair figures on this page were taken with a fault in the simulator and are too low; see [After the harness fix](#after-the-harness-fix-151). They are kept as the record of each change.*
+*The figures for cases with a filter on this page were taken with faults in the simulator; see [After the harness fix](#after-the-harness-fix-151) for current ones. They are kept as the record of each change.*
 
 The four cases of packet-net/pdn-soundmodem#978 were rerun over seeds 1 to 8 and compared with the same seeds before the change, which are the tables in [`unlike-radios.md`](unlike-radios.md). Delivered is out of 39 each way.
 
@@ -166,33 +166,25 @@ The widening proof still runs: `WideningSwitchTests` learns the filtered path as
 
 ## After the harness fix (#151)
 
-23 December 2026. Two faults in the simulator skewed every case with a filter. The measured-curve filter set its level at zero frequency, so Reading's curve was about 30 dB low across its whole passband. A transmit filter ran in place, so its delay and ringing pushed the end of every burst off the buffer. Both are fixed; the modem is unchanged. Winchester's curve also moves, down 1.3 dB at every frequency; the narrow curve does not move.
+23 December 2026. Three faults in the simulator skewed the cases with a filter. The measured-curve filter set its level at zero frequency, so Reading's curve was about 30 dB low across its whole passband. A transmit filter ran in place, so its delay and ringing pushed the end of every burst off the buffer. And the filter had 129 taps, too few for Reading's cliff and most of its ringing. It now has 1025 taps, held to the curve at 1 kHz. A level sweep says nothing about phase; minimum phase is the default, as usual for an analogue filter, with linear phase quoted as a sensitivity. A receiver that filters now also has the sound card's noise after the filter (65 dB under a full-drive burst, an assumption), without which a receive filter costs nothing. The modem is unchanged.
 
-Delivered of 624 (both directions, seeds 1 to 8), the same library before and after:
+Seeds 1 to 8, delivered of 624 both ways, then the mean rate of the last twenty bursts in kbit/s, station 1 to 2 / station 2 to 1. "Before" is the same library, with the receive window of #152, on the old harness.
 
-| Case | Before the harness fix | After |
-|---|---:|---:|
-| transmit cut at 3 kHz, far end wide | 570 | 608 |
-| trial pair, receive and transmit curves | 496 | 563 |
-| trial pair, receive curves, flat transmitters | 567 | 568 |
-| Reading receive curve, one end | 584 | 585 |
-| Winchester receive curve, one end | 592 | 592 |
-| narrow measured curve, one end | 608 | 608 |
+| Case | Before (main) | After | Linear phase | After, no noise floor |
+|---|---|---|---|---|
+| transmit cut at 3 kHz, far end wide | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 |
+| trial pair, receive and transmit curves | 457, 10.0 / 10.7 | 566, 14.2 / 14.2 | 583, 14.4 / 14.4 | 567, 14.3 / 14.1 |
+| trial pair, receive curves, flat transmitters | 616, 70.4 / 25.4 | 600, 68.4 / 14.2 | 596, 61.5 / 14.4 | 600, 70.4 / 14.2 |
+| Reading receive curve, one end | 614, 25.4 / 70.4 | 611, 14.4 / 70.4 | 609, 14.4 / 70.4 | 606, 14.4 / 70.4 |
+| Winchester receive curve, one end | 624, 70.4 / 70.4 | 623, 65.7 / 70.4 | 600, 56.9 / 70.4 | 624, 70.4 / 70.4 |
+| narrow measured curve, one end | 624, 70.4 / 70.4 | 624, 56.9 / 70.4 | 624, 56.9 / 70.4 | 624, 70.4 / 70.4 |
+| receive cut at 3 kHz, one end | 624, 70.4 / 70.4 | 624, 43.3 / 70.4 | 624, 43.3 / 70.4 | 624, 70.4 / 70.4 |
+| receive cut at 3 kHz, both ends | 624, 70.4 / 70.4 | 624, 43.3 / 43.3 | 624, 43.3 / 43.3 | 624, 70.4 / 70.4 |
+| receive cut and first 150 ms lost | 563, 70.4 / 70.4 | 573, 43.3 / 70.4 | 573, 43.3 / 70.4 | 563, 70.4 / 70.4 |
+| first 150 ms lost, one end | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 |
+| control | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 |
 
-The receive-curve cases barely move: a receiver's level scales signal and noise together. The transmitter cases move a great deal. A transmitter cut at 3 kHz is not the problem the figures above say it is: every seed now loses only the first two bursts, learns the 4 kHz band, settles at 34.2 kbit/s and stays there, where it lost 5 to 9 and never settled.
-
-Per seed, delivered of 39:
-
-| seed | cut 2->1 before | cut 2->1 after | shaped 1->2 before | shaped 1->2 after | shaped 2->1 before | shaped 2->1 after |
-|---|---:|---:|---:|---:|---:|---:|
-| 1 | 33 | 37 | 30 | 34 | 31 | 37 |
-| 2 | 30 | 37 | 31 | 34 | 32 | 37 |
-| 3 | 32 | 37 | 31 | 32 | 30 | 36 |
-| 4 | 31 | 37 | 32 | 33 | 32 | 37 |
-| 5 | 32 | 37 | 31 | 34 | 31 | 37 |
-| 6 | 34 | 37 | 30 | 33 | 31 | 37 |
-| 7 | 33 | 37 | 31 | 34 | 32 | 37 |
-| 8 | 33 | 37 | 32 | 34 | 29 | 37 |
+Delivered hides most of it; look at the rates. A receiver that stops at Reading's cliff runs at 14 kbit/s, not 25. A 3 kHz receive cut runs at 43 kbit/s, not 70. The shaped pair delivers far more than the old harness allowed (566 against 457), from both the restored tail and the restored transmit level.
 
 ## What it does not fix
 
@@ -210,7 +202,7 @@ The four #978 cases are `UnlikeRadioReceiverCutTests` and `UnlikeRadioNarrowChan
 
 The "before" for the trial cases was run on main (`284eacf`) with the same harness and seeds; the "before" for the #978 cases is the per-seed tables in [`unlike-radios.md`](unlike-radios.md), which are 0.3.11. The per-seed after tables are below.
 
-The channel is an adder with FM-shaped noise: no capture, no impulses and no clock offset unless a case sets one, and the measured curves are 129-tap approximations. These figures compare rules, not absolute throughput on air.
+The channel is an adder with FM-shaped noise: no capture, no impulses and no clock offset unless a case sets one, and the measured curves are filters fitted to level sweeps (129 taps in the older tables, 1025 since 23 December 2026), their phase assumed. These figures compare rules, not absolute throughput on air.
 ## Results, every seed
 
 The #978 cases, after the change (the before per-seed tables are in [`unlike-radios.md`](unlike-radios.md)):

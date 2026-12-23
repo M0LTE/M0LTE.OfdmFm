@@ -109,9 +109,9 @@ public class ReceiveAudioBandLimitedFlatTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: true);
-        Holds(table[Weak], measured: 296);
-        Holds(table[Medium], measured: 283);
-        Holds(table[Strong], measured: 307, bandTopHz: 8000);
+        Holds(table[Weak], measured: 299);
+        Holds(table[Medium], measured: 291);
+        Holds(table[Strong], measured: 310, bandTopHz: 8000);
     }
 }
 
@@ -122,8 +122,8 @@ public class ReceiveAudioWideFlatTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: false);
         NothingHeard(table[Weak]);
-        Holds(table[Medium], measured: 286);
-        Holds(table[Strong], measured: 310, bandTopHz: 8000);
+        Holds(table[Medium], measured: 283);
+        Holds(table[Strong], measured: 311, bandTopHz: 8000);
     }
 }
 
@@ -133,9 +133,9 @@ public class ReceiveAudioBandLimitedHighPassTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: true);
-        Holds(table[Weak], measured: 298);
-        Holds(table[Medium], measured: 277);
-        Holds(table[Strong], measured: 271, bandTopHz: 8000);
+        Holds(table[Weak], measured: 296);
+        Holds(table[Medium], measured: 273);
+        Holds(table[Strong], measured: 278, bandTopHz: 8000);
     }
 }
 
@@ -146,8 +146,8 @@ public class ReceiveAudioWideHighPassTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: false);
         NothingHeard(table[Weak]);
-        Holds(table[Medium], measured: 289);
-        Holds(table[Strong], measured: 273, bandTopHz: 8000);
+        Holds(table[Medium], measured: 286);
+        Holds(table[Strong], measured: 271, bandTopHz: 8000);
     }
 }
 
@@ -157,9 +157,9 @@ public class ReceiveAudioBandLimitedReadingTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: true);
-        Holds(table[Weak], measured: 302);
+        Holds(table[Weak], measured: 300);
         Holds(table[Medium], measured: 307, bandTopHz: 2000);
-        Holds(table[Strong], measured: 280, bandTopHz: 2000);
+        Holds(table[Strong], measured: 304, bandTopHz: 2000);
     }
 }
 
@@ -171,10 +171,10 @@ public class ReceiveAudioWideReadingTests : ReceiveAudioWidthBase
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: false);
         NothingHeard(table[Weak]);
 
-        // At the medium level with wide audio most seeds stick (1 to 22 of 39), so nothing is asserted there. The wide noise hides the second burst and the advice behind it is renewed for ever: the first-contact burst
-        // (format 192) decodes; station 2 has measured nothing above 1.5 kHz but recommends a format in the 8 kHz band; through Reading's transmit curve that burst is not even detected, so station 2 counts
-        // no failure; and each of station 2's queries repeats the advice, which station 1 takes as fresh and clears its silence. See M0LTE.OfdmFm#139 (the optimistic first estimate) and the pull request
-        // M0LTE.OfdmFm#166 (rule 4), with which every seed delivers 23 to 32.
-        Holds(table[Strong], measured: 284, bandTopHz: 2000);
+        // At the medium level with wide audio nothing is asserted: the link is partly stuck (19 to 26 of 39 a seed; 1 to 22 before the window fix, M0LTE.OfdmFm#152). The wide noise hides the second burst and the advice behind
+        // it is renewed: the first-contact burst (format 192) decodes; station 2 has measured nothing above 1.5 kHz but recommends a format in the 8 kHz band; through Reading's transmit curve that burst is not even
+        // detected, so station 2 counts no failure; and each of station 2's queries repeats the advice, which station 1 takes as fresh and clears its silence. See M0LTE.OfdmFm#139 (the optimistic first
+        // estimate) and the pull request M0LTE.OfdmFm#166 (rule 4).
+        Holds(table[Strong], measured: 303, bandTopHz: 2000);
     }
 }

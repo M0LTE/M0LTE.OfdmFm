@@ -9,14 +9,16 @@ Nothing in the library was changed for these figures: they are what the rules di
 `SimChannel` in the test project already gave each station a receive gain, a key-up that removes the start of a transmission, a spell of deafness after transmitting, and a fourth-order Butterworth low-pass on each of its receiver and transmitter. Two things were missing and are added, each off by default and on the sample clock:
 
 - a fourth-order Butterworth high-pass on each of the receiver and the transmitter (`ReceiveHighPassHz`, `TransmitHighPassHz`);
-- a measured response, `AudioCurve`, for a radio whose passband was swept on the bench rather than guessed as a corner. Points are in Hz and dB, joined straight in log frequency; the filter is a 129-tap linear-phase FIR designed from them, applied to the whole of a transmission (each direction of the path) and, at a receiver, to the audio it is given, block by block with its state carried, so the output does not depend on how the audio was cut up.
+- a measured response, `AudioCurve`, for a radio whose passband was swept on the bench rather than guessed as a corner. Points are in Hz and dB, joined straight in log frequency; the filter is a 1025-tap minimum-phase FIR designed from them (129 taps and linear phase until 23 December 2026), applied to the whole of a transmission (each direction of the path) and, at a receiver, to the audio it is given, block by block with its state carried, so the output does not depend on how the audio was cut up.
 
 The receive chain is high-pass, then low-pass, then the measured curve, then the gain. `SimChannelTests` checks each filter's response at its points and checks that the receiver's and the transmitter's settings really shape the audio that reaches the other station. The narrow channel swept on the bench is 3 dB down at 3.9 kHz and 20 dB down at 6.3 kHz, still flat below 3 kHz; that is the curve used below.
 
 **Since 23 December 2026 (M0LTE.OfdmFm#151, #153).** The curve filter holds its level at 1 kHz rather than at zero frequency (Reading's curve was about 30 dB low), and a transmit filter's delay and ringing are radiated rather than cut off the end of each burst. Two more things can be set, both off by default:
 
 - band-limited receive audio (`bandLimitedReceiveAudio` on the rig): a fourth-order low-pass at 8 kHz on each receiver, because the simulator's noise otherwise rises to 24 kHz, which no radio's audio does;
-- a sound card noise floor (`SoundCardFloorDbBelowFullScale`), white noise added after the receive filters and gain. Without it a filter at the receiver lowers signal and noise together without limit. The figure used is 72 dB below full scale, 65 dB under a full-drive burst as it arrives; it is an assumption, not a measurement.
+- a sound card noise floor (`SoundCardFloorDbBelowFullScale`), white noise added after the receive filters and gain. Without it a filter at the receiver lowers signal and noise together and, on a strong path, costs nothing. The figure used is 72 dB below full scale, 65 dB under a full-drive burst as it arrives; it is an assumption, not a measurement. The unlike cases with a filtered receiver set it.
+
+The levels on this page are signal to noise ratios only. They are not physical levels: at a low one the simulator's noise is above full scale before filtering, which real FM hiss never is.
 
 ## How the cases were run
 
@@ -124,36 +126,38 @@ The same traffic with the cut at station 1's transmitter, the sound card floor o
 
 | Transmitter | Level | Band-limited: delivered | rate, kbit/s | Wide: delivered | rate, kbit/s |
 |---|---:|---:|---:|---:|---:|
-| flat | -8 dB | 296 | 1.9 | 0 | - |
-| flat | 5 dB | 283 | 7.6 | 286 | 7.5 |
-| flat | 35 dB | 307 | 47.8 | 310 | 48.5 |
-| high-pass 300 Hz | -8 dB | 298 | 1.7 | 0 | - |
-| high-pass 300 Hz | 5 dB | 277 | 7.3 | 289 | 6.9 |
-| high-pass 300 Hz | 35 dB | 271 | 46.4 | 273 | 46.0 |
-| Reading curve | -8 dB | 303 | 1.5 | 0 | - |
-| Reading curve | 5 dB | 303 | 5.3 | 80 | 6.5 |
-| Reading curve | 35 dB | 270 | 12.8 | 269 | 12.6 |
+| flat | -8 dB | 299 | 2.0 | 0 | - |
+| flat | 5 dB | 291 | 7.5 | 283 | 7.6 |
+| flat | 35 dB | 310 | 48.5 | 311 | 48.5 |
+| high-pass 300 Hz | -8 dB | 296 | 1.7 | 0 | - |
+| high-pass 300 Hz | 5 dB | 273 | 7.2 | 286 | 7.2 |
+| high-pass 300 Hz | 35 dB | 278 | 45.4 | 271 | 45.9 |
+| Reading curve | -8 dB | 300 | 1.4 | 0 | - |
+| Reading curve | 5 dB | 307 | 5.3 | 183 | 5.3 |
+| Reading curve | 35 dB | 304 | 14.4 | 303 | 14.4 |
 
-With wide audio nothing is heard at all at the weak level; with band-limited audio nearly everything is. The odd one is the Reading curve at 5 dB with wide audio, where the seeds run from 1 to 38 of 39 delivered; it is recorded, not explained. These are `ReceiveAudio*Tests`.
+With linear phase the Reading rows are much the same band-limited (301, 309, 304 delivered), and 0, 234 and 302 with wide audio.
 
-## A filter at the receiver, with a noise floor
+With wide audio nothing is heard at all at the weak level; with band-limited audio nearly everything is. The Reading curve at 5 dB with wide audio is a stuck link, 19 to 26 of 39 a seed (1 to 22 before the window fix of #152). The first-contact burst (format 192) decodes; station 2 has measured nothing above 1.5 kHz but recommends a format in the 8 kHz band; through Reading's transmit curve that burst is not even detected, so station 2 counts no failure; and each of station 2's queries repeats the advice, which station 1 takes as fresh and clears its silence. See M0LTE.OfdmFm#139 (the optimistic first estimate) and #166 (rule 4). These are `ReceiveAudio*Tests`.
 
-Station 2's receiver filtered, band-limited audio, seeds 1 to 8, at 35 dB (the level as above), with the sound card floor 65 dB under a full-drive burst. Delivered of 312 and the mean rate. On the receiver as it stands before the window fix of M0LTE.OfdmFm#152:
+## A filter at the receiver, against the noise floor
+
+Station 2's receiver filtered, band-limited audio, seeds 1 to 8, at 35 dB (the level as above), with the floor at 65 dB under a full-drive burst. Delivered of 312 and the mean rate.
 
 | Receiver filter | delivered | rate, kbit/s |
 |---|---:|---:|
-| none | 307 | 47.8 |
-| low-pass at 3 kHz, fourth order | 293 | 34.0 |
-| Reading receive curve | 271 | 17.0 |
-| high-pass at 300 Hz, fourth order | 275 | 46.5 |
+| none | 310 | 48.5 |
+| low-pass at 3 kHz, fourth order | 311 | 48.5 |
+| Reading receive curve | 292 | 21.7 |
+| high-pass at 300 Hz, fourth order | 272 | 45.5 |
 
-Floors 50, 60 and 70 dB under the burst, and no floor, give much the same figures: at these levels the channel's own noise is well above any of them in band. These are `ReceiveFilterFloor*Tests`.
+At this level the channel's own noise is well above any floor from 50 to 70 dB, so the floor hardly matters; the unlike cases above, at 60 dB, are where it does. This is a lab (`ReceiveFilterFloor*Lab`): it prints figures and asserts none.
 
 ## Where the figures come from
 
 The cases are gated tests: `UnlikeRadioReceiverCutTests`, `UnlikeRadioNarrowChannelTests`, `UnlikeRadioKeyUpTests` and `UnlikeRadioDeafnessTests`, each running its cases over seeds 1 to 8 and printing the table above. `SM_MASK_GATE=1` turns them on; each case is about four minutes of simulated traffic and the four classes can run side by side in about three minutes each on a sixteen core machine, under 700 MB each. In one process at four threads the whole gated tier peaked at about 7.2 GB rather than the 5 GB it needed before these cases; a smaller machine wants `-maxThreads 2`, or the four classes one at a time. The channel's own knobs are pinned by `SimChannelTests`, which is not gated.
 
-The channel is an adder with FM-shaped noise: there is no capture effect here, no impulses and no clock offset unless a case sets one, and the measured curve is a 129-tap approximation. These figures are for comparing radios and rules, not for predicting an absolute throughput on air.
+The channel is an adder with FM-shaped noise: there is no capture effect here, no impulses and no clock offset unless a case sets one, and the measured curve is a filter fitted to a level sweep, its phase assumed. These figures are for comparing radios and rules, not for predicting an absolute throughput on air.
 
 ## Results, every seed
 

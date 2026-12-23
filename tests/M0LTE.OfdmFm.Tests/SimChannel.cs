@@ -67,7 +67,7 @@ internal sealed class SimNode
 
     /// <summary>
     /// The noise of the sound card and its input stage: white Gaussian noise whose rms is this many decibels below full scale (1.0), added to what the receiver passes after its filters and gain, so no receive filter takes it away.
-    /// Without it a receive filter lowers signal and noise together without limit, which no sound card allows. At the levels the cases use it changes little: what a receive filter costs there is its ringing, not noise. Null (the default): none.
+    /// Without it a receive filter lowers signal and noise together without limit, which no sound card allows. At a weak or medium signal the channel's own noise is far above it and it changes little; on a strong path (the unlike-radio cases) it is what makes a filter at the receiver cost anything. Null (the default): none.
     /// </summary>
     public double? SoundCardFloorDbBelowFullScale { get; set; }
 

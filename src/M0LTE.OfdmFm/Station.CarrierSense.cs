@@ -114,6 +114,7 @@ public sealed partial class Station
     private int _goodSamples;
     private int _rearmRun;
     private int _silentRun;
+    private int _hissRun;
     private bool _rearming;
     /// <summary>The first sample of audio after whatever set the sense waiting (the end of the mute after the station's own transmission, or dropped audio): a steady stretch of hiss that began at or after it ends the wait.</summary>
     private long _rearmFrom = long.MinValue;
@@ -276,6 +277,9 @@ public sealed partial class Station
             _belowRun = below ? _belowRun + 1 : 0;
             _aboveRun = above ? _aboveRun + 1 : 0;
 
+            // The hiss itself, back at a level above a floor that had come down: loud overall, as a carrier's signal is, but with the band's own share of the whole audio, which a signal on a carrier does not have.
+            _hissRun = above && signalHigh && ShareHeld(_bandPower, _overallPower) ? _hissRun + 1 : 0;
+
             if (!_floorWarm)
             {
                 // The floor is trusted after 5 s of unmuted audio that was hiss (not quiet, and not carrying a signal): a carrier already present keeps it waiting.
@@ -330,7 +334,7 @@ public sealed partial class Station
                     return i + 1;
                 }
 
-                if (above && !signalHigh && _aboveRun >= ConfirmSamples)
+                if ((above && !signalHigh && _aboveRun >= ConfirmSamples) || _hissRun >= ConfirmSamples)
                 {
                     _quiet = false;
                     _transition = true;

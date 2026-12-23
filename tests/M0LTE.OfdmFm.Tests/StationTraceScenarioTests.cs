@@ -53,7 +53,7 @@ public class StationTraceScenarioTests
             "  14.11  Path from address fa3a87b8 is good for 70.4 kbit/s",
             "  22.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air",
             "  26.95  Found S2",
-            "  26.95  Heard S2: no datagrams, signal 49 dB",
+            "  26.95  Heard S2: no datagrams, signal 48 dB",
             "  26.95  Path from S2 is good for 70.4 kbit/s",
             "  26.95  Told by S2: we can send at 70.4 kbit/s",
             "  40.80  Sent 1 datagram to everyone at 0.25 kbit/s, 2.07 s on air");
@@ -273,7 +273,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   5.80  Sent identification as M0S1, 1.19 s on air");
         s1.LinesAt(TraceLevel.Detail).Should().Contain("   6.99  Going straight on after the identification: no random wait");
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
-        s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 74 dB");
+        s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 75 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
         s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");

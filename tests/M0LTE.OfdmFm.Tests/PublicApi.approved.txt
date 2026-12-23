@@ -283,6 +283,12 @@ namespace M0LTE.OfdmFm
         public static int PayloadRoom(in M0LTE.OfdmFm.BurstHeader header) { }
         public static int SamplesNeeded(in M0LTE.OfdmFm.BurstHeader header) { }
     }
+    public static class ReceiveWindow
+    {
+        public const int Slack = 20;
+        public static int ReadFrom(int found) { }
+        public static long ReadFrom(long found) { }
+    }
     public static class ReplyWait
     {
         public const double PeerDecodeFactor = 1.4D;

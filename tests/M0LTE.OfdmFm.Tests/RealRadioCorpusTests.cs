@@ -39,7 +39,9 @@ public class RealRadioCorpusTests
         // The same flat discriminator with the transmitter at full drive, three bands: 2026-12-02 13:54.
         new("full-188", 188, true, "ladder3 format 188 try 1", 31, false, "full drive, 2 kHz band, 11.22 kbit/s"),
         new("full-122", 122, true, "ladder3 format 122 try 1", 31, false, "full drive, 4 kHz band, 18.43 kbit/s"),
-        new("full-189-a", 189, false, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
+        // The first send at the boundary did not decode on the day, nor from the found start since. Read from the receive window's start (M0LTE.OfdmFm#152) it does. It is a boundary
+        // burst: of thirteen window positions from 48 samples early to 8 late it decodes at nine, with no pattern to which (23 December 2026).
+        new("full-189-a", 189, true, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
         new("full-189-b", 189, true, "ladder3 format 189 try 2", 31, false, "full drive, boundary, second send"),
         new("full-190-fail", 190, false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
         new("full-90-fail", 90, false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),

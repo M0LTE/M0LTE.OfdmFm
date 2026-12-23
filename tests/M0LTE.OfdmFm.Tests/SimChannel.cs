@@ -499,9 +499,25 @@ internal sealed class CurveFilter
             total += v;
         }
 
+        double scale = dc / total;
+        if (Environment.GetEnvironmentVariable("SM_CURVE_NORM_1K") == "1")
+        {
+            // Probe only: hold the curve to its target at 1 kHz instead of at zero. A curve with a deep low cut (Reading: -41 dB at 200 Hz) otherwise has
+            // its whole passband pulled down by the gap between its target at zero and what the window leaves there, about 30 dB.
+            double re = 0;
+            double im = 0;
+            for (int i = 0; i < n; i++)
+            {
+                re += taps[i] * Math.Cos(2 * Math.PI * 1000.0 * i / 48000);
+                im -= taps[i] * Math.Sin(2 * Math.PI * 1000.0 * i / 48000);
+            }
+
+            scale = Math.Pow(10, Target(points, 1000.0) / 20) / Math.Sqrt((re * re) + (im * im));
+        }
+
         for (int i = 0; i < n; i++)
         {
-            taps[i] *= dc / total;
+            taps[i] *= scale;
         }
 
         return taps;

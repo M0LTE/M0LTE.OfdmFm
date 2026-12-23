@@ -152,19 +152,19 @@ public sealed partial class Station
             Flow(told ? TraceText.NumberChangedTold(was, _number) : TraceText.NumberChangedInUse(was, _number));
         }
 
-        DiscardBuiltBursts();
+        DiscardBuiltBursts(TraceWords.DiscardNumber);
     }
 
     /// <summary>
-    /// Whatever the station has built and not put on air carries the old number: take each back, put what it held where it came from, and let the rules build it again when they grant the request. A burst on air is left: it is the audio layer's now.
+    /// What the station has built and not put on air carries what no longer holds (an old number, or more drive than the cap now allows): take each back, put what it held where it came from, and let the rules build it again when they grant the request. A burst on air is left: it is the audio layer's now.
     /// </summary>
-    private void DiscardBuiltBursts()
+    private void DiscardBuiltBursts(string why)
     {
         if (_burst.Built && !_burst.Started)
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardBurst));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardBurst, why));
             }
 
             RestoreBurstToQueue();
@@ -175,7 +175,7 @@ public sealed partial class Station
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(_report.Announcement ? TraceWords.DiscardAnnouncement : TraceWords.DiscardReport));
+                Detail(TraceText.BuiltDiscarded(_report.Announcement ? TraceWords.DiscardAnnouncement : TraceWords.DiscardReport, why));
             }
 
             if (_report.Announcement)
@@ -210,7 +210,7 @@ public sealed partial class Station
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardIdentification));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardIdentification, why));
             }
 
             if (_identAudio is { } audio)
@@ -230,7 +230,7 @@ public sealed partial class Station
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardNotice));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardNotice, why));
             }
 
             // The Clash names the number, not this station: it is built again as it was.

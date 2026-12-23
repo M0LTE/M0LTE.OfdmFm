@@ -66,6 +66,10 @@ internal static class TraceWords
     internal const string DiscardIdentification = "identification";
     internal const string DiscardNotice = "notice";
 
+    // Why it is.
+    internal const string DiscardNumber = "it carries the old station number";
+    internal const string DiscardCap = "the cap now allows it less drive";
+
     // Why an identification is due.
     internal const string DueFirst = "none sent yet";
     internal const string DueInterval = "15 minutes since the last";
@@ -84,7 +88,7 @@ internal static class TraceWords
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked), ("Owing", OweQueryAnswer),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
         ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
-        ("Built", DiscardBurst), ("Built", DiscardReport), ("Built", DiscardAnnouncement), ("Built", DiscardIdentification), ("Built", DiscardNotice),
+        ("Built", DiscardBurst), ("Built", DiscardReport), ("Built", DiscardAnnouncement), ("Built", DiscardIdentification), ("Built", DiscardNotice), ("Discarded", DiscardNumber), ("Discarded", DiscardCap),
         ("Due", DueFirst), ("Due", DueInterval),
         ("Carrier", CarrierPresent), ("Carrier", CarrierGone), ("Carrier", CarrierNone),
     ];
@@ -488,7 +492,7 @@ internal static class TraceText
     internal static string ForgotStation(int number, string why) => $"Forgot station {number.ToString(Inv)}: {why}";
 
     /// <summary>A burst that was built carries the old number and will be built again.</summary>
-    internal static string BuiltDiscarded(string what) => $"Built {what} discarded: it carries the old station number, building it again";
+    internal static string BuiltDiscarded(string what, string why) => $"Built {what} discarded: {why}, building it again";
 
     /// <summary>The host was told a burst was not decoded.</summary>
     internal static string HostToldNotDecoded(string dest, int count) => $"Told the host that its burst to {dest} was not decoded: {Datagrams(count)}";

@@ -109,7 +109,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.ToldToMove), TraceLevel.Flow, TraceText.ToldToMove(23)),
             (nameof(TraceText.HeardMoveNotice), TraceLevel.Flow, TraceText.HeardMoveNotice(23)),
             (nameof(TraceText.NoticeCancelled), TraceLevel.Detail, TraceText.NoticeCancelled(23)),
-            (nameof(TraceText.BuiltDiscarded), TraceLevel.Detail, TraceText.BuiltDiscarded(TraceWords.DiscardBurst)),
+            (nameof(TraceText.BuiltDiscarded), TraceLevel.Detail, TraceText.BuiltDiscarded(TraceWords.DiscardBurst, TraceWords.DiscardNumber)),
             (nameof(TraceText.CapSet), TraceLevel.Flow, TraceText.CapSet(11)),
             (nameof(TraceText.CapRemoved), TraceLevel.Flow, TraceText.CapRemoved()),
             (nameof(TraceText.CapUnverified), TraceLevel.Flow, TraceText.CapUnverified(11, 5.85)),

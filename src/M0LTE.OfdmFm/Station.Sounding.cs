@@ -306,6 +306,7 @@ public sealed partial class Station
     /// <summary>Records a measurer's figure for this station's own deviation, keeping at most two and preferring the highest (which the design says wins).</summary>
     private void NoteOwnDeviation(int measurer, double khz, int anchorClass, int hops, double? onsetDbfs, long at)
     {
+        double? capped = _occupiedBandwidthKhz is null ? null : _capPeakDeviationKhz;
         for (int i = _ownDeviations.Count - 1; i >= 0; i--)
         {
             if (_ownDeviations[i].Station == measurer)
@@ -328,6 +329,11 @@ public sealed partial class Station
         }
 
         AfterCalibration();
+        if (_capPeakDeviationKhz > capped)
+        {
+            // Anything built and not yet on air was held to a cap worked out for less deviation.
+            DiscardBuiltBursts(TraceWords.DiscardCap);
+        }
     }
 
     /// <summary>Drops measured figures older than the design's 24 hours, and recomputes the highest that is left.</summary>
@@ -474,7 +480,13 @@ public sealed partial class Station
         if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
             byte limit = nb.TransmitLimits.MaxDrive(StandardFormats.Describe(format).Top);
-            if (limit != TransmitLimits.NotUsed && limit < driveDb)
+            if (limit == TransmitLimits.NotUsed)
+            {
+                // Sent below drive 0 by an amount that is not announced: its level says nothing about their deviation.
+                return;
+            }
+
+            if (limit < driveDb)
             {
                 driveDb = limit;
             }
@@ -853,7 +865,7 @@ public sealed partial class Station
         _ => SoundingIntervalSamples,
     };
 
-    /// <summary>Takes back a sounding that was built and not put on air (the station's number changed): it is built again when the rules grant it.</summary>
+    /// <summary>Takes back a sounding that was built and not put on air (the station's number or its limits changed): it is built again when the rules grant it.</summary>
     private void DiscardSounding()
     {
         if (!_soundingBuilt || _soundingRequest is not { State: not ChannelAccess.RequestState.Started } request)

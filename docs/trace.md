@@ -191,7 +191,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Told the station using number 23 to move` | The notice went on air. |
 | Flow | `Heard a notice that the station using number 23 must move` | A notice from any station was decoded. |
 | Detail | `Not sending a notice for number 23: another station sent it first` | A notice that was owed was cancelled because one was heard. |
-| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved with something built and not yet on air. What it says is listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
+| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved, or a calibration left its cap less drive, with something built and not yet on air. What was built and why it is built again are listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
 
 ## Reasons and kinds
 
@@ -203,7 +203,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 - **Owing**: Why a report is owed.
 - **Header**: Why a header was read and not used.
 - **Forgot**: Why a station was forgotten when none of the host's addresses lived there.
-- **Built**: What was built and is built again after the station moved.
+- **Built**: What was built and is built again.
+- **Discarded**: Why it is built again.
 - **Due**: Why an identification is due.
 - **Carrier**: The host's carrier indication.
 
@@ -246,6 +247,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Built | `announcement` |
 | Built | `identification` |
 | Built | `notice` |
+| Discarded | `it carries the old station number` |
+| Discarded | `the cap now allows it less drive` |
 | Due | `none sent yet` |
 | Due | `15 minutes since the last` |
 | Carrier | `present` |

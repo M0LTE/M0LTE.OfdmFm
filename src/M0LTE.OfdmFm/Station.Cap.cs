@@ -223,7 +223,12 @@ public sealed partial class Station
         if (!TransmitLimitsIgnored && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
             byte limit = nb.TransmitLimits.MaxDrive(spec.Top);
-            if (limit != TransmitLimits.NotUsed && limit < drive)
+            if (limit == TransmitLimits.NotUsed)
+            {
+                // Sent all the same, so at drive 0 or below (see ClampRenderer). How far below is not announced: the path then reads worse by that much, the safe side.
+                drive = Math.Min(drive, 0.0);
+            }
+            else if (limit < drive)
             {
                 drive = limit;
             }

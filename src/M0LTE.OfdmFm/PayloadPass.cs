@@ -1222,6 +1222,34 @@ internal sealed class PayloadPass
         {
             // The opening is all here at once: its symbols' delays again from the whole of it, so the first of them do not lag.
             BackwardSweep(k, turnSymbols: true);
+            if (lab.ZeroMean)
+            {
+                // The channel estimate was fitted to these symbols, so the delays they have left average nothing: what the estimates average is taken off them and off the filter.
+                double mean = 0;
+                for (int j = 0; j <= k; j++)
+                {
+                    mean += _taus[j];
+                }
+
+                mean /= k + 1;
+                for (int j = 0; j <= k; j++)
+                {
+                    int at = j * Carriers;
+                    for (int c = 0; c < Carriers; c++)
+                    {
+                        (double sn, double cs) = Math.SinCos(-TwoPiF[c] * mean);
+                        double r = (_corrRe[at + c] * cs) - (_corrIm[at + c] * sn);
+                        _corrIm[at + c] = (_corrRe[at + c] * sn) + (_corrIm[at + c] * cs);
+                        _corrRe[at + c] = r;
+                    }
+
+                    _taus[j] -= mean;
+                    _filtered[(j * 5) + 0] -= mean;
+                    _forecast[(j * 5) + 0] -= mean;
+                }
+
+                _clockDelay -= mean;
+            }
         }
     }
 

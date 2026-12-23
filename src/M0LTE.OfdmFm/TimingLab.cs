@@ -23,6 +23,7 @@ internal sealed class TimingLab
     internal bool Anchor = true;
     internal bool SlopePrior = true;
     internal bool OpeningSmooth = true;
+    internal bool ZeroMean = true;
     internal int MaxBits = 2;
     internal int Iterations = 3;
     internal double InfoScale = 1;
@@ -58,6 +59,7 @@ internal sealed class TimingLab
                 case "an": lab.Anchor = v != 0; break;
                 case "sp": lab.SlopePrior = v != 0; break;
                 case "os": lab.OpeningSmooth = v != 0; break;
+                case "zm": lab.ZeroMean = v != 0; break;
                 case "mb": lab.MaxBits = (int)v; break;
                 case "it": lab.Iterations = (int)v; break;
                 case "is": lab.InfoScale = v; break;

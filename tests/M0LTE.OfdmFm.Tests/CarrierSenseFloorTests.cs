@@ -198,15 +198,17 @@ public class CarrierSenseFloorTests
         var trace = new List<string>();
         run.Station.TraceLevel = TraceLevel.Detail;
         run.Station.Trace += e => trace.Add(e.Text);
-        run.Receiver.GainSteps.Add((20 * Second, Math.Pow(10, -24 / 20.0)));
+        // A hot receiver (hiss 12 dB over the bench's) turned down 22 dB: its hiss is still a usable floor afterwards.
+        run.Receiver.GainSteps.Add((0, 4.0));
+        run.Receiver.GainSteps.Add((20 * Second, 4.0 * Math.Pow(10, -22 / 20.0)));
         run.Run(79 * Second);
-        run.Station.CarrierSenseQuiet.Should().BeTrue("a fall of 24 dB reads as a carrier, and holds for the 60 s a quieting may");
+        run.Station.CarrierSenseQuiet.Should().BeTrue("a fall of 22 dB reads as a carrier, and holds for the 60 s a quieting may");
         run.Run(90 * Second);
         run.Station.CarrierSenseQuiet.Should().BeFalse();
         run.Station.CarrierSenseReady.Should().BeTrue("at the bound the floor is given up and read afresh from the hiss that is there");
         Error(run).Should().BeInRange(-0.5, 0.5);
         trace.Should().ContainInOrder("Stopped holding for a carrier: quiet for 60 s", "No hiss floor: the top of the band is too quiet");
-        trace[^1].Should().StartWith("Hiss floor -5", "the new floor is said");
+        trace.Last(t => t.StartsWith("Hiss floor", StringComparison.Ordinal)).Should().StartWith("Hiss floor -4", "the new floor is said");
     }
 
     [Fact]

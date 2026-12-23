@@ -6,7 +6,12 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>One noise shape of the standing set: a name, how long it runs, and the script that builds the receiver's audio and the host's sends for a seed.</summary>
 internal sealed record FloorCase(string Name, int Seconds, Action<FloorRun, int> Build);
 
-/// <summary>What one run of a <see cref="FloorCase"/> measured. Times are seconds; shares are of the time after the first 15 s.</summary>
+/// <summary>
+/// What one run of a <see cref="FloorCase"/> measured. Times are seconds; shares are of the time after the first 15 s. "No floor" is the share of the time the receiver was giving hiss (its squelch open) in which the
+/// sense was not trusted, leaving out the station's own transmissions and the 0.7 s after each. The error is the floor less the level the receiver's hiss truly reads, whenever there is a floor. "Settles" is how long
+/// after the script's last level step the floor came within 1 dB of the truth and stayed there to the end. A deep carrier is one that quiets the hiss by 20 dB or more at that moment, which is what the sense is
+/// meant to hear; "clear under" is the share of such time the channel read clear, leaving out the station's own transmissions.
+/// </summary>
 internal sealed record FloorFigures(
     double NoFloorShare,
     double ErrorMedianDb,
@@ -17,12 +22,14 @@ internal sealed record FloorFigures(
     double FalseBusyShare,
     double LongestFalseBusy,
     double MissedBusyShare,
+    double MissedDeepShare,
     int Sends,
     int Unsent,
     double SendMedian,
     double SendLongest,
     int Transmissions,
-    int OverCarrier);
+    int OverCarrier,
+    int OverDeepCarrier);
 
 /// <summary>
 /// The standing set of noise shapes for the carrier sense's hiss floor (M0LTE.OfdmFm#169), eight seeds each, against the script's own truth: how far the floor is from the receiver's hiss and for how long there is none,
@@ -78,7 +85,33 @@ public class CarrierSenseFloorBench
         SendsEvery(run, seed, 240);
     });
 
-    internal static readonly FloorCase[] Cases =
+    /// <summary>The same script with nothing sent: what the sense hears when the station's own transmissions do not get in its way.</summary>
+    private static FloorCase Listening(FloorCase c) => new(c.Name + ", nothing sent", c.Seconds, (run, seed) =>
+    {
+        c.Build(run, seed);
+        run.Sends.Clear();
+    });
+
+    private static FloorCase[]? s_cases;
+
+    internal static FloorCase[] Cases => s_cases ??= Build();
+
+    private static FloorCase[] Build()
+    {
+        var cases = new List<FloorCase>();
+        foreach (FloorCase c in Scripts)
+        {
+            cases.Add(c);
+            if (c.Name.Contains("carrier", StringComparison.Ordinal) || c.Name.Contains("packets", StringComparison.Ordinal) || c.Name.Contains("voice", StringComparison.Ordinal) || c.Name.Contains("Morse", StringComparison.Ordinal) || c.Name.Contains("1750", StringComparison.Ordinal) || c.Name.Contains("AFSK", StringComparison.Ordinal))
+            {
+                cases.Add(Listening(c));
+            }
+        }
+
+        return [.. cases];
+    }
+
+    private static readonly FloorCase[] Scripts =
     [
         new("hiss", 240, (run, seed) => SendsEvery(run, seed, 240)),
         new("hiss, nothing sent, 10 min", 600, (_, _) => { }),
@@ -276,7 +309,7 @@ public class CarrierSenseFloorBench
 
         var errors = new List<double>();
         long open = 0, noFloor = 0, squelched = 0, readySquelched = 0;
-        long busy = 0, clearTruth = 0, falseBusy = 0, carrierTruth = 0, missed = 0, total = 0;
+        long busy = 0, clearTruth = 0, falseBusy = 0, carrierTruth = 0, missed = 0, total = 0, deepTruth = 0, missedDeep = 0;
         long falseRun = 0, falseLongest = 0;
         long settledAt = -1;
         run.Tick = now =>
@@ -300,19 +333,22 @@ public class CarrierSenseFloorBench
             }
             else
             {
-                open++;
-                if (!ready)
+                // The station's own transmission, its mute and the half second the sense then waits are not counted as time without a floor: 0.7 s from the end.
+                bool waiting = transmitting || (run.Transmissions.Count > 0 && at < run.Transmissions[^1].End + 33600);
+                if (!waiting)
                 {
-                    noFloor++;
+                    open++;
+                    noFloor += ready ? 0 : 1;
                 }
-                else
+
+                if (!double.IsNegativeInfinity(run.Station.CarrierSenseFloorDb))
                 {
                     errors.Add(run.Station.CarrierSenseFloorDb - truth);
                 }
 
                 if (lastStep > 0 && at >= lastStep)
                 {
-                    if (ready && Math.Abs(run.Station.CarrierSenseFloorDb - truth) <= 1.0)
+                    if (Math.Abs(run.Station.CarrierSenseFloorDb - truth) <= 1.0)
                     {
                         if (settledAt < 0)
                         {
@@ -338,6 +374,12 @@ public class CarrierSenseFloorBench
             {
                 carrierTruth++;
                 missed += isBusy ? 0 : 1;
+                if (rx.DepthAt(at) >= 20)
+                {
+                    deepTruth++;
+                    missedDeep += isBusy ? 0 : 1;
+                }
+
                 falseRun = 0;
             }
             else
@@ -362,6 +404,7 @@ public class CarrierSenseFloorBench
         double worst = errors.Count == 0 ? double.NaN : Math.Abs(errors[0]) > Math.Abs(errors[^1]) ? errors[0] : errors[^1];
         var waits = run.Sent.Select(s => (s.Started - s.Asked) / (double)Second).OrderBy(x => x).ToList();
         int over = run.Transmissions.Count(t => rx.CarrierAt(t.Start) is not null);
+        int overDeep = run.Transmissions.Count(t => rx.DepthAt(t.Start) >= 20);
         double block = ScriptedReceiver.Block / (double)Second;
         return new FloorFigures(
             open == 0 ? double.NaN : (double)noFloor / open,
@@ -373,12 +416,14 @@ public class CarrierSenseFloorBench
             clearTruth == 0 ? double.NaN : (double)falseBusy / clearTruth,
             falseLongest * block,
             carrierTruth == 0 ? double.NaN : (double)missed / carrierTruth,
+            deepTruth == 0 ? double.NaN : (double)missedDeep / deepTruth,
             run.Sends.Count,
             run.Unsent,
             waits.Count == 0 ? double.NaN : waits[waits.Count / 2],
             waits.Count == 0 ? double.NaN : waits[^1],
             run.Transmissions.Count,
-            over);
+            over,
+            overDeep);
     }
 
     private static string N(double value, string format = "0.0") =>
@@ -393,7 +438,7 @@ public class CarrierSenseFloorBench
         string label = Environment.GetEnvironmentVariable("SM_FLOOR_LABEL") ?? "run";
         string? wanted = Environment.GetEnvironmentVariable("SM_FLOOR_CASES");
         int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_FLOOR_THREADS"), out int t) ? t : 4;
-        Hostile.Say("FLOOR label | case | seed | no floor % | floor error dB: median, worst | settles s after the last step | ready while squelched % | busy % | busy with nothing on % (longest s) | clear under a carrier % | sends, unsent | wait s: median, longest | transmissions, of them begun over a carrier");
+        Hostile.Say("FLOOR label | case | seed | no floor % | floor error dB: median, worst | settles s after the last step | ready while squelched % | busy % | busy with nothing on % (longest s) | clear under a carrier %: any, deep | sends, unsent | wait s: median, longest | transmissions, of them begun over a carrier: any, deep");
         foreach (FloorCase c in Cases)
         {
             if (wanted is { Length: > 0 } && !wanted.Split(',').Any(c.Name.Contains))
@@ -406,7 +451,7 @@ public class CarrierSenseFloorBench
             for (int seed = 1; seed <= 8; seed++)
             {
                 FloorFigures f = figures[seed];
-                Hostile.Say($"FLOOR {label} | {c.Name} | {seed} | {P(f.NoFloorShare)} | {N(f.ErrorMedianDb, "0.00")}, {N(f.ErrorWorstDb, "0.00")} | {N(f.SettleSeconds)} | {P(f.ReadyWhileSquelchedShare)} | {P(f.BusyShare)} | {P(f.FalseBusyShare)} ({N(f.LongestFalseBusy)}) | {P(f.MissedBusyShare)} | {f.Sends}, {f.Unsent} | {N(f.SendMedian, "0.00")}, {N(f.SendLongest, "0.00")} | {f.Transmissions}, {f.OverCarrier}");
+                Hostile.Say($"FLOOR {label} | {c.Name} | {seed} | {P(f.NoFloorShare)} | {N(f.ErrorMedianDb, "0.00")}, {N(f.ErrorWorstDb, "0.00")} | {N(f.SettleSeconds)} | {P(f.ReadyWhileSquelchedShare)} | {P(f.BusyShare)} | {P(f.FalseBusyShare)} ({N(f.LongestFalseBusy)}) | {P(f.MissedBusyShare)}, {P(f.MissedDeepShare)} | {f.Sends}, {f.Unsent} | {N(f.SendMedian, "0.00")}, {N(f.SendLongest, "0.00")} | {f.Transmissions}, {f.OverCarrier}, {f.OverDeepCarrier}");
             }
 
             FloorFigures[] all = figures.Skip(1).ToArray();
@@ -423,7 +468,7 @@ public class CarrierSenseFloorBench
             }
 
             double worstError = all.Select(f => f.ErrorWorstDb).Where(e => !double.IsNaN(e)).DefaultIfEmpty(double.NaN).MaxBy(e => double.IsNaN(e) ? -1 : Math.Abs(e));
-            Hostile.Say($"FLOORSUM {label} | {c.Name} | no floor {P(Mean(all.Select(f => f.NoFloorShare)))} % (most {P(Most(all.Select(f => f.NoFloorShare)))}) | error median {N(Mean(all.Select(f => f.ErrorMedianDb)), "0.00")} worst {N(worstError, "0.00")} dB | settles mean {N(Mean(all.Select(f => f.SettleSeconds)))} longest {N(Most(all.Select(f => f.SettleSeconds)))} s | ready while squelched {P(Mean(all.Select(f => f.ReadyWhileSquelchedShare)))} % | busy {P(Mean(all.Select(f => f.BusyShare)))} % | busy with nothing on {P(Mean(all.Select(f => f.FalseBusyShare)))} % (longest {N(Most(all.Select(f => f.LongestFalseBusy)))} s) | clear under a carrier {P(Mean(all.Select(f => f.MissedBusyShare)))} % (most {P(Most(all.Select(f => f.MissedBusyShare)))}) | sends {all.Sum(f => f.Sends)}, unsent {all.Sum(f => f.Unsent)} | wait median {N(Mean(all.Select(f => f.SendMedian)), "0.00")} longest {N(Most(all.Select(f => f.SendLongest)), "0.00")} s | transmissions {all.Sum(f => f.Transmissions)}, over a carrier {all.Sum(f => f.OverCarrier)}");
+            Hostile.Say($"FLOORSUM {label} | {c.Name} | no floor {P(Mean(all.Select(f => f.NoFloorShare)))} % (most {P(Most(all.Select(f => f.NoFloorShare)))}) | error median {N(Mean(all.Select(f => f.ErrorMedianDb)), "0.00")} worst {N(worstError, "0.00")} dB | settles mean {N(Mean(all.Select(f => f.SettleSeconds)))} longest {N(Most(all.Select(f => f.SettleSeconds)))} s | ready while squelched {P(Mean(all.Select(f => f.ReadyWhileSquelchedShare)))} % | busy {P(Mean(all.Select(f => f.BusyShare)))} % | busy with nothing on {P(Mean(all.Select(f => f.FalseBusyShare)))} % (longest {N(Most(all.Select(f => f.LongestFalseBusy)))} s) | clear under a carrier {P(Mean(all.Select(f => f.MissedBusyShare)))} %, a deep one {P(Mean(all.Select(f => f.MissedDeepShare)))} % (most {P(Most(all.Select(f => f.MissedDeepShare)))}) | sends {all.Sum(f => f.Sends)}, unsent {all.Sum(f => f.Unsent)} | wait median {N(Mean(all.Select(f => f.SendMedian)), "0.00")} longest {N(Most(all.Select(f => f.SendLongest)), "0.00")} s | transmissions {all.Sum(f => f.Transmissions)}, over a carrier {all.Sum(f => f.OverCarrier)}, a deep one {all.Sum(f => f.OverDeepCarrier)}");
         }
     }
 }

@@ -45,12 +45,16 @@ public sealed partial class Station
     /// <summary>Unoccupied blocks kept: the five-second stretch, the two detector frames (1.4 s) that settle a candidate's start, and room for blocks a candidate struck out.</summary>
     private const int FloorBlocksKept = 96;
 
-    /// <summary>Steady, unoccupied stretches the floor would not take, in blocks, before the floor is given up and read afresh: 600, a minute of them with no reading at the floor between (the same minute as
-    /// <see cref="CarrierSenseBound"/>). The receiver has changed (its squelch closed, its level fell by 20 dB or more, its hiss changed shape), and a floor that is no longer the hiss must not stay trusted.</summary>
+    /// <summary>Steady, unoccupied stretches of hiss the floor would not take, in blocks, before the floor is given up and read afresh: 600, a minute of them with no reading at the floor between (the same minute as
+    /// <see cref="CarrierSenseBound"/>). The receiver has changed (its level fell by 20 dB or more while the sense was waiting, or its hiss changed shape), and a floor that is no longer the hiss must not stay trusted.</summary>
     private const int FloorStaleBlocks = 600;
 
     /// <summary>The largest ratio between the loudest and quietest block in the window: 2 (3 dB). Plain hiss is far steadier; a burst or an impulse is not.</summary>
     private const double FloorSteadyShare = 2.0;
+
+    /// <summary>The largest ratio between the loudest and quietest block in the five seconds the floor comes down to: 1.41 (1.5 dB). The bench's hiss spreads about 1 dB over five seconds of 100 ms blocks (a standard
+    /// deviation of 0.21 dB); a carrier that comes up, or a level that is still moving, spreads more. It bounds how fast the floor can be led down by something that deepens steadily: about 0.3 dB a second.</summary>
+    private const double FloorFallSteadyShare = 1.41;
 
     /// <summary>The largest ratio between a block's peak smoothed power and its mean: 8 (9 dB). A short impulse is a spike; plain hiss is not.</summary>
     private const double FloorPeakShare = 8.0;
@@ -408,9 +412,9 @@ public sealed partial class Station
     /// <item>A steady stretch of hiss at or above the floor becomes the floor at once: 3.4 s after a level steps up on a clear channel. A floor that is too low only makes the station miss carriers, so it is corrected
     /// as fast as a stretch can be trusted.</item>
     /// <item>A steady stretch of hiss below the floor becomes the floor only if it is less than 20 dB down (deeper is a carrier, which holds the channel), has the floor's own share of the whole audio to 3 dB, and the
-    /// newest five seconds of unoccupied blocks are steady too: 6.4 s after a level steps down on a clear channel.</item>
-    /// <item>A steady stretch the floor does not take is counted. A minute of them with no reading at the floor between means the receiver is no longer giving the hiss the floor was read from: the floor is given up and
-    /// read afresh, from this stretch if it is hiss.</item>
+    /// newest five seconds of unoccupied blocks are steady to 1.5 dB: 6.4 s after a level steps down on a clear channel.</item>
+    /// <item>A steady stretch of hiss the floor does not take is counted. A minute of them with no reading at the floor between means the receiver is no longer giving the hiss the floor was read from: the floor is
+    /// given up and read afresh from this stretch.</item>
     /// </list>
     /// The floor is the mean of two seconds, so on steady hiss it sits at the hiss's mean (within about 0.1 dB) and does not creep. Nothing here follows a carrier that quiets by 20 dB or more, a burst, a tone,
     /// speech or an impulse: their blocks are occupied, not steady, or have the wrong share. The trade is at the shallow end: a carrier with nothing on it that quiets by less than 20 dB and stays steady through
@@ -419,7 +423,7 @@ public sealed partial class Station
     /// </summary>
     private void TrackFloor(long now)
     {
-        if (!SteadyStretch(now, FloorWindowBlocks, out long newest, out long oldest, out double band, out double overall, out bool hiss) || newest == _floorJudgedEnd)
+        if (!SteadyStretch(now, FloorWindowBlocks, FloorSteadyShare, out long newest, out long oldest, out double band, out double overall, out bool hiss) || newest == _floorJudgedEnd)
         {
             return;
         }
@@ -437,7 +441,7 @@ public sealed partial class Station
 
         bool take = hiss
             && (band >= _floorPower
-                || (band > _floorPower * QuietPowerShare && ShareHeld(band, overall) && SteadyStretch(now, FloorFallBlocks, out _, out _, out _, out _, out _)));
+                || (band > _floorPower * QuietPowerShare && ShareHeld(band, overall) && SteadyStretch(now, FloorFallBlocks, FloorFallSteadyShare, out _, out _, out _, out _, out _)));
         if (take)
         {
             _floorPower = band;
@@ -457,13 +461,11 @@ public sealed partial class Station
             return;
         }
 
-        if (++_floorUnconfirmed >= FloorStaleBlocks)
+        // Only a stretch that is itself hiss counts against the floor: a carrier's residual or silence heard while the sense is waiting after the station's own transmission says nothing about the receiver.
+        if (hiss && ++_floorUnconfirmed >= FloorStaleBlocks)
         {
             DropFloor(forgetBlocks: false);
-            if (hiss)
-            {
-                ReadFloor(now, oldest, band, overall);
-            }
+            ReadFloor(now, oldest, band, overall);
         }
     }
 
@@ -476,11 +478,11 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// The newest <paramref name="blocks"/> unoccupied blocks that ended at least two detector frames before <paramref name="now"/>, if they are steady: the loudest within 3 dB of the quietest, in the band and in the
-    /// whole audio. <paramref name="newest"/> is the end of the last of them and <paramref name="oldest"/> the start of the first. <paramref name="hiss"/> says whether every block is loud enough, and enough of the
+    /// The newest <paramref name="blocks"/> unoccupied blocks that ended at least two detector frames before <paramref name="now"/>, if they are steady: the loudest within <paramref name="steadyShare"/> of the
+    /// quietest, in the band and in the whole audio. <paramref name="newest"/> is the end of the last of them and <paramref name="oldest"/> the start of the first. <paramref name="hiss"/> says whether every block is loud enough, and enough of the
     /// whole audio, to be a receiver's hiss rather than silence or a carrier's residual.
     /// </summary>
-    private bool SteadyStretch(long now, int blocks, out long newest, out long oldest, out double band, out double overall, out bool hiss)
+    private bool SteadyStretch(long now, int blocks, double steadyShare, out long newest, out long oldest, out double band, out double overall, out bool hiss)
     {
         long guard = 2L * CandidateReach;
         newest = 0;
@@ -521,7 +523,7 @@ public sealed partial class Station
             }
         }
 
-        if (found < blocks || bandMax > bandMin * FloorSteadyShare || overallMax > overallMin * FloorSteadyShare)
+        if (found < blocks || bandMax > bandMin * steadyShare || overallMax > overallMin * steadyShare)
         {
             hiss = false;
             return false;

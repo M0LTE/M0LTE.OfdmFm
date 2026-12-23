@@ -72,6 +72,10 @@ internal sealed class ScriptedReceiver
         return null;
     }
 
+    /// <summary>How far the carrier on at <paramref name="at"/> quiets the hiss, dB, or 0 with none.</summary>
+    public double DepthAt(long at) =>
+        CarrierAt(at) is { } c ? (c.FadeDbPerSecond > 0 ? Math.Min(c.DepthDb, c.FadeDbPerSecond * (at - c.Start) / Second) : c.DepthDb) : 0;
+
     /// <summary>The level the top of the band reads on this receiver's hiss at <paramref name="at"/>, dBFS: what a right floor is. Negative infinity while the squelch is closed.</summary>
     public double TrueFloorDb(long at)
     {

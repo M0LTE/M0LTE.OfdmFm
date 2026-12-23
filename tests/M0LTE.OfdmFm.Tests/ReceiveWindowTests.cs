@@ -1,0 +1,142 @@
+using AwesomeAssertions;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The receive window's slack (M0LTE.OfdmFm#152): a burst is read from a little before where it was found, and stays where it was found for everything timed from it.
+/// </summary>
+public class ReceiveWindowTests
+{
+    [Fact]
+    public void A_burst_is_read_from_the_slack_before_its_found_start()
+    {
+        ReceiveWindow.ReadFrom(4224).Should().Be(4224 - ReceiveWindow.Slack);
+        ReceiveWindow.ReadFrom(4224L).Should().Be(4224L - ReceiveWindow.Slack);
+    }
+
+    [Fact]
+    public void A_burst_found_nearer_the_first_sample_than_the_slack_is_read_from_the_first_sample()
+    {
+        ReceiveWindow.ReadFrom(ReceiveWindow.Slack - 1).Should().Be(0);
+        ReceiveWindow.ReadFrom(0).Should().Be(0);
+        ReceiveWindow.ReadFrom((long)ReceiveWindow.Slack - 1).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_start_that_names_no_sample_is_left_alone()
+    {
+        // The receivers refuse a negative start; the window must not turn one into a start they would accept.
+        ReceiveWindow.ReadFrom(-1).Should().Be(-1);
+        ReceiveWindow.ReadFrom(-1L).Should().Be(-1L);
+    }
+
+    [Fact]
+    public void The_slack_stays_inside_the_cyclic_prefix_with_room_for_the_paths_ringing()
+    {
+        // An early start is free only inside the prefix, less what the path's own ringing takes of it. Half the prefix is left for that.
+        ReceiveWindow.Slack.Should().BeGreaterThan(0).And.BeLessThanOrEqualTo(BurstRenderer.CyclicPrefix / 2);
+        ReceiveWindow.Slack.Should().BeLessThanOrEqualTo(Station.PrePadSamples, "a burst's capture begins that far before its start");
+    }
+
+    /// <summary>The median, in dB, of a decoded burst's measured quality between two frequencies.</summary>
+    private static double MedianDb(double[] quality, double fromHz, double toHz)
+    {
+        var v = new List<double>();
+        for (int i = 0; i < quality.Length; i++)
+        {
+            double hz = (BurstRenderer.FirstBin + i) * 48000.0 / BurstRenderer.FftSize;
+            if (hz >= fromHz && hz <= toHz && !double.IsNaN(quality[i]))
+            {
+                v.Add(10 * Math.Log10(Math.Max(quality[i], 1e-30)));
+            }
+        }
+
+        v.Sort();
+        return v[v.Count / 2];
+    }
+
+    /// <summary>Station 1 sends one datagram to station 2 at a format, through a high-pass at station 2's receiver: the quality station 2 measured on it, and the burst as station 2 timed it.</summary>
+    private static (Station.AdaptationCall Call, long Found, long Start, long End, BurstHeader Header) OneBurst(int format, double? highPassHz, int seed)
+    {
+        using var rig = new SimRig(2, seed: seed);
+        rig.Nodes[1].ReceiveHighPassHz = highPassHz;
+        rig.Run(2);
+        Station.AdaptationCall? call = null;
+        long found = -1;
+        long start = -1;
+        long end = -1;
+        BurstHeader header = default;
+        FormatOpening opening = StandardFormats.Describe(format).Opening;
+        var candidates = new List<long>();
+        rig.Stations[1].CandidateFound = (index, o, _) =>
+        {
+            if (o == opening)
+            {
+                candidates.Add(index);
+            }
+        };
+        rig.Stations[1].BurstApplied = (s, e, h, _) =>
+        {
+            if (h.Kind == BurstKind.Data && h.Sender == rig.Stations[0].StationNumber && start < 0)
+            {
+                start = s;
+                end = e;
+                header = h;
+            }
+        };
+        rig.Stations[1].AdaptationCalled = c =>
+        {
+            if (!c.IsReport && c.Decoded && c.Format == format)
+            {
+                call ??= c;
+            }
+        };
+        rig.Stations[0].Send(SimRig.Datagram(1, 40), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: format).Should().Be(SendResult.Accepted);
+        rig.Run(20);
+        call.Should().NotBeNull("the burst decodes");
+        foreach (long c in candidates)
+        {
+            if (c == start)
+            {
+                found = c;
+            }
+        }
+
+        return (call!.Value, found, start, end, header);
+    }
+
+    [Theory]
+    [InlineData(4 * StandardFormats.Rungs)]
+    [InlineData(6 * StandardFormats.Rungs)]
+    public void A_high_pass_at_the_receiver_no_longer_caps_a_strong_bursts_quality(int format)
+    {
+        // A 400 Hz fourth-order high-pass delays the tones next to it, which pulls the found start 9 to 14 samples late on the openings that reach 3 kHz and 1.5 kHz. Read from the
+        // found start, every tone was capped near 28 dB (3 kHz opening) and 24 dB (1.5 kHz) however strong the burst; read from the window's start the passband follows the signal.
+        // The sims' own link is about 60 dB at 1 kHz. Seeds 1 to 8 are in the pull request (ReceiveWindowBench).
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (Station.AdaptationCall call, _, _, _, _) = OneBurst(format, 400, seed);
+            double passband = MedianDb(call.Quality, 600, 1400);
+            Hostile.Say($"window: format {format} seed {seed} high-pass 400 Hz passband {Hostile.F(passband)} dB");
+            passband.Should().BeGreaterThan(PassbandFloorDb, $"seed {seed}");
+        }
+    }
+
+    // Measured 23 December 2026 on seeds 1 to 8: see the test's output. Read from the found start the same bursts measure 24 to 29 dB.
+    private const double PassbandFloorDb = 34.0;
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(400.0)]
+    public void A_burst_is_still_timed_from_where_it_was_found(double? highPassHz)
+    {
+        // The slack moves the reading only. The burst's start, as the station records it for the burst's extent, the key-up lead, the reply turn and a sounding's steps, is the
+        // detector's own index, and its end is the burst's length after that.
+        int format = 4 * StandardFormats.Rungs;
+        (_, long found, long start, long end, BurstHeader header) = OneBurst(format, highPassHz, seed: 3);
+        start.Should().BeGreaterThan(0);
+        found.Should().Be(start, "the burst starts at the index the detector gave, not at the sample it was read from");
+        (end - start).Should().Be(PayloadReceiver.SamplesNeeded(header));
+    }
+}

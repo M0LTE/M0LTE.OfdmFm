@@ -178,7 +178,7 @@ internal sealed class OfdmSubject : Subject
         int stage = 0;
         foreach (BurstCandidate found in BurstFinder.Find(heard, StandardFormats.Describe(Format).Opening))
         {
-            if (!headerReader.TryRead(heard, found.Index, StandardFormats.Describe(Format).Opening, out BurstHeader read)
+            if (!headerReader.TryRead(heard, ReceiveWindow.ReadFrom(found.Index), StandardFormats.Describe(Format).Opening, out BurstHeader read)
                 || read.Format != Format || read.PayloadSymbols != header.PayloadSymbols)
             {
                 continue;
@@ -186,7 +186,7 @@ internal sealed class OfdmSubject : Subject
 
             stage = 1;
             var received = new byte[PayloadReceiver.PayloadRoom(read)];
-            PayloadReceiveResult result = receiver.Receive(heard, found.Index, read, headerReader.Bits, received);
+            PayloadReceiveResult result = receiver.Receive(heard, ReceiveWindow.ReadFrom(found.Index), read, headerReader.Bits, received);
             if (result.Accepted && result.CheckPassed && result.PayloadBytes >= length && received.AsSpan(0, length).SequenceEqual(payload.AsSpan(0, length)))
             {
                 // The figure pdn-ofdm prints as "signal N dB": the mean over the format's carriers of the measured quality in dB.

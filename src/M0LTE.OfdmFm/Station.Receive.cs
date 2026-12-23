@@ -1801,7 +1801,7 @@ public sealed partial class Station
         {
             if (Volatile.Read(ref job.Began) == 0)
             {
-                context.Tracked.BeginStream(job.Pre, job.Length, r.Header, r.Bits, job.Payload.Length);
+                context.Tracked.BeginStream(ReceiveWindow.ReadFrom(job.Pre), job.Length, r.Header, r.Bits, job.Payload.Length);
                 Volatile.Write(ref job.Began, 1);
                 progressed = true;
             }
@@ -1931,7 +1931,8 @@ public sealed partial class Station
         int n = HeaderReader.OpeningSamples(c.Opening);
         HeaderStatus status;
         BurstHeader read = default;
-        if (!TryRingCopy(c.Index, _headerScratch.AsSpan(0, n)))
+        // Read from a little before the found start (ReceiveWindow); the candidate's index stays the burst's start for everything else.
+        if (!TryRingCopy(ReceiveWindow.ReadFrom(c.Index), _headerScratch.AsSpan(0, n)))
         {
             status = HeaderStatus.Lost;
         }
@@ -1987,7 +1988,7 @@ public sealed partial class Station
         BlockDecodePool.NoteWorker(1);
         try
         {
-            result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
+            result = context.Tracked.Receive(capture, ReceiveWindow.ReadFrom(job.Pre), r.Header, r.Bits, job.Payload);
 
             // A failed payload is measured from its opening, which also uses the pool: still counted as a worker.
             StoreReceiveResult(r, job, context, capture, result);
@@ -2045,7 +2046,7 @@ public sealed partial class Station
         {
             job.Decoded = false;
             job.HasOpeningQuality = false;
-            job.HasQuality = context.Tracked.MeasureOpening(capture, job.Pre, r.Header, r.Bits, job.Quality);
+            job.HasQuality = context.Tracked.MeasureOpening(capture, ReceiveWindow.ReadFrom(job.Pre), r.Header, r.Bits, job.Quality);
         }
     }
 

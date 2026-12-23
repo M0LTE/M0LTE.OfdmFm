@@ -212,6 +212,32 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
+    public void A_level_that_falls_by_20_dB_or_more_as_the_station_transmits_is_the_floor_after_a_minute_of_listening()
+    {
+        // The sense is waiting after the station's own transmission, so the fall does not read as a carrier and the 60 s bound never runs; the band never comes back to the old floor, so the wait never ends by itself.
+        FloorRun run = Rig(15);
+        run.Priority = SendPriority.Expedited;
+        run.Receiver.GainSteps.Add((0, 4.0));
+        run.Sends.Add(20 * Second);
+        run.Run(21 * Second);
+        run.Transmissions.Should().NotBeEmpty();
+        long ended = run.Transmissions[0].End;
+        ended.Should().BeGreaterThan(run.Clock, "the station is still keyed");
+        run.Receiver.GainSteps.Add((run.Clock, 4.0 * Math.Pow(10, -22 / 20.0)));
+
+        run.Run(ended + (40 * Second));
+        Error(run).Should().BeGreaterThan(20, "not within a minute: 22 dB down could be a carrier");
+        run.Station.CarrierSenseReady.Should().BeFalse();
+        run.QuietBlocks.Should().Be(0, "the sense was waiting, so it held nothing");
+
+        run.Run(ended + (150 * Second));
+        Error(run).Should().BeInRange(-1, 1, "a minute of listening to steady hiss at the lower level, with none at the old one, makes it the floor");
+        long last = run.Transmissions[^1].End;
+        run.Run(Math.Max(run.Clock, last + Second));
+        run.Station.CarrierSenseReady.Should().BeTrue();
+    }
+
+    [Fact]
     public void A_squelch_that_closes_gives_the_floor_up()
     {
         FloorRun run = Rig(12);

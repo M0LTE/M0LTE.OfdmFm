@@ -207,9 +207,9 @@ public class CarrierSenseFloorBench
             run.Receiver.Carriers.Add(new ScriptedCarrier(S(60), S(240), 40));
             SendsEvery(run, seed, 240);
         }),
-        new("hot receiver (+12 dB), carrier 25 dB for 100 s from 30 s, then hiss", 240, (run, seed) =>
+        new("hot receiver (+15 dB), carrier 25 dB for 100 s from 30 s, then hiss", 240, (run, seed) =>
         {
-            run.Receiver.GainSteps.Add((0, 4.0));
+            run.Receiver.GainSteps.Add((0, 5.62));
             run.Receiver.Carriers.Add(new ScriptedCarrier(S(30), S(130), 25, null, FmShaped: false));
             run.Receiver.Carriers.Add(new ScriptedCarrier(S(160), S(165), 40));
             run.Receiver.Carriers.Add(new ScriptedCarrier(S(200), S(205), 40));

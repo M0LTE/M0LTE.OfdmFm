@@ -36,7 +36,7 @@ public static class BurstFinder
     {
         FormatOpening.Full => 1,
         FormatOpening.UpTo3000Hz => 3,
-        FormatOpening.UpTo1500Hz => 6,
+        FormatOpening.UpTo1500Hz => OpeningExperiment.Training,
         _ => throw new ArgumentOutOfRangeException(nameof(opening)),
     };
 

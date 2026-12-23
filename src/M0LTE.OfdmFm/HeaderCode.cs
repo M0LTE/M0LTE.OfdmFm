@@ -114,6 +114,7 @@ internal static class HeaderCode
             throw new ArgumentException($"expected room for {BurstHeaderCodec.HeaderBits} header bits", nameof(headerBits));
         }
 
+        int sent = OpeningExperiment.HeaderBits;
         if (scratch.Length < plan.Structure.DecodeScratchLength)
         {
             throw new ArgumentException($"expected {plan.Structure.DecodeScratchLength} floats of scratch", nameof(scratch));
@@ -121,7 +122,7 @@ internal static class HeaderCode
 
         Span<float> l = scratch[..plan.Structure.CodewordLength];
         l.Clear();
-        for (int i = BurstHeaderCodec.HeaderBits; i < InformationColumns * Z; i++)
+        for (int i = sent; i < InformationColumns * Z; i++)
         {
             l[i] = LinkLdpcStructure.KnownZero;
         }
@@ -136,6 +137,16 @@ internal static class HeaderCode
         for (int i = 0; i < headerBits.Length; i++)
         {
             headerBits[i] = l[i] < 0 ? (byte)1 : (byte)0;
+        }
+
+        // EXPERIMENT: the extra bits are part of what the check covers, so a header with one of them wrong is made to fail its check.
+        for (int i = 0; i < sent - headerBits.Length; i++)
+        {
+            if ((l[headerBits.Length + i] < 0 ? 1 : 0) != OpeningExperiment.Extra(headerBits, i))
+            {
+                headerBits[^1] ^= 1;
+                break;
+            }
         }
 
         return ok;
@@ -167,6 +178,11 @@ internal static class HeaderCode
             x[i] = (byte)(headerBits[i] & 1);
         }
 
+        for (int i = 0; i < OpeningExperiment.HeaderBits - headerBits.Length; i++)
+        {
+            x[headerBits.Length + i] = OpeningExperiment.Extra(headerBits, i);
+        }
+
         plan.Structure.Complete(x, work);
     }
 
@@ -185,7 +201,7 @@ internal static class HeaderCode
     private static Plan[] BuildPlans()
     {
         var shifts = ReadTable();
-        int k = BurstHeaderCodec.HeaderBits;
+        int k = OpeningExperiment.HeaderBits;
         int kFull = InformationColumns * Z;
 
         // The circular buffer: codeword bits 2Z onward, without the fillers (positions k..K-1).
@@ -199,7 +215,7 @@ internal static class HeaderCode
         }
 
         // Coded bits per opening: 2 bits a carrier over the opening's carriers and header symbols.
-        int[] coded = [666, 480, 336];
+        int[] coded = [666, 480, 2 * (HeaderReader.OpeningCarriers(FormatOpening.UpTo1500Hz) - OpeningExperiment.HeaderFirstTone) * OpeningExperiment.HeaderSymbols];
         var plans = new Plan[3];
         for (int p = 0; p < 3; p++)
         {

@@ -38,10 +38,13 @@ internal static class BurstGrid
             }
         }
 
-        HeaderCode.Encode(opening, headerBits, headerCoded.Slice(0, headerSymbols * 2 * band));
+        // EXPERIMENT (OpeningExperiment): the header's symbols may leave the lowest tones empty and put their power on the rest.
+        int first = OpeningExperiment.FirstToneOf(opening);
+        double lift = Math.Sqrt((double)band / (band - first));
+        HeaderCode.Encode(opening, headerBits, headerCoded.Slice(0, headerSymbols * 2 * (band - first)));
         loading.Clear();
-        loading.Slice(0, band).Fill(2);
-        int perSymbol = 2 * band;
+        loading.Slice(first, band - first).Fill(2);
+        int perSymbol = 2 * (band - first);
         for (int h = 0; h < headerSymbols; h++)
         {
             int at = (training + h) * BurstRenderer.Carriers;
@@ -50,8 +53,8 @@ internal static class BurstGrid
             Constellation.MapSymbol(headerCoded.Slice(h * perSymbol, perSymbol), loading, re, im);
             for (int c = 0; c < band; c++)
             {
-                re[c] *= gain;
-                im[c] *= gain;
+                re[c] *= gain * lift;
+                im[c] *= gain * lift;
             }
         }
     }

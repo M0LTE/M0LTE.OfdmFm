@@ -54,7 +54,7 @@ public sealed class BurstRenderer
     /// <summary>Samples are held to plus or minus this.</summary>
     internal const double PeakLimit = 0.95;
 
-    private const int MaxOpeningSymbols = 9;
+    private const int MaxOpeningSymbols = 11;
 
     private static readonly OpeningShape[] Shapes = BuildShapes();
 
@@ -496,7 +496,7 @@ public sealed class BurstRenderer
     private static OpeningShape[] BuildShapes()
     {
         // (training symbols, header symbols, top of the band in Hz): full, up to 3000 Hz, up to 1500 Hz.
-        (int Training, int Header, double Top)[] spec = [(1, 1, 8000.0), (3, 2, 3000.0), (6, 3, 1500.0)];
+        (int Training, int Header, double Top)[] spec = [(1, 1, 8000.0), (3, 2, 3000.0), (OpeningExperiment.Training, OpeningExperiment.HeaderSymbols, 1500.0)];
         var shapes = new OpeningShape[spec.Length];
         for (int i = 0; i < spec.Length; i++)
         {

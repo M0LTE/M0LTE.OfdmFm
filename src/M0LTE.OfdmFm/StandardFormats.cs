@@ -128,7 +128,7 @@ public static partial class StandardFormats
     {
         FormatOpening.Full => 2,
         FormatOpening.UpTo3000Hz => 5,
-        _ => 9,
+        _ => OpeningExperiment.Training + OpeningExperiment.HeaderSymbols,
     };
 
     /// <summary>The information bits a burst of this format carries in this many payload symbols (the check included): the whole of 8 bits that fit.</summary>

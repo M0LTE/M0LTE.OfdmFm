@@ -8,7 +8,7 @@ namespace M0LTE.OfdmFm;
 /// </summary>
 internal sealed class OpeningMeasurer
 {
-    private const int MaxOpeningSymbols = 9;
+    private const int MaxOpeningSymbols = 11;
 
     private readonly OpeningTransform _transform = new(MaxOpeningSymbols);
     private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[3];

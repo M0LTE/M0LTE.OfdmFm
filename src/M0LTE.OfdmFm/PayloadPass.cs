@@ -38,8 +38,8 @@ internal sealed class PayloadPass
     private readonly RunningMedian _median8 = new(8);
     private readonly RunningMedian _median6 = new(6);
 
-    private readonly double[] _knownRe = new double[9 * Carriers];
-    private readonly double[] _knownIm = new double[9 * Carriers];
+    private readonly double[] _knownRe = new double[11 * Carriers];
+    private readonly double[] _knownIm = new double[11 * Carriers];
     private readonly double[] _corrRe = new double[MaxSymbols * Carriers];
     private readonly double[] _corrIm = new double[MaxSymbols * Carriers];
     private readonly double[] _hRe = new double[Carriers];

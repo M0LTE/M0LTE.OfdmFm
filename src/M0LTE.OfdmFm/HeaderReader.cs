@@ -27,8 +27,8 @@ public sealed class HeaderReader
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
-    private const int MaxOpeningSymbols = 9;
-    private const int MaxHeaderSymbols = 3;
+    private const int MaxOpeningSymbols = 11;
+    private const int MaxHeaderSymbols = 5;
     private const int MaxCodedBits = 666;
     private const double Sqrt2 = 1.4142135623730951;
 
@@ -120,7 +120,7 @@ public sealed class HeaderReader
             tau = ReadSymbol(s, s.Training + k, tau, coded, out int pick);
             _delays[k] = tau;
             _ladderIndex[k] = pick;
-            coded += 2 * s.Carriers;
+            coded += 2 * (s.Carriers - OpeningExperiment.FirstToneOf(opening));
         }
 
         _valid = true;
@@ -240,13 +240,17 @@ public sealed class HeaderReader
         int nb = s.Carriers;
         ReadOnlySpan<double> sr = _transform.Real.Slice(symbol * BurstRenderer.Carriers, nb);
         ReadOnlySpan<double> si = _transform.Imaginary.Slice(symbol * BurstRenderer.Carriers, nb);
+
+        // EXPERIMENT (OpeningExperiment): the header's tones start at `first` and carry the power of the tones left empty, so they stand `lift` times the training's level.
+        int first = OpeningExperiment.FirstToneOf(_opening);
+        double lift = Math.Sqrt((double)nb / (nb - first));
         for (int c = 0; c < nb; c++)
         {
             double th = _twoPiF[c] * tau;
             double cs = Math.Cos(th);
             double sn = Math.Sin(th);
-            _kRe[c] = (sr[c] * cs) - (si[c] * sn);
-            _kIm[c] = (sr[c] * sn) + (si[c] * cs);
+            _kRe[c] = ((sr[c] * cs) - (si[c] * sn)) / lift;
+            _kIm[c] = ((sr[c] * sn) + (si[c] * cs)) / lift;
         }
 
         double best = double.PositiveInfinity;
@@ -254,7 +258,7 @@ public sealed class HeaderReader
         for (int i = 0; i < LadderSteps; i++)
         {
             double miss = 0;
-            for (int c = 0; c < nb; c++)
+            for (int c = first; c < nb; c++)
             {
                 Rotate(c, Ladder[i], out double zr, out double zi);
                 double dr = zr - Sign(zr) / Sqrt2;
@@ -275,7 +279,7 @@ public sealed class HeaderReader
         }
 
         tau += Ladder[pick];
-        for (int c = 0; c < nb; c++)
+        for (int c = first; c < nb; c++)
         {
             Rotate(c, Ladder[pick], out _yRe[c], out _yIm[c]);
         }
@@ -284,7 +288,7 @@ public sealed class HeaderReader
         {
             double num = 0;
             double den = 0;
-            for (int c = 0; c < nb; c++)
+            for (int c = first; c < nb; c++)
             {
                 double nr = Sign(_yRe[c]) / Sqrt2;
                 double ni = Sign(_yIm[c]) / Sqrt2;
@@ -298,7 +302,7 @@ public sealed class HeaderReader
             }
 
             double step = -num / den / (2 * Math.PI);
-            for (int c = 0; c < nb; c++)
+            for (int c = first; c < nb; c++)
             {
                 double th = _twoPiF[c] * step;
                 double cs = Math.Cos(th);
@@ -311,12 +315,12 @@ public sealed class HeaderReader
             tau += step;
         }
 
-        for (int c = 0; c < nb; c++)
+        for (int c = first; c < nb; c++)
         {
             // The prototype's _qpsk_llr with variance var / |h|^2.
-            double scale = 2 * Sqrt2 / (_var[c] / _h2[c]);
-            _soft[softOffset + (2 * c)] = Finite(-_yRe[c] * scale);
-            _soft[softOffset + (2 * c) + 1] = Finite(-_yIm[c] * scale);
+            double scale = 2 * Sqrt2 * lift * lift / (_var[c] / _h2[c]);
+            _soft[softOffset + (2 * (c - first))] = Finite(-_yRe[c] * scale);
+            _soft[softOffset + (2 * (c - first)) + 1] = Finite(-_yIm[c] * scale);
         }
 
         return tau;
@@ -360,8 +364,8 @@ public sealed class HeaderReader
     {
         var shapes = new OpeningShape[3];
         double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
-        int[] training = [1, 3, 6];
-        int[] headerSymbols = [1, 2, 3];
+        int[] training = [1, 3, OpeningExperiment.Training];
+        int[] headerSymbols = [1, 2, OpeningExperiment.HeaderSymbols];
         for (int o = 0; o < shapes.Length; o++)
         {
             int carriers = 0;

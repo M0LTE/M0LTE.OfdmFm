@@ -12,7 +12,7 @@ namespace M0LTE.OfdmFm.Tests;
 // decibel or so with the header's own bits: over 24 headers the same burst read 73.1 dB (spread 1.7) with the old header and 73.7 dB (spread 1.1) with
 // the new (WireFormatLab.Clean_Burst_Quality_With_Either_Header).
 // Brought together with the receive window (#152) the same day, two more differ from the figures recorded with either alone: 49 dB (was 48) in the three-station story and 73 dB (was 75) for the
-// identification heard at 14.34 s.
+// identification heard at 14.34 s, and the one heard at 7.07 s is back at 74 dB.
 public class StationTraceScenarioTests
 {
     private static LinkAddress Name(string text) => LinkAddress.FromAscii(text);
@@ -281,7 +281,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
         s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 73 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
-        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 75 dB");
+        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 

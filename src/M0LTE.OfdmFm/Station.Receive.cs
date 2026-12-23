@@ -75,7 +75,9 @@ public sealed partial class Station
     private readonly List<BurstRecord> _capturing = [];
     private readonly List<BurstRecord> _streams = [];
     private readonly HeaderReader _headerReader = new();
-    private readonly float[] _headerScratch = new float[HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
+    private readonly float[] _headerScratch = new float[ReceiveWindow.Furthest + HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
+    private readonly OpeningMeasurer _headerOpening = new();
+    private readonly double[] _headerQuality = new double[Carriers];
     private int _workerCount = DefaultWorkerCount;
     private int _contextsCreated;
     private int _peakContexts;
@@ -95,6 +97,9 @@ public sealed partial class Station
     private HeaderStatus _headerStatus;
     private BurstHeader _headerRead;
     private readonly byte[] _headerBits = new byte[HeaderBitCount];
+
+    /// <summary>Samples before the found start that the header job chose to read the burst from (see <see cref="ReceiveWindow"/>).</summary>
+    private int _headerBack = ReceiveWindow.Slack;
 
     private long _candidatesSeen;
     private long _candidatesIgnored;
@@ -162,6 +167,9 @@ public sealed partial class Station
         public BurstHeader Header;
         public byte[] Bits = new byte[HeaderBitCount];
         public FormatOpening Opening;
+
+        /// <summary>Samples before <see cref="Start"/> that the burst is read from.</summary>
+        public int ReadBack = ReceiveWindow.Slack;
         public LinkAddress From;
         public bool Finished;
         public volatile BurstState State;
@@ -272,6 +280,9 @@ public sealed partial class Station
     /// <summary>A test's hook, called just after each call into the adaptation rules.</summary>
     internal Action<AdaptationCall>? AdaptationCalled { get; set; }
 
+    /// <summary>A test's hook, called on the audio thread when a burst becomes known: its first sample and how many samples before it the burst will be read from (see <see cref="ReceiveWindow"/>).</summary>
+    internal Action<long, int>? WindowChosen { get; set; }
+
     /// <summary>The adaptation rules this station drives.</summary>
     internal LinkAdaptation Adaptation => _link;
 
@@ -321,6 +332,7 @@ public sealed partial class Station
     internal void TakeInHeader(long index, FormatOpening opening, BurstHeader header, ReadOnlySpan<byte> bits)
     {
         bits[..HeaderBitCount].CopyTo(_headerBits);
+        _headerBack = ReceiveWindow.Slack;
         HandleHeader(new Candidate(index, opening, 1.0, false, true), HeaderStatus.Read, header);
     }
 
@@ -1061,6 +1073,8 @@ public sealed partial class Station
         record.StreamBusy = false;
         record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
+        record.ReadBack = _headerBack;
+        WindowChosen?.Invoke(c.Index, _headerBack);
         record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
         while (at > 0 && _bursts[at - 1].Start > record.Start)
@@ -1801,7 +1815,7 @@ public sealed partial class Station
         {
             if (Volatile.Read(ref job.Began) == 0)
             {
-                context.Tracked.BeginStream(job.Pre, job.Length, r.Header, r.Bits, job.Payload.Length);
+                context.Tracked.BeginStream(ReadAt(r, job), job.Length, r.Header, r.Bits, job.Payload.Length);
                 Volatile.Write(ref job.Began, 1);
                 progressed = true;
             }
@@ -1928,18 +1942,29 @@ public sealed partial class Station
 
     private void RunHeaderRead(Candidate c)
     {
+        // The opening is copied with the samples before the found start that a window may reach; the candidate's index stays the burst's start for everything else.
         int n = HeaderReader.OpeningSamples(c.Opening);
+        long from = Math.Max(0, c.Index - ReceiveWindow.Furthest);
+        int found = (int)(c.Index - from);
+        Span<float> opening = _headerScratch.AsSpan(0, found + n);
         HeaderStatus status;
         BurstHeader read = default;
-        if (!TryRingCopy(c.Index, _headerScratch.AsSpan(0, n)))
+        int at = ReceiveWindow.ReadFrom(found);
+        if (!TryRingCopy(from, opening))
         {
             status = HeaderStatus.Lost;
         }
         else
         {
             Interlocked.Increment(ref _headerReads);
-            status = _headerReader.TryRead(_headerScratch, 0, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            status = _headerReader.TryRead(opening, at, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            if (status == HeaderStatus.Read && read.Kind is BurstKind.Data or BurstKind.Identification && (uint)read.Format < StandardFormats.Count && StandardFormats.Describe(read.Format).Opening == c.Opening)
+            {
+                at = ReceiveWindow.Choose(_headerOpening, opening, found, read, _headerReader.Bits, _headerQuality);
+            }
         }
+
+        int back = found - at;
 
         lock (_gate)
         {
@@ -1948,6 +1973,7 @@ public sealed partial class Station
             if (status == HeaderStatus.Read)
             {
                 _headerReader.Bits[..HeaderBitCount].CopyTo(_headerBits);
+                _headerBack = back;
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -1987,7 +2013,7 @@ public sealed partial class Station
         BlockDecodePool.NoteWorker(1);
         try
         {
-            result = context.Tracked.Receive(capture, job.Pre, r.Header, r.Bits, job.Payload);
+            result = context.Tracked.Receive(capture, ReadAt(r, job), r.Header, r.Bits, job.Payload);
 
             // A failed payload is measured from its opening, which also uses the pool: still counted as a worker.
             StoreReceiveResult(r, job, context, capture, result);
@@ -2004,6 +2030,9 @@ public sealed partial class Station
 
         ReceiveDone?.Invoke(r.Start);
     }
+
+    /// <summary>Where in its capture a burst is read from: the window the header job chose, before the found start.</summary>
+    private static int ReadAt(BurstRecord r, BurstJob job) => Math.Max(0, job.Pre - r.ReadBack);
 
     private static void StoreReceiveResult(BurstRecord r, BurstJob job, WorkerContext context, ReadOnlySpan<float> capture, PayloadReceiveResult result)
     {
@@ -2045,7 +2074,7 @@ public sealed partial class Station
         {
             job.Decoded = false;
             job.HasOpeningQuality = false;
-            job.HasQuality = context.Tracked.MeasureOpening(capture, job.Pre, r.Header, r.Bits, job.Quality);
+            job.HasQuality = context.Tracked.MeasureOpening(capture, ReadAt(r, job), r.Header, r.Bits, job.Quality);
         }
     }
 

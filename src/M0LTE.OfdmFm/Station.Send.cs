@@ -1649,7 +1649,7 @@ public sealed partial class Station
                     Detail(TraceText.AnswerInTime(StationName(dest)));
                 }
 
-                if (attempt > 0)
+                if (attempt >= LeadMissesToGrow)
                 {
                     ClearQuery(dest);
                 }
@@ -1668,10 +1668,11 @@ public sealed partial class Station
             else if (!QueriesSuspended)
             {
                 // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
-                if (attempt > 0)
+                if (attempt >= LeadMissesToGrow)
                 {
-                    // A query went unanswered, not only a burst. If this station asked the neighbour for an opening that has not been arriving, the next query recommends a narrower one.
-                    NoteAnswersNotHeard(dest, ClockSeconds(due));
+                    // The third query in a row went unanswered. Three lost answers are what lengthens a slow-keying neighbour's lead-in, so that has had its chance: if this station asked the
+                    // neighbour for an opening that has not been arriving, the next query recommends a narrower one.
+                    NoteAnswersNotHeard(dest, ClockSeconds(due), null);
                 }
 
                 OweQuery(dest, due, attempt + 1);

@@ -94,7 +94,7 @@ public class BandEdgeProbe
             int mode = tail.Length == 0 ? -1 : tail.GroupBy(f => f).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
             int share = tail.Count(f => f == mode);
             double meanRate = tail.Length == 0 ? 0 : tail.Average(f => StandardFormats.Rate(f));
-            string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} offered {d.Offered} | back bursts {back.Bursts} lost {back.LostBursts} delivered {back.Delivered}/{back.Sent} offered {back.Offered} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | last {Shape(last)} | widest {Shape(widest)}");
+            string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} offered {d.Offered} | back bursts {back.Bursts} lost {back.LostBursts} delivered {back.Delivered}/{back.Sent} offered {back.Offered} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | back tail lo {back.TailLowRate:F2} hi {back.TailHighRate:F2} leads {run.LeadOneMs:F0} {run.LeadTwoMs:F0} | last {Shape(last)} | widest {Shape(widest)}");
             lines.Add(line);
             Hostile.Say(line);
             if (Environment.GetEnvironmentVariable("SM_EDGE_TRACE") == "1")

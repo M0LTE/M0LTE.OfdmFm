@@ -410,6 +410,26 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
+    public void A_Query_From_Them_Counts_Only_When_It_Opens_One_Step_Narrower_Than_They_Were_Told()
+    {
+        // Told a full-band format. A query at the first-contact opening is what a station sends that never received the recommendation: it says nothing about the full-band opening.
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out int told);
+        station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, 5.0);
+        station.AnswersNotHeard(Sender, 5.0, FormatOpening.UpTo1500Hz).Should().BeFalse();
+        station.ReportFor(Sender).Should().Be(told);
+
+        // One that opens up to 3 kHz is their first narrowed query: three at the full band went unanswered before it.
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 9.0);
+        station.AnswersNotHeard(Sender, 9.0, FormatOpening.UpTo3000Hz).Should().BeTrue();
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+
+        // and a query at the full band is the opening itself arriving
+        LinkAdaptation other = ToldAFullBandFormatFromFirstContactAlone(out _);
+        other.HeardOpening(Sender, FormatOpening.Full, 5.0);
+        other.AnswersNotHeard(Sender, 5.0, FormatOpening.Full).Should().BeFalse();
+    }
+
+    [Fact]
     public void A_Fresh_Record_With_Nothing_Told_Bars_Nothing()
     {
         var station = new LinkAdaptation(1);
@@ -444,18 +464,22 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
-    public void Each_Unanswered_Query_Opens_A_Step_Narrower_Ending_At_The_First_Contact_Format()
+    public void After_Three_Unanswered_Queries_Each_Opens_A_Step_Narrower_Ending_At_The_First_Contact_Format()
     {
         var station = new LinkAdaptation(1);
         int full = 3 * StandardFormats.Rungs + 18;
-        station.QueryFormat(full, 1).Should().Be(full, "the first query opens as the data would");
-        StandardFormats.Describe(station.QueryFormat(full, 2)).Opening.Should().Be(FormatOpening.UpTo3000Hz);
-        station.QueryFormat(full, 3).Should().Be(StandardFormats.FirstContact);
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            station.QueryFormat(full, attempt).Should().Be(full, "the first three queries open as the data would: a slow-keying neighbour's lead-in grows on three lost answers");
+        }
+
+        StandardFormats.Describe(station.QueryFormat(full, 4)).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        station.QueryFormat(full, 5).Should().Be(StandardFormats.FirstContact);
         station.QueryFormat(full, 6).Should().Be(StandardFormats.FirstContact);
 
         int mid = 5 * StandardFormats.Rungs + 20;
-        station.QueryFormat(mid, 1).Should().Be(mid);
-        station.QueryFormat(mid, 2).Should().Be(StandardFormats.FirstContact);
+        station.QueryFormat(mid, 3).Should().Be(mid);
+        station.QueryFormat(mid, 4).Should().Be(StandardFormats.FirstContact);
 
         int narrow = 6 * StandardFormats.Rungs + 9;
         station.QueryFormat(narrow, 1).Should().Be(narrow);

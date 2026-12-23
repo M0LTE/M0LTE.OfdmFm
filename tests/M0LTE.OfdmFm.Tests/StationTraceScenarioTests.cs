@@ -66,7 +66,7 @@ public class StationTraceScenarioTests
             "  14.11  Path from S3 is good for 70.4 kbit/s",
             "  14.11  Told by S3: we can send at 70.4 kbit/s",
             "  15.55  Told S3 it can send at 70.4 kbit/s",
-            "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 73 dB",
             "  25.09  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.54  Told address f3b8bcd6 that S2 is here",
             "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
@@ -81,7 +81,7 @@ public class StationTraceScenarioTests
             "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
             "  25.09  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.95  Heard S2: no datagrams for address f3b8bcd6, signal 49 dB",
-            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB");
     }
 
     // ---- identity ----

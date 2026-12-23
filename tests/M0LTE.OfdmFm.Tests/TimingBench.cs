@@ -171,7 +171,7 @@ public class TimingBench
         int perSeed = int.Parse(Env("TIMING_BURSTS", "25"), CultureInfo.InvariantCulture);
         bool white = Env("TIMING_NOISE", "fm") == "white";
         double[] bends = Numbers("TIMING_BEND", "0");
-        Hostile.Say("TIMING case | noise | format | bytes | symbols | ppm | bend ppm | start error | level | bursts | decoded | rms error of the delay followed in the payload, us | mean symbol passes | receive ms a burst | decoded by seed");
+        Hostile.Say("TIMING case | noise | format | bytes | symbols | ppm | bend ppm | start error | level | bursts | decoded | rms error of the delay followed in the payload, us | mean symbol passes | receive ms a burst | decoded by seed | came to drift recovery | decoded by it");
         foreach (string cn in Env("TIMING_CASES", "flat-lp8").Split(','))
         foreach (double format in Numbers("TIMING_FORMATS", "192"))
         foreach (double bytes in Numbers("TIMING_BYTES", "20"))
@@ -186,13 +186,15 @@ public class TimingBench
             double err = 0;
             long passes = 0;
             long ticks = 0;
+            int recovered = 0;
+            int recovery = 0;
             int n = 0;
             int symbols = 0;
             object gate = new();
             Parallel.For(1, 9, new ParallelOptions { MaxDegreeOfParallelism = threads }, seed =>
             {
                 Laid laid = Build(c, (int)format, (int)bytes, level, seed, perSeed, ppm, bend, white);
-                var receiver = new TrackedReceiver();
+                var receiver = new TrackedReceiver { RoundLog = [] };
                 foreach ((int start, TestBurst b) in laid.Bursts)
                 {
                     long t0 = Stopwatch.GetTimestamp();
@@ -213,10 +215,12 @@ public class TimingBench
                         err += e * e;
                         passes += receiver.SymbolPasses;
                         ticks += t;
+                        recovery += receiver.RoundLog!.Any(x => x.Attempt >= 2) ? 1 : 0;
+                        recovered += receiver.FirstCheckStage is "symbol loop recovery" or "symbol loop rerun" ? 1 : 0;
                     }
                 }
             });
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TIMING {cn} | {(white ? "white" : "fm")} | {format} | {bytes} | {symbols} | {ppm} | {bend} | {offset} | {level} | {n} | {ok} | {Math.Sqrt(err / n) * 1e6:F1} | {(double)passes / n:F1} | {ticks * 1000.0 / Stopwatch.Frequency / n:F1} | {string.Join(",", bySeed.Skip(1))}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TIMING {cn} | {(white ? "white" : "fm")} | {format} | {bytes} | {symbols} | {ppm} | {bend} | {offset} | {level} | {n} | {ok} | {Math.Sqrt(err / n) * 1e6:F1} | {(double)passes / n:F1} | {ticks * 1000.0 / Stopwatch.Frequency / n:F1} | {string.Join(",", bySeed.Skip(1))} | {recovery} | {recovered}"));
         }
     }
 

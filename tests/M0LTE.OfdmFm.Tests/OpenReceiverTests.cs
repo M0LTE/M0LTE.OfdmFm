@@ -29,6 +29,13 @@ public class OpenReceiverTests
     private const double MostBusyShare = 0.05;
 
     /// <summary>
+    /// The same over a cold start, where the floor gives a storm of candidates. 2026-12-23 (#165): was MostBusyShare. Over 64 seeds, 5 percent is passed
+    /// by 10 with the earlier training table and by 7 with today's (mean busy 0.64 s and 0.50 s of 35), so 5 percent held seeds 1 to 8 by chance; the
+    /// long-spell bound above it is what tells a storm that holds from one that does not.
+    /// </summary>
+    private const double StartUpMostBusyShare = 0.07;
+
+    /// <summary>
     /// Noise alone may hold the channel for at most this long in one spell outside real bursts: a detector frame (77 ms; 0.42 s up to 0.8.2) and the reads of the candidates it gave. A collapsed threshold made spells of tens of seconds. The bound is under a second,
     /// the figure the bench sets for a spell with nothing on the air.
     /// </summary>
@@ -277,7 +284,7 @@ public class OpenReceiverTests
         (long total, long longest) = FalseBusy(n, air, 0, until);
         Hostile.Say($"open receiver, start-up, seed {seed}: false busy {S(total)} s longest {S(longest)} s");
         (longest / (double)Second).Should().BeLessThan(StartUpLongestSpellSeconds, $"seed {seed}: the start-up noise must not hold the channel in one long spell");
-        ((double)total / until).Should().BeLessThan(MostBusyShare, $"seed {seed}: the start-up noise must not hold the channel for much of the time");
+        ((double)total / until).Should().BeLessThan(StartUpMostBusyShare, $"seed {seed}: the start-up noise must not hold the channel for much of the time");
     }
 
     [Theory]

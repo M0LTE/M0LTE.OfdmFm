@@ -4,13 +4,15 @@ namespace M0LTE.OfdmFm;
 
 /// <summary>
 /// The known QPSK training symbols of <c>docs/adaptation-protocol.md</c>: six rows of 333 quadrant numbers
-/// (0 to 3) from the prototype's frozen table. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
+/// (0 to 3), each drawn by <see cref="Generate"/> from its own seed. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
 /// 1, 3 or 6 rows, cut to its band; that cut is not made here.
 /// </summary>
 /// <remarks>
-/// The table is the embedded resource <c>link-training.txt</c>, the prototype's file unchanged, parsed once on first
-/// use. The four points are the doubles the prototype's numpy code produces; they differ from (+-a, +-a) with
-/// a = sqrt(0.5) in the last place or two, so they are written out here rather than computed.
+/// <para>The table is the embedded resource <c>link-training.txt</c>, parsed once on first use; a test holds it to the rule.
+/// The seeds were chosen (#165) so that an opening's training reads little wider on the air, over any short stretch, than the occupied-bandwidth
+/// table allows that opening.</para>
+/// <para>The four points are written out as doubles: they differ from (+-a, +-a) with a = sqrt(0.5) in the last place or two, and the
+/// vectors were made with these.</para>
 /// </remarks>
 internal static class TrainingSymbols
 {
@@ -19,6 +21,28 @@ internal static class TrainingSymbols
 
     /// <summary>Carriers in a row.</summary>
     public const int Carriers = 333;
+
+    private static readonly uint[] SeedTable = [101710, 201498, 300006, 400043, 500011, 600014];
+
+    private static readonly AsyncLocal<byte[]?> Earlier = new();
+
+    /// <summary>
+    /// A test's seam for audio recorded from radios before the table changed: until the result is disposed, the calling flow of execution
+    /// reads this table (the text of an earlier resource) in place of the library's. Not for a host.
+    /// </summary>
+    internal static IDisposable UseForRecordings(string table)
+    {
+        Earlier.Value = Parse(new StringReader(table));
+        return new Restore();
+    }
+
+    private sealed class Restore : IDisposable
+    {
+        public void Dispose() => Earlier.Value = null;
+    }
+
+    /// <summary>The generator's starting value for each row.</summary>
+    public static ReadOnlySpan<uint> RowSeeds => SeedTable;
 
     private static readonly double[] PointRe = [0.7071067811865476, -0.7071067811865475, -0.7071067811865477, 0.7071067811865474];
     private static readonly double[] PointIm = [0.7071067811865475, 0.7071067811865476, -0.7071067811865475, -0.7071067811865477];
@@ -33,7 +57,7 @@ internal static class TrainingSymbols
             throw new ArgumentOutOfRangeException(nameof(row), row, "The table has six rows, 0 to 5.");
         }
 
-        return Table.Value.AsSpan(row * Carriers, Carriers);
+        return (Earlier.Value ?? Table.Value).AsSpan(row * Carriers, Carriers);
     }
 
     /// <summary>The point of a quadrant number (0 to 3).</summary>
@@ -59,11 +83,27 @@ internal static class TrainingSymbols
         }
     }
 
+    /// <summary>The rule: a row of 333 quadrant numbers from a starting value of the generator <c>x = 1664525 x + 1013904223</c>, one step a tone, the top two bits of x.</summary>
+    internal static void Generate(uint seed, Span<byte> row)
+    {
+        uint x = seed;
+        for (int c = 0; c < row.Length; c++)
+        {
+            x = unchecked((x * 1664525u) + 1013904223u);
+            row[c] = (byte)(x >> 30);
+        }
+    }
+
     private static byte[] Load()
     {
         using Stream stream = typeof(TrainingSymbols).Assembly.GetManifestResourceStream("link-training.txt")
             ?? throw new InvalidDataException("embedded table link-training.txt is missing");
         using var reader = new StreamReader(stream);
+        return Parse(reader);
+    }
+
+    private static byte[] Parse(TextReader reader)
+    {
         var table = new byte[Rows * Carriers];
         int row = 0;
         while (reader.ReadLine() is { } line)

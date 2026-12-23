@@ -213,7 +213,10 @@ public class PipelinedReceiveTests
     [Fact]
     public void Drift_recovery_attempts_2_and_3_match_the_serial_reference_under_random_schedules()
     {
-        TrackedCase c = TrackedVectors.Cases.Value[22];
+        // 2026-12-23 (#165): the one recorded case that runs a second and third attempt was made with the earlier training table, and none of the
+        // regenerated cases does, so it is kept as it was and read with that table.
+        using IDisposable earlier = EarlierTraining.Use();
+        TrackedCase c = EarlierTraining.DriftCase();
         string expected = SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
         serialResult.CheckPassed.Should().BeFalse();
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 2);

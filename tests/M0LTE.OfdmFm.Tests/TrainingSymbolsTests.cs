@@ -8,16 +8,14 @@ public class TrainingSymbolsTests
     private static double D(System.Text.Json.JsonElement e) => double.Parse(e.GetString()!, System.Globalization.CultureInfo.InvariantCulture);
 
     [Fact]
-    public void The_Table_Matches_The_Prototypes_Six_Rows()
+    public void The_Table_Is_The_Generator_Rule_From_Its_Seeds()
     {
-        var rows = LinkVectorFile.Load("symbol_vectors.json").GetProperty("training").GetProperty("rows");
-        rows.GetArrayLength().Should().Be(TrainingSymbols.Rows);
+        TrainingSymbols.RowSeeds.Length.Should().Be(TrainingSymbols.Rows);
+        var row = new byte[TrainingSymbols.Carriers];
         for (int r = 0; r < TrainingSymbols.Rows; r++)
         {
-            string expected = rows[r].GetString()!;
-            expected.Length.Should().Be(TrainingSymbols.Carriers);
-            string actual = string.Concat(TrainingSymbols.Quadrants(r).ToArray().Select(q => (char)('0' + q)));
-            actual.Should().Be(expected);
+            TrainingSymbols.Generate(TrainingSymbols.RowSeeds[r], row);
+            TrainingSymbols.Quadrants(r).ToArray().Should().Equal(row);
         }
     }
 

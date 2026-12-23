@@ -55,6 +55,7 @@ public class OpeningAttackTests
     [Fact]
     public void One_Failed_Burst_In_The_Ladder_Cut_Does_Not_Collapse_The_Rate()
     {
+        using IDisposable earlier = EarlierTraining.Use(); // recorded before #165
         float[] audio = BenchRecording.ReadWav(Path.Combine(AppContext.BaseDirectory, "Recordings", "rdg-995-fixture.wav"));
         var station = new Station(new Random(1), runJobsInline: true) { TraceLevel = TraceLevel.Flow };
         var calls = new List<(int Format, bool Decoded, double[] Quality, int? Recommended)>();

@@ -42,7 +42,9 @@ The figures, in kHz with the guard, at the assumed deviation:
 | 1.5 kHz | 8.4 | 9.2 | 10.1 | 11.0 | 13.3 |
 | 1 kHz | 8.2 | 9.0 | 9.9 | 10.9 | 13.0 |
 
-Two known faults in this table and its use: the cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164). It does not hold over the first 50 ms of a burst with a narrow opening (#165).
+The cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164).
+
+The cap is defined over the whole burst and over its opening, not over every short slice of them (#165, decided 23 December 2026). A burst is noise-like, so a short slice of it scatters about the long figure: with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
 
 The figures in the table above differ from what the code computes by up to 0.1 kHz in places.
 
@@ -252,6 +254,25 @@ A burst and the probe straight after it as one piece of audio, at drives 0 and +
 | lone report | 1.20 | 0.69 | 1.12 | 0.09 |
 
 A report is shorter than one averaging frame, so it and its join are each measured as one window. The one real excess is after a lone 1.5 kHz report at drive 0: up to 1.2 kHz over for one symbol, worst into a 5000 to 6500 Hz probe at 10 kHz of deviation, where it can put a 16 kHz cap over by about 0.5 kHz.
+
+### The join after a lone report
+
+A report followed straight away by a probe can read wider across the join than the report alone, when the probe is wide. So the probe after a lone report has a limit of its own. Measured with every report the cap lets a station send (each opening, drives 0 to +9 as the opening's row allows, eight headers), the report read on its own with a resting carrier after it, and the training symbols of #165. A top is allowed when no window of one symbol, two symbols or 50 ms across the join reads over the cap, unless the report alone already reads within 0.1 kHz of it (`probe-join-row.csv`). Widest probe top, Hz:
+
+| deviation, kHz | 11 kHz cap: probe on its own | 11 kHz: after a lone report | 16 kHz cap: probe on its own | 16 kHz: after a lone report |
+|---:|---:|---:|---:|---:|
+| 2 | 8000 | 8000 | 8000 | 8000 |
+| 3 | 8000 | 8000 | 8000 | 8000 |
+| 4 | 8000 | 8000 | 8000 | 8000 |
+| 5 | 5750 | 5000 | 8000 | 8000 |
+| 5.85 | 5750 | 5750 | 8000 | 8000 |
+| 6.5 | 5000 | 4500 | 8000 | 8000 |
+| 7 | 5000 | 4000 | 8000 | 8000 |
+| 8 | 4500 | 4500 | 8000 | 6500 |
+| 9 | 4000 | 4000 | 6500 | 6500 |
+| 10 | 3500 | 3500 | 6500 | 5000 |
+
+A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
 
 ### Not covered
 

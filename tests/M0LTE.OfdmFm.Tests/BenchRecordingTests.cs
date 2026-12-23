@@ -72,6 +72,7 @@ public class BenchRecordingTests
     [InlineData(false)]
     public void After_an_identification_and_its_Morse_the_noise_does_not_hold_the_channel(bool inline)
     {
+        using IDisposable earlier = EarlierTraining.Use(); // recorded before #165
         BenchRecording r = BenchRecording.Play(Recording("bursts-and-noise.wav"), inline);
 
         (long total, long longest) = r.Unexplained(From, r.Length);
@@ -84,6 +85,7 @@ public class BenchRecordingTests
     [InlineData(false)]
     public void The_real_bursts_in_the_noise_are_found_decoded_and_busy_from_their_start(bool inline)
     {
+        using IDisposable earlier = EarlierTraining.Use(); // recorded before #165
         BenchRecording r = BenchRecording.Play(Recording("bursts-and-noise.wav"), inline);
 
         // A datagram at 0.9 s, the identification at 6.7 s with 6.8 s of Morse after it, and a datagram at 14.0 s (all to another station, which is what this one overheard).
@@ -110,6 +112,7 @@ public class BenchRecordingTests
     [InlineData(false)]
     public void An_identification_that_is_found_and_read_is_decoded_though_the_clock_moves(bool inline)
     {
+        using IDisposable earlier = EarlierTraining.Use(); // recorded before #165
         // Third bench session, library 0.3.3. The identification burst at 9.00 s is found at its first sample and its header
         // reads, and its payload did not decode, though it is as strong as the datagram at 16.38 s that does. The sending
         // card's clock moves during that first key-up (about 950 ppm over the burst), faster than the per-symbol loop's

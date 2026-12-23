@@ -68,6 +68,7 @@ public class RealRadioCorpusTests
     [Fact]
     public void Every_capture_is_found_read_and_decoded_as_its_send_log_says()
     {
+        using IDisposable earlier = EarlierTraining.Use(); // recorded before #165
         // Set SM_CORPUS_OUT to write every clip's trace, read, payload and identification, one line each, for comparing two builds byte for byte.
         string? dump = Environment.GetEnvironmentVariable("SM_CORPUS_OUT");
         var dumpLines = new List<string>();

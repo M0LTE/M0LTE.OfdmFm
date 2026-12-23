@@ -51,6 +51,7 @@ public class ReceiveInstrumentationTests
     [Fact]
     public void A_fine_round_first_receive_allocates_nothing_with_instrumentation_off()
     {
+        using IDisposable earlier = EarlierTraining.Use(); // the case that reaches a fine round was found with the table before #165; the path does not depend on it
         const int format = 27;
         const int symbols = 52;
         int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);

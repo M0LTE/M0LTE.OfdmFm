@@ -37,8 +37,8 @@ public class BurstFinderTests
             foreach (JsonElement r in c.GetProperty("results").EnumerateArray())
             {
                 var opening = (FormatOpening)r.GetProperty("opening").GetInt32();
-                r.GetProperty("symbols").GetInt32().Should().Be(BurstFinder.TrainingSymbolCount(opening));
-                List<BurstCandidate> got = BurstFinder.Find(capture, opening, out double threshold);
+                r.GetProperty("symbols").GetInt32().Should().Be(PrototypeOpening.Layout.TrainingSymbols(opening));
+                List<BurstCandidate> got = BurstFinder.Find(PrototypeOpening.Layout, capture, opening, out double threshold);
                 var expected = new List<(int Index, double Peak)>();
                 foreach (JsonElement p in r.GetProperty("found").EnumerateArray())
                 {
@@ -81,7 +81,7 @@ public class BurstFinderTests
                 }
 
                 int at = b.GetProperty("first_training_sample").GetInt32();
-                List<BurstCandidate> got = BurstFinder.Find(capture, (FormatOpening)b.GetProperty("opening").GetInt32());
+                List<BurstCandidate> got = BurstFinder.Find(PrototypeOpening.Layout, capture, (FormatOpening)b.GetProperty("opening").GetInt32(), out _);
                 if (got.Any(g => Math.Abs(g.Index - at) <= 2))
                 {
                     hits++;
@@ -100,7 +100,7 @@ public class BurstFinderTests
         float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
         foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
         {
-            BurstFinder.Find(capture, o).Should().BeEmpty();
+            BurstFinder.Find(PrototypeOpening.Layout, capture, o, out _).Should().BeEmpty();
         }
     }
 
@@ -150,12 +150,12 @@ public class BurstFinderTests
     }
 
     [Fact]
-    public void Openings_Search_With_One_Three_And_Six_Training_Symbols()
+    public void Openings_Search_With_One_Three_And_Five_Training_Symbols()
     {
         BurstFinder.TrainingSymbolCount(FormatOpening.Full).Should().Be(1);
         BurstFinder.TrainingSymbolCount(FormatOpening.UpTo3000Hz).Should().Be(3);
-        BurstFinder.TrainingSymbolCount(FormatOpening.UpTo1500Hz).Should().Be(6);
-        BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz).Should().Be(6 * 2112);
+        BurstFinder.TrainingSymbolCount(FormatOpening.UpTo1500Hz).Should().Be(5);
+        BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz).Should().Be(5 * 2112);
     }
 
     [Fact]

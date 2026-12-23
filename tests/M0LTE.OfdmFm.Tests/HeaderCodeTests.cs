@@ -11,6 +11,7 @@ namespace M0LTE.OfdmFm.Tests;
 public class HeaderCodeTests
 {
     private const int V0 = BurstHeaderCodec.Version0HeaderBits;
+    private static readonly OpeningLayout Old = PrototypeOpening.Layout;
 
     private static readonly Lazy<JsonDocument> Doc = new(() =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Vectors", "header_code_vectors.json"))));
@@ -26,12 +27,12 @@ public class HeaderCodeTests
     public void The_Coded_Bit_Counts_And_Plan_Match_The_Prototype(FormatOpening opening)
     {
         JsonElement e = Entry(opening);
-        HeaderCode.CodedBits(opening).Should().Be(e.GetProperty("codedBits").GetInt32());
-        HeaderCode.TransmitOrder(opening, V0).ToArray().Should().Equal(CodeVectorFile.Ints(e.GetProperty("transmitOrder")), "transmit order");
-        HeaderCode.CheckRows(opening, V0).Should().Be(e.GetProperty("rows").GetInt32(), "check rows kept");
+        Old.HeaderCodedBits(opening).Should().Be(e.GetProperty("codedBits").GetInt32());
+        HeaderCode.TransmitOrder(opening, V0, Old).ToArray().Should().Equal(CodeVectorFile.Ints(e.GetProperty("transmitOrder")), "transmit order");
+        HeaderCode.CheckRows(opening, V0, Old).Should().Be(e.GetProperty("rows").GetInt32(), "check rows kept");
         e.GetProperty("z").GetInt32().Should().Be(9);
         e.GetProperty("fillers").GetArrayLength().Should().Be(39);
-        HeaderCode.EncoderKind(opening, V0).Should().Be(e.GetProperty("encoderKind").GetString());
+        HeaderCode.EncoderKind(opening, V0, Old).Should().Be(e.GetProperty("encoderKind").GetString());
     }
 
     [Theory]
@@ -46,7 +47,7 @@ public class HeaderCodeTests
             byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, V0);
             byte[] expected = CodeVectorFile.Bits(h.GetProperty("coded").GetString()!, n);
             var coded = new byte[n];
-            HeaderCode.Encode(opening, header, coded);
+            HeaderCode.Encode(opening, header, coded, Old);
             coded.AsSpan().CommonPrefixLength(expected).Should().Be(n, $"{opening} header {count}: first differing coded bit");
             count++;
         }
@@ -61,11 +62,11 @@ public class HeaderCodeTests
         foreach (JsonElement h in Entry(opening).GetProperty("headers").EnumerateArray())
         {
             byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, V0);
-            var word = new byte[HeaderCode.CodewordLength(opening, V0)];
-            HeaderCode.EncodeCodeword(opening, header, word);
-            HeaderCode.SyndromeIsZero(opening, word, V0).Should().BeTrue();
+            var word = new byte[HeaderCode.CodewordLength(opening, V0, Old)];
+            HeaderCode.EncodeCodeword(opening, header, word, Old);
+            HeaderCode.SyndromeIsZero(opening, word, V0, Old).Should().BeTrue();
             word[^1] ^= 1;
-            HeaderCode.SyndromeIsZero(opening, word, V0).Should().BeFalse();
+            HeaderCode.SyndromeIsZero(opening, word, V0, Old).Should().BeFalse();
         }
     }
 
@@ -81,11 +82,11 @@ public class HeaderCodeTests
     }
 
     [Fact]
-    public void The_Three_Openings_Take_666_480_And_336_Coded_Bits()
+    public void The_Three_Openings_Take_666_480_And_448_Coded_Bits()
     {
         HeaderCode.CodedBits(FormatOpening.Full).Should().Be(666);
         HeaderCode.CodedBits(FormatOpening.UpTo3000Hz).Should().Be(480);
-        HeaderCode.CodedBits(FormatOpening.UpTo1500Hz).Should().Be(336);
+        HeaderCode.CodedBits(FormatOpening.UpTo1500Hz).Should().Be(448);
     }
 
     [Fact]

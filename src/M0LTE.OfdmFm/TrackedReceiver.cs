@@ -58,6 +58,13 @@ public sealed class TrackedReceiver
 
     /// <summary>The opening measurer, for <see cref="ReceiveWindow"/>.</summary>
     internal OpeningMeasurer Opening => _receiver.Opening;
+
+    /// <summary>How the openings it receives divide: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout
+    {
+        get => _receiver.Layout;
+        set => _receiver.Layout = value;
+    }
     private readonly BlockTracker _tracker = new(MaxSamples);
     private readonly DelayResampler.CoarseResampleJob _resampleJob = new();
     private readonly BurstTransformJob _referenceTransformJob = new();
@@ -1181,7 +1188,7 @@ public sealed class TrackedReceiver
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);
-        BurstGrid.BuildOpening(opening, headerBits[..BurstHeaderCodec.BitCount(header)], gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, headerBits[..BurstHeaderCodec.BitCount(header)], gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
         BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);

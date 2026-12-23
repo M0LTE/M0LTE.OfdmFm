@@ -56,7 +56,7 @@ public class OpeningAttackTests
     public void One_Failed_Burst_In_The_Ladder_Cut_Does_Not_Collapse_The_Rate()
     {
         float[] audio = BenchRecording.ReadWav(Path.Combine(AppContext.BaseDirectory, "Recordings", "rdg-995-fixture.wav"));
-        var station = new Station(new Random(1), runJobsInline: true) { TraceLevel = TraceLevel.Flow, ReadsVersion0 = true }; // the recording predates header version 1: read its 51-bit headers
+        var station = new Station(new Random(1), runJobsInline: true) { TraceLevel = TraceLevel.Flow, ReceiveLayout = PrototypeOpening.Layout }; // the recording predates header version 1: read its 51-bit headers
         var calls = new List<(int Format, bool Decoded, double[] Quality, int? Recommended)>();
         station.AdaptationCalled = c =>
         {

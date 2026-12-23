@@ -14,7 +14,7 @@ public class ReceiveInstrumentationTests
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var plain = new TrackedReceiver();
+        var plain = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         PayloadReceiveResult expected = plain.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         byte[] expectedPayload = payload.ToArray();
         byte[] expectedCurve = System.Runtime.InteropServices.MemoryMarshal.AsBytes(plain.Curve).ToArray();
@@ -22,7 +22,7 @@ public class ReceiveInstrumentationTests
         var ticks = new long[(int)ReceiveStage.Count];
         var phases = new long[8];
         var rounds = new List<RoundOutcome>();
-        var staged = new TrackedReceiver { StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
+        var staged = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
         PayloadReceiveResult actual = staged.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         actual.Should().Be(expected);
@@ -77,7 +77,7 @@ public class ReceiveInstrumentationTests
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
         var ticks = new long[(int)ReceiveStage.Count];
         var rounds = new List<RoundOutcome>(128);
-        var receiver = new TrackedReceiver { StageTicks = ticks, RoundLog = rounds };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks, RoundLog = rounds };
         for (int i = 0; i < 4; i++)
         {
             receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);

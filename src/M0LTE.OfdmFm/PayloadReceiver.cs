@@ -89,6 +89,13 @@ public sealed class PayloadReceiver
     private readonly PayloadPass _main;
     private readonly OpeningMeasurer _opening = new();
 
+    /// <summary>How the openings it receives divide: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout
+    {
+        get => _opening.Layout;
+        set => _opening.Layout = value;
+    }
+
     /// <summary>The opening measurer, for <see cref="ReceiveWindow"/>.</summary>
     internal OpeningMeasurer Opening => _opening;
     private readonly Stack<PayloadPass> _pool = new();

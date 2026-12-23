@@ -43,7 +43,7 @@ public static class Sounding
     /// <summary>The frequencies at which a sounding measures harmonics, hertz: the second and third of the tone.</summary>
     public static ReadOnlySpan<double> HarmonicHz => Harmonics;
 
-    /// <summary>Symbols in the ordinary opening and header before the tone: the first-contact format's six training symbols and three header symbols.</summary>
+    /// <summary>Symbols in the ordinary opening and header before the tone: the first-contact format's training and header symbols.</summary>
     public static int OpeningSymbols => StandardFormats.OpeningSymbols(StandardFormats.FirstContact);
 
     /// <summary>Samples in the ordinary opening and header before the tone.</summary>

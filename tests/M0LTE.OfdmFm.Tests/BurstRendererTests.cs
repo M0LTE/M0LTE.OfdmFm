@@ -7,7 +7,7 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 // The prototype's waveforms carry version 0's 51-bit header and name formats by the first list's numbers. Each case is rendered with a version 0
-// header (BurstRenderer.AllowVersion0) at the mapped format, so the whole burst, header symbols included, is still held to the prototype sample for
+// header (PrototypeOpening) at the mapped format, so the whole burst, header symbols included, is still held to the prototype sample for
 // sample. BurstVersion1Tests covers the header of version 1 and the tone sets the first list did not have.
 public class BurstRendererTests
 {
@@ -255,7 +255,7 @@ public class BurstRendererTests
 
         public int Render(BurstRenderer r, Span<float> samples)
         {
-            r.AllowVersion0 = true;
+            r.Layout = PrototypeOpening.Layout;
             return RenderVersion0(r, samples);
         }
 

@@ -5,7 +5,7 @@ namespace M0LTE.OfdmFm;
 /// <summary>
 /// The known QPSK training symbols of <c>docs/adaptation-protocol.md</c>: six rows of 333 quadrant numbers
 /// (0 to 3) from the prototype's frozen table. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
-/// 1, 3 or 6 rows, cut to its band; that cut is not made here.
+/// 1, 3 or 5 rows, cut to its band; that cut is not made here.
 /// </summary>
 /// <remarks>
 /// The table is the embedded resource <c>link-training.txt</c>, the prototype's file unchanged, parsed once on first
@@ -44,14 +44,16 @@ internal static class TrainingSymbols
     }
 
     /// <summary>Row <paramref name="row"/> as 333 points.</summary>
-    public static void Points(int row, Span<double> re, Span<double> im)
+    public static void Points(int row, Span<double> re, Span<double> im) => Points(Quadrants(row), re, im);
+
+    /// <summary>333 quadrant numbers as points.</summary>
+    public static void Points(ReadOnlySpan<byte> q, Span<double> re, Span<double> im)
     {
         if (re.Length != Carriers || im.Length != Carriers)
         {
             throw new ArgumentException("re and im must hold 333 values.");
         }
 
-        ReadOnlySpan<byte> q = Quadrants(row);
         for (int c = 0; c < Carriers; c++)
         {
             re[c] = PointRe[q[c]];

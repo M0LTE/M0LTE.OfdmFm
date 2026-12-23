@@ -10,19 +10,19 @@ internal static class BurstGrid
     /// <summary>
     /// Writes the opening's grid: the training rows on the band's carriers, then the header's symbols, all times
     /// <paramref name="gain"/>. <paramref name="gridRe"/> and <paramref name="gridIm"/> take 333 values a symbol, the opening's
-    /// symbols first; the carriers above the opening's band are zero. <paramref name="loading"/> (333) and
+    /// symbols first; the carriers above the opening's band are zero. <paramref name="layout"/> says how the opening divides. <paramref name="loading"/> (333) and
     /// <paramref name="headerCoded"/> (666) are scratch.
     /// </summary>
-    public static void BuildOpening(FormatOpening opening, ReadOnlySpan<byte> headerBits, double gain, Span<double> gridRe, Span<double> gridIm, Span<byte> loading, Span<byte> headerCoded)
+    public static void BuildOpening(OpeningLayout layout, FormatOpening opening, ReadOnlySpan<byte> headerBits, double gain, Span<double> gridRe, Span<double> gridIm, Span<byte> loading, Span<byte> headerCoded)
     {
-        int training = HeaderReader.TrainingSymbolCount(opening);
-        int headerSymbols = HeaderReader.HeaderSymbolCount(opening);
+        int training = layout.TrainingSymbols(opening);
+        int headerSymbols = layout.HeaderSymbols(opening);
         int band = HeaderReader.OpeningCarriers(opening);
         for (int r = 0; r < training; r++)
         {
             Span<double> re = gridRe.Slice(r * BurstRenderer.Carriers, BurstRenderer.Carriers);
             Span<double> im = gridIm.Slice(r * BurstRenderer.Carriers, BurstRenderer.Carriers);
-            TrainingSymbols.Points(r, re, im);
+            TrainingSymbols.Points(layout.Quadrants(r), re, im);
             for (int c = 0; c < BurstRenderer.Carriers; c++)
             {
                 if (c >= band)

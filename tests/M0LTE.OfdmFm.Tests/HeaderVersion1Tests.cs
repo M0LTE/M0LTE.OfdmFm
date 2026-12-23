@@ -225,7 +225,7 @@ public class HeaderVersion1Tests
     {
         var renderer = new BurstRenderer(0);
         var reader = new HeaderReader();
-        var old = new HeaderReader { Version0 = true };
+        var old = new HeaderReader { Layout = PrototypeOpening.Layout };
         var samples = new float[20_000];
         var rng = new Random(11);
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
@@ -252,10 +252,10 @@ public class HeaderVersion1Tests
         var samples = new float[20_000];
         BurstHeader old = BurstHeader.Report(1, 2, 416, false).Version0();
         ((Action)(() => renderer.RenderReport(old, FormatOpening.Full, 0, samples))).Should().Throw<ArgumentException>();
-        renderer.AllowVersion0 = true;
+        renderer.Layout = PrototypeOpening.Layout;
         int n = renderer.RenderReport(old, FormatOpening.Full, 0, samples);
         new HeaderReader().TryRead(samples.AsSpan(0, n), 0, FormatOpening.Full, out _).Should().BeFalse("a station reads version 1 only");
-        new HeaderReader { Version0 = true }.TryRead(samples.AsSpan(0, n), 0, FormatOpening.Full, out BurstHeader got).Should().BeTrue();
+        new HeaderReader { Layout = PrototypeOpening.Layout }.TryRead(samples.AsSpan(0, n), 0, FormatOpening.Full, out BurstHeader got).Should().BeTrue();
         got.Should().Be(old);
     }
 

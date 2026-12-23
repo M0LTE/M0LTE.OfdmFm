@@ -40,8 +40,12 @@ internal sealed class StreamingBurstDetector
     /// <summary>Samples per transform: the next power of two over the longest reference, for the shortest step between frames.</summary>
     public const int TransformSize = 16384;
 
+    // Symbols a frame overlaps the last by: at least the longest reference. The 1.5 kHz opening's is five symbols and was six; the overlap stays at six,
+    // because the step it leaves (77 ms) is what the detection latency and the slot length were settled on.
+    private const int OverlapSymbols = 6;
+
     /// <summary>New correlation values per frame, per opening: the transform size less the longest reference plus one.</summary>
-    public const int Hop = TransformSize - (6 * BurstRenderer.SymbolSamples) + 1;
+    public const int Hop = TransformSize - (OverlapSymbols * BurstRenderer.SymbolSamples) + 1;
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Openings = 3;
@@ -77,12 +81,18 @@ internal sealed class StreamingBurstDetector
 
     /// <summary>A detector with the running threshold (<paramref name="fixedThreshold"/> null) or a fixed one for tests and tools.</summary>
     public StreamingBurstDetector(double? fixedThreshold = null)
+        : this(OpeningLayout.Current, fixedThreshold)
+    {
+    }
+
+    /// <summary>As the public form, for bursts whose openings have another <paramref name="layout"/>.</summary>
+    internal StreamingBurstDetector(OpeningLayout layout, double? fixedThreshold = null)
     {
         _fixed = fixedThreshold;
         _floor = fixedThreshold ?? BurstFinder.DefaultLeast;
         for (int o = 0; o < Openings; o++)
         {
-            _channels[o] = new Channel(this, (FormatOpening)o);
+            _channels[o] = new Channel(this, layout, (FormatOpening)o);
         }
     }
 
@@ -367,11 +377,11 @@ internal sealed class StreamingBurstDetector
 
         private bool _paused;
 
-        public Channel(StreamingBurstDetector owner, FormatOpening opening)
+        public Channel(StreamingBurstDetector owner, OpeningLayout layout, FormatOpening opening)
         {
             _owner = owner;
             _opening = opening;
-            double[] reference = BurstFinder.Reference(opening);
+            double[] reference = BurstFinder.Reference(opening, layout);
             Length = reference.Length;
             double energy = 0;
             foreach (double x in reference)

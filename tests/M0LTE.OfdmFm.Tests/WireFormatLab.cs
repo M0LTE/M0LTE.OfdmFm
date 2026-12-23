@@ -129,8 +129,8 @@ public class WireFormatLab
 
     private sealed class Bench(int samples)
     {
-        private readonly BurstRenderer _renderer = new(0) { AllowVersion0 = true };
-        private readonly HeaderReader[] _readers = [new HeaderReader { Version0 = true }, new HeaderReader()];
+        private readonly BurstRenderer _renderer = new(0) { Layout = PrototypeOpening.OldHeaderOnly };
+        private readonly HeaderReader[] _readers = [new HeaderReader { Layout = PrototypeOpening.OldHeaderOnly }, new HeaderReader()];
         private readonly float[][] _clean = [new float[samples], new float[samples]];
         private readonly double[] _power = new double[2];
         private readonly float[] _noisy = new float[samples];
@@ -194,7 +194,7 @@ public class WireFormatLab
     {
         Gate();
         FormatSpec spec = StandardFormats.Describe(format);
-        var renderer = new BurstRenderer { AllowVersion0 = true };
+        var renderer = new BurstRenderer { Layout = PrototypeOpening.OldHeaderOnly };
         var receiver = new TrackedReceiver();
         var bits = new byte[BurstHeaderCodec.HeaderBits];
         var sums = new double[2];

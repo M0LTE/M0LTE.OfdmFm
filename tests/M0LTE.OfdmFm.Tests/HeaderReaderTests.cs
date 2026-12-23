@@ -5,7 +5,7 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
-// The prototype's captures carry version 0's 51-bit header, so the reader is set to read that layout (HeaderReader.Version0); the receive
+// The prototype's captures carry version 0's 51-bit header, so the reader is set to read that layout (PrototypeOpening); the receive
 // arithmetic is the same for version 1, which the last tests here and HeaderVersion1Tests cover on rendered bursts.
 public class HeaderReaderTests
 {
@@ -28,7 +28,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Outcome_Fields_And_Bits_Of_Every_Case_Match_The_Prototype()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         var wrong = new List<string>();
         foreach (ReadCase c in Vectors.Value.Cases)
         {
@@ -60,7 +60,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Channel_And_Noise_Estimates_Match_The_Prototype()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -76,7 +76,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Delay_Of_Every_Header_Symbol_Matches_The_Prototype()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -92,7 +92,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Soft_Values_Match_The_Prototype()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -140,7 +140,7 @@ public class HeaderReaderTests
     [Fact]
     public void A_Result_Survives_Until_The_Next_Call_And_Is_Cleared_By_A_Refused_One()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         ReadCase c = Vectors.Value.Cases.First(x => x.Fields is not null && x.Opening == "UpTo3000Hz");
         reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _).Should().BeTrue();
         reader.Bits.Length.Should().Be(BurstHeaderCodec.Version0HeaderBits);
@@ -189,7 +189,7 @@ public class HeaderReaderTests
     [Fact]
     public void A_Second_Read_Allocates_Nothing()
     {
-        var reader = new HeaderReader { Version0 = true };
+        var reader = new HeaderReader { Layout = PrototypeOpening.Layout };
         foreach (string opening in new[] { "Full", "UpTo3000Hz", "UpTo1500Hz" })
         {
             ReadCase c = Vectors.Value.Cases.First(x => x.Opening == opening && x.Fields is not null);

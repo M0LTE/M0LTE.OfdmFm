@@ -73,7 +73,7 @@ public class ParallelReceiveTests
     {
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
         var rounds = new List<RoundOutcome>();
-        var receiver = new TrackedReceiver { RoundLog = rounds };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds };
         PayloadReceiveResult r;
         try
         {
@@ -126,7 +126,7 @@ public class ParallelReceiveTests
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         long blocksBefore = BlockDecodePool.HelperBlocks;
         long tasksBefore = BlockDecodePool.HelperTasks;

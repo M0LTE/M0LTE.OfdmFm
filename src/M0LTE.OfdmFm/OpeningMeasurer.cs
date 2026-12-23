@@ -57,6 +57,9 @@ internal sealed class OpeningMeasurer
     /// <summary>Imaginary parts, as <see cref="KnownReal"/>.</summary>
     internal ReadOnlySpan<double> KnownImaginary => _knownIm;
 
+    /// <summary>How the openings it measures divide: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout { get; set; } = OpeningLayout.Current;
+
     internal OpeningMeasurer()
     {
         for (int o = 0; o < 3; o++)
@@ -127,7 +130,7 @@ internal sealed class OpeningMeasurer
         _preparedOpening = opening;
         _delaysFound = false;
         int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
-        BurstGrid.BuildOpening(opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         if (!double.IsNaN(driveDb))
         {
             Limit(_knownRe, _knownIm, symbols, driveDb);
@@ -147,8 +150,8 @@ internal sealed class OpeningMeasurer
         }
 
         FormatOpening opening = _preparedOpening;
-        int t = HeaderReader.TrainingSymbolCount(opening);
-        int h = HeaderReader.HeaderSymbolCount(opening);
+        int t = Layout.TrainingSymbols(opening);
+        int h = Layout.HeaderSymbols(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
         int symbols = t + h;
         if (start < 0 || capture.Length - start < symbols * SymbolSamples)

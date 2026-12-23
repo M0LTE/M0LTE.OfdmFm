@@ -16,7 +16,7 @@ public class MeasureOnceTests
         c.FineRan.Should().BeTrue();
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
         var ticks = new long[(int)ReceiveStage.Count];
-        var receiver = new TrackedReceiver { StageTicks = ticks };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeTrue();
@@ -35,7 +35,7 @@ public class MeasureOnceTests
         c.FineRan.Should().BeFalse();
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
         var ticks = new long[(int)ReceiveStage.Count];
-        var receiver = new TrackedReceiver { StageTicks = ticks };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeTrue();
@@ -51,7 +51,7 @@ public class MeasureOnceTests
         TrackedCase c = TrackedVectors.Cases.Value[20];
         c.Check.Should().BeFalse();
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeFalse();
@@ -64,7 +64,7 @@ public class MeasureOnceTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, payload.Length).Should().BeTrue();
         PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);
 
@@ -83,7 +83,7 @@ public class MeasureOnceTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[20];
         var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, payload.Length).Should().BeTrue();
         PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);
 

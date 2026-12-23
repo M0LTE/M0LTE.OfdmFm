@@ -143,7 +143,7 @@ public class ReceiverStagesBenchmark
                 int band = HeaderReader.OpeningCarriers(spec.Opening);
                 int known = plain.KnownSymbols;
                 double gain = Math.Sqrt((double)spec.Carriers / band);
-                BurstGrid.BuildOpening(spec.Opening, headerBits, gain, gridRe, gridIm, loading, headerCoded);
+                BurstGrid.BuildOpening(OpeningLayout.Current, spec.Opening, headerBits, gain, gridRe, gridIm, loading, headerCoded);
                 plain.DecidedReal.CopyTo(gridRe.AsSpan(known * BurstRenderer.Carriers));
                 plain.DecidedImaginary.CopyTo(gridIm.AsSpan(known * BurstRenderer.Carriers));
                 BurstGrid.Transform(gridRe, gridIm, n, fftRe, fftIm, body);

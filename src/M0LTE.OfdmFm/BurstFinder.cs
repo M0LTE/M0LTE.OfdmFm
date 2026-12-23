@@ -14,7 +14,7 @@ public readonly record struct BurstCandidate(int Index, double Peak);
 /// <para>The correlation of a weak burst is small in absolute terms, so unless a threshold is given a peak counts when it
 /// stands <see cref="DefaultFactor"/> times above the correlation's own median over the capture (what noise alone makes),
 /// and at least <see cref="DefaultLeast"/>. The caller's header check sorts the real bursts from the rest.</para>
-/// <para>The reference is the opening's training symbols (1, 3 or 6, as the station uses them: the opening's own count,
+/// <para>The reference is the opening's training symbols (1, 3 or 5, as the station uses them: the opening's own count,
 /// not the prototype function's bare default of 2) on the opening's carriers, at unit scale, each with its cyclic prefix.</para>
 /// <para>This is the offline form and allocates freely. The correlation, the energy under the reference window and the
 /// peak rule are separate internal steps so that a streaming form can use them.</para>
@@ -52,9 +52,19 @@ public static class BurstFinder
         out double threshold,
         double? fixedThreshold = null,
         double factor = DefaultFactor,
+        double least = DefaultLeast) => Find(OpeningLayout.Current, capture, opening, out threshold, fixedThreshold, factor, least);
+
+    /// <summary>As the public form, for bursts whose openings have another <paramref name="layout"/>.</summary>
+    internal static List<BurstCandidate> Find(
+        OpeningLayout layout,
+        ReadOnlySpan<float> capture,
+        FormatOpening opening,
+        out double threshold,
+        double? fixedThreshold = null,
+        double factor = DefaultFactor,
         double least = DefaultLeast)
     {
-        double[] reference = Reference(opening);
+        double[] reference = Reference(opening, layout);
         var result = new List<BurstCandidate>();
         threshold = fixedThreshold ?? 0;
         if (capture.Length < reference.Length)
@@ -93,9 +103,10 @@ public static class BurstFinder
     /// The opening's training waveform as the transmitter sends it, at unit scale: the training rows on the opening's band,
     /// each symbol an inverse transform behind its last 64 samples.
     /// </summary>
-    internal static double[] Reference(FormatOpening opening)
+    internal static double[] Reference(FormatOpening opening, OpeningLayout? layout = null)
     {
-        int symbols = TrainingSymbolCount(opening);
+        layout ??= OpeningLayout.Current;
+        int symbols = layout.TrainingSymbols(opening);
         double top = opening switch
         {
             FormatOpening.Full => double.PositiveInfinity,
@@ -112,7 +123,7 @@ public static class BurstFinder
         {
             Array.Clear(re);
             Array.Clear(im);
-            TrainingSymbols.Points(s, rowRe, rowIm);
+            TrainingSymbols.Points(layout.Quadrants(s), rowRe, rowIm);
             for (int c = 0; c < TrainingSymbols.Carriers; c++)
             {
                 int k = BurstRenderer.FirstBin + c;

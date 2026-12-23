@@ -60,7 +60,7 @@ public sealed partial class Station
     private readonly object _gate = new();
     private readonly float[] _ring = new float[RingSamples];
     private readonly float[] _silence = new float[4096];
-    private readonly StreamingBurstDetector _detector = new();
+    private StreamingBurstDetector _detector = new();
     private LinkAdaptation _link = null!;
     private readonly StationShown[] _stationShown = new StationShown[64];
     private readonly AddressTable _table = new();
@@ -74,16 +74,21 @@ public sealed partial class Station
     private readonly Stack<WorkerContext> _freeContexts = new();
     private readonly List<BurstRecord> _capturing = [];
     private readonly List<BurstRecord> _streams = [];
-    private readonly HeaderReader _headerReader = new();
+    private HeaderReader _headerReader = new();
 
     /// <summary>
-    /// A test's seam for recordings made before header version 1: the station reads the retired version 0 header (51 bits, an 8-bit format)
-    /// instead of version 1, and takes the bursts under it as it would its own. It still sends version 1. Not for a host, and never set on the air.
+    /// A test's seam for recordings made before an opening or the header changed: how the openings the station receives divide. It still sends
+    /// today's. Set when the station is made, before any audio. Not for a host, and nothing heard sets it.
     /// </summary>
-    internal bool ReadsVersion0
+    internal OpeningLayout ReceiveLayout
     {
-        get => _headerReader.Version0;
-        set => _headerReader.Version0 = value;
+        get => _headerReader.Layout;
+        init
+        {
+            _headerReader = new HeaderReader { Layout = value };
+            _headerOpening.Layout = value;
+            _detector = new StreamingBurstDetector(value);
+        }
     }
 
     private readonly float[] _headerScratch = new float[ReceiveWindow.Furthest + HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
@@ -227,6 +232,8 @@ public sealed partial class Station
     /// <summary>One receiver and its pass pool. At most <see cref="WorkerCount"/> exist; streams and one-shot jobs rent them and return them.</summary>
     private sealed class WorkerContext
     {
+        public WorkerContext(OpeningLayout layout) => Tracked.Layout = layout;
+
         public readonly TrackedReceiver Tracked = new();
     }
 
@@ -988,7 +995,7 @@ public sealed partial class Station
             return;
         }
 
-        if (!header.IsKnownVersion && !(ReadsVersion0 && header.Version == 0))
+        if (!header.IsKnownVersion && !(ReceiveLayout.Version0Headers && header.Version == 0))
         {
             Note(c, header, NoteReason.UnknownVersion);
             HoldForUnknownVersion(c.Warm);
@@ -1261,7 +1268,7 @@ public sealed partial class Station
             _peakContexts = _contextsCreated;
         }
 
-        return new WorkerContext();
+        return new WorkerContext(ReceiveLayout);
     }
 
     private void AddStreamLocked(BurstRecord r)
@@ -2054,7 +2061,7 @@ public sealed partial class Station
         miss.CopyTo(job.Miss);
         if (r.Header.Kind is BurstKind.Data or BurstKind.Identification)
         {
-            int training = HeaderReader.TrainingSymbolCount(r.Opening) * BurstRenderer.SymbolSamples;
+            int training = context.Tracked.Layout.TrainingSymbols(r.Opening) * BurstRenderer.SymbolSamples;
             double sum = 0;
             int from = job.Pre;
             int count = Math.Min(training, job.Length - from);
@@ -2297,7 +2304,7 @@ public sealed partial class Station
             unpacked = PayloadCodec.TryUnpack(payload, everyone, out prelude, out items, out datagrams);
             if (unpacked && h.Version == 0 && prelude.Recommended is int oldNumber)
             {
-                // A recording from before header version 1 (the ReadsVersion0 seam): its prelude names the format by its old 8-bit number.
+                // A recording from before header version 1 (the ReceiveLayout seam): its prelude names the format by its old 8-bit number.
                 prelude = prelude with { Recommended = BurstHeaderCodec.FromVersion0Format(oldNumber & 255) };
             }
             if (unpacked && mine)

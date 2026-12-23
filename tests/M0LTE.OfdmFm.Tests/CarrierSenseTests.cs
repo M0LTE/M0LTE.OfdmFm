@@ -73,7 +73,7 @@ public class CarrierSenseTests
     {
         // The bench recording of an open receiver in the third session: hiss, a carrier from 8.6 s with an identification and its Morse to 15.8 s, then a datagram from 16.35 s.
         float[] audio = BenchRecording.ReadWav(Path.Combine(AppContext.BaseDirectory, "Recordings", "identification-not-decoded.wav"));
-        var station = new Station(new Random(1), runJobsInline: true) { ReadsVersion0 = true }; // the recording predates header version 1
+        var station = new Station(new Random(1), runJobsInline: true) { ReceiveLayout = PrototypeOpening.Layout }; // the recording predates header version 1
         var changes = new List<(long At, bool Busy)>();
         station.ChannelBusy += e => changes.Add((station.SampleCount, e.Busy));
         for (int at = 0; at < audio.Length; at += BenchRecording.Block)

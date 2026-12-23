@@ -74,7 +74,7 @@ internal sealed class BenchRecording
     {
         var r = new BenchRecording();
         bool runsInline = inline && workers == 0;
-        var station = new Station(new Random(seed), runJobsInline: runsInline) { TraceLevel = TraceLevel.Detail, ReadsVersion0 = true }; // the recording predates header version 1: read its 51-bit headers
+        var station = new Station(new Random(seed), runJobsInline: runsInline) { TraceLevel = TraceLevel.Detail, ReceiveLayout = PrototypeOpening.Layout }; // the recording predates header version 1: read its 51-bit headers
         SyncedWorkers? synced = null;
         if (workers > 0)
         {

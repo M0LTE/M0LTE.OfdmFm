@@ -8,6 +8,7 @@ namespace M0LTE.OfdmFm.Tests;
 public class HeaderCodeDecodeTests
 {
     private const int V0 = BurstHeaderCodec.Version0HeaderBits;
+    private static readonly OpeningLayout Old = PrototypeOpening.Layout;
 
     public static IEnumerable<object[]> Openings() =>
         Enum.GetValues<FormatOpening>().Select(o => new object[] { o });
@@ -17,7 +18,7 @@ public class HeaderCodeDecodeTests
     public void Every_Vector_Decodes_As_The_Prototype_Does(FormatOpening opening)
     {
         JsonElement e = DecodeVectorFile.Opening(opening.ToString());
-        e.GetProperty("codedBits").GetInt32().Should().Be(HeaderCode.CodedBits(opening));
+        e.GetProperty("codedBits").GetInt32().Should().Be(Old.HeaderCodedBits(opening));
         int count = 0;
         int zero = 0;
         int easy = 0;
@@ -28,7 +29,7 @@ public class HeaderCodeDecodeTests
         {
             float[] soft = DecodeVectorFile.Soft(c);
             string label = $"{opening} {c.GetProperty("name").GetString()}";
-            bool ok = HeaderCode.TryDecode(opening, soft, bits, out int iterations);
+            bool ok = HeaderCode.TryDecode(opening, soft, bits, out int iterations, Old);
             ok.Should().Be(c.GetProperty("converged").GetBoolean(), label + ": converged");
             bits.AsSpan().CommonPrefixLength(CodeVectorFile.Bits(c.GetProperty("bits").GetString()!, V0))
                 .Should().Be(V0, label + ": first differing bit");
@@ -68,13 +69,13 @@ public class HeaderCodeDecodeTests
         JsonElement c = DecodeVectorFile.Opening(opening.ToString()).GetProperty("cases").EnumerateArray().First(x => x.GetProperty("kind").GetString() == "hard");
         float[] soft = DecodeVectorFile.Soft(c);
         var bits = new byte[V0];
-        var scratch = new float[HeaderCode.DecodeScratchLength(opening, V0)];
-        HeaderCode.TryDecode(opening, soft, bits);
-        HeaderCode.TryDecode(opening, soft, bits, scratch, out _);
+        var scratch = new float[HeaderCode.DecodeScratchLength(opening, V0, Old)];
+        HeaderCode.TryDecode(opening, soft, bits, Old);
+        HeaderCode.TryDecode(opening, soft, bits, scratch, out _, Old);
         AllocationMeasure.Minimum(() =>
         {
-            HeaderCode.TryDecode(opening, soft, bits);
-            HeaderCode.TryDecode(opening, soft, bits, scratch, out _);
+            HeaderCode.TryDecode(opening, soft, bits, Old);
+            HeaderCode.TryDecode(opening, soft, bits, scratch, out _, Old);
         }).Should().Be(0);
     }
 
@@ -82,13 +83,13 @@ public class HeaderCodeDecodeTests
     [MemberData(nameof(Openings))]
     public void Wrong_Lengths_Are_Refused(FormatOpening opening)
     {
-        int n = HeaderCode.CodedBits(opening);
+        int n = Old.HeaderCodedBits(opening);
         var bits = new byte[V0];
-        Action a = () => HeaderCode.TryDecode(opening, new float[n - 1], bits);
+        Action a = () => HeaderCode.TryDecode(opening, new float[n - 1], bits, Old);
         a.Should().Throw<ArgumentException>();
-        a = () => HeaderCode.TryDecode(opening, new float[n], new byte[V0 - 1]);
+        a = () => HeaderCode.TryDecode(opening, new float[n], new byte[V0 - 1], Old);
         a.Should().Throw<ArgumentException>();
-        a = () => HeaderCode.TryDecode(opening, new float[n], bits, new float[HeaderCode.DecodeScratchLength(opening, V0) - 1], out _);
+        a = () => HeaderCode.TryDecode(opening, new float[n], bits, new float[HeaderCode.DecodeScratchLength(opening, V0, Old) - 1], out _, Old);
         a.Should().Throw<ArgumentException>();
     }
 }

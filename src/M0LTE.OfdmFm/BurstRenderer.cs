@@ -76,10 +76,9 @@ public sealed class BurstRenderer
     private int _headerBitCount = BurstHeaderCodec.HeaderBits;
 
     /// <summary>
-    /// Lets the renderer take a version 0 header and render it in the retired 51-bit layout: for tests against the prototype's vectors and
-    /// against receivers reading recordings made before version 1. Off (the default), a version 0 header is refused. No station sets it.
+    /// How the openings it sends divide: the one on the air unless a test sets another. A version 0 header is refused unless the layout has them.
     /// </summary>
-    internal bool AllowVersion0 { get; set; }
+    internal OpeningLayout Layout { get; set; } = OpeningLayout.Current;
 
     /// <summary>Makes a renderer, with every buffer for the longest burst.</summary>
     /// <param name="leadSamples">Samples of silence before the burst; at least 0.</param>
@@ -385,10 +384,10 @@ public sealed class BurstRenderer
 
     // The opening's grid, from the header's bits, times gain (see BurstGrid).
     private void BuildOpening(FormatOpening opening, double gain) =>
-        BurstGrid.BuildOpening(opening, _headerBits.AsSpan(0, _headerBitCount), gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, _headerBits.AsSpan(0, _headerBitCount), gain, _gridRe, _gridIm, _loading, _headerCoded);
 
-    // Version 1, or version 0 when a test has asked for the retired layout.
-    private bool Renders(in BurstHeader header) => header.Version == BurstHeader.CurrentVersion || (AllowVersion0 && header.Version == 0);
+    // Version 1, or version 0 when a test's layout has them.
+    private bool Renders(in BurstHeader header) => header.Version == BurstHeader.CurrentVersion || (Layout.Version0Headers && header.Version == 0);
 
     // The grid's symbols as the body (see BurstGrid).
     private Span<double> Transform() => BurstGrid.Transform(_gridRe, _gridIm, _gridSymbols, _fftRe, _fftIm, _body);

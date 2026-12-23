@@ -55,6 +55,12 @@ internal sealed class SerialTrackedReference
 
     internal int MeasureCalls => _receiver.MeasureCalls;
 
+    internal OpeningLayout Layout
+    {
+        get => _receiver.Layout;
+        set => _receiver.Layout = value;
+    }
+
     internal SerialTrackedReference()
     {
         int blocks = _tracker.MaxBlocks;
@@ -324,7 +330,7 @@ internal sealed class SerialTrackedReference
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
         BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);

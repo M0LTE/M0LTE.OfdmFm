@@ -1,0 +1,52 @@
+using System.Reflection;
+using AwesomeAssertions;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The 1.5 kHz opening of five training and four header symbols (M0LTE.OfdmFm#158), and that the six and three it replaced cannot be met on the air: only a
+/// test makes that layout and only a test hands it over.
+/// </summary>
+public class OpeningLayoutTests
+{
+    [Fact]
+    public void The_1500_Hz_Opening_Has_Five_Training_And_Four_Header_Symbols_And_The_Length_It_Had()
+    {
+        OpeningLayout now = OpeningLayout.Current;
+        (int, int, int) Counts(OpeningLayout l, FormatOpening o) => (l.TrainingSymbols(o), l.HeaderSymbols(o), l.HeaderCodedBits(o));
+        Counts(now, FormatOpening.Full).Should().Be((1, 1, 666));
+        Counts(now, FormatOpening.UpTo3000Hz).Should().Be((3, 2, 480));
+        Counts(now, FormatOpening.UpTo1500Hz).Should().Be((5, 4, 448));
+        Counts(PrototypeOpening.Layout, FormatOpening.UpTo1500Hz).Should().Be((6, 3, 336));
+        StandardFormats.OpeningSymbols(StandardFormats.FirstContact).Should().Be(9, "airtime, extents and ceilings do not move");
+        ((Action)(() => _ = new OpeningLayout([1, 3, 6], [1, 2, 4]))).Should().Throw<ArgumentException>("a layout may not change an opening's length");
+    }
+
+    [Fact]
+    public void The_Library_Holds_One_Layout_And_A_Station_Uses_It()
+    {
+        var held = typeof(OpeningLayout).Assembly.GetTypes()
+            .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            .Where(f => !f.DeclaringType!.ContainsGenericParameters && f.FieldType == typeof(OpeningLayout))
+            .Select(f => f.GetValue(null));
+        held.Should().ContainSingle().Which.Should().BeSameAs(OpeningLayout.Current);
+        OpeningLayout.Current.Version0Headers.Should().BeFalse();
+        new Station(new Random(1)).ReceiveLayout.Should().BeSameAs(OpeningLayout.Current);
+        new HeaderReader().Layout.Should().BeSameAs(OpeningLayout.Current);
+        new TrackedReceiver().Layout.Should().BeSameAs(OpeningLayout.Current);
+        new BurstRenderer().Layout.Should().BeSameAs(OpeningLayout.Current);
+    }
+
+    [Fact]
+    public void A_Station_Makes_Nothing_Of_A_Burst_In_The_Old_Layout_And_A_Recordings_Reader_Reads_It()
+    {
+        BurstHeader sent = BurstHeader.Report(5, 6, StandardFormats.FirstContact, false).Version0();
+        var renderer = new BurstRenderer { Layout = PrototypeOpening.Layout };
+        var audio = new float[renderer.ReportSamples(FormatOpening.UpTo1500Hz)];
+        renderer.RenderReport(sent, FormatOpening.UpTo1500Hz, 0, audio);
+        new HeaderReader().TryRead(audio, renderer.LeadSamples, FormatOpening.UpTo1500Hz, out _).Should().BeFalse();
+        new HeaderReader { Layout = PrototypeOpening.Layout }.TryRead(audio, renderer.LeadSamples, FormatOpening.UpTo1500Hz, out BurstHeader got).Should().BeTrue();
+        got.Should().Be(sent);
+    }
+}

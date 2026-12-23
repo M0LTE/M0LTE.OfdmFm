@@ -258,9 +258,10 @@ internal sealed class PayloadPass
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         FormatOpening opening = spec.Opening;
-        int training = HeaderReader.TrainingSymbolCount(opening);
+        OpeningLayout layout = _owner?.Layout ?? OpeningLayout.Current;
+        int training = layout.TrainingSymbols(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
-        int known = training + HeaderReader.HeaderSymbolCount(opening);
+        int known = training + layout.HeaderSymbols(opening);
         int symbols = header.PayloadSymbols;
         int n = known + symbols;
         _known = known;
@@ -274,7 +275,7 @@ internal sealed class PayloadPass
         // The opening as known symbols, at the format's level gain, and the format's loading.
         StartStage();
         double gain = Math.Sqrt((double)spec.Carriers / nb);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        BurstGrid.BuildOpening(layout, opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         _loading.AsSpan().Clear();
         _loading.AsSpan(spec.FirstCarrier, spec.Carriers).Fill((byte)spec.ConstellationBits);
         _transform.BeginSymbols(n);

@@ -191,7 +191,7 @@ public class StreamingBurstDetectorTests
 
     /// <summary>What <c>BurstFinder.Find</c> reports at a fixed threshold, for the three openings (cached: the offline form is the slow side).</summary>
     private static List<BurstCandidate>[] Offline(string key, float[] audio, double threshold) =>
-        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(audio, o, out _, fixedThreshold: threshold)).ToArray());
+        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(PrototypeOpening.Layout, audio, o, out _, fixedThreshold: threshold)).ToArray());
 
     private static double AssertSameAsOffline(List<DetectedBurst> got, List<BurstCandidate>[] offline, string where, double tolerance = 1e-9)
     {
@@ -229,7 +229,7 @@ public class StreamingBurstDetectorTests
             foreach ((string name, float[] capture) in Captures())
             {
                 List<BurstCandidate>[] offline = Offline(name, capture, threshold);
-                List<DetectedBurst> got = Run(new StreamingBurstDetector(threshold), capture, block);
+                List<DetectedBurst> got = Run(new StreamingBurstDetector(PrototypeOpening.Layout, threshold), capture, block);
                 worst = Math.Max(worst, AssertSameAsOffline(got, offline, $"{name} at {threshold} in blocks of {block}"));
                 checks++;
                 candidates += got.Count;
@@ -248,7 +248,7 @@ public class StreamingBurstDetectorTests
     {
         // 21 s: every capture end to end, so a burst may sit across a frame edge and a capture join.
         float[] all = Concatenated();
-        List<DetectedBurst> got = Run(new StreamingBurstDetector(0.1), all, block);
+        List<DetectedBurst> got = Run(new StreamingBurstDetector(PrototypeOpening.Layout, 0.1), all, block);
         List<BurstCandidate>[] offline = Offline("concatenated", all, 0.1);
 
         // Over a million samples the offline form's running sum of squares, from which it takes the energy under each window by a
@@ -261,7 +261,7 @@ public class StreamingBurstDetectorTests
         double worstOffline = 0;
         foreach (DetectedBurst g in got)
         {
-            double[] reference = BurstFinder.Reference(g.Opening);
+            double[] reference = BurstFinder.Reference(g.Opening, PrototypeOpening.Layout);
             double dot = 0;
             double energy = 0;
             double referenceEnergy = 0;
@@ -327,7 +327,7 @@ public class StreamingBurstDetectorTests
         {
             string name = c.GetProperty("name").GetString()!;
             float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
-            var d = new StreamingBurstDetector();
+            var d = new StreamingBurstDetector(PrototypeOpening.Layout);
             List<DetectedBurst> got = Run(d, capture, capture.Length, finish: false);
             d.Finish();
             while (d.TryTake(out DetectedBurst b))
@@ -366,7 +366,7 @@ public class StreamingBurstDetectorTests
                 var o = (FormatOpening)b.GetProperty("opening").GetInt32();
                 long at = b.GetProperty("first_training_sample").GetInt32();
                 bool streaming = got.Any(g => g.Opening == o && Math.Abs(g.Index - at) <= 2);
-                bool offlineFound = BurstFinder.Find(capture, o).Any(g => Math.Abs(g.Index - at) <= 2);
+                bool offlineFound = BurstFinder.Find(PrototypeOpening.Layout, capture, o, out _).Any(g => Math.Abs(g.Index - at) <= 2);
                 streaming.Should().Be(offlineFound, $"{name} burst at {at} ({o})");
                 hits += streaming ? 1 : 0;
                 offlineHits += offlineFound ? 1 : 0;
@@ -391,7 +391,7 @@ public class StreamingBurstDetectorTests
         {
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
-                foreach (BurstCandidate c in BurstFinder.Find(capture, o))
+                foreach (BurstCandidate c in BurstFinder.Find(PrototypeOpening.Layout, capture, o, out _))
                 {
                     expected.Add((o, offset + c.Index));
                 }
@@ -400,7 +400,7 @@ public class StreamingBurstDetectorTests
             offset += capture.Length;
         }
 
-        var d = new StreamingBurstDetector();
+        var d = new StreamingBurstDetector(PrototypeOpening.Layout);
         List<DetectedBurst> got = Run(d, Concatenated(), 4096);
         var gotSet = got.Select(g => (g.Opening, g.Index)).ToHashSet();
         expected.Except(gotSet).Should().BeEmpty();
@@ -644,7 +644,7 @@ public class StreamingBurstDetectorTests
         (JsonElement root, float[] all) = Vectors.Value;
         JsonElement c = root.GetProperty("cases").EnumerateArray().First(x => x.GetProperty("name").GetString() == "strong_mixed");
         float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
-        var d = new StreamingBurstDetector();
+        var d = new StreamingBurstDetector(PrototypeOpening.Layout);
         long worst = 0;
         long best = long.MaxValue;
         int n = 0;
@@ -653,7 +653,7 @@ public class StreamingBurstDetectorTests
             d.Push(capture.AsSpan(a, Math.Min(480, capture.Length - a)));
             while (d.TryTake(out DetectedBurst b))
             {
-                long late = d.SamplesPushed - (b.Index + BurstFinder.ReferenceLength(b.Opening));
+                long late = d.SamplesPushed - (b.Index + (PrototypeOpening.Layout.TrainingSymbols(b.Opening) * BurstRenderer.SymbolSamples));
                 worst = Math.Max(worst, late);
                 best = Math.Min(best, late);
                 n++;
@@ -784,7 +784,8 @@ public class StreamingBurstDetectorTests
     public void The_Frame_Size_Leaves_The_Longest_Reference_Its_Overlap()
     {
         StreamingBurstDetector.TransformSize.Should().Be(16384);
-        StreamingBurstDetector.Hop.Should().Be(16384 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
+        StreamingBurstDetector.Hop.Should().BeLessThanOrEqualTo(16384 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
+        StreamingBurstDetector.Hop.Should().BeLessThanOrEqualTo(16384 - (PrototypeOpening.Layout.TrainingSymbols(FormatOpening.UpTo1500Hz) * BurstRenderer.SymbolSamples) + 1, "recordings are found by the same frames");
         StreamingBurstDetector.Hop.Should().Be(3713);
     }
 }

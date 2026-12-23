@@ -26,6 +26,14 @@ public sealed partial class Station
     /// <summary>However far the floor has just come down, the band is never called quiet above this share of the floor's power: 0.158, 8 dB down, which plain hiss does not reach for 5 ms.</summary>
     private const double QuietEntryCeilingShare = 0.158;
 
+    /// <summary>
+    /// Audio in which every sample stays within this of zero (4e-5, about one step of a 16-bit sound card, -88 dBFS) for <see cref="ConfirmSamples"/> is silence: no receiver is on the other end of the lead, which is a
+    /// closed squelch (or a muted source, or a radio still deaf after transmitting), not a carrier. A carrier leaves the receiver's own noise in the audio: in the repository's recordings the quietest 5 ms under a
+    /// carrier peaks at 7e-4 and never stays under 1e-4 for more than 1.5 ms, and at the lowest receive level that still gives a usable floor (12 dB down) that is still four times this line. A closed squelch
+    /// behind a sound card whose own noise is above the line cannot be told from a deeply quieting carrier by level, and is not recognised: it reads as a carrier, as before.
+    /// </summary>
+    private const double SilenceLevel = 4e-5;
+
     /// <summary>At or above this share of the floor's power the band is not quiet: 10 dB down. The 10 dB between the two is the hysteresis that keeps a marginal carrier from flapping.</summary>
     private const double ReleasePowerShare = 0.1;
 
@@ -105,6 +113,7 @@ public sealed partial class Station
     private int _aboveRun;
     private int _goodSamples;
     private int _rearmRun;
+    private int _silentRun;
     private bool _rearming;
     /// <summary>The first sample of audio after whatever set the sense waiting (the end of the mute after the station's own transmission, or dropped audio): a steady stretch of hiss that began at or after it ends the wait.</summary>
     private long _rearmFrom = long.MinValue;
@@ -233,6 +242,9 @@ public sealed partial class Station
                 continue;
             }
 
+            _silentRun = Math.Abs(x) <= SilenceLevel ? Math.Min(_silentRun + 1, ConfirmSamples) : 0;
+            bool silent = _silentRun >= ConfirmSamples;
+
             double v = x;
             double[] state = _bandState;
             for (int k = 0; k < 4; k++)
@@ -310,6 +322,14 @@ public sealed partial class Station
 
             if (_quiet)
             {
+                if (silent)
+                {
+                    // The audio has gone to silence: the squelch closed. That is a clear channel, with the floor kept for when it opens; a signal that opens it is under the floor and is heard as a carrier.
+                    _quiet = false;
+                    _transition = true;
+                    return i + 1;
+                }
+
                 if (above && !signalHigh && _aboveRun >= ConfirmSamples)
                 {
                     _quiet = false;
@@ -328,7 +348,7 @@ public sealed partial class Station
                     return i + 1;
                 }
             }
-            else if (_floorWarm && _floorUsable && below && _belowRun >= ConfirmSamples && _bandPower > 1e-12)
+            else if (_floorWarm && _floorUsable && below && _belowRun >= ConfirmSamples && !silent)
             {
                 _quiet = true;
 
@@ -387,9 +407,9 @@ public sealed partial class Station
             _floorBlockStruck = false;
         }
 
-        if (_access.Busy || _floorBlockStruck)
+        if (_access.Busy || _floorBlockStruck || _silentRun >= ConfirmSamples)
         {
-            // Anything that holds the channel, a quieting included: what the band reads then is not the hiss.
+            // Anything that holds the channel, a quieting included, or silence from a closed squelch: what the band reads then is not the hiss.
             _floorBlockCleanNow = false;
         }
 

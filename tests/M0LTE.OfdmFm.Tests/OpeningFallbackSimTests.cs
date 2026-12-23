@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// The stuck link of M0LTE.OfdmFm#152, point 3, in the simulator: a wall at one transmitter (the Reading curve), wide receive audio, a medium signal. Before the fallback that changes the opening,
 /// six seeds of eight delivered one datagram of 39 in the walled direction: the far end recommended a 4 kHz format from the first-contact burst alone, never found its full-band opening through
-/// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1, and it needs the two harness switches this branch borrows until the fixes of #151 land (SM_CURVE_NORM_1K=1 SM_TX_FILTER_TAIL=1).
+/// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1. It needs the curve filter fixes of #151 and fails, not skips, without them: until #167 lands they are borrowed behind SM_CURVE_NORM_1K=1.
 /// </summary>
 public class OpeningFallbackSimTests
 {
@@ -17,7 +17,7 @@ public class OpeningFallbackSimTests
     public void A_Wall_That_Hides_The_Full_Band_Opening_No_Longer_Sticks_The_Link_On_Any_Seed()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of four minutes of steady traffic");
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CURVE_NORM_1K") != "1" || Environment.GetEnvironmentVariable("SM_TX_FILTER_TAIL") != "1", "set SM_CURVE_NORM_1K=1 SM_TX_FILTER_TAIL=1: the curve filter's level and tail (#151)");
+        ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant: until #167 lands, set SM_CURVE_NORM_1K=1");
         var runs = new UnlikeRun[8];
         Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
             runs[i] = UnlikeRadioCase.Run(UnlikeCase.Control, i + 1, noise: Level5, configure: rig => rig.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve));
@@ -35,5 +35,13 @@ public class OpeningFallbackSimTests
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
         }
+    }
+
+    // what the filter does to a 1 kHz tone once it has settled
+    private static double ReadingCurveGainAt1kHzDb()
+    {
+        float[] tone = [.. Enumerable.Range(0, 9600).Select(i => (float)Math.Sin(2 * Math.PI * 1000.0 * i / 48000))];
+        UnlikeRadioCase.ReadingCurve.Build().Process(tone);
+        return 10 * Math.Log10(tone.Skip(4800).Average(v => (double)v * v) / 0.5);
     }
 }

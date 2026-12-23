@@ -1325,13 +1325,30 @@ public sealed class LinkAdaptation
         return nb.OpeningBar;
     }
 
-    /// <summary>The widest band (the lowest index) whose formats open as <paramref name="opening"/> does: 0 for the full band, the 3 kHz band, the 1.5 kHz band.</summary>
-    private static int WidestBandOpening(FormatOpening opening) => opening switch
+    /// <summary>
+    /// The slowest format of each learned band (<see cref="BandTops"/>), the band's first. This is the only place that goes from a learned band to a format number: do not multiply a band by
+    /// <see cref="StandardFormats.Rungs"/> anywhere else. It is found by the band each format says it has, so a change to what a format number means either still finds the right format or does
+    /// not compile. Got wrong, the learned top protects nothing and the narrowed query opens as wide as the last one, which brings back the stuck link (M0LTE.OfdmFm#152, point 3).
+    /// </summary>
+    private static readonly int[] SlowestByBand = [.. Enumerable.Range(0, BandTops.Length).Select(band => Enumerable.Range(0, 256).First(n => StandardFormats.Describe(n).Band == band))];
+
+    /// <summary>The slowest format of a learned band, an index into <see cref="BandTops"/>.</summary>
+    internal static int SlowestInBand(int band) => SlowestByBand[band];
+
+    /// <summary>How the formats of a learned band open.</summary>
+    internal static FormatOpening OpeningOfBand(int band) => StandardFormats.Describe(SlowestByBand[band]).Opening;
+
+    /// <summary>The widest learned band (the lowest index) whose formats open as <paramref name="opening"/> does.</summary>
+    internal static int WidestBandOpening(FormatOpening opening)
     {
-        FormatOpening.Full => 0,
-        FormatOpening.UpTo3000Hz => 4,
-        _ => 6,
-    };
+        int band = 0;
+        while (OpeningOfBand(band) != opening)
+        {
+            band++;
+        }
+
+        return band;
+    }
 
     /// <summary>
     /// The format a query goes out at. Every query but the last opens as data to the neighbour would, at <paramref name="chosen"/>. The last before the station gives up asking
@@ -1348,7 +1365,7 @@ public sealed class LinkAdaptation
             return chosen;
         }
 
-        return opening == (int)FormatOpening.UpTo1500Hz ? StandardFormats.FirstContact : WithinOwnBands(WidestBandOpening(FormatOpening.UpTo3000Hz) * StandardFormats.Rungs);
+        return opening == (int)FormatOpening.UpTo1500Hz ? StandardFormats.FirstContact : WithinOwnBands(SlowestInBand(WidestBandOpening(FormatOpening.UpTo3000Hz)));
     }
 
     /// <summary>The recommendation to carry in a burst to <paramref name="dest"/> (null: nothing to recommend yet), noting that they have been told.</summary>
@@ -2420,7 +2437,7 @@ public sealed class LinkAdaptation
 
         // A band wider than the learned one may be used if its formats open the same way, because the profile counts every carrier above the learned top as nothing: such a format holds only on the
         // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is barred.
-        int narrowest = WidestBandOpening(StandardFormats.Describe(nb.BandTop * StandardFormats.Rungs).Opening);
+        int narrowest = WidestBandOpening(OpeningOfBand(nb.BandTop));
         int barred = ActiveOpeningBar(nb, now);
         if (barred != 0)
         {

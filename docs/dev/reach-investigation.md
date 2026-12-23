@@ -4,14 +4,68 @@ An investigation, not a fix. Simulator only. Nothing here changes what the recei
 
 ## In short
 
-- **The detector is the cliff, and only the detector.** On a flat path with 8 kHz receive audio, half of first-contact bursts raise a candidate at level -12.5 and none do at -14, on all eight seeds. With the burst's start given to it, the header still reads at -19 and the payload still decodes at -17 (nine bursts in ten). So in the simulator about 5 dB of reach is not used, and the slower formats never get a chance.
-- **The cause is one constant.** The detector divides its correlation by the energy of the whole audio band, then refuses anything under a fixed floor of 0.1. The floor is the fault: the other half of the rule (seven times the correlation's own median) moves with the noise, the floor does not. With the simulator's FM-shaped noise almost all the energy is above the first-contact opening's band (211 Hz to 1.5 kHz): the opening holds 1/140 of the noise an 8 kHz receiver passes, and 1/2100 of the noise wide audio passes. That second ratio is the "10 dB worse with wide audio".
-- **A low cut costs the detector 1.2 to 1.7 dB**, because its correlation needs every tone to arrive in step and a high-pass turns the phase of the bottom tones. That is the "2 dB". It only shows because the detector has no margin. Once the detector is fixed, a 300 or 400 Hz cut on either side costs the whole chain 0.1 to 0.8 dB.
-- **The fix is in the receiver: no on-air change is needed for any of this.** Taking the energy in the opening's own band, and putting the floor where the noise rule itself settles (0.18), moved the nine-in-ten point from -12.0 to -16.8 on the flat path, brought wide audio to the same place as 8 kHz audio, and added about 2 false candidates a minute to the present 5. None of the false candidates read as a header.
-- **After that the payload of format 192 is the limit**, a little ahead of its header. Its curve is shallow: half the bursts at -20, nine in ten at -16.6. Timing is not part of the failure at this level.
-- **How much this is worth on a radio depends on the shape of its noise, and at the true edge of an FM link it may be worth nothing.** The detector fails first only when most of the noise the sound card passes lies above the opening's band. That is so for the simulator's noise, which keeps rising with frequency however weak the signal. It is not so for a real discriminator below its threshold, whose noise is much flatter: on the sensitivity study's link model (8 kHz audio) lowering the floor changed no result at all, and format 192 stopped on its payload. The fix is still right, because it makes finding a burst independent of the audio's width and of noise outside the band, but its 5 dB is the simulator's figure, not a promise of 5 dB of range. See "Set beside the modelled sensitivity study".
+**This document was corrected after an adversarial review (the review is a comment on PR #162; its experiments are on the branch `review/162-experiments`). The measurements stand: the reviewer reran them and every row matched. Three of the conclusions first drawn from them were wrong, and are corrected here and marked where they appear below.**
+
+What holds:
+
+- **In the simulator, today's cliff is the detector.** On a flat path with 8 kHz receive audio, half of first-contact bursts raise a candidate at level -12.5 and none do at -14, on all eight seeds, while the header given the true start still reads at -19. This is true for the 1.5 kHz opening in the simulator's FM-shaped noise. It is not true for format 0 or in white noise (this document's own runs).
+- **The cause is one constant.** The detector divides its correlation by the energy of the whole audio band, then refuses anything under a fixed floor of 0.1. The other half of the rule (seven times the correlation's own median) moves with the noise; the floor does not.
+- **On a realistic FM link the detector is not the limit**, at normal deviation, with 8 kHz audio or wide audio. The 12 dB penalty for wide audio is mostly the simulator's: its noise rises unfiltered to 24 kHz, where a receiver's IF filter would have limited it. The detector does cost about 2 dB on a link with very low deviation (26 dB under).
+- **A late start does not set reach.** Headers read as well from 64 samples early to 16 late as from the true start.
+
+What was wrong, and what is right:
+
+- **Wrong: "after the detector, the payload of format 192 is the limit".** The payload's shallow, uneven curve is a receiver fault, not a limit. The payload receiver follows each symbol's timing by its own decisions, takes the whole measured step every symbol, and on weak bursts wanders off by hundreds of microseconds to over a millisecond (`PayloadPass.FollowSymbol`). With timing held, 200 of 200 bursts decode where the present code decodes 77. With that fixed the payload runs 1 to 1.6 dB further than the header. "Timing is not part of the failure" was right about the start and wrong about timing within the burst, which is the largest payload loss.
+- **Wrong: "no on-air change is needed for reach".** Once the detector and the payload timing are fixed, **the header is what stops first contact**, in the simulator (both noises) and on the realistic link. A 400 Hz low cut then costs 2.3 dB of reach, nearly all of it in the header. So the opening does matter, and whether to change it has to be measured with the timing fix in. The "2 dB in hand" quoted for the header was its distance from a theoretical bound, not spare margin.
+- **Wrong: the proposed fix (take only the energy in the opening's band).** That leaves the correlation seeing signals the energy no longer counts. It gave "correlations" of 21, where 1 is the most a correlation can be, and held the channel busy 22 to 32% of the time on tone bursts outside the opening's band. The correlation and the energy must both be filtered to the band. The -16.8 and -16.0 quoted for the fix were also capped by the timing fault, not by the detector.
 
 Levels throughout: the signal to noise ratio on a tone at 1 kHz for a full-band burst at full drive, as in #153. (Measured here as 59.9 dB for the simulator's default noise, where the probe's formula says 60.4; every level below uses the probe's formula, so they line up with #153.)
+
+## What the review measured
+
+From the review, 200 bursts a point, seeds 1 to 8. Quoted here so the corrections can be checked against numbers; the raw output is on the review's branch under `tools/reach/review/`.
+
+Payload at the true start, FM-shaped noise, 8 kHz audio. "Timing held" switches the follower off; "smoothed" is a crude loop (0.15 of each symbol's error, 0.01 into the drift):
+
+| Burst, level | Present | Timing held | Smoothed |
+|---|---|---|---|
+| 20 bytes, -20 | 103 | 199 | 196 |
+| 20 bytes, -18 | 170 | 200 | 200 |
+| 128 bytes, -19 | 77 | 200 | 198 |
+| 128 bytes, -16 | 112 | 200 | 200 |
+| 128 bytes, -20, 100 ppm clock offset | 33 | 0 | 189 |
+
+Nine-in-ten level with the correlation and the energy both band-limited and smoothed timing:
+
+| Path | Header at true start | Payload at true start | Whole chain | This document's `band` figure |
+|---|---|---|---|---|
+| Flat, 8 kHz | -19.3 | -20.9 | -19.2 | -16.8 |
+| Flat, wide | -18.6 | -20.1 | -18.7 | -16.0 |
+| 300 Hz cut, transmitter | -18.2 | -20.0 | -18.1 | -16.7 |
+| 400 Hz cut, transmitter | -17.1 | -19.0 | -16.9 | -16.0 |
+| Flat, 128 bytes | -19.4 | -20.3 | -19.3 | -14.6 |
+| White noise, flat | -16.3 | -18.7 | -16.3 | -15.6 |
+| White noise, 400 Hz cut | -15.4 | -17.7 | -15.4 | not run |
+
+The chain follows the header everywhere.
+
+Strong false candidates a minute (twice the threshold) and share of time the channel reads busy, carrier sense off:
+
+| Signal | Present | Energy only (this document's `band`) | Both filtered |
+|---|---|---|---|
+| 1750 Hz tone bursts | 0, 0.1% busy | 65, 21.8% busy, peak value 21.1 | 0, 0.1% busy |
+| 6 and 6.8 kHz tone bursts | 0, 0.1% busy | 298, 32% busy, peak value 2.4 | 0, 0.1% busy |
+
+On the realistic link (the sensitivity tool's model) every burst was found by the present detector at every point run, with 8 kHz or 23 kHz audio; format 192 with 144 bytes at -1 dB carrier-to-noise reads 196 headers of 200 and decodes 143 payloads as the code stands, 200 with smoothed timing.
+
+Weaknesses the review asks to be stated:
+
+- **Precision.** Steep curves here are good to about 0.2 dB. The payload's -16.6 is not good to half a dB: resampling gives -17.3 to -16.1.
+- **Independence.** The same noise and burst positions are reused at every level and variant, so points along a curve are not independent of each other.
+- **"True start"** hides nothing about the start, but the payload and whole-chain columns both contain the timing follower.
+- **Coverage.** One listening station, always warm, steady noise, no clock offset.
+- **Noise that changes shape** is a gain for a detector filtered to its band, not only a risk: today's threshold gives 184 candidates a minute on the 3 kHz opening under AFSK packets; both filtered gave under 1.
+- **In-band tones** still stop detection in every version (a 250 Hz tone 10 dB over the burst).
 
 ## How it was measured
 
@@ -73,7 +127,7 @@ The flat path, share of 200 bursts (%):
 | Flat, -18 | 199, 199, 200, 200, 200, 199, 199, 200, 193 |
 | 400 Hz at the transmitter, -18 | 111, 130, 136, 131, 140, 135, 129, 123, 108 |
 
-A start anywhere from 64 samples early to 16 late reads the header as well as the true start does, within the noise of 200 bursts. So **timing is not part of what sets reach.** The late start #152 found is a strong-signal cost only.
+A start anywhere from 64 samples early to 16 late reads the header as well as the true start does, within the noise of 200 bursts. So **a late start is not part of what sets reach**; the late start #152 found is a strong-signal cost only. (Corrected: this says nothing about timing within the burst, which the review found to be the payload's largest loss.)
 
 ## 2. Why wide audio costs about 10 dB
 
@@ -123,7 +177,7 @@ Through a whole `Station`, in 2 dB steps, candidates raised of 200:
 | -2 | 200 | 0 | 200 | 200 |
 | 0 | 200 | 200 | 200 | 200 |
 
-With the energy taken in band, wide audio and 8 kHz audio find bursts at the same level, and the whole chain's nine-in-ten point with wide audio is -16.0 against -16.8 (the tones themselves read about 0.5 dB worse in wide audio). Both switches move the cliff by the same 16 to 17 dB on 8 kHz audio, which shows it is the floor, not the normalisation as such, that sets it: the "seven times the median" half of the rule already tracks whatever the energy sum sees. The two switches are not equally safe; see the proposals.
+With the energy taken in band, wide audio and 8 kHz audio find bursts at the same level, and the whole chain's nine-in-ten point with wide audio is -16.0 against -16.8 (the tones themselves read about 0.5 dB worse in wide audio). Both switches move the cliff by the same 16 to 17 dB on 8 kHz audio, which shows it is the floor, not the normalisation as such, that sets it: the "seven times the median" half of the rule already tracks whatever the energy sum sees. The two switches are not equally safe; see the proposals. (Corrected: the `band` switch is itself unsafe. It filters only the energy; see "What the review measured".)
 
 ## 3. Why a low cut costs about 2 dB more than its tones
 
@@ -144,7 +198,7 @@ A cut at the receiver costs the detector the same as one at the transmitter, alt
 
 The header and payload lose only the tones' share, and less for a cut at the receiver. Header at the true start, 90%: flat -19.3; 300 Hz at the transmitter -18.2, at the receiver -18.5; 400 Hz at the transmitter -17.1, at the receiver -17.8. The mean tone signal to noise ratio falls 1.2 dB (300 Hz) and 2.4 dB (400 Hz) for a transmit-side cut, so this is the arithmetic share: the bottom tones are the best ones.
 
-**With the detector fixed the low cut nearly stops mattering.** Whole chain with the `band` switch, 50% / 90%: flat -19.6 / -16.8; 300 Hz at the transmitter -18.8 / -16.7; 300 Hz at the receiver -19.1 / -16.3; 400 Hz at the transmitter -17.7 / -16.0; 400 Hz at the receiver -18.5 / -16.2. At the nine-in-ten point that is 0.1 to 0.8 dB, against 1.7 to 1.9 dB today.
+**Corrected: the paragraph below is wrong.** The whole-chain figures in it are capped by the payload timing fault, which hides the header's loss. With that fixed the chain follows the header, and the header's loss is in the table just above: 1.1 dB at 300 Hz and 2.2 dB at 400 Hz for a cut at the transmitter. As first written: **With the detector fixed the low cut nearly stops mattering.** Whole chain with the `band` switch, 50% / 90%: flat -19.6 / -16.8; 300 Hz at the transmitter -18.8 / -16.7; 300 Hz at the receiver -19.1 / -16.3; 400 Hz at the transmitter -17.7 / -16.0; 400 Hz at the receiver -18.5 / -16.2. At the nine-in-ten point that is 0.1 to 0.8 dB, against 1.7 to 1.9 dB today.
 
 ## 4. How far each stage is from what is achievable
 
@@ -158,7 +212,7 @@ Two simple bounds, computed by `tools/reach/bounds.py` from the tone signal to n
 | Detection | -31.5 / -29.4 | -12.5 / -12.0 | 19 / 17 dB | -29.0 / -26.7 | 2.5 / 2.7 dB |
 | Header (true start) | -22.5 / -21.2 | -20.5 / -19.3 | 2.0 / 1.9 dB | the same | 2.0 / 1.9 dB |
 
-With wide audio the present detector leaves about 30 dB. The 2.5 dB the `band` detector still leaves is the price of not weighting tones by their noise and of the reference's fixed phase; it is not worth chasing while the header and payload stop 7 to 10 dB sooner. The header is within 2 dB of a bound that assumes a perfectly known channel; there is little there.
+With wide audio the present detector leaves about 30 dB. The 2.5 dB the `band` detector still leaves is the price of not weighting tones by their noise and of the reference's fixed phase; it is not worth chasing while the header stops 7 to 10 dB sooner. The header is within 2 dB of a bound that assumes a perfectly known channel. (Corrected: that 2 dB is distance from a bound, not margin in hand. The header is what stops first contact once the receiver is fixed.)
 
 Confidence: the detection bound is exact for its assumptions (known waveform, known noise spectrum). The header bound is an approximation good to perhaps half a dB at this length.
 
@@ -174,9 +228,9 @@ If detection were perfect, format 192 with a 20-byte datagram would stop here (f
 | Payload, true header | -20.0 | -16.6 | about -15 |
 | Whole chain with the `band` detector | -19.6 | -16.8 | about -14.5 |
 
-So reach would be set by the payload, at about -17 for nine bursts in ten: 5 dB beyond today's -12. The payload's curve is much shallower than the header's (3.4 dB from half to nine in ten, against 1.2 dB). I did not find out why; it deserves its own look, since a payload curve as steep as the header's would be worth another 2 dB at the nine-in-ten point.
+**Corrected:** the payload rows of this table measure a receiver fault. The review found the cause of the shallow curve I did not look for: the payload's timing follower wanders on weak bursts. With it smoothed the payload's nine-in-ten level is -20.9, beyond the header's -19.3, so reach with both fixes is set by the header at about -19.2, 7 dB beyond today's -12. As first written: reach would be set by the payload, at about -17 for nine bursts in ten.
 
-**A longer burst stops sooner.** With a 128-byte datagram (about 5 s on air) the header is unchanged and the payload needs more: payload at the true start 50% / 90% at -17.9 / -14.5, whole chain with the `band` detector -17.9 / -14.6. Its curve is not even steady: 49%, 62%, 56%, 83% at -18, -17, -16, -15. So the 5 dB above is for a short first contact; for a long burst the detector's shortfall is about 2.5 dB, and the payload is where the rest goes.
+**A longer burst stops sooner.** With a 128-byte datagram (about 5 s on air) the header is unchanged and the payload needs more: payload at the true start 50% / 90% at -17.9 / -14.5, whole chain with the `band` detector -17.9 / -14.6. Its curve is not even steady: 49%, 62%, 56%, 83% at -18, -17, -16, -15. (Corrected: the unsteady curve is the follower losing its place, as the review showed: with timing smoothed a 128-byte burst decodes nine in ten at -20.3.)
 
 ## Set beside the modelled sensitivity study (docs/sensitivity.md)
 
@@ -185,7 +239,7 @@ That study sends bursts through a model of a real FM link (noise added before th
 The two agree, with one correction to how that study's column should be read.
 
 - **"Headers read" there means "found and header read".** `tools/Sensitivity` calls `BurstFinder.Find` and then `HeaderReader.TryRead` on each candidate, and counts the two together. It cannot tell a burst that was not found from a header that was not read. This bench can.
-- **In white noise the detector is not the limit, and I measure the same thing.** White noise through an 8 kHz receiver puts 1/6 of its energy in the first-contact opening's band, not 1/140, so the 0.1 floor sits well under the header. Format 192 in white noise (`SM_REACH_NOISE=white`): candidate 50% / 90% at -25.7 / -24.2 with the present detector, header -17.7 / -16.3, payload -18.4 / -16.2, whole chain -17.3 / -15.6. The switches change nothing there. So the white-noise check's result (header read, payload lost) is the payload being the weaker of the two, which is what section 5 finds. With 128 bytes the gap opens further, as that check saw: header 50% / 90% at -17.7 / -16.4, payload -16.7 / -13.0.
+- **In white noise the detector is not the limit, and I measure the same thing.** White noise through an 8 kHz receiver puts 1/6 of its energy in the first-contact opening's band, not 1/140, so the 0.1 floor sits well under the header. Format 192 in white noise (`SM_REACH_NOISE=white`): candidate 50% / 90% at -25.7 / -24.2 with the present detector, header -17.7 / -16.3, payload -18.4 / -16.2, whole chain -17.3 / -15.6. The switches change nothing there. So the white-noise check's result (header read, payload lost) is the payload failing first as the code stands. (Corrected: that is the timing fault, not the payload's own limit.) With 128 bytes the gap opens further, as that check saw: header 50% / 90% at -17.7 / -16.4, payload -16.7 / -13.0.
 - **The wide slow formats do stop on their headers, not on detection.** Format 0 (8 kHz, the full-band opening with one training symbol and one header symbol) in white noise: candidate 50% / 90% at -20.5 / -18.2, header at the true start -10.3 / -9.1, payload -10.2 / -9.2, the same with either switch. The detector has 9 dB in hand; header and payload fail together. In the simulator's FM-shaped noise the same format's payload stops first (payload 90% at -1.2, header -4.6, candidate -6.2), because the top tones of an 8 kHz format sit in the worst of that noise.
 - **Where they differ is the noise, not the receiver.** The simulator's noise here rises 6 dB an octave from 300 Hz all the way up and is added after the discriminator. That is how an FM link behaves well above threshold. Near and below threshold, where reach is, a real discriminator's noise is clicks and is much flatter, which is what the study's model has. So the size of the detector's shortfall on a radio is somewhere between this document's FM-shaped figures (5 dB at 8 kHz audio, 15 dB and more with wide audio) and nothing (white noise at 8 kHz audio). Neither is wrong; the simulator's two-station tables in #153 are simply the favourable end.
 
@@ -197,18 +251,20 @@ The two agree, with one correction to how that study's column should be read.
 | 96 | 2.22 / 3.05 | identical |
 | 0 | 2.70 / 3.27 | identical |
 
-At -1.0 dB format 192 had 194 of 200 bursts found with their header read and 143 decoded; at -0.5, 200 and 176. So on a model of a real FM link below its threshold, with 8 kHz audio, what stops format 192 is its payload, and lowering the detector's floor recovers nothing. (For formats 96 and 0 the floor does not bind in the first place, so this run cannot say whether their "headers not read" are bursts not found or headers not read; the white-noise runs above say headers.)
+At -1.0 dB format 192 had 194 of 200 bursts found with their header read and 143 decoded; at -0.5, 200 and 176. So on a model of a real FM link below its threshold, with 8 kHz audio, lowering the detector's floor recovers nothing. (Corrected: I wrote that format 192 stops on its payload there. As the code stands it does, but that is the timing fault; with it fixed the header stops first.) (For formats 96 and 0 the floor does not bind in the first place, so this run cannot say whether their "headers not read" are bursts not found or headers not read; the white-noise runs above say headers.)
 
 ## Proposals
 
 Ranked by gain for the risk. Estimates are for the nine-in-ten point of the whole chain, format 192, simulator.
 
-### 1. Take the detector's energy in the opening's band, and move the floor to match (receiver only)
+### 1. Take the detector's energy in the opening's band, and move the floor to match (receiver only): WRONG AS SPECIFIED
+
+**Corrected:** filtering only the energy is unsafe (correlations far over 1, the channel held busy on out-of-band tones). The fix must apply the same band-pass to the correlation and to the energy. The reach figures below are also capped by the payload timing fault. The false-candidate counts below are for the unsafe version on steady noise and should not be relied on. What the fix must do and be tested against is section (b) of the review.
 
 What the `band` switch does, built properly: a streaming band-pass per opening feeding the running energy sum (the experiment filters each frame circularly, which steady noise cannot tell from the real thing but a production detector should not rely on), and the floor at the value the noise rule gives in band.
 
 - **Recovers, in the simulator's FM-shaped noise:** flat path, 8 kHz audio: -12.0 to -16.8 for a short first contact (4.8 dB; 7 dB at the half-way point), -12.0 to -14.6 for a 128-byte burst. Wide audio: -0.1 to -16.0, so 16 dB. With a low cut: -10.1 or -10.3 to between -16.0 and -16.7 (about 6 dB).
-- **Recovers nothing** for format 192 in white noise at 8 kHz audio, or on the sensitivity study's FM link model at 8 kHz audio: the payload stops first there. Where I expect it to matter on a real radio, untested: receive audio wider than 8 kHz (a discriminator or SDR tap), and a link with a healthy carrier but little deviation (a transmit level set far too low), where the noise does keep its rising shape.
+- **Recovers nothing** for format 192 in white noise at 8 kHz audio, or on the sensitivity study's FM link model at 8 kHz audio: the payload stops first there. Where I expected it to matter on a real radio: receive audio wider than 8 kHz, and a link with little deviation. (Corrected by the review's runs: wide audio does not show it on the realistic link, because the IF filter limits the noise; very low deviation does, by about 2 dB at 26 dB under.)
 - **On air:** no change.
 - **False candidates** (noise alone, 8 seeds of 2 minutes, per minute after the first 5 s, summed over the three openings):
 
@@ -231,7 +287,9 @@ What the `band` switch does, built properly: a streaming band-pass per opening f
 
 The `nofloor` switch. The same reach as proposal 1 in steady noise. Not recommended alone: until the estimate is warm there is no threshold at all (up to about 250 candidates in the first five seconds of each start), it gives half as many false candidates again, and its threshold depends on the colour of the noise outside the band, so a receiver whose noise changes shape (squelch opening, a carrier quieting the hiss) is deaf or stormy until the 30 s median catches up. Proposal 1 does not have that dependence.
 
-### 3. Find out why the payload's curve at format 192 is shallow (investigation, then probably receiver only)
+### 3. Find out why the payload's curve at format 192 is shallow (investigation, then probably receiver only): ANSWERED BY THE REVIEW
+
+It is the timing follower (`PayloadPass.FollowSymbol`). Fixing it is worth more than the detector on a real link, and is its own piece of work.
 
 Half the bursts at -20, nine in ten at -16.6. If it can be made as steep as the header's that is about 2 dB at the nine-in-ten point, on top of proposal 1. Not investigated here. No risk in looking.
 
@@ -239,7 +297,9 @@ Half the bursts at -20, nine in ten at -16.6. If it can be made as steep as the 
 
 Summing the correlation of several slices of the band by magnitude would win back the 0.7 dB a high-pass's phase costs the detector (more on a real radio's audio response, which this did not measure). After proposal 1 the detector has 8 to 10 dB in hand over the payload, so this buys nothing at the edge of reach. Worth revisiting only if bench recordings show real radios' phase response costing the correlation far more than these filters do. A bench-only sketch (the `subband` part, same false-candidate rate for each) says more: it is worse everywhere it was tried. Bursts found of 200 at level -26: flat path, one slice (the present correlation with in-band energy) 194, two slices 132, four 96, eight 43; 300 Hz at the transmitter 167, 81, 50, 21; 400 Hz at the receiver 150, 68, 40, 14. Summing by magnitude costs 1.5 to 3 dB and these filters' phase costs under 1.
 
-### 5. On-air changes: none needed for reach
+### 5. On-air changes: none needed for reach: NOT ESTABLISHED
+
+**Corrected:** with the detector and the timing fixed the header stops first contact, and most on radios with a low cut. Whether the 1.5 kHz opening should change (a fourth header symbol, or header tones kept off the low edge) is being measured separately with the timing fix standing in; the points below were written before that was known and the first two do not stand.
 
 - **A first contact that does not lean on the bottom tones:** not needed. With proposal 1 a 300 or 400 Hz cut costs 0.1 to 0.8 dB.
 - **More training symbols or a different opening for the 1.5 kHz opening:** not needed. Detection has margin once fixed and the header is within 2 dB of its bound.
@@ -248,6 +308,7 @@ Summing the correlation of several slices of the band by magnitude would win bac
 
 ## Limits, and what was not done
 
+- **The payload and whole-chain figures contain a receiver fault** (the timing follower), found by the review and not by this investigation.
 - **Simulator only, and the simulator's noise is not a radio's below threshold.** See the comparison with the sensitivity study. The FM-shaped figures are the favourable case for the fix. On the sensitivity study's link model, with 8 kHz audio, the fix recovers nothing for format 192; it was not possible in the time to rerun that model with wide audio or with a low transmit level, which are the two cases where I expect the detector to be the limit on a real radio.
 - **Two burst lengths.** A 20-byte first contact throughout, and 128 bytes on the flat path only.
 - **Steady noise.** No fading, impulses, clock offset or other stations. The false-candidate counts are on steady noise; noise that changes shape under the `band` detector was reasoned about, not measured.

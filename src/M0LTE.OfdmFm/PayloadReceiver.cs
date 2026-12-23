@@ -86,6 +86,9 @@ public sealed class PayloadReceiver
     internal static readonly float[] TurnImF = BuildTurnF(true);
     internal static readonly double[] Doubts = [0.5e-6, 0.15e-6, 0.15e-6];
 
+    /// <summary>Takes bursts with the retired version 0 header too: for tests against recordings and the prototype's vectors. Off on the air.</summary>
+    internal bool ReadsVersion0 { get; set; }
+
     private readonly PayloadPass _main;
     private readonly OpeningMeasurer _opening = new();
 
@@ -175,9 +178,11 @@ public sealed class PayloadReceiver
     /// <see cref="Receive"/>): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
     /// receiver reads (a data or identification burst of version 1 with payload symbols, 4 to 252).
     /// </summary>
-    public static int SamplesNeeded(in BurstHeader header)
+    public static int SamplesNeeded(in BurstHeader header) => SamplesNeededIf(header, readsVersion0: false);
+
+    internal static int SamplesNeededIf(in BurstHeader header, bool readsVersion0)
     {
-        if (!Readable(header))
+        if (!Readable(header, readsVersion0))
         {
             return -1;
         }
@@ -187,8 +192,10 @@ public sealed class PayloadReceiver
     }
 
     /// <summary>The bytes of payload room a burst with this header has (what <see cref="Receive"/> needs a payload span of); -1 when the header is not one this receiver reads.</summary>
-    public static int PayloadRoom(in BurstHeader header) =>
-        Readable(header) ? PayloadCodec.Capacity(header.Format, header.PayloadSymbols) : -1;
+    public static int PayloadRoom(in BurstHeader header) => PayloadRoomIf(header, readsVersion0: false);
+
+    internal static int PayloadRoomIf(in BurstHeader header, bool readsVersion0) =>
+        Readable(header, readsVersion0) ? PayloadCodec.Capacity(header.Format, header.PayloadSymbols) : -1;
 
     /// <summary>Whether the last call computed anything (it was accepted).</summary>
     public bool HasResult => _current.HasResult;
@@ -255,7 +262,7 @@ public sealed class PayloadReceiver
     /// <see cref="PayloadReceiveResult.Accepted"/> is false, and nothing is computed, when the header is not a data burst of
     /// version 1 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
     /// </summary>
-    /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
+    /// <exception cref="ArgumentException">The header's bits are fewer than 55, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
         ReceiveCore(capture, start, header, headerBits, payload, deferMeasure: false);
 
@@ -350,8 +357,8 @@ public sealed class PayloadReceiver
         return false;
     }
 
-    internal static bool Readable(in BurstHeader header) =>
-        (header.Kind is BurstKind.Data or BurstKind.Identification) && (header.Version is 0 or BurstHeader.CurrentVersion) && header.PayloadSymbols > 0 && header.PayloadSymbols <= StandardFormats.MaxSymbols
+    internal static bool Readable(in BurstHeader header, bool readsVersion0) =>
+        (header.Kind is BurstKind.Data or BurstKind.Identification) && (header.Version == BurstHeader.CurrentVersion || (readsVersion0 && header.Version == 0)) && header.PayloadSymbols > 0 && header.PayloadSymbols <= StandardFormats.MaxSymbols
         && (uint)header.Format < StandardFormats.Count && PayloadCodec.Capacity(header.Format, header.PayloadSymbols) >= 0;
 
     // numpy's median: the middle value, or the mean of the two middle ones. Sorts a copy in the scratch.

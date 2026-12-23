@@ -247,7 +247,7 @@ public class StationReceivingTests
         }
 
         var builder = new StreamBuilder().Silence(1.5);
-        PayloadPrelude prelude = new(false, 120, false, null);
+        PayloadPrelude prelude = new(false, FirstList.Old(120), false, null);
         builder.Add(TestBurst.Data(7, 1, 12, [TestBurst.Datagram(5, 30)], prelude));
         builder.Silence(2.5);
 

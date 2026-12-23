@@ -139,8 +139,8 @@ public class TrackedReceiverBenchmark
 
     private static string DescribePasses(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver { PassLog = new List<PassResiduals>() };
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, PassLog = new List<PassResiduals>() };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, readsVersion0: true)];
         receiver.Receive(capture, start, header, headerBits, payload);
         string passes = string.Join(";", (receiver.PassLog ?? []).Select(p => $"{p.Attempt}:{p.Pass}:" + string.Join(",", p.Values.Select(v => BitConverter.DoubleToInt64Bits(v).ToString("x16", CultureInfo.InvariantCulture)))));
         return string.Join("|", name, $"passes={passes}");
@@ -148,8 +148,8 @@ public class TrackedReceiverBenchmark
 
     private static string DescribeRounds(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver { RoundLog = new List<RoundOutcome>() };
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, RoundLog = new List<RoundOutcome>() };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, readsVersion0: true)];
         PayloadReceiveResult r = receiver.Receive(capture, start, header, headerBits, payload);
         string rounds = string.Join(";", (receiver.RoundLog ?? []).Select(FormatRound));
         return string.Join("|", name, $"accepted={r.Accepted}", $"check={r.CheckPassed}", $"all={r.AllBlocksSatisfied}", $"passes={receiver.Passes}",
@@ -165,8 +165,8 @@ public class TrackedReceiverBenchmark
 
     private static string Describe(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver();
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { ReadsVersion0 = true };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, readsVersion0: true)];
         PayloadReceiveResult r = receiver.Receive(capture, start, header, headerBits, payload);
         string Bits(ReadOnlySpan<double> v)
         {

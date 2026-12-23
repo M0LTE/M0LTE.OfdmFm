@@ -157,8 +157,8 @@ public class CalibrationReviewTests
     [Fact]
     public void A_Longer_Transmit_Item_Is_Read_From_Its_End_And_Extra_Calibration_Bytes_Are_Ignored()
     {
-        // Slice 1's four band-limit bytes come first; the two calibration bytes are read from the end.
-        byte[] transmit = [0x11, 0x22, 0x33, 0x44, 104, 0x10];
+        // The eight bytes of limits come first; the two calibration bytes are read from the end.
+        byte[] transmit = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 104, 0x10];
         CalibrationCodec.TryReadDeviation(transmit, out double khz, out int anchorClass, out int hops).Should().BeTrue();
         khz.Should().BeApproximately(5.2, 0.001);
         anchorClass.Should().Be(CalibrationCodec.AnchorDemodulator);

@@ -23,8 +23,9 @@ namespace M0LTE.OfdmFm;
 /// the rate found so far.</para>
 /// <para>Delays are counted from the mean of what the capture was resampled along over the opening, because the channel
 /// estimate takes up whatever delay the opening's symbols share: the filter's delays are then the same on every pass of
-/// the tracked receiver, whatever the curve of the pass before, and a later pass starts from the rate the curve already
-/// holds. The opening's own delays are read again backwards as soon as it is complete, so its first symbols do not lag,
+/// the tracked receiver, whatever the curve of the pass before. What is known before the burst (<see cref="FirstRateVariance"/>)
+/// is counted once on every pass, from the same place, so a pass never takes the last one's answer as fresh evidence; a
+/// later pass only starts each symbol's measurement from where the last left it. The opening's own delays are read again backwards as soon as it is complete, so its first symbols do not lag,
 /// and set to average nothing, which is what the channel estimate made of them. When the pass is the one kept, the whole
 /// burst is read again backwards (<see cref="SmoothClock"/>): what the later symbols say of the rate corrects the
 /// earlier ones, and every symbol is turned to its corrected delay before the payload is read.</para>
@@ -34,7 +35,7 @@ internal sealed partial class PayloadPass
     /// <summary>The densest constellation the clock filter follows: QPSK. Denser payloads keep the prototype's follower and have the fine track.</summary>
     internal const int ClockFollowedBits = 2;
 
-    /// <summary>Measurements of one symbol: each starts from where the last left the symbol.</summary>
+    /// <summary>Steps of one symbol's measurement: each starts from where the last left the symbol.</summary>
     private const int ClockMeasurements = 3;
 
     /// <summary>What is known of the first symbol's delay before it is measured: nothing (a millisecond, squared).</summary>
@@ -65,6 +66,7 @@ internal sealed partial class PayloadPass
     private readonly double[] _filtered = new double[MaxSymbols * 5];
     private bool _clockFollowed;
     private bool _clockSmoothed;
+    private bool _clockResampled;
     private double _clockAnchor;
     private double _clockDelay;
     private double _clockRate;
@@ -86,9 +88,8 @@ internal sealed partial class PayloadPass
 
             _clockAnchor = sum / _known;
             _clockDelay = _applied[0] - _clockAnchor;
-
-            // An earlier pass's curve already holds the far clock's rate: the rate is expected near the slope the opening was resampled along (none on a first pass).
-            _clockRate = _known >= 2 ? (_applied[_known - 1] - _applied[0]) / (_known - 1) : 0;
+            _clockRate = 0;
+            _clockResampled = _applied.AsSpan(0, _known).ContainsAnyExcept(0.0);
             _p00 = FirstDelayVariance;
             _p01 = 0;
             _p11 = FirstRateVariance;
@@ -108,9 +109,13 @@ internal sealed partial class PayloadPass
         _forecast[at + 3] = _p01;
         _forecast[at + 4] = _p11;
 
-        // The delay still in this symbol as it was resampled: where the clock is expected, less what the resampling took out.
+        // Where the measurement starts. On a first pass, from where the clock is expected. On a later one, from where the pass before put the symbol, which is
+        // where it was resampled to (nothing left in it): what is expected still pulls on the measurement for what it is worth, but the slope is taken near the
+        // answer. Starting a later pass from the expected place again lost wide bursts the first pass had right, wherever the clock's rate moved fast enough
+        // to put the top tones a quarter turn out.
         double applied = _applied[k] - _clockAnchor;
-        double tau = _clockDelay - applied;
+        double expected = _clockDelay - applied;
+        double tau = _clockResampled ? 0 : expected;
         for (int c = 0; c < Carriers; c++)
         {
             _yRe[c] = rawRe[row + c];
@@ -119,8 +124,8 @@ internal sealed partial class PayloadPass
 
         Rotate(tau);
 
-        // Each measurement moves the symbol to where its own likelihood and what the filter expected agree, the two weighed by what each is worth.
-        double moved = 0;
+        // Each step moves the symbol to where its own likelihood and what the filter expected agree, the two weighed by what each is worth.
+        double moved = tau - expected;
         double worth = 0;
         for (int measurement = 0; measurement < ClockMeasurements; measurement++)
         {

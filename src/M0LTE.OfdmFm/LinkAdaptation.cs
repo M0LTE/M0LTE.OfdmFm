@@ -246,6 +246,21 @@ public sealed class LinkNeighbour
     /// <summary>When the last counted measurement of <see cref="NarrowLowEdgeHz"/> arrived, seconds.</summary>
     internal double NarrowLowEdgeAt { get; set; }
 
+    /// <summary>When a burst of theirs was last found with each opening, seconds, or -infinity: indexed by <see cref="FormatOpening"/>. Every header read from them counts, whatever the burst and whoever it was for.</summary>
+    internal readonly double[] OpeningHeardAt = [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
+
+    /// <summary>
+    /// Openings not recommended to them for now, because bursts that should have used one went unanswered and none was found (M0LTE.OfdmFm#152): 0 none, 1 the full-band opening,
+    /// 2 that and the opening up to 3 kHz. It runs out at <see cref="OpeningBarUntil"/> and goes at once when a burst with a barred opening is found.
+    /// </summary>
+    internal int OpeningBar { get; set; }
+
+    /// <summary>When <see cref="OpeningBar"/> runs out, seconds.</summary>
+    internal double OpeningBarUntil { get; set; }
+
+    /// <summary>How many times an opening has been barred since one that had been barred was last found: each bar lasts twice as long as the one before.</summary>
+    internal int OpeningBarCount { get; set; }
+
     /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
     /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
@@ -452,6 +467,10 @@ public sealed class LinkNeighbour
         LowEdgeHz = 0;
         NarrowLowEdgeHz = 0.0;
         NarrowLowEdgeAt = 0.0;
+        Array.Fill(OpeningHeardAt, double.NegativeInfinity);
+        OpeningBar = 0;
+        OpeningBarUntil = 0.0;
+        OpeningBarCount = 0;
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -625,8 +644,15 @@ public sealed class LinkAdaptation
     /// <summary>How far apart, in Hz, two bursts' low edges may be and still count as the same edge: about four carriers, or one carrier group.</summary>
     private const double LowEdgeAgreeHz = 100.0;
 
-    /// <summary>The power ratio used for a carrier outside the learned band: low enough that no format needing it can hold.</summary>
-    private const double OutsideBand = 1e-12;
+    /// <summary>The power ratio used for a carrier outside the learned band: nothing. The margin arithmetic counts it as carrying nothing (M0LTE.OfdmFm#158).</summary>
+    private const double OutsideBand = 0.0;
+
+    /// <summary>
+    /// How long an opening stays barred the first time, seconds: a minute, the longest wait of a query, which is the longest this station waits for anything. Each bar after it, until a burst with a barred
+    /// opening is found, lasts twice as long, up to <see cref="ForgetSeconds"/>. Barring is cheap to be wrong about for a minute (the next opening down still carries the 3 kHz band's rates) and trying the
+    /// barred opening again costs the bursts it takes to find out, so the tries thin out to one every ten minutes on a path that never passes it.
+    /// </summary>
+    internal const double OpeningBarSeconds = 60.0;
 
     private readonly double[] levels = new double[Carriers];
     private readonly double[] bandLevels = new double[Carriers];
@@ -1174,7 +1200,7 @@ public sealed class LinkAdaptation
         }
 
         bool unchanged = classified ? hit : sudden;
-        int? rec = unchanged && nb.Recommended is not null ? nb.Recommended : Recommend(nb);
+        int? rec = unchanged && nb.Recommended is not null ? nb.Recommended : Recommend(nb, now);
         if (dest == 0 || !mine)
         {
             return null;
@@ -1207,8 +1233,111 @@ public sealed class LinkAdaptation
         nb.TransmitLimits = limits;
         if (nb.Recommended is int recommended && !limits.BandUsable(StandardFormats.Describe(recommended).Band))
         {
-            nb.Recommended = Recommend(nb);
+            nb.Recommended = Recommend(nb, now);
         }
+    }
+
+    /// <summary>
+    /// A header from <paramref name="sender"/> was read from a burst that opened as <paramref name="opening"/>, whatever the burst and whoever it was for: that opening gets through from them.
+    /// One that had been barred is barred no longer, and the count that lengthens the bars starts again.
+    /// </summary>
+    internal void HeardOpening(int sender, FormatOpening opening, double now)
+    {
+        if (sender is < 1 or > 63)
+        {
+            return;
+        }
+
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.OpeningHeardAt[(int)opening] = now;
+        if ((int)opening < nb.OpeningBar)
+        {
+            nb.OpeningBar = (int)opening;
+            nb.OpeningBarCount = 0;
+        }
+    }
+
+    /// <summary>
+    /// Something says <paramref name="who"/>'s bursts to this station are not arriving: a query of this station's to them went unanswered, or a query came from them (they heard no answer). If the
+    /// format they were last told opens wider than anything found from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is barred,
+    /// the recommendation falls to the fastest format that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact
+    /// format, which is never barred. A step within the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3). Returns whether an opening was barred.
+    /// </summary>
+    internal bool AnswersNotHeard(int who, double now)
+    {
+        LinkNeighbour nb = Neighbour(who, now);
+        if (nb.Told is not int told)
+        {
+            return false;
+        }
+
+        int asked = (int)StandardFormats.Describe(told).Opening;
+        for (int o = 0; o <= asked; o++)
+        {
+            if (now - nb.OpeningHeardAt[o] <= FreshSeconds)
+            {
+                // the opening asked for, or a wider one, has been found from them lately: the opening is not what is wrong
+                return false;
+            }
+        }
+
+        int bar = asked + 1;
+        if (bar > (int)FormatOpening.UpTo1500Hz || bar <= ActiveOpeningBar(nb, now))
+        {
+            return false;
+        }
+
+        double seconds = OpeningBarSeconds;
+        for (int i = 0; i < nb.OpeningBarCount && seconds < ForgetSeconds; i++)
+        {
+            seconds *= 2;
+        }
+
+        nb.OpeningBar = bar;
+        nb.OpeningBarUntil = now + Math.Min(seconds, ForgetSeconds);
+        nb.OpeningBarCount++;
+        if (nb.Recommended is not null)
+        {
+            nb.Pending = null;
+            nb.Recommended = Recommend(nb, now);
+        }
+
+        return true;
+    }
+
+    /// <summary>The openings barred for a neighbour now (see <see cref="LinkNeighbour.OpeningBar"/>); a bar that has run out is dropped.</summary>
+    private static int ActiveOpeningBar(LinkNeighbour nb, double now)
+    {
+        if (nb.OpeningBar != 0 && now >= nb.OpeningBarUntil)
+        {
+            nb.OpeningBar = 0;
+        }
+
+        return nb.OpeningBar;
+    }
+
+    /// <summary>The widest band (the lowest index) whose formats open as <paramref name="opening"/> does: 0 for the full band, the 3 kHz band, the 1.5 kHz band.</summary>
+    private static int WidestBandOpening(FormatOpening opening) => opening switch
+    {
+        FormatOpening.Full => 0,
+        FormatOpening.UpTo3000Hz => 4,
+        _ => 6,
+    };
+
+    /// <summary>
+    /// The format a query goes out at. The first opens as data to the neighbour would, at <paramref name="chosen"/>. Each one after it that goes unanswered opens one step narrower, at the most robust
+    /// format with that opening, and from the third on that is the first-contact format: a station that cannot find the opening it asked for can still be asked what it does hear (M0LTE.OfdmFm#152, point 3).
+    /// A query has no payload, so only the opening and the drive of the format matter.
+    /// </summary>
+    internal int QueryFormat(int chosen, int attempt)
+    {
+        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + Math.Max(0, attempt - 1), (int)FormatOpening.UpTo1500Hz);
+        if (opening == (int)StandardFormats.Describe(chosen).Opening)
+        {
+            return chosen;
+        }
+
+        return opening == (int)FormatOpening.UpTo1500Hz ? StandardFormats.FirstContact : WithinOwnBands(WidestBandOpening(FormatOpening.UpTo3000Hz) * StandardFormats.Rungs);
     }
 
     /// <summary>The recommendation to carry in a burst to <paramref name="dest"/> (null: nothing to recommend yet), noting that they have been told.</summary>
@@ -1308,7 +1437,7 @@ public sealed class LinkAdaptation
         else if (BuildProfile(nb))
         {
             // what this station would recommend for the opposite direction, taken as a guess at this one, within what it may itself transmit
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnTransmitLimits), Caution);
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnTransmitLimits, headerMustHold: true), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;
@@ -2271,16 +2400,27 @@ public sealed class LinkAdaptation
     }
 
     /// <summary>Step down at once; step up only when the faster format has had its margin for two bursts running.</summary>
-    private int? Recommend(LinkNeighbour nb)
+    private int? Recommend(LinkNeighbour nb, double now)
     {
         if (!BuildProfile(nb))
         {
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, nb.BandTop, nb.TransmitLimits);
-        if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
+        // A band wider than the learned one may be used if its formats open the same way, because the profile counts every carrier above the learned top as nothing: such a format holds only on the
+        // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is barred.
+        int narrowest = WidestBandOpening(StandardFormats.Describe(nb.BandTop * StandardFormats.Rungs).Opening);
+        int barred = ActiveOpeningBar(nb, now);
+        if (barred != 0)
         {
+            narrowest = Math.Max(narrowest, WidestBandOpening((FormatOpening)barred));
+        }
+
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, narrowest, nb.TransmitLimits, headerMustHold: true);
+        if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling
+            || StandardFormats.Describe(current).Band < narrowest)
+        {
+            // down at once, and at once too when the format recommended is no longer allowed: its opening has been barred or its band learned away
             nb.Recommended = want;
             nb.Pending = null;
         }

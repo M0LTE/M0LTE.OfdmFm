@@ -90,7 +90,11 @@ public static partial class StandardFormats
     /// format judged at the drive the sender's announced transmit limits leave it: what a receiver recommends when it has learned that the path carries
     /// nothing above a band, so no wider format can be heard however good the level.
     /// </summary>
-    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits)
+    /// <remarks>
+    /// With <paramref name="headerMustHold"/> a format is left out unless its opening carries its header too (<see cref="HeaderHolds"/>): what a station recommends and chooses from a path it has
+    /// measured. The public <see cref="Recommend(ReadOnlySpan{double}, double, double, int?)"/> is the prototype's function and judges the payload only.
+    /// </remarks>
+    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits, bool headerMustHold = false)
     {
         if (quality.Length != FullBandCarriers)
         {
@@ -103,16 +107,70 @@ public static partial class StandardFormats
             ceiling = Describe(ceilingFormat).KbitPerSecond + 1e-9;
         }
 
-        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits);
+        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits, headerMustHold);
         return best < 0 ? MostRobust : best;
+    }
+
+    /// <summary>
+    /// What a header is given in hand, dB. Fixed, where the payload's margin is steered: a payload that fails raises that margin, to 12 dB at most, but a header that is missed is a burst never
+    /// found, which no report names and no margin moves. 3 dB is where the payload's margin starts.
+    /// </summary>
+    internal const double HeaderInHandDb = 3.0;
+
+    /// <summary>
+    /// The bits an opening's header symbols must be able to carry, by <see cref="HeaderCarried"/>, for the header to be read nine times in ten: measured on the real header reader, burst start known,
+    /// for each opening at 0, 3 and 6 dB of drive, in white noise and in noise that rises with frequency as FM's does (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Indexed by
+    /// <see cref="FormatOpening"/>. These are for the 51-bit header; the same document gives them for 55 bits.
+    /// </summary>
+    private static readonly double[] HeaderNeedBits = [178.0, 130.0, 95.0];
+
+    /// <summary>What the header of a burst that opens as <paramref name="opening"/> needs its opening to carry (see <see cref="HeaderCarried"/>).</summary>
+    internal static double HeaderNeed(FormatOpening opening) => HeaderNeedBits[(int)opening];
+
+    /// <summary>
+    /// What an opening's header symbols can carry on a path, in bits: the two-bit row of the bits table (the header is sent two bits a carrier) at each of the opening's carriers, summed, times its
+    /// header symbols. <paramref name="quality"/> is as for <see cref="MarginDb(int, ReadOnlySpan{double}, double)"/> and <paramref name="lift"/> the power ratio a carrier of the opening has over a
+    /// carrier of a full-band burst at full drive, less whatever is kept in hand. A carrier with no value gives no value.
+    /// </summary>
+    internal static double HeaderCarried(ReadOnlySpan<double> quality, FormatOpening opening, double lift)
+    {
+        int carriers = HeaderReader.OpeningCarriers(opening);
+        GmiTable gmi = Gmi.Value;
+        double[] row = gmi.Row(2);
+        Span<double> carried = stackalloc double[FullBandCarriers];
+        for (int i = 0; i < carriers; i++)
+        {
+            carried[i] = gmi.Bits(row, lift * quality[i]);
+        }
+
+        return PairwiseSum.Sum(carried[..carriers]) * HeaderReader.HeaderSymbolCount(opening);
+    }
+
+    /// <summary>
+    /// Whether the opening of format <paramref name="number"/>, sent at <paramref name="driveDb"/>, carries its header on this path with <see cref="HeaderInHandDb"/> in hand. The opening is levelled
+    /// with the payload, so its carriers have the burst's power spread over the opening's carriers. A burst whose header is not read is not heard at all, so a format whose payload would hold is no
+    /// use if this does not (M0LTE.OfdmFm#158).
+    /// </summary>
+    internal static bool HeaderHolds(int number, ReadOnlySpan<double> quality, double heardDriveDb, double driveDb)
+    {
+        FormatOpening opening = Table[number].Opening;
+        double lift = (double)FullBandCarriers / HeaderReader.OpeningCarriers(opening) * Math.Pow(10.0, (driveDb - heardDriveDb - HeaderInHandDb) / 10.0);
+        return HeaderCarried(quality, opening, lift) >= HeaderNeedBits[(int)opening];
     }
 
     /// <summary>
     /// One walk of the format list, fastest rate first, each format judged at the drive the sender's announced limit leaves it. A band marked not used is
     /// left out; a format whose own drive is above its band's limit is judged at the limit, which is what the sender renders it at.
     /// </summary>
-    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits)
+    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits, bool headerMustHold)
     {
+        // Whether a header holds depends on the opening and the drive only, and a walk meets few of each: the last few answers are kept.
+        const int Kept = 12;
+        Span<double> keptDrive = stackalloc double[Kept];
+        Span<int> keptOpening = stackalloc int[Kept];
+        Span<bool> keptHolds = stackalloc bool[Kept];
+        int kept = 0;
+
         // Same answer as walking 0 to 255 and keeping the best by (rate, margin) with the lower number winning a tie, but in order of
         // rate, fastest first: the first rate at which any format holds decides, and the slower ones are never worked out.
         int best = -1;
@@ -130,6 +188,42 @@ public static partial class StandardFormats
             if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand || driveDb is null)
             {
                 continue;
+            }
+
+            if (headerMustHold)
+            {
+                int opening = (int)Table[n].Opening;
+                int at = -1;
+                for (int i = 0; i < kept; i++)
+                {
+                    if (keptOpening[i] == opening && keptDrive[i] == driveDb.Value)
+                    {
+                        at = i;
+                        break;
+                    }
+                }
+
+                bool holds;
+                if (at >= 0)
+                {
+                    holds = keptHolds[at];
+                }
+                else
+                {
+                    holds = HeaderHolds(n, quality, heardDriveDb, driveDb.Value);
+                    if (kept < Kept)
+                    {
+                        keptOpening[kept] = opening;
+                        keptDrive[kept] = driveDb.Value;
+                        keptHolds[kept] = holds;
+                        kept++;
+                    }
+                }
+
+                if (!holds)
+                {
+                    continue;
+                }
             }
 
             if (!MayHold(n, quality, heardDriveDb, marginDb, driveDb.Value))
@@ -229,8 +323,7 @@ public static partial class StandardFormats
         GmiTable gmi = Gmi.Value;
         for (int i = 0; i < used; i++)
         {
-            double snr = lift * quality[i] * scale;
-            carried[i] = gmi.Interpolate(row, 10 * Math.Log10(Math.Max(snr, 1e-6)));
+            carried[i] = gmi.Bits(row, lift * quality[i] * scale);
         }
 
         return PairwiseSum.Sum(carried[..used]);
@@ -241,6 +334,9 @@ public static partial class StandardFormats
     {
         private const int Points = 56;
         private const double FirstDb = -10.0;
+
+        /// <summary>The table's first point as a power ratio.</summary>
+        private const double FirstRatio = 0.1;
         private readonly double[][] rows = new double[11][];
 
         private GmiTable()
@@ -280,6 +376,24 @@ public static partial class StandardFormats
 
             double slope = (row[j + 1] - row[j]) / 1.0;
             return (slope * (snrDb - at)) + row[j];
+        }
+
+        /// <summary>
+        /// The bits a carrier gets at a signal to noise ratio given as a power ratio, for the margin arithmetic. From the table's first point (-10 dB) up it is the table, read as
+        /// <see cref="Interpolate"/> reads it. Below that point the table says nothing, and holding its first entry there credited every carrier with about a tenth of a bit however weak,
+        /// the carriers a path does not pass at all included: a format with enough dead carriers was held up by them. So below the first point the bits fall in step with the signal, the first
+        /// entry times the ratio of the signal to -10 dB, and a dead carrier counts as nothing (M0LTE.OfdmFm#158). It joins the table at its first point and never falls as the signal rises
+        /// wherever the row itself does not, which the quick test in <c>MayHold</c> relies on.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public double Bits(double[] row, double snr)
+        {
+            if (snr >= FirstRatio)
+            {
+                return Interpolate(row, 10 * Math.Log10(snr));
+            }
+
+            return double.IsNaN(snr) ? double.NaN : row[0] * (Math.Max(snr, 0.0) / FirstRatio);
         }
 
         public static GmiTable Load()

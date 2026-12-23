@@ -557,6 +557,9 @@ public sealed class LinkAdaptation
     /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
     internal const int StartHitAfter = 5;
 
+    /// <summary>Probe only (M0LTE.OfdmFm#158, the safety margin): with SM_PROBE_NO_START_HIT=1 no failure is put down to a hit at the start, to measure what that let-off does to a steady link. Not a setting.</summary>
+    private static readonly bool ProbeNoStartHit = Environment.GetEnvironmentVariable("SM_PROBE_NO_START_HIT") == "1";
+
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
 
@@ -791,7 +794,7 @@ public sealed class LinkAdaptation
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
         // Only a one-off is let off: the five bursts before it decoded running. A format that fails behind a good opening more often than that is too ambitious, and is held against the path (#123).
-        if (!openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        if (!ProbeNoStartHit && !openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;

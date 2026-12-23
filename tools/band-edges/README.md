@@ -14,3 +14,4 @@ The level is the signal to noise ratio on a tone at 1 kHz for a full-band burst 
 - `shapes.py`: loading shapes, a choice of constellation size, finer rate steps, power tilt and the bounds, on the same arithmetic, and what a decibel of margin costs. `python3 shapes.py compute` then `report`; the other modes are listed at the top of the file. `SHAPES_CLIP=lab` or `bench` puts a ceiling on each tone for the peak limit's distortion.
 - `benchcount.py`: decoded and failed bursts by rate in the Tait bench record of 19 December 2026.
 - The findings are in `docs/dev/shapes-and-margin-sizing.md`.
+- Simulator measurements for the same page: `sim/` holds the raw output of the gated classes `MarginLoopProbe`, `MarginCurveProbe` and `ConstellationThresholdProbe` in the test project; `loopsum.py`, `margincurve.py` and `thresholds.py` tabulate it.

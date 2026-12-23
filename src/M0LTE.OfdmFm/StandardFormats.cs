@@ -110,6 +110,9 @@ public static partial class StandardFormats
 
     private static readonly int[] ConstellationBitCounts = { 2, 4, 6, 8, 10 };
 
+    // Probe only: read once, before the table is built. See BuildTable.
+    private static readonly int[] ProbeSizes = { 1, 2, 4, 6, 8, 10 };
+    private static readonly int ProbeConstellationUp = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_CONSTELLATION_UP"), out int up) ? up : 0;
     private static readonly FormatSpec[] Table = BuildTable();
 
     /// <summary>What a format number means. Throws for a number outside 0 to 255.</summary>
@@ -177,6 +180,13 @@ public static partial class StandardFormats
             }
 
             int bits = ConstellationFor(eta);
+            if (ProbeConstellationUp > 0)
+            {
+                // Probe only (M0LTE.OfdmFm#113, #158): a constellation this many sizes bigger than the rule's at the same information rate, so the code is that much stronger. Not a setting.
+                int at = Array.IndexOf(ProbeSizes, bits);
+                bits = ProbeSizes[Math.Min(ProbeSizes.Length - 1, at + ProbeConstellationUp)];
+            }
+
             double drive = eta <= 2.5 ? 6.0 : eta <= 5.0 ? 3.0 : 0.0;
             FormatOpening opening = top <= 1500.0 ? FormatOpening.UpTo1500Hz : top <= 3000.0 ? FormatOpening.UpTo3000Hz : FormatOpening.Full;
             table[n] = new FormatSpec(n, band, rung, top, carriers, eta, bits, eta / bits, drive, opening, eta * carriers / SymbolSeconds / 1000);

@@ -16,6 +16,9 @@ bits table, summed over the tones at each tone's own constellation, reaches that
   python3 shapes.py simcheck       today's formats by the arithmetic at the simulator runs' levels
   python3 shapes.py lossmodel      the loss rate a throughput-optimal margin accepts, under a stated cost model
   python3 shapes.py rule           the constellation rule's 0.8 lowered: no header bits
+  python3 shapes.py sizes          a constellation size field, by the table and with the decoder's measured penalty
+  python3 shapes.py drives         a five-drive ladder against the library's three
+  python3 shapes.py ladder         which rate steps a faster one beats, and the gaps where the drive falls
   python3 shapes.py tait           the two-Tait bench profile of #113
 """
 import itertools, math, os, sys
@@ -37,16 +40,33 @@ BANDS = [(lo, hi) for hi in HIGHS for lo in LOWS]
 
 
 # The peak limit's own distortion, as a ceiling on every tone's signal to noise at each drive, dB. The library's arithmetic has none (a drive is that many
-# decibels for nothing), and nor do the main tables. Two sensitivity cases: "lab", the in-band error docs/crest-factor.md measured (22 to 24 dB under the signal
-# at 6 dB of drive, 29 to 32 at 4, 38 to 47 at 2), and "bench", the 14 dB a burst at 6 dB of drive read on the Tait pair when measured against the burst as built
-# (docs/adaptation-protocol.md, "What the bench has shown"), with 3 dB of drive taken as 10 dB better.
-CLIP_CASES = {"none": None, "lab": {6.0: 22.0, 3.0: 33.0, 0.0: 45.0}, "bench": {6.0: 14.0, 3.0: 24.0, 0.0: 40.0}}
+# decibels for nothing). "limit" is measured on the renderer's own bursts (ConstellationThresholdProbe.ClipCeiling in the test project: the error the 0.95
+# peak limit leaves on the payload's tones, all tones together, at each format's own level). The distortion is known exactly, so the margin is not taken off it.
+# (The first issue of this work had a "bench" case of 14, 24 and 40 dB. It was wrong: the 14 dB it rested on is stated on the common footing, not on the tone.)
+CLIP_CASES = {"none": None, "limit": {6.0: 23.0, 4.5: 28.5, 3.0: 35.5, 1.5: 45.8, 0.0: 53.0}}    # 4.5 and 1.5 dB: the same sum on random symbols, for the five-drive ladder
 CLIP_NAME = os.environ.get("SHAPES_CLIP", "none")
 CLIP = CLIP_CASES[CLIP_NAME]
+# How a shaped format is driven. "follows" (the default): by the information bits a tone it really carries, as the library's rule does for every format.
+# "capped": never more than its rate step's own drive, which is what the first issue did and which holds a shape stepped down from a 0 dB step at 0 dB.
+DRIVE_RULE = os.environ.get("SHAPES_DRIVE", "follows")
 
 
 def clipped(snr_lin, drive_db):
     return snr_lin if CLIP is None else 1.0 / (1.0 / np.maximum(snr_lin, 1e-30) + 10 ** (-CLIP[drive_db] / 10))
+
+
+# The drive ladder. "three": the library's (6 dB to 2.5 information bits a tone, 3 dB to 5, then 0). "five": a half-way drive on the two steps after each fall
+# (4.5 dB from 2.5 to 3.2 bits, 1.5 dB from 5 to 6), to size what the 4 to 5 dB gaps at steps 21 and 26 cost.
+DRIVE_MAP = os.environ.get("SHAPES_DRIVEMAP", "three")
+DRIVES = (6.0, 3.0, 0.0) if DRIVE_MAP == "three" else (6.0, 4.5, 3.0, 1.5, 0.0)
+
+
+def drive_of(eta):
+    """The drive for an information rate, scalar or array."""
+    e = np.asarray(eta, dtype=float)
+    if DRIVE_MAP == "three":
+        return np.where(e <= 2.5, 6.0, np.where(e <= 5.0, 3.0, 0.0))
+    return np.where(e <= 2.5, 6.0, np.where(e <= 3.2, 4.5, np.where(e <= 5.0, 3.0, np.where(e <= 6.0, 1.5, 0.0))))
 
 
 def scale_for(margin_db):
@@ -88,7 +108,7 @@ def classes(etas, most=0.8):
     """Rate steps grouped by (constellation, drive): within a group only the code rate changes."""
     out = {}
     for e in etas:
-        out.setdefault((constellation(e, most), p.drive(e)), []).append(e)
+        out.setdefault((constellation(e, most), float(drive_of(e))), []).append(e)
     return [(m, d, np.array(sorted(v))) for (m, d), v in sorted(out.items())]
 
 
@@ -198,12 +218,14 @@ def shaped_rates(q, etas=None, margin_db=3.0, bands=BANDS, steps=None, power=Non
             idx = np.clip(POS[m] - st, 1, 6)
             bits = LADDER[idx].sum(axis=1)
             eff = es[None, :] / m * bits[:, None] / n                 # information bits a tone, by shape and rate step
-            need = np.minimum(d, np.where(eff <= 2.5, 6.0, np.where(eff <= 5.0, 3.0, 0.0)))   # never more drive than the step's own, less if the shape carries more
-            for d2 in (6.0, 3.0, 0.0):
-                if d2 > d or not (need == d2).any():
+            need = drive_of(eff)
+            if DRIVE_RULE == "capped":
+                need = np.minimum(d, need)
+            for d2 in DRIVES:
+                if not (need == d2).any():
                     continue
                 if d2 not in cache:
-                    cache[d2] = carried_all(clipped(N / n * 10 ** (d2 / 10) * qq, d2) * sc)
+                    cache[d2] = carried_all(clipped(N / n * 10 ** (d2 / 10) * qq * sc, d2))
                 got = cache[d2][idx, cols].sum(axis=1)
                 ok = (es[None, :] <= (m * got / bits * (1 + 1e-12))[:, None]) & (need == d2)
                 rate = np.where(ok, eff * n, 0.0).max(axis=1) / TSYM / 1000
@@ -233,7 +255,7 @@ def bounds(q, margin_db=3.0, bands=BANDS):
     for lo, hi in bands:
         n = hi - lo + 1
         for d in (6.0, 3.0, 0.0):
-            c = carried_all(clipped(N / n * 10 ** (d / 10) * q[lo:hi + 1], d) * sc)
+            c = carried_all(clipped(N / n * 10 ** (d / 10) * q[lo:hi + 1] * sc, d))
             cap = drive_cap(d) * n
             sums = c[1:].sum(axis=1)                                   # one constellation throughout, each size
             free = max(free, min(sums.max(), cap))
@@ -256,7 +278,7 @@ def bounds_exact(q, margin_db=3.0):
     free = load = 0.0
     for n in range(8, N + 1):
         for d in (6.0, 3.0, 0.0):
-            c = carried_all(clipped(N / n * 10 ** (d / 10) * q, d) * sc)
+            c = carried_all(clipped(N / n * 10 ** (d / 10) * q * sc, d))
             cap = drive_cap(d) * n
             cs = np.concatenate((np.zeros((7, 1)), np.cumsum(c, axis=1)), axis=1)
             win = cs[:, n:] - cs[:, :-n]
@@ -433,10 +455,12 @@ def bits_cost(k):
 
 def report(path):
     d = Data(path)
-    print(f"Peak limit's distortion: {CLIP_NAME}.\n")
+    print(f"Peak limit's distortion: {CLIP_NAME}. Drive of a shaped format: {DRIVE_RULE}.\n")
     train = [i for i, x in enumerate(PATHS) if x[3]]
     test = [i for i, x in enumerate(PATHS) if not x[3]]
     wt, ws, wa = d.weights(train), d.weights(test), d.weights(range(len(PATHS)))
+    slopes = [i for i, x in enumerate(PATHS) if ("lope" in x[0] or "sloping" in x[0].lower()) and x[2] is ONE and "receiver" not in x[0]]
+    wl = d.weights(slopes)
     down = [i for i in range(len(BASE))]                       # shapes that only step down from the rule's constellation
     sets = {}
     for label, pool in (("steps down only", down), ("any candidate", None)):
@@ -452,12 +476,13 @@ def report(path):
 
     const2, const4 = CONST[:2], CONST[:4]
     print("\n## Mean gain over the design's scheme, percent: the mean over (path, noise, class) cells, each cell the mean over its levels\n")
-    print("| Scheme | Chosen on | Scored on choosing paths | Scored on held-out paths |")
-    print("|---|---|---|---|")
+    print("Sloping paths: " + "; ".join(PATHS[i][0] for i in slopes) + ".\n")
+    print("| Scheme | Chosen on | Scored on choosing paths | Scored on held-out paths | Scored on the sloping paths |")
+    print("|---|---|---|---|---|")
     for (label, k), (a, b, c) in sets.items():
-        print(f"| {k} shapes, {label} | choosing paths | {d.score(a, wt):+.1f} | {d.score(a, ws):+.1f} |")
-        print(f"| {k} shapes, {label} | held-out paths (the other way round) | {d.score(b, wt):+.1f} | {d.score(b, ws):+.1f} |")
-        print(f"| {k} shapes, {label} | every path (fitted to its own test) | {d.score(c, wt):+.1f} | {d.score(c, ws):+.1f} |")
+        print(f"| {k} shapes, {label} | choosing paths | {d.score(a, wt):+.1f} | {d.score(a, ws):+.1f} | {d.score(a, wl):+.1f} |")
+        print(f"| {k} shapes, {label} | held-out paths (the other way round) | {d.score(b, wt):+.1f} | {d.score(b, ws):+.1f} | {d.score(b, wl):+.1f} |")
+        print(f"| {k} shapes, {label} | every path (fitted to its own test) | {d.score(c, wt):+.1f} | {d.score(c, ws):+.1f} | {d.score(c, wl):+.1f} |")
     fixed = [
         (f"all {len(BASE)} step-down candidates at once", d.family_rates(down)),
         (f"all {len(CANDS)} candidates at once", d.family_rates(range(len(CANDS)))),
@@ -469,13 +494,17 @@ def report(path):
         ("63 rate steps and the rule's or one size bigger (2 bits)", d.fine[:, 1, :2].max(axis=1)),
         ("63 rate steps and the rule's to three sizes bigger (3 bits)", d.fine[:, 1, :4].max(axis=1)),
         ("125 rate steps and the rule's or one size bigger (3 bits)", d.fine[:, 2, :2].max(axis=1)),
+        ("125 rate steps and the rule's to three sizes bigger (4 bits)", d.fine[:, 2, :4].max(axis=1)),
+        ("249 rate steps and the rule's to three sizes bigger (5 bits)", d.fine[:, 3, :4].max(axis=1)),
         ("uniform, no rate steps, constellation by the rule", d.bounds[:, 0]),
         ("uniform, no rate steps, best single constellation", d.bounds[:, 1]),
         ("ideal loading by tone, no rate steps, design's bands", d.bounds[:, 2]),
         ("ideal loading by tone, no rate steps, any band", d.exact[:, 1]),
     ]
     for name, col in fixed:
-        print(f"| {name} | nothing chosen | {d.col_score(col, wt):+.1f} | {d.col_score(col, ws):+.1f} |")
+        print(f"| {name} | nothing chosen | {d.col_score(col, wt):+.1f} | {d.col_score(col, ws):+.1f} | {d.col_score(col, wl):+.1f} |")
+    bound = d.col_score(d.bounds[:, 2], wl)
+    print(f"\nOn the sloping paths, as a share of the loading bound's gain ({bound:+.1f}): " + "; ".join(f"{name}: {d.col_score(col, wl) / bound * 100:.0f}%" for name, col in fixed[2:-2]) + ".")
 
     f4d, f8d = sets[("steps down only", 4)][0], sets[("steps down only", 8)][0]
     f2a, f4a, f8a = (sets[("any candidate", k)][0] for k in (2, 4, 8))
@@ -576,8 +605,8 @@ def loss_model():
     and `extra` more burst times (the report, the turn, and the slower bursts the cap and the raised margin cause). Goodput = rate * (1 - p) / (1 + p * extra)."""
     from statistics import NormalDist
     nd = NormalDist()
-    print("| Rate lost per dB of margin | Spread, dB | Extra cost of a loss, bursts | Best loss rate | Margin over the 50% point, dB | Goodput against a 2% loss rate | Against 3 dB over the 50% point |")
-    print("|---|---|---|---|---|---|---|")
+    print("| Rate lost per dB of margin | Spread, dB | Extra cost of a loss, bursts | Best loss rate | Margin over the 50% point, dB | Goodput against a 2% loss rate | Against 3 dB over the 50% point | A 6.5% loss rate against 2% |")
+    print("|---|---|---|---|---|---|---|---|")
     for g in (0.04, 0.09, 0.15, 0.23):
         for sigma in (0.3, 0.7, 1.5):
             for extra in (0.5, 2.0):
@@ -585,7 +614,8 @@ def loss_model():
                 ms = np.arange(-2.0, 8.0, 0.005)
                 best = float(ms[int(np.argmax([good(m) for m in ms]))])
                 m2 = -nd.inv_cdf(0.02) * sigma
-                print(f"| {g * 100:.0f}% | {sigma} | {extra} | {nd.cdf(-best / sigma) * 100:.1f}% | {best:.2f} | {(good(best) / good(m2) - 1) * 100:+.1f}% | {(good(best) / good(3.0) - 1) * 100:+.1f}% |")
+                m65 = -nd.inv_cdf(0.065) * sigma
+                print(f"| {g * 100:.0f}% | {sigma} | {extra} | {nd.cdf(-best / sigma) * 100:.1f}% | {best:.2f} | {(good(best) / good(m2) - 1) * 100:+.1f}% | {(good(best) / good(3.0) - 1) * 100:+.1f}% | {(good(m65) / good(m2) - 1) * 100:+.1f}% |")
 
 
 def sim_check():
@@ -601,6 +631,92 @@ def sim_check():
             cells.append(f"{t[0]:.2f} ({t[1] / 1000:g} kHz, step {t[2]})")
         print(f"| {lv} | " + " | ".join(cells) + " |")
     p.SCALE = keep
+
+
+def drive_report():
+    """The design's scheme with the five-drive ladder against the three-drive one: gain, percent, weak / medium / strong. Run with SHAPES_DRIVEMAP=five."""
+    import multiprocessing as mp
+    global DRIVE_MAP, DRIVES
+    print(f"Peak limit's distortion: {CLIP_NAME}.\n")
+    print("| Noise | Path | Five drives over three |\n|---|---|---|")
+    allg = []
+    with mp.Pool(int(os.environ.get("SHAPES_PROCS", "4"))) as pool:
+        for nk in NOISES:
+            cls = level_class(nk)
+            for pi, (name, *_ ) in enumerate(PATHS):
+                levels = [s for s in SWEEP if cls[s] is not None]
+                r = np.array(pool.map(_drive_job, [(pi, nk, s) for s in levels]))
+                out = []
+                for k in KLASSES:
+                    rows = [i for i, s in enumerate(levels) if cls[s] == k and r[i, 0] > 0]
+                    if rows:
+                        g = float(np.mean(r[rows, 1] / r[rows, 0] - 1) * 100)
+                        out.append(f"{g:+.1f}")
+                        allg.append(g)
+                print(f"| {'FM' if nk == 'fm' else 'Flat'} | {name} | {' / '.join(out)} |")
+    print(f"\nMean over cells: {np.mean(allg):+.1f}")
+
+
+def _drive_job(args):
+    global DRIVE_MAP, DRIVES
+    pi, nk, s = args
+    q = p.quality(s, PATHS[pi][1], PATHS[pi][2], p.noise_shape(nk), 60.0)
+    out = []
+    for name, drives in (("three", (6.0, 3.0, 0.0)), ("five", (6.0, 4.5, 3.0, 1.5, 0.0))):
+        DRIVE_MAP, DRIVES = name, drives
+        out.append(shaped_rates(q, steps=uniform_only)[0])
+    return out
+
+
+# dB more that the real decoder needed with one, two and three sizes bigger at the same rate, beyond what the table says (thresholds.py, "the extra the decoder
+# needs"): the mean on the flat path (0.4, 0.7) and through the Winchester curve (0.9, 2.3). Three sizes bigger was not measured: the next step of the same size is assumed.
+SIZE_PENALTIES = {"flat": (0.0, 0.4, 0.7, 1.0), "slope": (0.0, 0.9, 2.3, 3.7)}
+SIZE_PENALTY = SIZE_PENALTIES[os.environ.get("SHAPES_SIZE_PENALTY", "slope")]
+
+
+def _size_job(args):
+    pi, nk, s = args
+    q = p.quality(s, PATHS[pi][1], PATHS[pi][2], p.noise_shape(nk), 60.0)
+    out = []
+    for up, pen in enumerate(SIZE_PENALTY):
+        row = lambda lo, hi, up=up: np.full((1, hi - lo + 1), -up, dtype=int)
+        out.append(shaped_rates(q, steps=row)[0])
+        out.append(shaped_rates(q * 10 ** (-pen / 10), steps=row)[0])
+    return out
+
+
+def size_report():
+    """A constellation size field (the rule's, or one to three sizes bigger, one constellation throughout) by the table, and with the bigger sizes charged what the
+    real decoder was measured to need over the rule's choice. Gain over the design's scheme, percent, weak / medium / strong, and the means."""
+    import multiprocessing as mp
+    print(f"Peak limit's distortion: {CLIP_NAME}. Penalty for one, two and three sizes bigger: {SIZE_PENALTY[1:]} dB.\n")
+    print("| Noise | Path | Rule's or one size bigger, by the table | With the measured penalty | Rule's to three sizes bigger, by the table | With the measured penalty |")
+    print("|---|---|---|---|---|---|")
+    cells = {k: [] for k in range(4)}
+    with mp.Pool(int(os.environ.get("SHAPES_PROCS", "4"))) as pool:
+        for nk in NOISES:
+            cls = level_class(nk)
+            for pi, (name, _, rx, tr) in enumerate(PATHS):
+                levels = [s for s in SWEEP if cls[s] is not None]
+                r = np.array(pool.map(_size_job, [(pi, nk, s) for s in levels]))
+                base = r[:, 0]
+                cols = [r[:, [0, 2]].max(axis=1), np.maximum(base, r[:, 3]), r[:, [0, 2, 4, 6]].max(axis=1), np.maximum(base, r[:, [3, 5, 7]].max(axis=1))]
+                slopes = ("lope" in name or "sloping" in name.lower()) and rx is ONE and "receiver" not in name
+                out = []
+                for ci, col in enumerate(cols):
+                    o = []
+                    for k in KLASSES:
+                        rows = [i for i, s in enumerate(levels) if cls[s] == k and base[i] > 0]
+                        if rows:
+                            g = float(np.mean(col[rows] / base[rows] - 1) * 100)
+                            o.append(f"{g:+.0f}")
+                            cells[ci].append((tr, slopes, g))
+                    out.append(" / ".join(o))
+                print(f"| {'FM' if nk == 'fm' else 'Flat'} | {name} | " + " | ".join(out) + " |")
+    m = lambda v, f: np.mean([g for tr, sl, g in v if f(tr, sl)])
+    print("\nMeans over cells, choosing / held-out / sloping paths: " + "; ".join(
+        f"{n}: {m(cells[i], lambda tr, sl: tr):+.1f} / {m(cells[i], lambda tr, sl: not tr):+.1f} / {m(cells[i], lambda tr, sl: sl):+.1f}"
+        for i, n in enumerate(("one size, table", "one size, with penalty", "three sizes, table", "three sizes, with penalty"))))
 
 
 RULES = (0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5)
@@ -660,31 +776,68 @@ def check():
         st = steps_for(lo, hi)[si]
         for eta in p.RUNG_ETA:
             m = p.constellation(eta)
-            lift = N / n * 10 ** (p.drive(eta) / 10) * scale_for(3.0)
-            got = bits = 0.0
-            for i in range(n):
-                b = int(LADDER[max(1, POS[m] - st[i])])
-                got += float(p.carried(b, np.array([lift * q[lo + i]]))[0])
-                bits += b
+            bl = [int(LADDER[max(1, POS[m] - st[i])]) for i in range(n)]
+            bits = float(sum(bl))
+            eff = eta / m * bits / n
+            d = 6.0 if eff <= 2.5 else 3.0 if eff <= 5.0 else 0.0
+            if DRIVE_RULE == "capped":
+                d = min(d, p.drive(eta))
+            lift = N / n * 10 ** (d / 10) * scale_for(3.0)
+            got = sum(float(p.carried(b, clipped(np.array([lift * q[lo + i]]), d))[0]) for i, b in enumerate(bl))
             if got >= eta / m * bits:
                 slow = max(slow, eta / m * bits / TSYM / 1000)
     print(f"shape '{CANDS[si][0]}' on a 6 dB an octave slope at 25 dB: fast {fast:.4f}, direct sum {slow:.4f} kbit/s")
 
 
 def tait():
-    """#113: the two-Tait bench read about 32 dB at 1.5 kHz falling to about 20 dB at 7.5 kHz at full drive. Taken as level to 1.5 kHz and straight in log frequency above."""
+    """#113: the two-Tait bench read about 32 dB at 1.5 kHz falling to about 20 dB at 7.5 kHz at full drive. Taken as level to 1.5 kHz and straight in log frequency above.
+    The margins: 3 dB as the recommender starts, 0, and 7 (3 dB and about 4 dB for what a real receiver falls short of the table)."""
     db = np.interp(np.log10(HZ), np.log10([1500.0, 7500.0]), [32.0, 20.0])
     q = 10 ** (db / 10)
-    for margin in (3.0, 0.0):
+    keep = p.SCALE
+    for margin in (3.0, 0.0, 7.0):
+        p.SCALE = scale_for(margin)
+        t = p.today(q, rules=False)[0]
         u = shaped_rates(q, steps=uniform_only, margin_db=margin)[0]
         s = shaped_rates(q, margin_db=margin)
         b = bounds(q, margin_db=margin)
-        print(f"margin {margin:g} dB: design's scheme {u:.1f} kbit/s; best single candidate shape {s.max():.1f} ({CANDS[int(s.argmax())][0]}); uniform with no rate steps {b[1]:.1f}; ideal loading by tone {b[2]:.1f}")
+        print(f"margin {margin:g} dB: today's formats {t:.1f} kbit/s; design's scheme {u:.1f}; best single candidate shape {s.max():.1f} ({CANDS[int(s.argmax())][0]}); uniform with no rate steps {b[1]:.1f}; ideal loading by tone {b[2]:.1f}")
+    p.SCALE = keep
+
+
+def step_level(q, n, eta, margin_db=3.0):
+    """The level change (dB) at which a rate step on the first n tones first holds."""
+    lo_db, hi_db = -60.0, 90.0
+    m = POS[p.constellation(eta)]
+    d = p.drive(eta)
+    while hi_db - lo_db > 0.005:
+        mid = (lo_db + hi_db) / 2
+        if carried_all(clipped(N / n * 10 ** (d / 10) * q[:n] * 10 ** (mid / 10) * scale_for(margin_db), d))[m].sum() >= eta * n:
+            hi_db = mid
+        else:
+            lo_db = mid
+    return hi_db
+
+
+def ladder_report():
+    """Which rate steps a faster step in the same band beats (holds at a lower level), and the gaps in level at the changes of constellation and of drive, by band and noise shape."""
+    print(f"Peak limit's distortion: {CLIP_NAME}.\n")
+    print("| Noise | Top, Hz | Steps beaten by a faster one | Gap in level, dB: step 5 to 6 | 16 to 17 | 20 to 21 (drive 6 to 3 dB) | 25 to 26 (drive 3 to 0 dB) | Median gap of the other steps |")
+    print("|---|---|---|---|---|---|---|---|")
+    for nk, name in (("fm", "FM-shaped"), ("flat", "even")):
+        q = p.quality(0.0, ONE, ONE, p.noise_shape(nk), None)
+        for top in (8000, 5000, 4000, 3000, 2000, 1500, 1000):
+            n = p.top_index(top) + 1
+            th = [step_level(q, n, e) for e in p.RUNG_ETA]
+            beaten = [r for r in range(32) if any(th[k] <= th[r] for k in range(r + 1, 32))]
+            gaps = [th[r + 1] - th[r] for r in range(31)]
+            rest = sorted(g for r, g in enumerate(gaps) if r not in (5, 16, 20, 25))
+            print(f"| {name} | {top} | {', '.join(map(str, beaten)) or 'none'} | {gaps[5]:+.1f} | {gaps[16]:+.1f} | {gaps[20]:+.1f} | {gaps[25]:+.1f} | {rest[len(rest) // 2]:+.1f} |")
 
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    cache = os.path.join(here, "shapes-cache.npz" if CLIP is None else f"shapes-cache-{CLIP_NAME}.npz")
+    cache = os.path.join(here, "shapes-cache" + ("" if CLIP is None else "-" + CLIP_NAME) + ("" if DRIVE_RULE == "follows" else "-" + DRIVE_RULE) + ".npz")
     mode = sys.argv[1] if len(sys.argv) > 1 else "report"
     if mode == "compute":
         compute(cache)
@@ -700,5 +853,11 @@ if __name__ == "__main__":
         loss_model()
     elif mode == "rule":
         rule_report()
+    elif mode == "sizes":
+        size_report()
+    elif mode == "drives":
+        drive_report()
+    elif mode == "ladder":
+        ladder_report()
     elif mode == "tait":
         tait()

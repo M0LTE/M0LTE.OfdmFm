@@ -86,6 +86,8 @@ internal sealed partial class PayloadPass
     private readonly double[] _jumpCos = new double[Carriers];
     private readonly double[] _jumpSin = new double[Carriers];
     private double _jumpStep;
+    private int _clockFirst;
+    private int _clockEnd;
     private bool _clockResampled;
     private double _clockAnchor;
     private double _clockDelay;
@@ -113,7 +115,11 @@ internal sealed partial class PayloadPass
             _p00 = FirstDelayVariance;
             _p01 = 0;
             _p11 = FirstRateVariance;
-            _jumpStep = 2 * Math.PI / 16 / TwoPiF[_followUsed - 1];
+
+            // The payload's own tones, from its loading: nothing is sent on the rest, and the noise estimate there says nothing about these.
+            _clockFirst = _loading.AsSpan().IndexOfAnyExcept((byte)0);
+            _clockEnd = _loading.AsSpan().LastIndexOfAnyExcept((byte)0) + 1;
+            _jumpStep = 2 * Math.PI / 16 / TwoPiF[_clockEnd - 1];
             for (int c = 0; c < Carriers; c++)
             {
                 (_jumpSin[c], _jumpCos[c]) = Math.SinCos(TwoPiF[c] * _jumpStep);
@@ -341,7 +347,7 @@ internal sealed partial class PayloadPass
     private double ClockLikelihood()
     {
         double sum = 0;
-        for (int c = 0; c < _followUsed; c++)
+        for (int c = _clockFirst; c < _clockEnd; c++)
         {
             double weight = _followScale / _sigma2[c];
             sum += LogCosh(weight * ((_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c])));
@@ -411,7 +417,6 @@ internal sealed partial class PayloadPass
     // Each carrier's point is the mean of what it could have been given where it fell; for a symbol of the opening, the known point.
     private void Slope(int row, bool isKnown, out double slope, out double curvature, out double scatter)
     {
-        int used = _followUsed;
         double scale = _followScale;
         bool quadrature = _followQuadrature;
         double su = 0;
@@ -419,7 +424,7 @@ internal sealed partial class PayloadPass
         double sb = 0;
         double suh = 0;
         double shh = 0;
-        for (int c = 0; c < used; c++)
+        for (int c = _clockFirst; c < _clockEnd; c++)
         {
             double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
             double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);

@@ -146,6 +146,9 @@ internal sealed class OfdmSubject : Subject
 
     private const int StationOverheadBytes = 4 + 9 + 2;
 
+    // EXPERIMENT (M0LTE.OfdmFm#153): SENS_LEAST sets the burst finder's lowest threshold in place of its standing 0.1, to see whether finding the burst is what limits a format here. Unset: the standing figure.
+    private static readonly double Least = double.TryParse(Environment.GetEnvironmentVariable("SENS_LEAST"), NumberStyles.Float, CultureInfo.InvariantCulture, out double least) ? least : BurstFinder.DefaultLeast;
+
     public required int Format { get; init; }
 
     public Subject Ready()
@@ -176,7 +179,7 @@ internal sealed class OfdmSubject : Subject
         float[] heard = Channel(audio, cnrDb, seed, frame);
 
         int stage = 0;
-        foreach (BurstCandidate found in BurstFinder.Find(heard, StandardFormats.Describe(Format).Opening))
+        foreach (BurstCandidate found in BurstFinder.Find(heard, StandardFormats.Describe(Format).Opening, out _, least: Least))
         {
             if (!headerReader.TryRead(heard, found.Index, StandardFormats.Describe(Format).Opening, out BurstHeader read)
                 || read.Format != Format || read.PayloadSymbols != header.PayloadSymbols)

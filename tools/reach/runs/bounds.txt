@@ -1,0 +1,11 @@
+BOUND flat-lp8 | detection 50% -31.5 90% -29.4 | header 50% -22.5 90% -21.2
+BOUND flat-wide | detection 50% -31.0 90% -28.9 | header 50% -22.1 90% -20.8
+BOUND txhp300-lp8 | detection 50% -30.3 90% -28.2 | header 50% -21.5 90% -20.1
+BOUND rxhp300-lp8 | detection 50% -31.0 90% -28.9 | header 50% -22.1 90% -20.8
+BOUND txhp400-lp8 | detection 50% -29.2 90% -27.1 | header 50% -20.4 90% -19.1
+BOUND rxhp400-lp8 | detection 50% -30.2 90% -28.1 | header 50% -21.4 90% -20.1
+BOUND txhp300circ-lp8 | detection 50% -30.3 90% -28.2 | header 50% -21.5 90% -20.1
+BOUND txhp300mag-lp8 | detection 50% -30.3 90% -28.2 | header 50% -21.5 90% -20.1
+BOUND txhp400circ-lp8 | detection 50% -29.2 90% -27.1 | header 50% -20.4 90% -19.1
+BOUND txhp400mag-lp8 | detection 50% -29.2 90% -27.1 | header 50% -20.4 90% -19.1
+BOUND txhp300-wide | detection 50% -29.9 90% -27.8 | header 50% -21.1 90% -19.8

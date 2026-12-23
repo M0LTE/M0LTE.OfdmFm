@@ -2530,8 +2530,8 @@ public sealed partial class Station
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
             NoteQueryForLead(h.Sender, r.Start, r.End);
 
-            // It asks because it heard no answer, and a query that opens a step narrower than it was told to use is one it has narrowed after three went unanswered. If this station asked it for
-            // an opening that has not been arriving, the answer recommends a narrower one.
+            // It asks because it heard no answer, and a query that opens a step narrower than it was told to use is its last before giving up. If this station asked it for an opening that has
+            // not been arriving, the answer recommends a narrower one.
             NoteAnswersNotHeard(h.Sender, now, r.Opening);
             OweQueryAnswer(h.Sender, r.End);
         }

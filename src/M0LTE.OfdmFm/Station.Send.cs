@@ -1668,10 +1668,10 @@ public sealed partial class Station
             else if (!QueriesSuspended)
             {
                 // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
-                if (attempt >= LeadMissesToGrow)
+                if (attempt >= QueryAttemptsMax - 1)
                 {
-                    // The third query in a row went unanswered. Three lost answers are what lengthens a slow-keying neighbour's lead-in, so that has had its chance: if this station asked the
-                    // neighbour for an opening that has not been arriving, the next query recommends a narrower one.
+                    // Every query but the last has gone unanswered. A slow-keying neighbour's lead-in, which grows on lost answers, has had its chance: if this station asked the neighbour for an
+                    // opening that has not been arriving, the last query recommends a narrower one.
                     NoteAnswersNotHeard(dest, ClockSeconds(due), null);
                 }
 

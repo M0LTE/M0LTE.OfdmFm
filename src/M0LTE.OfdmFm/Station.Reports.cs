@@ -696,7 +696,7 @@ public sealed partial class Station
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
 
-        // After three unanswered queries the next opens a step narrower, and those after it at the first-contact format: the neighbour may not be finding the opening the data uses (M0LTE.OfdmFm#152).
+        // The last query before giving up opens a step narrower: the neighbour may not be finding the opening the data uses (M0LTE.OfdmFm#152).
         int sendFormat = slot.Kind == OwedKind.Query ? _link.QueryFormat(choice.Format, slot.Attempt) : choice.Format;
         FormatSpec spec = StandardFormats.Describe(sendFormat);
         _renderer ??= NewRenderer();

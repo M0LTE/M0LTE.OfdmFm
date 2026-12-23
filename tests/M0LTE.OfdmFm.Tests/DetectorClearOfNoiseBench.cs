@@ -197,4 +197,77 @@ public class DetectorClearOfNoiseBench
             }
         }
     }
+
+    /// <summary>
+    /// The time a station takes to put its own datagram on the air while it hears one weak distant station. The distant station cannot hear it, and sends a first-contact burst to everyone about every 6.5 s
+    /// (one third of the time on the air); the station is given a datagram for everyone at moments that have nothing to do with those bursts, and the time from then to its transmission is the figure. Whether the two
+    /// overlapped is counted too: at levels where the burst cannot be read it costs neither station anything, but a third station nearer the sender may lose by it. The carrier sense is on, as in service, or off with
+    /// <c>SM_CLEAR_SENSE=0</c>. Level -90 is a distant station that is not there. Set <c>SM_CLEAR_BENCH=1</c>.
+    /// </summary>
+    [Fact]
+    public void Time_to_transmit()
+    {
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CLEAR_BENCH") != "1", "set SM_CLEAR_BENCH=1");
+        double[] levels = (Environment.GetEnvironmentVariable("SM_CLEAR_LIST") ?? "-90,-24,-23,-22,-21,-20,-19,-18,-16,-12").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        double[] factors = (Environment.GetEnvironmentVariable("SM_CLEAR_FACTORS") ?? "2,2.5,3,1000").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        bool sense = Environment.GetEnvironmentVariable("SM_CLEAR_SENSE") != "0";
+        int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_CLEAR_THREADS"), out int t) ? t : 20;
+        const int seconds = 400;
+        var jobs = (from level in levels from factor in factors from seed in Enumerable.Range(1, 8) select (level, factor, seed)).ToList();
+        var results = new ConcurrentDictionary<(double, double), ConcurrentBag<(double[] Waits, int Overlaps, int Never)>>();
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
+        {
+            using var rig = new SimRig(2, block: 480, seed: job.seed, connect: false, locates: (_, _) => false);
+            SimNode near = rig.Nodes[0];
+            SimNode far = rig.Nodes[1];
+            near.ReceiveLowPassHz = 8000;
+            rig.Channel.Connect(far, near, 1.0, NoiseFor(job.level));
+            rig.Channel.Link(near, far).Gain = 0;
+            near.Station.ClearOfNoiseFactor = job.factor;
+            near.Station.CarrierSenseEnabled = sense;
+            var when = new Random((job.seed * 7919) + 13);
+            var asked = new List<(long At, int Request)>();
+            double nextNear = 12;
+            double nextFar = 10;
+            int tag = 0;
+            while (Math.Min(nextNear, nextFar) < seconds)
+            {
+                if (nextFar <= nextNear)
+                {
+                    rig.RunTo(nextFar);
+                    rig.Send(2, LinkAddress.Everyone, ++tag, 20);
+                    nextFar += 5.5 + (2 * when.NextDouble());
+                }
+                else
+                {
+                    rig.RunTo(nextNear);
+
+                    // One request a datagram: the last one must have gone.
+                    if (near.Requests.Count == asked.Count)
+                    {
+                        asked.Add((rig.Channel.Clock, near.Requests.Count));
+                        rig.Send(1, LinkAddress.Everyone, ++tag, 20);
+                    }
+
+                    nextNear += 9 + (4 * when.NextDouble());
+                }
+            }
+
+            rig.RunTo(seconds + 20);
+            double[] waits = [.. asked.Where(a => a.Request < near.Requests.Count).Select(a => (near.Requests[a.Request].Clock - a.At) / 48000.0)];
+            int overlaps = near.Transmissions.Count(x => far.Transmissions.Any(y => y.Start < x.Start + x.Length && x.Start < y.Start + y.Length));
+            results.GetOrAdd((job.level, job.factor), _ => []).Add((waits, overlaps, asked.Count - waits.Length));
+        });
+
+        Hostile.Say($"SEND carrier sense {(sense ? "on" : "off")} | level | factor | datagrams | mean time to transmit, s | median | 95% | longest | overlapped the distant burst % | never sent");
+        foreach (double level in levels)
+        {
+            foreach (double factor in factors)
+            {
+                var r = results[(level, factor)];
+                double[] all = [.. r.SelectMany(x => x.Waits).Order()];
+                Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"SEND {(sense ? "on" : "off")} | {level} | {factor} | {all.Length} | {all.Average():F2} | {all[all.Length / 2]:F2} | {all[(int)(0.95 * all.Length)]:F2} | {all[^1]:F2} | {100.0 * r.Sum(x => x.Overlaps) / all.Length:F0} | {r.Sum(x => x.Never)}"));
+            }
+        }
+    }
 }

@@ -553,7 +553,7 @@ public sealed partial class Station
     /// value of at least 0.36, which for the first-contact opening is a burst about 3 dB weaker than one whose header reads half the time. Measured with one listening station and one distant station sending
     /// first-contact bursts 31% of the time, seeds 1 to 8, at factors of 2, 2.5 and 3 and with no hold at all (<c>DetectorClearOfNoiseBench</c>):</para>
     /// <para>At 2, bursts from 1 to 3 dB too weak to read hold the channel (FM-shaped noise: 9, 37 and 55% of them at 3, 2 and 1 dB under the half-read level; white noise: 19, 66 and 93%), and the channel then
-    /// reads busy up to 24% of the time where it would read 3 to 12%. It never reads busy for longer than the bursts are on the air (0.0 to 0.1% of the time with nothing on the air), and the mean wait for the
+    /// reads busy up to 24% of the time where it would read 3 to 12%. The hold ends within a fifth of a second of the burst (0.0 to 0.1% of the time is busy beyond that), and the mean wait for the
     /// channel at a random moment rises by at most 0.12 s. At 2.5 the hold covers only the last decibel before the header reads; at 3 almost nothing is held that is not read.</para>
     /// <para>On twenty kinds of audio that are not bursts (hiss giving way to carriers, tone bursts in and out of band, sub-audible tones, hum, AFSK, 9600 baud, speech, Morse, digital silence; <c>DetectorNoiseShapeTests</c>)
     /// no candidate reached twice the threshold in eight minutes of each. So 2 costs nothing in false holds, and what it adds is deference to real bursts a little too weak to read, whose own listener may be

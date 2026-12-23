@@ -61,9 +61,8 @@ public partial class StreamingBurstDetectorTests
     [Fact]
     public void No_Value_Exceeds_One_Whatever_The_Audio()
     {
-        // Where the offline form's highest value is not what a direct sum over the same window gives, the line printed says so. On 2026-12-23 that happens only in windows of
-        // digital silence after full-scale audio (direct value 0, offline up to 0.42): there the window's energy is the floor of 1e-12 and what is left of the offline form's
-        // transform rounding is divided by it. None of it comes near 1 on this audio.
+        // The offline form's highest value must also be what a direct sum over the same window gives. Before a window of silence was made to read 0 it was not: in digital silence after full-scale audio the
+        // direct value is 0 and the offline form gave up to 0.42, the transform's rounding divided by almost nothing.
         int checks = 0;
         foreach ((string name, float[] audio) in AwkwardAudio())
         {
@@ -74,7 +73,6 @@ public partial class StreamingBurstDetectorTests
 
             // The offline form: every local maximum of the value, by asking for the peaks over nothing.
             var offline = new double[3];
-            string note = string.Empty;
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
                 List<BurstCandidate> all = BurstFinder.Find(audio, o, out _, fixedThreshold: 0.0);
@@ -87,14 +85,11 @@ public partial class StreamingBurstDetectorTests
                 offline[(int)o] = top.Peak;
                 top.Peak.Should().BeLessThanOrEqualTo(1 + OverOne, $"{name} {o}");
                 double direct = DirectOnce(audio, o, top.Index, out double energy);
-                if (Math.Abs(direct - top.Peak) > 1e-6)
-                {
-                    note += $"; {o} offline top at {top.Index} is {direct:F6} by a direct sum (window energy {energy:E1})";
-                }
+                top.Peak.Should().BeApproximately(direct, 1e-6, $"{name} {o}: the highest value, at {top.Index}, is of audio and not of rounding (window energy {energy:E1})");
             }
 
             checks++;
-            Hostile.Say($"largest value, {name}: streaming {d.LargestValue:F6}; offline (Full, 3 kHz, 1.5 kHz) {offline[0]:F6}, {offline[1]:F6}, {offline[2]:F6}; candidates at the running threshold {got.Count}{note}");
+            Hostile.Say($"largest value, {name}: streaming {d.LargestValue:F6}; offline (Full, 3 kHz, 1.5 kHz) {offline[0]:F6}, {offline[1]:F6}, {offline[2]:F6}; candidates at the running threshold {got.Count}");
         }
 
         checks.Should().Be(7 + 8);
@@ -103,11 +98,10 @@ public partial class StreamingBurstDetectorTests
     [Fact]
     public void A_Tiny_Burst_In_Digital_Silence_Just_After_Full_Scale_Audio_Still_Reads_At_Most_One()
     {
-        // The one case found where a value passes 1. 0.2 s of full-scale square wave, digital silence, then a clean report at -130 dB of full scale, 1500 samples (31 ms) or
+        // The one case found where a value could pass 1, before the running sum was kept in two parts and silence made to read 0. 0.2 s of full-scale square wave, digital silence, then a clean report at -130 dB of full scale, 1500 samples (31 ms) or
         // 30000 samples (0.6 s) after the square wave ends. The report's window of band-passed audio holds an energy of about 1e-11 to 7e-11, and a direct sum gives 0.998 to
-        // 0.999. The running sums of squares (the frame's in the streaming form, the whole capture's in the offline form) have by then reached about 1e4, where one more
-        // sample's square of 1e-14 is under half a unit in the last place and is lost; the energy under the window comes out as the floor of 1e-12 and the value as several.
-        // The streaming form is right again once the loud audio has left the frame (the 0.6 s case); the offline form is not.
+        // 0.999. A plain running sum of squares (the frame's in the streaming form, the whole capture's in the offline form) has by then reached about 1e4, where one more
+        // sample's square of 1e-14 is under half a unit in the last place and is lost: the energy under the window came out as the floor of 1e-12 and the value as several.
         // No receiver's audio is like this (any noise floor over about -120 dB of full scale prevents it), but digital silence after a squelch is not impossible.
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
         {

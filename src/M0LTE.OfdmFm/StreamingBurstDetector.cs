@@ -16,7 +16,7 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// reference and the band-pass's length less one (overlap-save), so each frame yields <see cref="Hop"/> new correlation values per opening. Each frame
 /// is transformed once and the spectrum is shared; each opening has its own precomputed reference spectrum. Two openings'
 /// products are packed into one complex inverse transform (the first in the real part, the second in the imaginary part: both
-/// results are real), the third has one to itself. The value is
+/// results are real), and the third shares its transform with its own band-passed audio. The value is
 /// the one <c>BurstFinder.Find</c> computes: the absolute correlation divided by the square root of the energy under
 /// the reference window times the reference's energy. The energy is a running sum of squares started afresh in every frame, so
 /// its rounding cannot drift over hours of audio.</para>
@@ -24,7 +24,7 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// the value cannot exceed 1 whatever lies outside the opening's band (<see cref="LargestValue"/> is kept so that tests can hold it to that). The filtering is done in the frame's
 /// transform: the spectrum times the filter's gains, transformed back for the energy, and times the reference's spectrum for the correlation. Within a frame that is the linear filter
 /// exactly from <see cref="OpeningBandFilter.HalfLength"/> samples in to as many from the end, and only windows wholly inside that stretch are read, so no value depends on where the
-/// frames fall or on the sizes of the blocks pushed. The filter's delay is taken out, so an index is a sample of the audio as pushed. A frame costs one forward and four inverse transforms.
+/// frames fall or on the sizes of the blocks pushed. The filter's delay is taken out, so an index is a sample of the audio as pushed. A frame costs one forward and three inverse transforms.
 /// The stream is taken to begin after silence and, when it is finished, to end in it.</para>
 /// <para><b>Peaks.</b> Find's rule is a strict local maximum (a flat top counts once, at its middle), at or over the threshold,
 /// then a greedy suppression from the highest peak down in which any peak closer than a symbol to a kept one is removed
@@ -332,17 +332,18 @@ internal sealed class StreamingBurstDetector
 
         if (c3.Next <= c3.LastStart)
         {
-            double[] rr = c3.RefRe, ri = c3.RefIm;
+            // The correlation in the real part and the opening's band-passed audio in the imaginary part.
+            double[] rr = c3.RefRe, ri = c3.RefIm, gain = c3.Gain;
             for (int k = 0; k < TransformSize; k++)
             {
                 double cr = sre[k];
                 double ci = sim[k];
-                wre[k] = (cr * rr[k]) + (ci * ri[k]);
-                wim[k] = (ci * rr[k]) - (cr * ri[k]);
+                wre[k] = (cr * rr[k]) + (ci * ri[k]) - (ci * gain[k]);
+                wim[k] = (ci * rr[k]) - (cr * ri[k]) + (cr * gain[k]);
             }
 
             _fft.InverseUnscaled(wre, wim);
-            BandEnergy(c3, null);
+            c3.Accumulate(wim);
             c3.Consume(wre, _frameStart);
         }
 
@@ -352,34 +353,26 @@ internal sealed class StreamingBurstDetector
         }
     }
 
-    // The running energy of the frame as each opening's band-pass passes it: the frame's spectrum times the filter's gains, transformed back (two openings to a transform: both results
+    // The running energy of the frame as the first two openings' band-passes pass it: the frame's spectrum times each filter's gains, transformed back (two openings to a transform: both results
     // are real), squared and summed.
-    private void BandEnergy(Channel first, Channel? second)
+    private void BandEnergy(Channel first, Channel second)
     {
         double[] sre = _spectrumRe;
         double[] sim = _spectrumIm;
         double[] zre = _bandRe;
         double[] zim = _bandIm;
         double[] ga = first.Gain;
-        double[]? gb = second?.Gain;
+        double[] gb = second.Gain;
         for (int k = 0; k < TransformSize; k++)
         {
-            double pr = sre[k] * ga[k];
-            double pi = sim[k] * ga[k];
-            if (gb is not null)
-            {
-                // Z = A + iB
-                pr -= sim[k] * gb[k];
-                pi += sre[k] * gb[k];
-            }
-
-            zre[k] = pr;
-            zim[k] = pi;
+            // Z = A + iB
+            zre[k] = (sre[k] * ga[k]) - (sim[k] * gb[k]);
+            zim[k] = (sim[k] * ga[k]) + (sre[k] * gb[k]);
         }
 
         _fft.InverseUnscaled(zre, zim);
         first.Accumulate(zre);
-        second?.Accumulate(zim);
+        second.Accumulate(zim);
     }
 
     private void Enqueue(FormatOpening opening, long index, double peak)

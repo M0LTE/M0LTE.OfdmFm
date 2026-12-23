@@ -178,6 +178,64 @@ public class WireFormatLab
         }
     }
 
+    // ---- what a clean burst measures with either header ----
+
+    /// <summary>
+    /// The mean measured quality of a clean burst (the simulator's own link: FM-shaped noise of 0.004 rms) with version 0's header and with version 1's,
+    /// the same payload, over several headers. At 70 dB and more the figure is what is left over after the receiver rebuilds the burst, so it moves
+    /// with the header's own bits; this shows by how much, and whether version 1 reads differently from version 0 beyond that.
+    /// </summary>
+    [Theory]
+    [InlineData(416, 20)]
+    [InlineData(416, 44)]
+    [InlineData(12, 8)]
+    [InlineData(236, 12)]
+    public void Clean_Burst_Quality_With_Either_Header(int format, int symbols)
+    {
+        Gate();
+        FormatSpec spec = StandardFormats.Describe(format);
+        var renderer = new BurstRenderer { AllowVersion0 = true };
+        var receiver = new TrackedReceiver();
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        var sums = new double[2];
+        var squares = new double[2];
+        const int Headers = 24;
+        for (int k = 0; k < Headers; k++)
+        {
+            var rng = new Random(600 + k);
+            var payload = new byte[PayloadCodec.Capacity(format, symbols)];
+            rng.NextBytes(payload);
+            BurstHeader header = BurstHeader.Data(1 + rng.Next(63), 1 + rng.Next(63), format, symbols, rng.Next(16));
+            var line = new System.Text.StringBuilder();
+            for (int v = 0; v < 2; v++)
+            {
+                BurstHeader h = v == 0 ? header.Version0() : header;
+                var audio = new float[renderer.SamplesFor(format, symbols) + 2400];
+                renderer.RenderData(h, payload, audio);
+                new FmNoise(900 + k, 0.004).AddTo(audio);
+                int count = BurstHeaderCodec.WriteAny(h, bits);
+                PayloadReceiveResult r = receiver.Receive(audio, renderer.LeadSamples, h, bits.AsSpan(0, count), new byte[PayloadReceiver.PayloadRoom(h)]);
+                r.CheckPassed.Should().BeTrue();
+                double mean = 0;
+                for (int c = spec.FirstCarrier; c < spec.FirstCarrier + spec.Carriers; c++)
+                {
+                    mean += 10 * Math.Log10(receiver.Quality[c]);
+                }
+
+                mean /= spec.Carriers;
+                sums[v] += mean;
+                squares[v] += mean * mean;
+                line.Append(v == 0 ? $" v0={F(mean)}" : $" v1={F(mean)}");
+            }
+
+            Hostile.Say($"CLEANQ format={format} symbols={symbols} header={k}{line}");
+        }
+
+        double Mean(int v) => sums[v] / Headers;
+        double Spread(int v) => Math.Sqrt(Math.Max(0, (squares[v] / Headers) - (Mean(v) * Mean(v))));
+        Hostile.Say($"CLEANQSUM format={format} symbols={symbols} headers={Headers} v0_mean={F(Mean(0))} v0_sd={F(Spread(0))} v1_mean={F(Mean(1))} v1_sd={F(Spread(1))} difference={F(Mean(1) - Mean(0))}");
+    }
+
     // ---- decode thresholds on the new tone sets ----
 
     /// <summary>

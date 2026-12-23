@@ -17,6 +17,7 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct BurstHeader : System.IEquatable<M0LTE.OfdmFm.BurstHeader>
     {
+        public const int CurrentVersion = 1;
         public BurstHeader(int Version, M0LTE.OfdmFm.BurstKind Kind, int Sender, int Destination, int Format, int PayloadSymbols, int BurstNumber) { }
         public int BurstNumber { get; init; }
         public int Destination { get; init; }
@@ -35,7 +36,7 @@ namespace M0LTE.OfdmFm
     }
     public static class BurstHeaderCodec
     {
-        public const int HeaderBits = 51;
+        public const int HeaderBits = 55;
         public static bool TryRead(System.ReadOnlySpan<byte> bits, out M0LTE.OfdmFm.BurstHeader header) { }
         public static void Write(in M0LTE.OfdmFm.BurstHeader header, System.Span<byte> bits) { }
     }
@@ -108,16 +109,21 @@ namespace M0LTE.OfdmFm
     }
     public readonly struct FormatSpec
     {
-        public int Band { get; }
         public int Carriers { get; }
         public double CodeRate { get; }
         public int ConstellationBits { get; }
         public double DriveDb { get; }
+        public int FirstBin { get; }
+        public int FirstCarrier { get; }
         public double InfoBitsPerCarrier { get; }
         public double KbitPerSecond { get; }
+        public int LastBin { get; }
+        public int Low { get; }
+        public double LowHz { get; }
         public int Number { get; }
         public M0LTE.OfdmFm.FormatOpening Opening { get; }
         public int Rung { get; }
+        public int Top { get; }
         public double TopHz { get; }
     }
     public sealed class HeaderReader
@@ -337,15 +343,18 @@ namespace M0LTE.OfdmFm
     }
     public static class StandardFormats
     {
-        public const int Count = 256;
-        public const int FirstContact = 192;
+        public const int Count = 2048;
+        public const int FirstContact = 416;
         public const int FullBandCarriers = 333;
+        public const int Lows = 4;
         public const int MaxSymbols = 252;
-        public const int MostRobust = 192;
+        public const int MostRobust = 416;
         public const int Rungs = 32;
+        public const int Tops = 16;
         public static M0LTE.OfdmFm.FormatSpec Describe(int number) { }
         public static int InfoBits(int number, int payloadSymbols) { }
         public static double MarginDb(int number, System.ReadOnlySpan<double> quality, double heardDriveDb = 0) { }
+        public static int Number(int low, int top, int rung) { }
         public static double Rate(int number) { }
         public static int Recommend(System.ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0, int? noFasterThan = default) { }
         public static int Slower(int number, int rungs) { }

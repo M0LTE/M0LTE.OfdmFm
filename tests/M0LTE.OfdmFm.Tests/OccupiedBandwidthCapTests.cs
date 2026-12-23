@@ -35,8 +35,8 @@ public class OccupiedBandwidthCapTests
     public void The_table_is_the_lab_model_plus_the_guard()
     {
         // The measured 4 kHz format at its own drive and at +2: 8.9 and 10.5 kHz in the peak lab, plus the 0.7 kHz bench guard and 0.35 kHz format spread.
-        OccupiedBandwidth.KhzAt(3, OccupiedBandwidth.RmsDeviationKhz(0, PeakDeviationKhz)).Should().BeApproximately(9.9, 0.1);
-        OccupiedBandwidth.KhzAt(3, OccupiedBandwidth.RmsDeviationKhz(2, PeakDeviationKhz)).Should().BeApproximately(11.6, 0.1);
+        OccupiedBandwidth.KhzAt(Top(3), OccupiedBandwidth.RmsDeviationKhz(0, PeakDeviationKhz)).Should().BeApproximately(9.9, 0.1);
+        OccupiedBandwidth.KhzAt(Top(3), OccupiedBandwidth.RmsDeviationKhz(2, PeakDeviationKhz)).Should().BeApproximately(11.6, 0.1);
     }
 
     [Fact]

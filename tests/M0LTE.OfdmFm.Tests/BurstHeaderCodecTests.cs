@@ -57,7 +57,8 @@ public class BurstHeaderCodecTests
 
             var a = f.EnumerateArray().Select(x => x.GetInt32()).ToArray();
             var bits = new byte[51];
-            BurstHeaderCodec.WriteVersion0(new BurstHeader(a[0], (BurstKind)a[1], a[2], a[3], FirstList.Old(a[4]), a[5], a[6]), bits);
+            var header = new BurstHeader(a[0], (BurstKind)a[1], a[2], a[3], FirstList.Old(a[4]), a[5], a[6]);
+            ((Action)(() => BurstHeaderCodec.WriteVersion0(header, bits))).Should().NotThrow("the prototype wrote {0}", string.Join(",", a));
             LinkVectorFile.Hex(bits).Should().Be(c.GetProperty("bits").GetString());
             written++;
         }

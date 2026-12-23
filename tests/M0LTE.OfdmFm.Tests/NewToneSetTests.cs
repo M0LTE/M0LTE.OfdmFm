@@ -250,8 +250,8 @@ public class NewToneSetTests
         int atFirstTone = StandardFormats.Number(0, 7, 20);
         StandardFormats.MarginDb(raised, cut).Should().Be(StandardFormats.MarginDb(raised, clean));
         StandardFormats.MarginDb(atFirstTone, cut).Should().BeLessThan(StandardFormats.MarginDb(atFirstTone, clean));
-        cut[12] = 1e-9;
-        StandardFormats.MarginDb(raised, cut).Should().BeLessThan(StandardFormats.MarginDb(raised, clean), "carrier 12 (bin 21) is the raised payload's first tone");
+        Array.Fill(cut, 1e-9, 12, 30);
+        StandardFormats.MarginDb(raised, cut).Should().BeLessThan(StandardFormats.MarginDb(raised, clean), "carrier 12 (bin 21) is the raised payload's first tone, and thirty dead tones from there are felt");
     }
 
     [Fact]

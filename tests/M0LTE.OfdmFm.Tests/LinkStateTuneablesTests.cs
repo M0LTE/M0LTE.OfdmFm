@@ -61,6 +61,14 @@ public class LinkStateTuneablesTests
                     station.Send(SimRig.Datagram(1, frameBytes), S(2), S(1), LinkProtocol.NoLayer3, new HostTag(1), format: format).Should().Be(SendResult.Accepted);
                     int room = Station.BurstRoomFor(format, located, withFor: !located);
                     int predicted = FrameCount(room, frameBytes + 2);
+                    if (predicted == 0 && !FirstList.Has(format))
+                    {
+                        // A slow format on a tone set narrower than the first list had (fewer than 34 tones) has no room for a frame within the burst ceiling.
+                        // No station chooses such a format, and the host is told what fits (BurstRoomFor) before it sends.
+                        StandardFormats.Describe(format).Carriers.Should().BeLessThan(34);
+                        continue;
+                    }
+
                     predicted.Should().BeGreaterThan(0, $"format {format}, located {located}, extras {extras}: at least one frame fits");
                     for (int i = 1; i <= predicted; i++)
                     {

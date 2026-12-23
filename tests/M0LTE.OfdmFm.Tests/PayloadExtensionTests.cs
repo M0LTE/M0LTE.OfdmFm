@@ -141,14 +141,15 @@ public class PayloadExtensionTests
     }
 
     [Fact]
-    public void Spare_Prelude_Bits_Are_Ignored()
+    public void The_Preludes_Three_Low_Bits_Are_The_Top_Of_The_Recommended_Format()
     {
-        foreach (int spare in new[] { 0x01, 0x02, 0x04, 0x07 })
+        // Header version 1 (M0LTE.OfdmFm#158): the three bits that were spare, and ignored, carry the top three bits of the 11-bit format.
+        foreach (int high in new[] { 0x00, 0x01, 0x02, 0x04, 0x07 })
         {
             byte[] p = Convert.FromHexString("A0" + "21" + "00021122");
-            p[0] |= (byte)spare;
+            p[0] |= (byte)high;
             PayloadCodec.TryUnpack(p, false, out var pre, out ExtensionReader ext, out DatagramReader reader).Should().BeTrue();
-            pre.Should().Be(new PayloadPrelude(true, 0x21, false, null));
+            pre.Should().Be(new PayloadPrelude(true, (high << 8) | 0x21, false, null));
             ext.TryNext(out _, out _).Should().BeFalse();
             reader.TryNext(out var g).Should().BeTrue();
             Convert.ToHexString(g).Should().Be("1122");

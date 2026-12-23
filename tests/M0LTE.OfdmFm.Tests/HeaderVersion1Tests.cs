@@ -134,28 +134,35 @@ public class HeaderVersion1Tests
     [Fact]
     public void A_Version_0_Burst_Is_Not_A_Version_1_Header_And_The_Other_Way_About()
     {
-        // The 51 bits of a version 0 header, read as the start of a version 1 header (as a receiver would if the code let them through), fail the check;
-        // and a version 1 header's first 51 bits fail version 0's. Neither layout can be taken for the other.
+        // Neither layout can be taken for the other, even if the header code let the bits through (it does not: the two send different coded bits).
+        // The 51 bits of a version 0 header followed by four zeros do pass version 1's check, always: the check over a message and the first four bits
+        // of its own check is the rest of that check and four zeros. They then read as version 0, which a version 1 station does not know, and it
+        // takes no field from them. A version 1 header's first 51 bits fail version 0's check fifteen times in sixteen, and the sixteenth reads as
+        // version 1, which a reader of version 0 does not know either. The version field is what keeps the two apart.
         var old = new byte[55];
         var now = new byte[55];
-        int crossed = 0;
-        foreach (BurstHeader h in Sample().Where(h => FirstList.Has(h.Format)).Take(120))
+        int tried = 0;
+        int passedOld = 0;
+        foreach (BurstHeader h in Sample().Where(h => FirstList.Has(h.Format)))
         {
             Array.Clear(old);
             BurstHeaderCodec.WriteVersion0(h.Version0(), old);
             BurstHeaderCodec.Write(h, now);
-            if (BurstHeaderCodec.TryRead(old, out _))
+            BurstHeaderCodec.TryRead(old, out BurstHeader asNew).Should().BeTrue();
+            asNew.Should().Be(new BurstHeader(0, BurstKind.Data, 0, 0, 0, 0, 0));
+            asNew.IsKnownVersion.Should().BeFalse();
+            if (BurstHeaderCodec.TryReadVersion0(now.AsSpan(0, 51), out BurstHeader asOld))
             {
-                crossed++;
+                // One in sixteen pass (when the burst number's four bits are the top four of the check over the 35 before them); they read as version 1.
+                asOld.Should().Be(new BurstHeader(1, BurstKind.Data, 0, 0, 0, 0, 0));
+                passedOld++;
             }
 
-            if (BurstHeaderCodec.TryReadVersion0(now.AsSpan(0, 51), out _))
-            {
-                crossed++;
-            }
+            tried++;
         }
 
-        crossed.Should().Be(0);
+        tried.Should().BeGreaterThan(30);
+        passedOld.Should().BeLessThan(tried / 4);
     }
 
     [Theory]

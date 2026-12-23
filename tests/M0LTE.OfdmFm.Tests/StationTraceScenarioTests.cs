@@ -7,6 +7,10 @@ namespace M0LTE.OfdmFm.Tests;
 /// The lines of the station's trace as runs produce them: the two runs read as a story, in order, and a run for each family of lines. The runs are the existing rigs on the sample clock. Wording is pinned by <see cref="TraceTextTests"/>;
 /// here it is the moment and the names. A station whose host has not sent to or from an address knows it only by its key, so the first lines of a run name some stations <c>address</c> and a hex number.
 /// </summary>
+// 23 December 2026, M0LTE.OfdmFm#158: with header version 1 three "signal" figures of clean first-contact bursts read 1 dB lower (75 to 74, 72 to 71 and 74 to
+// 73 dB). Nothing else in these stories moved. At 70 dB and more the figure is what is left after the receiver rebuilds the burst, and it moves by a
+// decibel or so with the header's own bits: over 24 headers the same burst read 73.1 dB (spread 1.7) with the old header and 73.7 dB (spread 1.1) with
+// the new (WireFormatLab.Clean_Burst_Quality_With_Either_Header).
 public class StationTraceScenarioTests
 {
     private static LinkAddress Name(string text) => LinkAddress.FromAscii(text);
@@ -33,7 +37,7 @@ public class StationTraceScenarioTests
 
         // S2 has not sent to S1's address until 20 s, so it knows S1 by its key until then.
         s2.Lines.Should().Equal(
-            "   7.92  Heard address f3b8bcd6: 1 datagram, signal 75 dB",
+            "   7.92  Heard address f3b8bcd6: 1 datagram, signal 74 dB",
             "   7.92  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "   9.37  Told address f3b8bcd6 it can send at 70.4 kbit/s",
             "  10.40  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
@@ -73,7 +77,7 @@ public class StationTraceScenarioTests
 
         // S3 overhears all of it: it is asked for (not yet a station that has sent from the address, so nothing is owed), it talks to S2, and it hears the answer S2 gives S1.
         s3.Lines.Should().Equal(
-            "   8.08  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 72 dB",
+            "   8.08  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 71 dB",
             "   8.08  Path from address fefb9a0f is good for 70.4 kbit/s",
             "  13.70  Told S2 it can send at 70.4 kbit/s",
             "  13.70  Sent 1 datagram to S2 at 54.9 kbit/s, 0.35 s on air, report asked for",
@@ -273,7 +277,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   5.80  Sent identification as M0S1, 1.19 s on air");
         s1.LinesAt(TraceLevel.Detail).Should().Contain("   6.99  Going straight on after the identification: no random wait");
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
-        s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 74 dB");
+        s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 73 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
         s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");

@@ -212,9 +212,9 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
-    public void A_level_that_falls_by_20_dB_or_more_as_the_station_transmits_is_the_floor_after_a_minute_of_listening()
+    public void A_level_that_falls_by_20_dB_or_more_as_the_station_transmits_is_read_afresh_at_the_bound()
     {
-        // The sense is waiting after the station's own transmission, so the fall does not read as a carrier and the 60 s bound never runs; the band never comes back to the old floor, so the wait never ends by itself.
+        // Before, the sense was waiting after the station's own transmission, the band never came back to the old floor, and the wait never ended. Now the fall reads as a carrier as soon as the mute ends.
         FloorRun run = Rig(15);
         run.Priority = SendPriority.Expedited;
         run.Receiver.GainSteps.Add((0, 4.0));
@@ -225,16 +225,32 @@ public class CarrierSenseFloorTests
         ended.Should().BeGreaterThan(run.Clock, "the station is still keyed");
         run.Receiver.GainSteps.Add((run.Clock, 4.0 * Math.Pow(10, -22 / 20.0)));
 
-        run.Run(ended + (40 * Second));
-        Error(run).Should().BeGreaterThan(20, "not within a minute: 22 dB down could be a carrier");
-        run.Station.CarrierSenseReady.Should().BeFalse();
-        run.QuietBlocks.Should().Be(0, "the sense was waiting, so it held nothing");
-
-        run.Run(ended + (150 * Second));
-        Error(run).Should().BeInRange(-1, 1, "a minute of listening to steady hiss at the lower level, with none at the old one, makes it the floor");
+        run.Run(ended + (30 * Second));
+        run.Station.CarrierSenseQuiet.Should().BeTrue("22 dB down could be a carrier, and holds for the 60 s a quieting may");
+        run.Run(ended + (70 * Second));
+        run.Station.CarrierSenseQuiet.Should().BeFalse();
+        Error(run).Should().BeInRange(-1, 1, "at the bound the floor is read afresh from the hiss that is there");
         long last = run.Transmissions[^1].End;
         run.Run(Math.Max(run.Clock, last + Second));
         run.Station.CarrierSenseReady.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Hiss_the_floor_will_not_come_down_to_is_the_floor_after_a_minute()
+    {
+        // The level falls 6 dB and then wobbles by 2 dB every second: two seconds of it are steady to 3 dB, five seconds are not steady to 1.5 dB, so the floor does not come down to it by the ordinary rule.
+        FloorRun run = Rig(18);
+        for (int k = 0; k < 200; k++)
+        {
+            run.Receiver.GainSteps.Add(((20 + k) * Second, 0.5 * Math.Pow(10, (k % 2 == 0 ? 1.0 : -1.0) / 20)));
+        }
+
+        run.Run(60 * Second);
+        (run.Station.CarrierSenseFloorDb - run.Receiver.TrueFloorDb(0)).Should().BeInRange(-0.5, 0.5, "40 s on, the floor is still where it was");
+        run.Run(90 * Second);
+        (run.Station.CarrierSenseFloorDb - run.Receiver.TrueFloorDb(0)).Should().BeInRange(-7.5, -4.5, "a minute of hiss at the lower level, with none at the old one, makes it the floor");
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        run.QuietBlocks.Should().Be(0);
     }
 
     [Fact]

@@ -8,6 +8,9 @@ namespace M0LTE.OfdmFm.Tests;
 /// A measurement, not a test: the two-station cases of M0LTE.OfdmFm#153. Two stations in the simulator with steady traffic, seeds 1 to 8, at a level set by the noise, flat or with a high-pass at the
 /// transmitter or the receiver, with both receivers band-limited at 8 kHz or wide. Each run prints what was delivered and what the link settled on. Set SM_EDGE_PROBE=1; SM_EDGE_LEVELS and SM_EDGE_CASES
 /// choose, SM_EDGE_THREADS sets how many runs go side by side.
+/// <para>SM_EDGE_RECORD picks what the link's record is when the second four minutes of traffic begin: <c>forget</c> leaves eleven minutes of silence after the first four (so both ends have forgotten the
+/// other, as the ten-minute rule has it), <c>restart</c> makes station 2 forget station 1 at four minutes with traffic going on (one end restarted). Both then run four more minutes; what the second four minutes
+/// delivered is the run's total less the plain run's.</para>
 /// </summary>
 public class ReachTwoStationProbe
 {
@@ -59,7 +62,19 @@ public class ReachTwoStationProbe
         {
             Station.AdaptationCall? last = null;
             Station.AdaptationCall? widest = null;
-            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, noise: NoiseFor(job.Level), configure: rig =>
+            string record = Environment.GetEnvironmentVariable("SM_EDGE_RECORD") ?? "";
+            double traffic = record == "forget" ? 240 + 660 + 240 : record == "restart" ? 480 : 240;
+            Func<double, bool>? quiet = record == "forget" ? at => at >= 240 && at < 900 : null;
+            bool restarted = false;
+            Action<SimRig, double>? tick = record == "restart" ? (rig, at) =>
+            {
+                if (at >= 240 && !restarted)
+                {
+                    restarted = true;
+                    rig.Stations[1].Adaptation.Forget(1);
+                }
+            } : null;
+            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, trafficSeconds: traffic, noise: NoiseFor(job.Level), quiet: quiet, tick: tick, configure: rig =>
             {
                 job.Configure(rig);
                 rig.Stations[1].AdaptationCalled = c =>
@@ -80,7 +95,7 @@ public class ReachTwoStationProbe
             int mode = tail.Length == 0 ? -1 : tail.GroupBy(f => f).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
             int share = tail.Count(f => f == mode);
             double meanRate = tail.Length == 0 ? 0 : tail.Average(f => StandardFormats.Rate(f));
-            string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | last {Shape(last)} | widest {Shape(widest)}");
+            string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name}{(record.Length > 0 ? "+" + record : "")} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | last {Shape(last)} | widest {Shape(widest)}");
             lines.Add(line);
             Hostile.Say(line);
             if (Environment.GetEnvironmentVariable("SM_EDGE_TRACE") == "1")

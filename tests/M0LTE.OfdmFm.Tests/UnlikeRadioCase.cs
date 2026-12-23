@@ -221,7 +221,7 @@ internal static class UnlikeRadioCase
     // A gentle receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151). A steep edge costs its ringing either way.
     private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, Func<double, bool>? quiet = null, Action<SimRig, double>? tick = null)
     {
         var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb);
         Configure(rig, kind);
@@ -276,6 +276,12 @@ internal static class UnlikeRadioCase
         for (double at = 6; at < trafficSeconds; at += 3)
         {
             rig.RunTo(at);
+            tick?.Invoke(rig, at);
+            if (quiet?.Invoke(at) == true)
+            {
+                continue;
+            }
+
             int from = ((int)(at / 3) & 1) == 0 ? 1 : 2;
             int to = from == 1 ? 2 : 1;
             tag++;

@@ -67,6 +67,16 @@ internal sealed class ProbeMeasurer
     private const int WeighHalf = 8;
     private const double CoherenceGate = 2.5;
 
+    // A detected tone's own support: the unsmoothed power of the three tones ending at it, and of the three starting at it, must each be at least this share
+    // of what the smoothed figure says a tone holds (signal and noise). A true tone falls under it about once in two hundred (three tones of six symbols give
+    // a power that is under 0.12 of its mean that seldom); three tones of noise alone fall under it whenever the smoothed figure claims much more than noise.
+    private const double SupportShare = 0.12;
+    private const int SupportTones = 3;
+
+    // A detected tone reads at most this many times the signal the weaker of those two stretches shows. The last tone a sender sent has one of the three
+    // tones after it, so a third of its signal there: three times keeps it whole.
+    private const double CapTimes = 3.0;
+
     // What is sought after a resampling: the little the first search left.
     private const double ResidualSpan = 6e-6;
 
@@ -101,6 +111,8 @@ internal sealed class ProbeMeasurer
     private readonly double[] _left = new double[MaxSymbols];
     private readonly double[] _knots = new double[MaxSymbols + 2];
     private readonly double[] _along = new double[MaxSymbols + 2];
+    private readonly double[] _rawSum = new double[Carriers + 1];
+    private readonly bool _edgeGuard;
     private readonly double[] _prodRe = new double[Carriers];
     private readonly double[] _prodIm = new double[Carriers];
     private readonly double[] _power = new double[Carriers];
@@ -119,6 +131,7 @@ internal sealed class ProbeMeasurer
         _offsetPrior = tuning.OffsetPrior;
         _linePrior = tuning.LinePrior;
         _passes = tuning.Passes;
+        _edgeGuard = tuning.EdgeGuard;
         _half = smoothHalf;
         _limitRatio = Math.Pow(10, detectionLimitDb / 10);
         _smoother = new QuadraticSmoother(Carriers, smoothHalf);
@@ -183,7 +196,8 @@ internal sealed class ProbeMeasurer
     /// Measures a probe of <paramref name="symbols"/> symbols whose first sample (its prefix's) is <paramref name="start"/>.
     /// <paramref name="quality"/> takes 333 values: the signal to noise ratio (a power ratio) a tone of a full-band burst at full drive
     /// would have, or 0 for a tone not detected. <paramref name="bound"/> takes, for each tone, the most its quality could be and still
-    /// go undetected: what an undetected tone is worth as an upper bound. False when the probe was not measured: either the capture does not hold
+    /// go undetected: what an undetected tone is worth as an upper limit. It is never evidence that a tone is there: only detected tones count
+    /// towards widening a band or holding a format, and a bound only stops a weak path being taken for a wall. False when the probe was not measured: either the capture does not hold
     /// the samples (nothing is written), or fewer than <see cref="FewestDetected"/> tones were detected, which is what the wrong place, or no probe, or a path that
     /// carries next to nothing gives (every quality is then 0 and the bounds stand). <see cref="Outcome"/> says which. A probe not measured tells the caller nothing
     /// about the path: it is not a measurement of a dead one.
@@ -309,6 +323,13 @@ internal sealed class ProbeMeasurer
             _noise[c] = Math.Max(sum / (hi - lo), VarianceFloor);
         }
 
+        // Each tone's own power, before any smoothing, summed up to the tone so that a stretch's mean is one subtraction.
+        _rawSum[0] = 0;
+        for (int c = 0; c < Carriers; c++)
+        {
+            _rawSum[c + 1] = _rawSum[c] + (_hRe[c] * _hRe[c]) + (_hIm[c] * _hIm[c]);
+        }
+
         int detected = 0;
         for (int c = 0; c < Carriers; c++)
         {
@@ -316,8 +337,30 @@ internal sealed class ProbeMeasurer
             double own = _gain[c] * _noise[c] / symbols;
             _ratio[c] = power / own;
             bound[c] = (_limitRatio - 1) * _gain[c] / symbols / FootingRatio;
+            double signal = power - own;
             bool found = _ratio[c] >= _limitRatio;
-            quality[c] = found ? (power - own) / _noise[c] / FootingRatio : 0;
+            if (found && _edgeGuard)
+            {
+                // The smoothing reaches five tones either way, so past the last tone a sender sent it still shows what the tones before it had. A tone is
+                // not detected on its neighbours' strength: the tones' own power, unsmoothed, must bear the smoothed figure out on both sides of it.
+                // The noise one unsmoothed tone holds is a symbol's noise over the number of symbols.
+                double noise = _noise[c] / symbols;
+                double before = c >= SupportTones - 1 ? Raw(c - SupportTones + 1, c) : double.PositiveInfinity;
+                double after = c + SupportTones <= Carriers ? Raw(c, c + SupportTones - 1) : double.PositiveInfinity;
+                double weaker = Math.Min(before, after);
+                if (weaker < SupportShare * (signal + noise))
+                {
+                    found = false;
+                }
+                else
+                {
+                    // And it reads no more than a few times what the weaker side shows of its own, so that whatever does slip through reads as noise does.
+                    signal = Math.Min(signal, CapTimes * (weaker - noise));
+                    found = signal > 0;
+                }
+            }
+
+            quality[c] = found ? signal / _noise[c] / FootingRatio : 0;
             detected += found ? 1 : 0;
         }
 
@@ -450,6 +493,9 @@ internal sealed class ProbeMeasurer
         }
     }
 
+    // The mean unsmoothed power of tones from to to, both counted.
+    private double Raw(int from, int to) => (_rawSum[to + 1] - _rawSum[from]) / (to - from + 1);
+
     // One round of placing each symbol against the sum of the others as they now stand.
     private void Refine(int symbols, double[] tau)
     {
@@ -542,7 +588,8 @@ internal sealed class ProbeMeasurer
 /// <param name="OffsetPrior">The clock offset the search expects or less, seconds a symbol.</param>
 /// <param name="LinePrior">How far from the straight line a symbol is expected to be or less, seconds.</param>
 /// <param name="Passes">How many times the capture may be resampled.</param>
-internal sealed record ProbeTuning(short[]? Table = null, double LevelDb = ProbeRenderer.LevelDb, double CoherenceFloor = ProbeMeasurer.DefaultCoherenceFloor, double OffsetPrior = ProbeMeasurer.DefaultOffsetPrior, double LinePrior = ProbeMeasurer.DefaultLinePrior, int Passes = ProbeMeasurer.DefaultPasses);
+/// <param name="EdgeGuard">Whether a detected tone must be borne out by the unsmoothed power about it: off only to measure what that guards against.</param>
+internal sealed record ProbeTuning(short[]? Table = null, double LevelDb = ProbeRenderer.LevelDb, double CoherenceFloor = ProbeMeasurer.DefaultCoherenceFloor, double OffsetPrior = ProbeMeasurer.DefaultOffsetPrior, double LinePrior = ProbeMeasurer.DefaultLinePrior, int Passes = ProbeMeasurer.DefaultPasses, bool EdgeGuard = true);
 
 /// <summary>How a probe's measurement ended.</summary>
 internal enum ProbeOutcome

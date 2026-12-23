@@ -6,12 +6,13 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Measurements, not tests (M0LTE.OfdmFm#158, part 2): what settles the probe's length, detection limit and smoothing width, and how its figures agree with a payload's and an
-/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "kinds", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
+/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "edge", "kinds", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
 /// </summary>
 public class ProbeBench
 {
     private const int Tones = 333;
     private static readonly double[] Levels = [-12, -8, 0, 8, 20];
+    private static readonly double[] TargetLevels = [-12, -8, 0, 4, 8, 20, 28, 35];
     private static readonly int[] Lengths = [2, 4, 6];
     private static readonly int[] Halves = [3, 5, 8];
     private static readonly double[] Offsets = [0, 50, 100, 200];
@@ -43,7 +44,7 @@ public class ProbeBench
             jobs.Add((p, false));
         }
 
-        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded, and m if the probe was measured or n if nothing was found | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off");
+        Hostile.Say("PICK kind | case | tones sent | ppm | level | seed | burst found | burst decoded, and m if the probe was measured or n if nothing was found | probe start error, samples | 2048 formats: rate over the true pick's, true margin dB | 256 formats: number, rate over the true pick's, true margin dB | top steps off, low steps off | the pick uses tones the sender did not send");
         Hostile.Say("DECODE case | level | format | share of 16 bursts decoded | is the true response's pick");
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
         {
@@ -61,12 +62,12 @@ public class ProbeBench
             {
                 ProbeMeasurer measurer = kind.Measurer();
                 bool built = kind.Name == "built";
-                foreach (int width in built ? new[] { 333, 56 } : [333])
+                foreach (int width in built ? new[] { 333, 56, 34 } : [333])
                 {
                     foreach (double ppm in built ? Offsets : [50.0])
                     {
                         (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, kind.Body(6, width), ppm);
-                        foreach (double level in Levels)
+                        foreach (double level in TargetLevels)
                         {
                             // What the true response supports from this sender: the tones it does not send are nothing.
                             double[] truth = channel.Truth(level);
@@ -107,7 +108,7 @@ public class ProbeBench
                                 ProbeFormats.Format pickNew = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false);
                                 ProbeFormats.Format pickOld = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: true);
                                 picked[level].Add(pickOld.OldNumber);
-                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow}");
+                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow} | {(pickNew.To > width ? 1 : 0)}");
                             }
                         }
                     }
@@ -494,6 +495,78 @@ public class ProbeBench
     }
 
     /// <summary>
+    /// Past a sender's edge: what the five tones after the last one sent read, and how often they are detected, with the measurer's guard on a tone's own support and
+    /// without it; and what the guard costs the last five tones that were sent. Narrow senders, middling to strong levels, 50 ppm, 64 independent seeds a case.
+    /// </summary>
+    [Fact]
+    public void Edge()
+    {
+        Assert.SkipWhen(Part != "edge", "set SM_PROBE_BENCH=edge");
+        string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? "flat,slope").Split(',');
+        int[] widths = [34, 45, 56, 88, 120];
+        double[] levels = [0, 8, 20, 28, 35, 45];
+        var jobs = (from p in paths from w in widths select (Path: p, Width: w)).ToArray();
+        Hostile.Say("EDGE guard | path | tones sent | level | truth at the last sent tone dB | the five unsent tones after it: mean reading dB where detected (- if never) | the same five: detected % | any tone further out: detected %, highest reading dB | the last five sent tones: detected %, mean error dB");
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
+        {
+            var channel = new ProbeChannel(job.Path, true);
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            (float[] clean, int _, int start) = channel.Clean(null, 6, job.Width, 50);
+            foreach (bool guard in new[] { false, true })
+            {
+                var m = new ProbeMeasurer(ProbeMeasurer.SmoothHalf, ProbeMeasurer.DetectionLimitDb, new ProbeTuning(EdgeGuard: guard));
+                foreach (double level in levels)
+                {
+                    double[] truth = channel.Truth(level);
+                    const int Seeds = 64;
+                    var sum = new double[5];
+                    var seen = new int[5];
+                    int far = 0;
+                    int farOf = 0;
+                    double highest = double.NegativeInfinity;
+                    int sent = 0;
+                    double sentError = 0;
+                    for (int seed = 1; seed <= Seeds; seed++)
+                    {
+                        m.Measure(channel.Heard(clean, level, Seed(channel.Name + "edge", job.Width, level, seed)), start, 6, q, bound);
+                        for (int i = 0; i < 5; i++)
+                        {
+                            int c = job.Width + i;
+                            if (q[c] > 0)
+                            {
+                                seen[i]++;
+                                sum[i] += ProbeChannel.Db(q[c]);
+                            }
+
+                            int s = job.Width - 1 - i;
+                            if (q[s] > 0)
+                            {
+                                sent++;
+                                sentError += ProbeChannel.Db(q[s]) - ProbeChannel.Db(truth[s]);
+                            }
+                        }
+
+                        for (int c = job.Width + 5; c < Tones; c++)
+                        {
+                            farOf++;
+                            if (q[c] > 0)
+                            {
+                                far++;
+                                highest = Math.Max(highest, ProbeChannel.Db(q[c]));
+                            }
+                        }
+                    }
+
+                    string reads = string.Join(", ", sum.Select((v, i) => seen[i] == 0 ? "-" : F(v / seen[i], "F1")));
+                    string shares = string.Join(", ", seen.Select(v => F(100.0 * v / Seeds, "F0")));
+                    Hostile.Say($"EDGE {(guard ? "on" : "off")} | {job.Path} | {job.Width} | {F(level, "F0")} | {F(ProbeChannel.Db(truth[job.Width - 1]), "F1")} | {reads} | {shares} | {F(100.0 * far / farOf, "F1")}, {(far == 0 ? "-" : F(highest, "F1"))} | {F(100.0 * sent / (5 * Seeds), "F1")}, {(sent == 0 ? "-" : F(sentError / sent))}");
+                }
+            }
+        });
+    }
+
+    /// <summary>
     /// The detection limit: for each length, smoothing width and limit, how many tones a sender did not send are detected all the same, how many it sent weakly are missed, and what
     /// quality the limit amounts to on the common footing.
     /// </summary>
@@ -512,11 +585,11 @@ public class ProbeBench
                 (float[] full, int _, int fullStart) = ch.Clean(null, symbols, Tones, 50);
                 foreach (int half in Halves)
                 {
-                    var m = new ProbeMeasurer(half, -200);
                     var q = new double[Tones];
                     var bound = new double[Tones];
                     foreach (double limit in new[] { 3.0, 4.5, 6.0, 7.5, 9.0 })
                     {
+                        var m = new ProbeMeasurer(half, limit);
                         double ratio = Math.Pow(10, limit / 10);
                         int unsent = 0;
                         int falsely = 0;
@@ -528,7 +601,7 @@ public class ProbeBench
                             for (int c = 120 + half + 1; c < Tones; c++)
                             {
                                 unsent++;
-                                if (m.DetectionRatio[c] >= ratio)
+                                if (q[c] > 0)
                                 {
                                     falsely++;
                                     largest = Math.Max(largest, ProbeChannel.Db(q[c]));
@@ -551,7 +624,7 @@ public class ProbeBench
                                     double t = ProbeChannel.Db(truth[c]);
                                     int bin = t < -15 ? 0 : t < -10 ? 1 : t < -5 ? 2 : t < 0 ? 3 : 4;
                                     of[bin]++;
-                                    if (m.DetectionRatio[c] >= ratio)
+                                    if (q[c] > 0)
                                     {
                                         seen[bin]++;
                                     }

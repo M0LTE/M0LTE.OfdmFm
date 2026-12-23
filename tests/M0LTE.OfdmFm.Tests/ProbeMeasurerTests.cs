@@ -133,26 +133,85 @@ public class ProbeMeasurerTests
         int unsentDetected = 0;
         for (int seed = 1; seed <= 8; seed++)
         {
-            (double[] q, double[] bound, _) = Measure(Flat, 4, 120, 50, 20.0, seed);
+            (double[] q, double[] bound, _) = Measure(Flat, 6, 120, 50, 20.0, seed);
             for (int c = 0; c < 333; c++)
             {
                 bound[c].Should().BeGreaterThan(0);
-
-                // The smoothing spreads the edge by its half width either side.
-                if (c < 120 - ProbeMeasurer.SmoothHalf && q[c] > 0)
+                if (c < 120 && q[c] > 0)
                 {
                     sentDetected++;
                 }
-                else if (c >= 120 + ProbeMeasurer.SmoothHalf + 1 && q[c] > 0)
+                else if (c >= 120 && q[c] > 0)
                 {
                     unsentDetected++;
                 }
             }
         }
 
-        Hostile.Say($"PROBE-MEASURE 120 tones sent, level 20, seeds 1 to 8: {sentDetected} of {8 * 115} sent tones detected, {unsentDetected} of {8 * 207} unsent tones detected");
-        sentDetected.Should().Be(8 * 115);
-        unsentDetected.Should().BeLessThan(8 * 207 / 20);
+        Hostile.Say($"PROBE-MEASURE 120 tones sent, level 20, seeds 1 to 8: {sentDetected} of {8 * 120} sent tones detected, {unsentDetected} of {8 * 213} unsent tones detected");
+        sentDetected.Should().Be(8 * 120);
+        unsentDetected.Should().BeLessThan(8 * 213 / 20);
+    }
+
+    [Theory]
+    [InlineData(34)]
+    [InlineData(45)]
+    [InlineData(56)]
+    [InlineData(120)]
+    public void Tones_Past_A_Senders_Edge_Do_Not_Read_As_Its_Last_Tones_Do(int tones)
+    {
+        // The smoothing reaches five tones either way, so past the last tone sent it still shows what the tones before it had: before a tone had to be borne out by
+        // its own unsmoothed power, the five tones past a 34-tone sender's edge read 12 to 27 dB at levels 20 to 35 and a wider format than the sender sends was
+        // picked. Now, at every level from 8 to 45: the strong claims are refused outright, and what slips through at the middling levels reads as noise does.
+        foreach (double level in new[] { 8.0, 20.0, 28.0, 35.0, 45.0 })
+        {
+            double[] truth = Flat.Truth(level);
+            int near = 0;
+            int far = 0;
+            double highest = double.NegativeInfinity;
+            int lastSent = 0;
+            for (int seed = 1; seed <= 8; seed++)
+            {
+                (double[] q, _, _) = Measure(Flat, 6, tones, 50, level, seed);
+                for (int c = tones; c < 333; c++)
+                {
+                    if (q[c] > 0)
+                    {
+                        highest = Math.Max(highest, ProbeChannel.Db(q[c]));
+                        if (c < tones + 5)
+                        {
+                            near++;
+                        }
+                        else
+                        {
+                            far++;
+                        }
+                    }
+                }
+
+                lastSent += q[tones - 1] > 0 && q[tones - 2] > 0 ? 1 : 0;
+            }
+
+            double edge = ProbeChannel.Db(truth[tones - 1]);
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {tones} tones, level {level}: last sent tone truly {edge:F1} dB; of the five tones past it {near} of 40 detected, further out {far} of {8 * (333 - tones - 5)}, the highest reading {highest:F1} dB"));
+
+            // The sender's own last two tones are still detected, where they stand clear of the noise (the guard asks more of a tone with nothing beyond it,
+            // so a last tone near 0 dB is sometimes lost: the safe direction).
+            if (edge >= 4)
+            {
+                lastSent.Should().Be(8);
+            }
+
+            // Nothing unsent reads over 0.5 dB at all, or within 12 dB of a strong sender's last tone; further out, no more is detected than noise gives.
+            highest.Should().BeLessThan(0.5);
+            if (edge >= 12)
+            {
+                highest.Should().BeLessThan(edge - 12);
+            }
+
+            far.Should().BeLessThan(8 * (333 - tones - 5) / 20);
+            near.Should().BeLessThanOrEqualTo(24);
+        }
     }
 
     [Fact]
@@ -204,8 +263,7 @@ public class ProbeMeasurerTests
     public void A_Misplaced_Narrow_Probe_Does_Not_Read_Tones_The_Sender_Never_Sent(int error)
     {
         // The dangerous direction: a window in the wrong place must not make tones appear that the sender did not send. What the sent tones spill past the sender's
-        // last tone when a window takes in the next symbol does not follow the table, so it reads as noise. (The smoothing does carry the sender's last tones up to
-        // five tones past its edge, in the right place or the wrong one: those are left out here, and an integrator should not take them for sent.)
+        // last tone when a window takes in the next symbol does not follow the table, so it reads as noise. Every unsent tone is counted, the five past the edge too.
         int spilt = 0;
         var q = new double[333];
         var b = new double[333];
@@ -216,12 +274,12 @@ public class ProbeMeasurerTests
             {
                 (float[] clean, int _, int start) = Flat.Clean(null, 6, 56, ppm);
                 m.Measure(Flat.Heard(clean, 20.0, seed), start + error, 6, q, b);
-                spilt += q.Skip(56 + ProbeMeasurer.SmoothHalf + 1).Count(v => v > 0);
+                spilt += q.Skip(56).Count(v => v > 0);
             }
         }
 
-        Hostile.Say($"PROBE-MEASURE 56 tones, start {error} samples out, 0 and 200 ppm, seeds 1 to 8: {spilt} of {16 * 271} unsent tones detected");
-        spilt.Should().BeLessThan(16 * 271 / 20);
+        Hostile.Say($"PROBE-MEASURE 56 tones, start {error} samples out, 0 and 200 ppm, seeds 1 to 8: {spilt} of {16 * 277} unsent tones detected");
+        spilt.Should().BeLessThan(16 * 277 / 20);
     }
 
     [Theory]

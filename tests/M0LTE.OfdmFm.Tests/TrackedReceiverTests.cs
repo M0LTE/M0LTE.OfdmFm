@@ -146,7 +146,7 @@ public class TrackedReceiverTests
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         TrackedCase c = Cases[8];
-        int need = PayloadReceiver.SamplesNeeded(c.Header);
+        int need = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout);
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).CheckPassed.Should().BeTrue();
         receiver.HasResult.Should().BeTrue();
         PayloadReceiveResult r = receiver.Receive(c.Capture.AsSpan(0, c.Start + need - 1), c.Start, c.Header, c.HeaderBits, payload);

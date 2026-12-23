@@ -74,7 +74,7 @@ public class ReceiveInstrumentationTests
     public void A_second_instrumented_receive_allocates_nothing()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var ticks = new long[(int)ReceiveStage.Count];
         var rounds = new List<RoundOutcome>(128);
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks, RoundLog = rounds };

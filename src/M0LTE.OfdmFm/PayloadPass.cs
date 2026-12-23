@@ -237,7 +237,8 @@ internal sealed class PayloadPass
         _followedSymbols = 0;
         _openingFollowed = false;
         _total = 0;
-        if (!Readable(header))
+        OpeningLayout layout = _owner?.Layout ?? OpeningLayout.Current;
+        if (!Readable(header, layout))
         {
             return false;
         }
@@ -258,7 +259,6 @@ internal sealed class PayloadPass
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         FormatOpening opening = spec.Opening;
-        OpeningLayout layout = _owner?.Layout ?? OpeningLayout.Current;
         int training = layout.TrainingSymbols(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
         int known = training + layout.HeaderSymbols(opening);

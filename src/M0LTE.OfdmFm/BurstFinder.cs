@@ -103,16 +103,10 @@ public static class BurstFinder
     /// The opening's training waveform as the transmitter sends it, at unit scale: the training rows on the opening's band,
     /// each symbol an inverse transform behind its last 64 samples.
     /// </summary>
-    internal static double[] Reference(FormatOpening opening, OpeningLayout? layout = null)
+    internal static double[] Reference(FormatOpening opening, OpeningLayout layout)
     {
-        layout ??= OpeningLayout.Current;
         int symbols = layout.TrainingSymbols(opening);
-        double top = opening switch
-        {
-            FormatOpening.Full => double.PositiveInfinity,
-            FormatOpening.UpTo3000Hz => 3000.0,
-            _ => 1500.0,
-        };
+        int tones = StandardFormats.OpeningCarriers(opening);
 
         var wave = new double[symbols * Sym];
         var re = new double[Fft];
@@ -124,14 +118,9 @@ public static class BurstFinder
             Array.Clear(re);
             Array.Clear(im);
             TrainingSymbols.Points(layout.Quadrants(s), rowRe, rowIm);
-            for (int c = 0; c < TrainingSymbols.Carriers; c++)
+            for (int c = 0; c < tones; c++)
             {
                 int k = BurstRenderer.FirstBin + c;
-                if (((double)k * BurstRenderer.SampleRate / Fft) > top)
-                {
-                    continue;
-                }
-
                 re[k] = rowRe[c];
                 im[k] = rowIm[c];
                 re[Fft - k] = rowRe[c];

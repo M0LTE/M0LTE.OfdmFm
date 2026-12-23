@@ -52,13 +52,13 @@ public class PipelinedReceiveTests
     }
 
     private static string Serial(TrackedCase c) =>
-        SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out _, out _, out _, out _, out _);
+        SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out _, out _, out _, out _, out _);
 
     private static string OneShot(TrackedCase c) => OneShot(c, c.Capture);
 
     private static string OneShot(TrackedCase c, float[] capture)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var rounds = new List<RoundOutcome>();
         var passes = new List<PassResiduals>();
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds, PassLog = passes };
@@ -70,7 +70,7 @@ public class PipelinedReceiveTests
 
     private static string Streamed(TrackedCase c, float[] capture, int seed, bool randomSchedule)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var rounds = new List<RoundOutcome>();
         var passes = new List<PassResiduals>();
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds, PassLog = passes };
@@ -214,7 +214,7 @@ public class PipelinedReceiveTests
     public void Drift_recovery_attempts_2_and_3_match_the_serial_reference_under_random_schedules()
     {
         TrackedCase c = TrackedVectors.Cases.Value[22];
-        string expected = SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
+        string expected = SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
         serialResult.CheckPassed.Should().BeFalse();
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 2);
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 3);
@@ -235,7 +235,7 @@ public class PipelinedReceiveTests
             float[] capture = (float[])c.Capture.Clone();
             capture[c.Start + 100] = bad;
             capture[c.Start + (4 * BurstRenderer.SymbolSamples) + 500] = bad;
-            string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out _, out SerialTrackedReference serial, out _, out _, out _);
+            string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out _, out SerialTrackedReference serial, out _, out _, out _);
             serial.SymbolPasses.Should().Be(TrackedReceiver.MaxSymbolPasses, bad.ToString());
             OneShot(c, capture).Should().Be(expected, $"one-shot {bad}");
             for (int seed = 0; seed < 4; seed++)
@@ -315,7 +315,7 @@ public class PipelinedReceiveTests
     public void A_failed_receive_leaves_the_caller_payload_span_as_it_was()
     {
         TrackedCase c = TrackedVectors.Cases.Value[22];
-        int room = PayloadReceiver.PayloadRoom(c.Header);
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
         byte[] reference = new byte[room];
         Array.Fill(reference, (byte)0xA5);
         var serial = new SerialTrackedReference { Layout = PrototypeOpening.Layout };

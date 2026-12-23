@@ -107,7 +107,7 @@ internal sealed class SerialTrackedReference
         RoundLog?.Clear();
         PassLog?.Clear();
         _firstCheckStage = "none";
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (need < 0)
         {
             return _receiver.Receive(capture, start, header, headerBits, payload);

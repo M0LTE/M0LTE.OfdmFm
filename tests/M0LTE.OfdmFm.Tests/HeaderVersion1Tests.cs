@@ -172,18 +172,18 @@ public class HeaderVersion1Tests
     public void The_Header_Code_Carries_55_Bits_With_35_Fillers(FormatOpening opening)
     {
         // The same code as version 0 (5G NR base graph 2, lifting size 9: 90 information bits, the first 18 never sent), four fewer fillers.
-        int[] order = HeaderCode.TransmitOrder(opening).ToArray();
-        order.Length.Should().Be(HeaderCode.CodedBits(opening));
+        int[] order = HeaderCode.TransmitOrder(opening, 55, OpeningLayout.Current).ToArray();
+        order.Length.Should().Be(HeaderCode.CodedBits(opening, OpeningLayout.Current));
         order.Should().OnlyContain(p => p >= 18 && !(p >= 55 && p < 90), "the punctured systematic bits and the 35 fillers are never sent");
         order.Take(37).Should().Equal(Enumerable.Range(18, 37), "the header's own bits from the 19th are sent first, in order");
         order[37].Should().Be(90, "then parity, from the first bit after the fillers");
-        int[] old = HeaderCode.TransmitOrder(opening, BurstHeaderCodec.Version0HeaderBits).ToArray();
+        int[] old = HeaderCode.TransmitOrder(opening, BurstHeaderCodec.Version0HeaderBits, OpeningLayout.Current).ToArray();
         old.Length.Should().Be(order.Length, "the header's symbols carry the same number of coded bits as before");
 
         var rng = new Random(55 + (int)opening);
         var header = new byte[55];
-        var word = new byte[HeaderCode.CodewordLength(opening)];
-        var coded = new byte[HeaderCode.CodedBits(opening)];
+        var word = new byte[HeaderCode.CodewordLength(opening, 55, OpeningLayout.Current)];
+        var coded = new byte[HeaderCode.CodedBits(opening, OpeningLayout.Current)];
         var soft = new float[coded.Length];
         var decoded = new byte[55];
         for (int i = 0; i < 100; i++)
@@ -193,11 +193,11 @@ public class HeaderVersion1Tests
                 header[b] = (byte)rng.Next(2);
             }
 
-            HeaderCode.EncodeCodeword(opening, header, word);
-            HeaderCode.SyndromeIsZero(opening, word).Should().BeTrue();
+            HeaderCode.EncodeCodeword(opening, header, word, OpeningLayout.Current);
+            HeaderCode.SyndromeIsZero(opening, word, 55, OpeningLayout.Current).Should().BeTrue();
             word.AsSpan(0, 55).SequenceEqual(header).Should().BeTrue();
             word.AsSpan(55, 35).ToArray().Should().OnlyContain(b => b == 0);
-            HeaderCode.Encode(opening, header, coded);
+            HeaderCode.Encode(opening, header, coded, OpeningLayout.Current);
             for (int j = 0; j < coded.Length; j++)
             {
                 coded[j].Should().Be(word[order[j]]);
@@ -215,7 +215,7 @@ public class HeaderVersion1Tests
                 soft[j] = -soft[j] / 4;
             }
 
-            HeaderCode.TryDecode(opening, soft, decoded).Should().BeTrue();
+            HeaderCode.TryDecode(opening, soft, decoded, OpeningLayout.Current).Should().BeTrue();
             decoded.Should().Equal(header);
         }
     }
@@ -312,13 +312,13 @@ public class HeaderVersion1Tests
         foreach (JsonElement o in Frozen.Value.GetProperty("coded").EnumerateArray())
         {
             FormatOpening opening = Enum.Parse<FormatOpening>(o.GetProperty("opening").GetString()!);
-            HeaderCode.CheckRows(opening).Should().Be(o.GetProperty("rows").GetInt32());
-            HeaderCode.TransmitOrder(opening).ToArray().Should().Equal(o.GetProperty("transmitOrder").EnumerateArray().Select(x => x.GetInt32()));
-            int count = HeaderCode.CodedBits(opening);
+            HeaderCode.CheckRows(opening, 55, OpeningLayout.Current).Should().Be(o.GetProperty("rows").GetInt32());
+            HeaderCode.TransmitOrder(opening, 55, OpeningLayout.Current).ToArray().Should().Equal(o.GetProperty("transmitOrder").EnumerateArray().Select(x => x.GetInt32()));
+            int count = HeaderCode.CodedBits(opening, OpeningLayout.Current);
             var coded = new byte[count];
             foreach (JsonElement c in o.GetProperty("cases").EnumerateArray())
             {
-                HeaderCode.Encode(opening, LinkVectorFile.Bits(c.GetProperty("header").GetString()!, 55), coded);
+                HeaderCode.Encode(opening, LinkVectorFile.Bits(c.GetProperty("header").GetString()!, 55), coded, OpeningLayout.Current);
                 LinkVectorFile.Hex(coded).Should().Be(c.GetProperty("coded").GetString());
                 n++;
             }
@@ -349,11 +349,11 @@ public class HeaderVersion1Tests
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
         {
             var cases = new List<object>();
-            var word = new byte[HeaderCode.CodedBits(opening)];
+            var word = new byte[HeaderCode.CodedBits(opening, OpeningLayout.Current)];
             foreach (BurstHeader h in Sample().Take(40))
             {
                 BurstHeaderCodec.Write(h, bits);
-                HeaderCode.Encode(opening, bits, word);
+                HeaderCode.Encode(opening, bits, word, OpeningLayout.Current);
                 cases.Add(new { header = LinkVectorFile.Hex(bits), coded = LinkVectorFile.Hex(word) });
             }
 
@@ -364,11 +364,11 @@ public class HeaderVersion1Tests
                     bits[b] = (byte)rng.Next(2);
                 }
 
-                HeaderCode.Encode(opening, bits, word);
+                HeaderCode.Encode(opening, bits, word, OpeningLayout.Current);
                 cases.Add(new { header = LinkVectorFile.Hex(bits), coded = LinkVectorFile.Hex(word) });
             }
 
-            coded.Add(new { opening = opening.ToString(), rows = HeaderCode.CheckRows(opening), transmitOrder = HeaderCode.TransmitOrder(opening).ToArray(), cases });
+            coded.Add(new { opening = opening.ToString(), rows = HeaderCode.CheckRows(opening, 55, OpeningLayout.Current), transmitOrder = HeaderCode.TransmitOrder(opening, 55, OpeningLayout.Current).ToArray(), cases });
         }
 
         var doc = new

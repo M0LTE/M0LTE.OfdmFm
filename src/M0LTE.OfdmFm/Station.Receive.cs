@@ -1038,7 +1038,7 @@ public sealed partial class Station
         }
         else if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
-            length = PayloadReceiver.SamplesNeeded(header);
+            length = PayloadReceiver.SamplesNeededIf(header, ReceiveLayout);
             if (length < 0 || StandardFormats.Describe(header.Format).Opening != c.Opening || (header.Kind == BurstKind.Identification && header.Destination != 0))
             {
                 // A burst with a payload opens the way its format says (a read under another opening is not a burst), and an identification burst is for everyone.
@@ -1350,7 +1350,7 @@ public sealed partial class Station
             }
 
             int total = (int)(r.End + PostPadSamples - from);
-            int payloadRoom = r.Header.Kind == BurstKind.Sounding ? 0 : PayloadReceiver.PayloadRoom(r.Header);
+            int payloadRoom = r.Header.Kind == BurstKind.Sounding ? 0 : PayloadReceiver.PayloadRoomIf(r.Header, ReceiveLayout);
             BurstJob job;
             if (pendingJob is not null)
             {
@@ -1415,12 +1415,12 @@ public sealed partial class Station
             return;
         }
 
-        if (r.Header.Kind is not (BurstKind.Data or BurstKind.Identification) || !PayloadReceiver.Readable(r.Header))
+        if (r.Header.Kind is not (BurstKind.Data or BurstKind.Identification) || !PayloadReceiver.Readable(r.Header, ReceiveLayout))
         {
             return;
         }
 
-        int need = PayloadReceiver.SamplesNeeded(r.Header);
+        int need = PayloadReceiver.SamplesNeededIf(r.Header, ReceiveLayout);
         if (need < 0)
         {
             return;
@@ -1442,7 +1442,7 @@ public sealed partial class Station
         }
 
         int total = (int)(r.End + PostPadSamples - from);
-        int payloadRoom = PayloadReceiver.PayloadRoom(r.Header);
+        int payloadRoom = PayloadReceiver.PayloadRoomIf(r.Header, ReceiveLayout);
         if (total <= 0 || payloadRoom < 0)
         {
             return;

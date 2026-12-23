@@ -197,7 +197,7 @@ public class PayloadReceiverTests
         var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         Case c = Loaded.Value.Cases.First(x => x.Check);
-        int need = PayloadReceiver.SamplesNeeded(c.Header);
+        int need = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout);
         need.Should().Be((c.Known + c.Header.PayloadSymbols) * 2112);
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).CheckPassed.Should().BeTrue();
         receiver.HasResult.Should().BeTrue();
@@ -224,6 +224,12 @@ public class PayloadReceiverTests
             PayloadReceiver.SamplesNeeded(h).Should().Be(-1);
             receiver.Receive(c.Capture, c.Start, h, c.HeaderBits, payload).Accepted.Should().BeFalse();
         }
+
+        // The retired version 0 header, which the vectors carry, is read only by a receiver a test has set to.
+        PayloadReceiver.SamplesNeeded(c.Header).Should().Be(-1);
+        PayloadReceiver.PayloadRoom(c.Header).Should().Be(-1);
+        new PayloadReceiver().Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).Accepted.Should().BeFalse();
+        new TrackedReceiver().Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).Accepted.Should().BeFalse();
 
         Action small = () => receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, new byte[1]);
         small.Should().Throw<ArgumentException>();
@@ -262,7 +268,7 @@ public class PayloadReceiverTests
     public void A_Rendered_Burst_Without_Noise_Is_Received_On_Every_Opening()
     {
         var renderer = new BurstRenderer(0);
-        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
+        var receiver = new PayloadReceiver();
         // a full-band format, one on the 3 kHz opening and one on the 1.5 kHz opening, to one station and to everyone
         foreach ((int format, int symbols, int destination) in new[] { (FirstList.Of(3, 0), 8, 5), (FirstList.Of(2, 12), 12, 0), (FirstList.Of(4, 8), 8, 9), (FirstList.Of(5, 14), 12, 0), (FirstList.Of(6, 10), 8, 7), (FirstList.Of(7, 20), 8, 0) })
         {
@@ -300,7 +306,7 @@ public class PayloadReceiverTests
     [Fact]
     public void A_Silent_Capture_Is_Received_As_A_Failure_Without_Errors()
     {
-        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
+        var receiver = new PayloadReceiver();
         foreach (int format in new[] { 20, FirstList.Of(4, 10), FirstList.Of(6, 10) })
         {
             BurstHeader header = BurstHeader.Data(3, 5, format, 8, 1);

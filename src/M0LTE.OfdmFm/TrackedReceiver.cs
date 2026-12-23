@@ -288,7 +288,7 @@ public sealed class TrackedReceiver
     /// where the delays reach, and the capture's first and last samples stand for what lies beyond them). Arguments and result as
     /// <see cref="PayloadReceiver.Receive"/>, for the last receive of the loop.
     /// </summary>
-    /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
+    /// <exception cref="ArgumentException">The header's bits are fewer than 55, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
     {
         _valid = false;
@@ -296,7 +296,7 @@ public sealed class TrackedReceiver
         PassLog?.Clear();
         _firstCheckStage = "none";
         AbortStream();
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (need < 0)
         {
             _receiver.StageContext = 0;
@@ -327,7 +327,7 @@ public sealed class TrackedReceiver
         PassLog?.Clear();
         _firstCheckStage = "none";
         AbortStream();
-        if (!PayloadReceiver.Readable(header))
+        if (!PayloadReceiver.Readable(header, Layout))
         {
             throw new InvalidOperationException("BeginStream needs a readable data header.");
         }
@@ -344,7 +344,7 @@ public sealed class TrackedReceiver
             throw new ArgumentException($"Need room for {room} payload bytes.", "payload");
         }
 
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (start < 0 || captureLength - start < need || captureLength < 1)
         {
             throw new ArgumentException("The capture does not hold the burst.", nameof(captureLength));

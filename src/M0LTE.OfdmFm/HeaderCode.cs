@@ -36,16 +36,16 @@ internal static class HeaderCode
     private static readonly ConcurrentDictionary<(int CodedBits, int HeaderBits), Plan> Plans = new();
 
     /// <summary>Coded bits the opening's header takes: 666, 480 or 448.</summary>
-    public static int CodedBits(FormatOpening opening) => PlanFor(opening, BurstHeaderCodec.HeaderBits, null).CodedBits;
+    public static int CodedBits(FormatOpening opening, OpeningLayout layout) => PlanFor(opening, BurstHeaderCodec.HeaderBits, layout).CodedBits;
 
     /// <summary>Length of the full codeword <see cref="EncodeCodeword"/> writes, in bits, for a header of <paramref name="headerBits"/> bits.</summary>
-    public static int CodewordLength(FormatOpening opening, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) => PlanFor(opening, headerBits, layout).Structure.CodewordLength;
+    public static int CodewordLength(FormatOpening opening, int headerBits, OpeningLayout layout) => PlanFor(opening, headerBits, layout).Structure.CodewordLength;
 
     /// <summary>
     /// Encodes the header bits (55, or the 51 of version 0) into <paramref name="coded"/>
     /// (<see cref="CodedBits"/> bits). Allocates nothing once the plans exist.
     /// </summary>
-    public static void Encode(FormatOpening opening, ReadOnlySpan<byte> headerBits, Span<byte> coded, OpeningLayout? layout = null)
+    public static void Encode(FormatOpening opening, ReadOnlySpan<byte> headerBits, Span<byte> coded, OpeningLayout layout)
     {
         Plan plan = PlanFor(opening, headerBits.Length, layout);
         if (coded.Length != plan.CodedBits)
@@ -66,7 +66,7 @@ internal static class HeaderCode
     /// Writes the full codeword (<see cref="CodewordLength"/> bits: the header bits, the filler zeros, then
     /// parity) into <paramref name="codeword"/>, for checking with <see cref="SyndromeIsZero"/>.
     /// </summary>
-    public static void EncodeCodeword(FormatOpening opening, ReadOnlySpan<byte> headerBits, Span<byte> codeword, OpeningLayout? layout = null)
+    public static void EncodeCodeword(FormatOpening opening, ReadOnlySpan<byte> headerBits, Span<byte> codeword, OpeningLayout layout)
     {
         Plan plan = PlanFor(opening, headerBits.Length, layout);
         if (codeword.Length != plan.Structure.CodewordLength)
@@ -79,7 +79,7 @@ internal static class HeaderCode
     }
 
     /// <summary>Floats of scratch the longer <see cref="TryDecode(FormatOpening, ReadOnlySpan{float}, Span{byte}, Span{float}, out int, OpeningLayout)"/> needs.</summary>
-    public static int DecodeScratchLength(FormatOpening opening, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) => PlanFor(opening, headerBits, layout).Structure.DecodeScratchLength;
+    public static int DecodeScratchLength(FormatOpening opening, int headerBits, OpeningLayout layout) => PlanFor(opening, headerBits, layout).Structure.DecodeScratchLength;
 
     /// <summary>
     /// Decodes <see cref="CodedBits"/> soft values (positive meaning 0) into the header bits (the span's length, 55 or 51, says which header), as the prototype's
@@ -88,11 +88,11 @@ internal static class HeaderCode
     /// header's own check then passes is <see cref="BurstHeaderCodec"/>'s business. The bits are written either way.
     /// Allocates nothing once the plans exist.
     /// </summary>
-    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, OpeningLayout? layout = null) =>
+    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, OpeningLayout layout) =>
         TryDecode(opening, soft, headerBits, out _, layout);
 
     /// <summary>As <see cref="TryDecode(FormatOpening, ReadOnlySpan{float}, Span{byte}, OpeningLayout)"/>, also giving the iterations run: 0 when the input already satisfied the checks, 30 when it never did.</summary>
-    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, out int iterations, OpeningLayout? layout = null)
+    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, out int iterations, OpeningLayout layout)
     {
         Plan plan = PlanFor(opening, headerBits.Length, layout);
         int need = plan.Structure.DecodeScratchLength;
@@ -106,7 +106,7 @@ internal static class HeaderCode
     }
 
     /// <summary>As <see cref="TryDecode(FormatOpening, ReadOnlySpan{float}, Span{byte}, out int, OpeningLayout)"/> with caller-supplied scratch of at least <see cref="DecodeScratchLength"/> floats.</summary>
-    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, Span<float> scratch, out int iterations, OpeningLayout? layout = null) =>
+    public static bool TryDecode(FormatOpening opening, ReadOnlySpan<float> soft, Span<byte> headerBits, Span<float> scratch, out int iterations, OpeningLayout layout) =>
         TryDecode(PlanFor(opening, headerBits.Length, layout), soft, headerBits, scratch, out iterations);
 
     private static bool TryDecode(Plan plan, ReadOnlySpan<float> soft, Span<byte> headerBits, Span<float> scratch, out int iterations)
@@ -144,17 +144,17 @@ internal static class HeaderCode
     }
 
     /// <summary>True when every check row of the opening's kept code is satisfied by the full codeword.</summary>
-    public static bool SyndromeIsZero(FormatOpening opening, ReadOnlySpan<byte> codeword, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) =>
+    public static bool SyndromeIsZero(FormatOpening opening, ReadOnlySpan<byte> codeword, int headerBits, OpeningLayout layout) =>
         PlanFor(opening, headerBits, layout).Structure.SyndromeIsZero(codeword);
 
     /// <summary>The codeword position of each coded bit, in the order sent (for tests).</summary>
-    internal static ReadOnlySpan<int> TransmitOrder(FormatOpening opening, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) => PlanFor(opening, headerBits, layout).TransmitOrder;
+    internal static ReadOnlySpan<int> TransmitOrder(FormatOpening opening, int headerBits, OpeningLayout layout) => PlanFor(opening, headerBits, layout).TransmitOrder;
 
     /// <summary>Check rows the opening's code keeps (for tests).</summary>
-    internal static int CheckRows(FormatOpening opening, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) => PlanFor(opening, headerBits, layout).Structure.Rows;
+    internal static int CheckRows(FormatOpening opening, int headerBits, OpeningLayout layout) => PlanFor(opening, headerBits, layout).Structure.Rows;
 
     /// <summary>How the core is solved (for tests).</summary>
-    internal static string EncoderKind(FormatOpening opening, int headerBits = BurstHeaderCodec.HeaderBits, OpeningLayout? layout = null) => PlanFor(opening, headerBits, layout).Structure.EncoderKind;
+    internal static string EncoderKind(FormatOpening opening, int headerBits, OpeningLayout layout) => PlanFor(opening, headerBits, layout).Structure.EncoderKind;
 
     private static void Fill(Plan plan, ReadOnlySpan<byte> headerBits, Span<byte> x, Span<byte> work)
     {
@@ -167,7 +167,7 @@ internal static class HeaderCode
         plan.Structure.Complete(x, work);
     }
 
-    private static Plan PlanFor(FormatOpening opening, int headerBits, OpeningLayout? layout)
+    private static Plan PlanFor(FormatOpening opening, int headerBits, OpeningLayout layout)
     {
         if (headerBits is not (BurstHeaderCodec.HeaderBits or BurstHeaderCodec.Version0HeaderBits))
         {
@@ -179,7 +179,7 @@ internal static class HeaderCode
             throw new ArgumentOutOfRangeException(nameof(opening));
         }
 
-        return Plans.GetOrAdd(((layout ?? OpeningLayout.Current).HeaderCodedBits(opening), headerBits), static key => BuildPlan(key.CodedBits, key.HeaderBits));
+        return Plans.GetOrAdd((layout.HeaderCodedBits(opening), headerBits), static key => BuildPlan(key.CodedBits, key.HeaderBits));
     }
 
     private static Plan BuildPlan(int codedBits, int k)

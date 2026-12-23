@@ -38,7 +38,7 @@ internal static class BurstGrid
             }
         }
 
-        HeaderCode.Encode(opening, headerBits, headerCoded.Slice(0, headerSymbols * 2 * band));
+        HeaderCode.Encode(opening, headerBits, headerCoded.Slice(0, headerSymbols * 2 * band), layout);
         loading.Clear();
         loading.Slice(0, band).Fill(2);
         int perSymbol = 2 * band;

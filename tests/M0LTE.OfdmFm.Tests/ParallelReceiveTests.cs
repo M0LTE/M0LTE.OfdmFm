@@ -71,7 +71,7 @@ public class ParallelReceiveTests
 
     private static string Snapshot(TrackedCase c, int? helperLimit)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var rounds = new List<RoundOutcome>();
         var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds };
         PayloadReceiveResult r;

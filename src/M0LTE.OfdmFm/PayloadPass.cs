@@ -9,6 +9,22 @@ namespace M0LTE.OfdmFm;
 /// works in, so two passes can be alive at once; begin with the header and feed the symbols in order. TrackedReceiver keeps
 /// a pool of passes on the receiver and reuses them across bursts.
 /// </summary>
+internal sealed class ReviewGenie
+{
+    [System.ThreadStatic] internal static ReviewGenie? Current;
+    internal bool NoTrack;
+    internal double Gain;
+    internal double GainDrift;
+    internal static readonly string Mode = System.Environment.GetEnvironmentVariable("REVIEW_TRACK") ?? "";
+    internal static ReviewGenie? Now => Current ?? (Mode == "none" ? NoneShared : Mode == "pll" ? PllShared : null);
+    private static readonly ReviewGenie NoneShared = new() { NoTrack = true };
+    private static readonly ReviewGenie PllShared = new() { Gain = 0.15, GainDrift = 0.01 };
+    internal double[]? HRe, HIm, Var;
+    internal bool RecordH, RecordN;
+    internal double[] RecHRe = new double[333], RecHIm = new double[333], RecN = new double[333];
+    internal int RecRows;
+}
+
 internal sealed class PayloadPass
 {
     private readonly PayloadReceiver? _owner;
@@ -448,6 +464,43 @@ internal sealed class PayloadPass
         // The channel and the noise from the known symbols (every one of them, header included).
         Channel(rawRe, rawIm, _knownRe, _knownIm, _known, _nb, _smooth5[(int)_opening], _hRe, _hIm);
         Noise(rawRe, rawIm, _knownRe, _knownIm, _known, _nb, _hRe, _hIm, _median12, _var);
+        if (ReviewGenie.Current is { } g)
+        {
+            if (g.RecordH)
+            {
+                _hRe.CopyTo(g.RecHRe, 0);
+                _hIm.CopyTo(g.RecHIm, 0);
+            }
+
+            if (g.RecordN)
+            {
+                for (int k = 0; k < _known; k++)
+                {
+                    for (int c = 0; c < _nb; c++)
+                    {
+                        double a = rawRe[(k * Carriers) + c], b = rawIm[(k * Carriers) + c];
+                        g.RecN[c] += (a * a) + (b * b);
+                    }
+
+                    g.RecRows++;
+                }
+            }
+
+            for (int c = 0; c < _nb; c++)
+            {
+                if (g.HRe is not null)
+                {
+                    _hRe[c] = g.HRe[c];
+                    _hIm[c] = g.HIm![c];
+                }
+
+                if (g.Var is not null)
+                {
+                    _var[c] = g.Var[c];
+                }
+            }
+        }
+
         for (int c = 0; c < Carriers; c++)
         {
             _var[c] = Math.Max(_var[c], VarianceFloor);
@@ -818,6 +871,20 @@ internal sealed class PayloadPass
         bool isKnown = k < _known;
         double tau = k > 0 ? _taus[k - 1] + _drift : 0.0;
         int row = k * Carriers;
+        double driftBefore = _drift;
+        if (ReviewGenie.Now is { NoTrack: true })
+        {
+            for (int c = 0; c < Carriers; c++)
+            {
+                _corrRe[row + c] = rawRe[row + c];
+                _corrIm[row + c] = rawIm[row + c];
+            }
+
+            _miss[k] = 1;
+            _taus[k] = 0;
+            return;
+        }
+
         for (int c = 0; c < Carriers; c++)
         {
             _yRe[c] = rawRe[row + c];
@@ -896,6 +963,17 @@ internal sealed class PayloadPass
             tau += step;
         }
 
+        double loopPull = double.NaN;
+        if (!isKnown && ReviewGenie.Now is { Gain: > 0 } loop)
+        {
+            double predicted = _taus[k - 1] + _drift;
+            loopPull = tau - predicted;
+            double held = predicted + (loop.Gain * loopPull);
+            Rotate(held - tau);
+            tau = held;
+            loopPull *= loop.GainDrift;
+        }
+
         for (int c = 0; c < Carriers; c++)
         {
             _corrRe[row + c] = _yRe[c];
@@ -930,6 +1008,11 @@ internal sealed class PayloadPass
         {
             double move = tau - _taus[k - 1];
             _drift = k == 1 ? move : (0.8 * _drift) + (0.2 * move);
+            if (ReviewGenie.Now is { Gain: > 0 })
+            {
+                // Known symbols: no momentum from noise; the drift is the loop's own.
+                _drift = double.IsNaN(loopPull) ? 0 : driftBefore + loopPull;
+            }
         }
 
         _taus[k] = tau;

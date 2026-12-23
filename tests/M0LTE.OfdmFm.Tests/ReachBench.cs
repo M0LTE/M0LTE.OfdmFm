@@ -12,7 +12,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <para>Set <c>SM_REACH_BENCH=1</c>. <c>SM_REACH_PARTS</c> picks the parts (calib, stages, false, offset, station, subband; default all but station). <c>SM_REACH_LEVELS</c> is from:to:step,
 /// <c>SM_REACH_CASES</c> and <c>SM_REACH_VARIANTS</c> filter by name, <c>SM_REACH_BURSTS</c> is the bursts per seed (default 25, so 200 a point over seeds 1 to 8), <c>SM_REACH_THREADS</c> the runs side by side.</para>
 /// </summary>
-public class ReachBench
+public partial class ReachBench
 {
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Fft = BurstRenderer.FftSize;
@@ -89,6 +89,8 @@ public class ReachBench
 
         // Q2: the same detector with the energy taken in the opening's band; the floor moved to where the 7 x median rule puts the threshold, so the first five seconds are not a storm.
         new("band", new ReachExperiment(BandLimitEnergy: true, Floor: 0.18)),
+
+        new("bandboth", new ReachExperiment(BandLimitEnergy: true, Floor: 0.18, MaskCorrelation: true)),
 
         // Q2: the same detector with only the floor moved: the 7 x median rule alone sets the threshold once it is warm.
         new("nofloor", new ReachExperiment(BandLimitEnergy: false, Floor: 0.01)),
@@ -227,8 +229,10 @@ public class ReachBench
             }
         }
 
-        return tx;
+        return Ppm == 0 ? tx : SimChannel.Resample(tx, Ppm, 1.0);
     }
+
+    private static readonly double Ppm = double.Parse(Env("SM_REACH_PPM", "0"), CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Six seconds of noise (so the running threshold is warm, as on a station that has been listening), then <paramref name="bursts"/> first-contact bursts two seconds or more apart (so the noise, not the bursts, sets the running median) at starts that fall anywhere

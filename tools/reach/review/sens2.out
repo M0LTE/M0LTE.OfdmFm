@@ -1,0 +1,54 @@
+REVIEW format 192 bytes 20 link low14 start 28484 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 192/20/low14 | 6.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -16.3, 0.25
+R 192/20/low14 | 8.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -20.2, 0.33
+R 192/20/low14 | 10.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.0, 0.41
+R 192/20/low14 | 12.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.0, 0.50
+R 192/20/low14 | 14.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.0, 0.59
+REVIEW format 192 bytes 20 link low14-wide start 28432 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 192/20/low14-wide | 6.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -17.6, 0.22
+R 192/20/low14-wide | 8.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.0, 0.30
+R 192/20/low14-wide | 10.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.5, 0.39
+R 192/20/low14-wide | 12.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.4, 0.47
+R 192/20/low14-wide | 14.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.3, 0.57
+R 192/20/low14-wide | 16.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -21.3, 0.66
+REVIEW format 192 bytes 20 link cut300-both start 28489 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 192/20/cut300-both | -2.0 | 200 | 200 | 200 | 42 | 96, 178, 156 | 16, 16, 27 | -8.7, 0.21
+R 192/20/cut300-both | -1.0 | 200 | 200 | 200 | 161 | 183, 198, 198 | 149, 149, 159 | -9.1, 0.26
+R 192/20/cut300-both | 0.0 | 200 | 200 | 200 | 200 | 196, 200, 200 | 197, 197, 200 | -9.6, 0.31
+R 192/20/cut300-both | 1.0 | 200 | 200 | 200 | 200 | 199, 200, 200 | 199, 199, 200 | -10.2, 0.37
+REVIEW format 192 bytes 20 link cut400 start 28487 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 192/20/cut400 | -2.0 | 200 | 200 | 200 | 26 | 61, 151, 129 | 8, 8, 21 | -8.0, 0.21
+R 192/20/cut400 | -1.0 | 200 | 200 | 200 | 147 | 178, 198, 195 | 135, 135, 146 | -8.4, 0.26
+R 192/20/cut400 | 0.0 | 200 | 200 | 200 | 198 | 197, 200, 200 | 197, 197, 199 | -8.9, 0.31
+R 192/20/cut400 | 1.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -9.4, 0.38
+REVIEW format 128 bytes 144 link lp8 start 28484 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 128/144/lp8 | -2.0 | 200 | 200 | 200 | 2 | 0, 0, 0 | 0, 0, 0 | -4.8, 0.25
+R 128/144/lp8 | -1.0 | 200 | 200 | 200 | 89 | 75, 175, 147 | 34, 34, 65 | -5.1, 0.30
+R 128/144/lp8 | 0.0 | 200 | 200 | 200 | 191 | 199, 200, 200 | 189, 189, 191 | -5.5, 0.37
+R 128/144/lp8 | 1.0 | 200 | 200 | 200 | 200 | 194, 200, 200 | 194, 194, 200 | -5.9, 0.44
+REVIEW format 160 bytes 144 link lp8 start 28484 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 160/144/lp8 | -2.0 | 200 | 200 | 200 | 5 | 1, 101, 36 | 0, 0, 0 | -4.8, 0.25
+R 160/144/lp8 | -1.0 | 200 | 200 | 200 | 89 | 121, 200, 200 | 57, 57, 89 | -5.1, 0.30
+R 160/144/lp8 | 0.0 | 200 | 200 | 200 | 191 | 167, 200, 200 | 162, 162, 191 | -5.5, 0.36
+R 160/144/lp8 | 1.0 | 200 | 200 | 200 | 200 | 194, 200, 200 | 194, 194, 200 | -5.9, 0.43
+REVIEW format 224 bytes 20 link lp8 start 28483 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 224/20/lp8 | -3.0 | 200 | 200 | 200 | 7 | 127, 194, 189 | 4, 4, 7 | -7.7, 0.20
+R 224/20/lp8 | -2.0 | 200 | 200 | 200 | 109 | 178, 200, 200 | 97, 97, 107 | -8.0, 0.25
+R 224/20/lp8 | -1.0 | 200 | 200 | 200 | 191 | 170, 200, 200 | 169, 169, 189 | -8.4, 0.31
+R 224/20/lp8 | 0.0 | 200 | 200 | 200 | 200 | 182, 200, 200 | 187, 187, 200 | -8.9, 0.37
+R 224/20/lp8 | 1.0 | 200 | 200 | 200 | 200 | 193, 200, 200 | 192, 192, 200 | -9.4, 0.44
+REVIEW format 96 bytes 144 link lp8 start 28483 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 96/144/lp8 | 1.0 | 200 | 200 | 200 | 0 | 132, 199, 198 | 0, 0, 0 | -0.1, 0.37
+R 96/144/lp8 | 2.0 | 200 | 200 | 200 | 74 | 197, 200, 200 | 72, 72, 72 | -0.1, 0.44
+R 96/144/lp8 | 3.0 | 200 | 200 | 200 | 181 | 200, 200, 200 | 181, 181, 181 | -0.1, 0.52
+R 96/144/lp8 | 4.0 | 200 | 200 | 200 | 199 | 200, 200, 200 | 199, 199, 199 | -0.0, 0.60
+REVIEW format 0 bytes 144 link lp8 start 28483 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 0/144/lp8 | 1.0 | 200 | 200 | 200 | 3 | 0, 0, 0 | 0, 0, 0 | -0.1, 0.37
+R 0/144/lp8 | 2.0 | 200 | 200 | 200 | 49 | 3, 41, 11 | 1, 1, 6 | -0.1, 0.44
+R 0/144/lp8 | 3.0 | 200 | 200 | 200 | 180 | 179, 200, 200 | 170, 170, 182 | -0.1, 0.52
+R 0/144/lp8 | 4.0 | 200 | 200 | 200 | 200 | 200, 200, 200 | 200, 200, 200 | -0.0, 0.60
+REVIEW format 204 bytes 20 link lp8 start 28484 | cnr | bursts | found now | found band | header at the start | payload at the start: as is, no following, smoothed loop | whole chain: now, band, band+loop | noise in opening / whole dB, rho now median
+R 204/20/lp8 | -1.0 | 200 | 200 | 200 | 192 | 0, 0, 0 | 0, 0, 0 | -8.4, 0.31
+R 204/20/lp8 | 0.0 | 200 | 200 | 200 | 200 | 4, 24, 12 | 5, 5, 11 | -8.9, 0.37
+R 204/20/lp8 | 1.0 | 200 | 200 | 200 | 200 | 170, 198, 198 | 173, 173, 197 | -9.4, 0.44
+R 204/20/lp8 | 2.0 | 200 | 200 | 200 | 200 | 199, 200, 200 | 199, 199, 200 | -10.2, 0.52

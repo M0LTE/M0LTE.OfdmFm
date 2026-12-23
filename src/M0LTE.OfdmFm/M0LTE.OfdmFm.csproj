@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="M0LTE.OfdmFm.Tests" />
+    <InternalsVisibleTo Include="Sensitivity" />
   </ItemGroup>
 
   <ItemGroup>

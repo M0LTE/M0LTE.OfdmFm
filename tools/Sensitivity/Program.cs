@@ -22,6 +22,9 @@ switch (args.Length > 0 ? args[0] : "")
         double floor = LinkBudget.NoiseFloorDbm(16000, figure, SiteNoise.None, 145);
         Console.WriteLine($"noise figure {figure:0.0} dB, noise floor in 16 kHz {floor:0.0} dBm");
         return 0;
+    case "review":
+        Review.Run(args[1..]);
+        return 0;
     case "reach":
         Reach.Run(args[1..]);
         return 0;

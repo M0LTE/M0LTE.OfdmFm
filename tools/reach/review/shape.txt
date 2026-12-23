@@ -1,0 +1,35 @@
+SHAPE shape | variant | candidates a minute after 20 s: full, 3k, 1.5k | of them at twice the threshold, a minute: full, 3k, 1.5k | headers passed | station, carrier sense off: busy % after 20 s, longest busy s | with carrier sense: busy %, floor taken at s
+SHAPE hiss | current | 5.1, 1.2, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE carrier on/off 3 s/3 s | current | 13.6, 0.6, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.1 | 51.1, 5,5,5,5,5,5,5,5
+SHAPE weak carrier on/off (residual 0.03) | current | 13.6, 0.5, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.1 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE hiss 60 s then carrier noise for good | current | 4.8, 0.4, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.1 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE carrier noise 60 s then hiss for good | current | 12.9, 0.9, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 65,65,65,65,65,65,65,66
+SHAPE AFSK 1200 packets | current | 3.3, 183.5, 4.8 | 0.00, 0.00, 0.00 | 0 | 12.7, 0.9 | 25.5, 5,5,5,5,5,5,5,5
+SHAPE 9600 packets | current | 4.8, 77.6, 0.8 | 0.00, 0.00, 0.00 | 0 | 5.6, 0.4 | 5.6, 5,5,5,5,5,5,5,5
+SHAPE voice | current | 4.8, 75.1, 106.8 | 0.00, 0.00, 0.00 | 0 | 17.3, 1.0 | 47.7, 5,5,5,5,5,5,5,5
+SHAPE Morse 800 Hz | current | 0.6, 0.0, 36.8 | 0.00, 0.00, 0.00 | 0 | 5.4, 0.5 | 52.5, 5,5,5,5,5,5,5,5
+SHAPE 1750 Hz tone bursts | current | 2.0, 1.4, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 11.1, 5,5,5,5,5,5,5,5
+SHAPE CTCSS 250.3 Hz carrier spells | current | 0.0, 0.0, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 51.8, 5,5,5,5,5,5,5,5
+SHAPE steady hum 50-450 Hz on hiss | current | 5.6, 0.8, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE steady 1000 Hz tone on hiss, +0 dB | current | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE steady 1000 Hz tone on FM noise | current | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, -,-,-,-,-,-,-,-
+SHAPE steady 6 kHz tone on hiss, +10 dB | current | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE two tones 6 and 6.8 kHz bursts | current | 1.6, 1.1, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE digital silence between hiss | current | 481.6, 0.6, 0.0 | 0.06, 0.00, 0.00 | 0 | 0.2, 0.9 | 0.2, -,-,-,-,-,-,-,-
+SHAPE hiss | band | 4.9, 0.7, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE carrier on/off 3 s/3 s | band | 4.1, 0.7, 0.6 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 51.1, 5,5,5,5,5,5,5,5
+SHAPE weak carrier on/off (residual 0.03) | band | 4.1, 0.8, 0.6 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE hiss 60 s then carrier noise for good | band | 4.6, 0.8, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5
+SHAPE carrier noise 60 s then hiss for good | band | 4.3, 0.9, 0.5 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 65,65,65,65,65,65,65,66
+SHAPE AFSK 1200 packets | band | 3.8, 0.8, 0.6 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 23.9, 5,5,5,5,5,5,5,5
+SHAPE 9600 packets | band | 4.2, 0.9, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE voice | band | 2.8, 0.4, 0.3 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 45.6, 5,5,5,5,5,5,5,5
+SHAPE Morse 800 Hz | band | 0.9, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 52.4, 5,5,5,5,5,5,5,5
+SHAPE 1750 Hz tone bursts | band | 2.1, 0.6, 71.4 | 0.00, 0.00, 64.88 | 0 | 21.8, 1.7 | 28.2, 5,5,5,5,5,5,5,5
+SHAPE CTCSS 250.3 Hz carrier spells | band | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 51.7, 5,5,5,5,5,5,5,5
+SHAPE steady hum 50-450 Hz on hiss | band | 5.2, 0.7, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5
+SHAPE steady 1000 Hz tone on hiss, +0 dB | band | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE steady 1000 Hz tone on FM noise | band | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, -,-,-,-,-,-,-,-
+SHAPE steady 6 kHz tone on hiss, +10 dB | band | 0.0, 1.1, 0.7 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5
+SHAPE two tones 6 and 6.8 kHz bursts | band | 1.6, 162.4, 135.9 | 0.00, 162.19, 135.50 | 0 | 32.0, 2.2 | 32.0, 5,5,5,5,5,5,5,5
+SHAPE digital silence between hiss | band | 2.6, 0.4, 0.2 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, -,-,-,-,-,-,-,-

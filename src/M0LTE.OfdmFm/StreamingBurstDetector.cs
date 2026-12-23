@@ -12,10 +12,11 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// </summary>
 /// <param name="BandLimitEnergy">The energy the correlation is divided by is taken over the opening's own band, not over the whole audio band.</param>
 /// <param name="Floor">The lowest threshold, in place of <see cref="BurstFinder.DefaultLeast"/>. Null: unchanged.</param>
-internal sealed record ReachExperiment(bool BandLimitEnergy = false, double? Floor = null)
+/// <param name="MaskCorrelation">The correlation is taken over the opening's own band too. Needs <paramref name="BandLimitEnergy"/>.</param>
+internal sealed record ReachExperiment(bool BandLimitEnergy = false, double? Floor = null, bool MaskCorrelation = false)
 {
     /// <summary>What the next detector built will do. Null (always, outside the reach bench): the standing behaviour.</summary>
-    internal static ReachExperiment? Current { get; set; }
+    internal static ReachExperiment? Current { get; set; } = System.Environment.GetEnvironmentVariable("REVIEW_DET") == "band" ? new ReachExperiment(true, 0.18) : System.Environment.GetEnvironmentVariable("REVIEW_DET") == "both" ? new ReachExperiment(true, 0.18, true) : null;
 }
 
 /// <summary>
@@ -325,6 +326,14 @@ internal sealed class StreamingBurstDetector
                 double pai = (ci * ar[k]) - (cr * ai[k]);
                 double pbr = (cr * br[k]) + (ci * bi[k]);
                 double pbi = (ci * br[k]) - (cr * bi[k]);
+                if (_experiment is { MaskCorrelation: true })
+                {
+                    par *= a.Mask![k];
+                    pai *= a.Mask[k];
+                    pbr *= b.Mask![k];
+                    pbi *= b.Mask[k];
+                }
+
                 wre[k] = par - pbi;
                 wim[k] = pai + pbr;
             }
@@ -344,6 +353,11 @@ internal sealed class StreamingBurstDetector
                 double ci = sim[k];
                 wre[k] = (cr * rr[k]) + (ci * ri[k]);
                 wim[k] = (ci * rr[k]) - (cr * ri[k]);
+                if (_experiment is { MaskCorrelation: true })
+                {
+                    wre[k] *= c3.Mask![k];
+                    wim[k] *= c3.Mask[k];
+                }
             }
 
             _fft.InverseUnscaled(wre, wim);

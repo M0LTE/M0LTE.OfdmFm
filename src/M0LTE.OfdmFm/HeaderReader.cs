@@ -23,6 +23,7 @@ public sealed class HeaderReader
     /// <summary>Delays tried for each header symbol: -12 to +12 microseconds in quarter-microsecond steps.</summary>
     internal const int LadderSteps = 97;
 
+    private static readonly bool HeaderTrackOff = System.Environment.GetEnvironmentVariable("REVIEW_HDR") == "none";
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
@@ -268,13 +269,18 @@ public sealed class HeaderReader
             }
         }
 
+        if (HeaderTrackOff)
+        {
+            pick = LadderSteps / 2;
+        }
+
         tau += Ladder[pick];
         for (int c = 0; c < nb; c++)
         {
             Rotate(c, Ladder[pick], out _yRe[c], out _yIm[c]);
         }
 
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < (HeaderTrackOff ? 0 : 2); pass++)
         {
             double num = 0;
             double den = 0;

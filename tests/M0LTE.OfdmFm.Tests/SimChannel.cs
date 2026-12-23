@@ -1313,7 +1313,7 @@ internal sealed class SimChannel
         }
     }
 
-    private static float[] Resample(float[] audio, double ppm, double gain)
+    internal static float[] Resample(float[] audio, double ppm, double gain)
     {
         var heard = new float[audio.Length];
         if (ppm == 0)

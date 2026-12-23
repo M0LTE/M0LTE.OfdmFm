@@ -64,7 +64,7 @@ internal sealed class LinkLdpcStructure
     }
 
     /// <summary>Most iterations the decoder runs.</summary>
-    public const int MaxIterations = 30;
+    public static readonly int MaxIterations = int.TryParse(System.Environment.GetEnvironmentVariable("REVIEW_ITER"), out int it) ? it : 30;
 
     /// <summary>The decoder's normalisation, as a 32-bit float (the prototype's alpha).</summary>
     public const float Alpha = 0.8f;

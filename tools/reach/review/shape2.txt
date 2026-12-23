@@ -1,0 +1,31 @@
+SHAPE shape | variant | candidates a minute after 20 s: full, 3k, 1.5k | of them at twice the threshold, a minute: full, 3k, 1.5k | headers passed | station, carrier sense off: busy % after 20 s, longest busy s | with carrier sense: busy %, floor taken at s
+SHAPE hiss | current | 5.1, 1.2, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.11 0.00
+SHAPE hiss 60 s then carrier noise for good | current | 4.8, 0.4, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.1 | 0.0, 5,5,5,5,5,5,5,5 | highest peak 0.19 0.11 0.00
+SHAPE carrier noise 60 s then hiss for good | current | 12.9, 0.9, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 65,65,65,65,65,65,65,66 | highest peak 0.21 0.11 0.00
+SHAPE AFSK 1200 packets | current | 3.3, 183.5, 4.8 | 0.00, 0.00, 0.00 | 0 | 12.7, 0.9 | 25.5, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.19 0.13
+SHAPE 1750 Hz tone bursts | current | 2.0, 1.4, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 11.1, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.11 0.00
+SHAPE steady hum 50-450 Hz on hiss | current | 5.6, 0.8, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.20 0.11 0.00
+SHAPE steady 1000 Hz tone on hiss, +0 dB | current | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.00 0.00
+SHAPE steady 6 kHz tone on hiss, +10 dB | current | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.00 0.00
+SHAPE two tones 6 and 6.8 kHz bursts | current | 1.6, 1.1, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.11 0.00
+SHAPE digital silence between hiss | current | 481.6, 0.6, 0.0 | 0.06, 0.00, 0.00 | 0 | 0.2, 0.9 | 0.2, -,-,-,-,-,-,-,- | highest peak 0.21 0.11 0.00
+SHAPE hiss | band | 4.9, 0.7, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.19
+SHAPE hiss 60 s then carrier noise for good | band | 4.6, 0.8, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.19 0.20
+SHAPE carrier noise 60 s then hiss for good | band | 4.3, 0.9, 0.5 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 65,65,65,65,65,65,65,66 | highest peak 0.22 0.20 0.20
+SHAPE AFSK 1200 packets | band | 3.8, 0.8, 0.6 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 23.9, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.20
+SHAPE 1750 Hz tone bursts | band | 2.1, 0.6, 71.4 | 0.00, 0.00, 64.88 | 0 | 21.8, 1.7 | 28.2, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 21.14
+SHAPE steady hum 50-450 Hz on hiss | band | 5.2, 0.7, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.19 0.20
+SHAPE steady 1000 Hz tone on hiss, +0 dB | band | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.00 0.00
+SHAPE steady 6 kHz tone on hiss, +10 dB | band | 0.0, 1.1, 0.7 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.20 0.19
+SHAPE two tones 6 and 6.8 kHz bursts | band | 1.6, 162.4, 135.9 | 0.00, 162.19, 135.50 | 0 | 32.0, 2.2 | 32.0, 5,5,5,5,5,5,5,5 | highest peak 0.22 2.40 2.02
+SHAPE digital silence between hiss | band | 2.6, 0.4, 0.2 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, -,-,-,-,-,-,-,- | highest peak 0.22 0.19 0.19
+SHAPE hiss | bandboth | 5.0, 0.8, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.20
+SHAPE hiss 60 s then carrier noise for good | bandboth | 4.6, 0.5, 0.9 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.21 0.19 0.20
+SHAPE carrier noise 60 s then hiss for good | bandboth | 4.4, 0.9, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 65,65,65,65,65,65,65,66 | highest peak 0.22 0.20 0.19
+SHAPE AFSK 1200 packets | bandboth | 3.8, 0.8, 0.6 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 23.9, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.21
+SHAPE 1750 Hz tone bursts | bandboth | 2.1, 0.6, 0.5 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 11.1, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.19
+SHAPE steady hum 50-450 Hz on hiss | bandboth | 5.2, 0.6, 1.1 | 0.00, 0.00, 0.00 | 0 | 0.2, 0.2 | 0.2, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.19 0.20
+SHAPE steady 1000 Hz tone on hiss, +0 dB | bandboth | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0 | 0.0, 0.0 | 0.0, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.00 0.00
+SHAPE steady 6 kHz tone on hiss, +10 dB | bandboth | 0.0, 0.8, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.2 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.00 0.20 0.20
+SHAPE two tones 6 and 6.8 kHz bursts | bandboth | 1.6, 0.8, 0.4 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, 5,5,5,5,5,5,5,5 | highest peak 0.22 0.20 0.19
+SHAPE digital silence between hiss | bandboth | 2.7, 0.4, 0.2 | 0.00, 0.00, 0.00 | 0 | 0.1, 0.1 | 0.1, -,-,-,-,-,-,-,- | highest peak 0.22 0.19 0.20

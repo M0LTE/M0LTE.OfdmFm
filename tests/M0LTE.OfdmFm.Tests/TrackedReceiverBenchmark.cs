@@ -24,7 +24,7 @@ public class TrackedReceiverBenchmark
         Run("dense: format 27, 8 bits, full band, 52 symbols", 27, 52, 250, 40, 48, reps);
 
         // The longest burst at a low rate on the 1.5 kHz opening: 252 symbols of BPSK.
-        Run("long: format 192, 1 bit, 1.5 kHz opening, 252 symbols", 192, 252, -200, 15, 12, Math.Max(2, reps / 4));
+        Run("long: first contact, 1 bit, 1.5 kHz opening, 252 symbols", StandardFormats.FirstContact, 252, -200, 15, 12, Math.Max(2, reps / 4));
         Say($"load average {File.ReadAllText("/proc/loadavg").Trim()} (after)");
     }
 

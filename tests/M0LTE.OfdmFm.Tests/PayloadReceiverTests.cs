@@ -219,7 +219,7 @@ public class PayloadReceiverTests
         var receiver = new PayloadReceiver();
         var payload = new byte[8000];
         Case c = Loaded.Value.Cases.First();
-        foreach (BurstHeader h in new[] { BurstHeader.Report(1, 2, 3, false), new BurstHeader(1, BurstKind.Data, 0, 0, 0, 0, 0), BurstHeader.Data(1, 2, c.Header.Format, 0, 0) })
+        foreach (BurstHeader h in new[] { BurstHeader.Report(1, 2, 3, false), new BurstHeader(2, BurstKind.Data, 0, 0, 0, 8, 0), BurstHeader.Data(1, 2, c.Header.Format, 0, 0) })
         {
             PayloadReceiver.SamplesNeeded(h).Should().Be(-1);
             receiver.Receive(c.Capture, c.Start, h, c.HeaderBits, payload).Accepted.Should().BeFalse();
@@ -264,7 +264,7 @@ public class PayloadReceiverTests
         var renderer = new BurstRenderer(0);
         var receiver = new PayloadReceiver();
         // a full-band format, one on the 3 kHz opening and one on the 1.5 kHz opening, to one station and to everyone
-        foreach ((int format, int symbols, int destination) in new[] { (3 * 32, 8, 5), (2 * 32 + 12, 12, 0), (4 * 32 + 8, 8, 9), (5 * 32 + 14, 12, 0), (6 * 32 + 10, 8, 7), (7 * 32 + 20, 8, 0) })
+        foreach ((int format, int symbols, int destination) in new[] { (FirstList.Of(3, 0), 8, 5), (FirstList.Of(2, 12), 12, 0), (FirstList.Of(4, 8), 8, 9), (FirstList.Of(5, 14), 12, 0), (FirstList.Of(6, 10), 8, 7), (FirstList.Of(7, 20), 8, 0) })
         {
             BurstHeader header = BurstHeader.Data(3, destination, format, symbols, 6);
             int room = PayloadCodec.Capacity(format, symbols);
@@ -275,7 +275,7 @@ public class PayloadReceiverTests
             }
 
             var packed = new byte[room];
-            PayloadPrelude? prelude = destination == 0 ? null : new PayloadPrelude(true, 77, false, null);
+            PayloadPrelude? prelude = destination == 0 ? null : new PayloadPrelude(true, FirstList.Old(77), false, null);
             int packedLength = PayloadCodec.Pack(prelude, new ReadOnlyMemory<byte>[] { datagram }, packed);
             packedLength.Should().BeGreaterThan(0);
             var samples = new float[renderer.SamplesFor(format, symbols)];
@@ -301,7 +301,7 @@ public class PayloadReceiverTests
     public void A_Silent_Capture_Is_Received_As_A_Failure_Without_Errors()
     {
         var receiver = new PayloadReceiver();
-        foreach (int format in new[] { 20, 4 * 32 + 10, 6 * 32 + 10 })
+        foreach (int format in new[] { 20, FirstList.Of(4, 10), FirstList.Of(6, 10) })
         {
             BurstHeader header = BurstHeader.Data(3, 5, format, 8, 1);
             var bits = new byte[BurstHeaderCodec.HeaderBits];
@@ -448,8 +448,8 @@ public class PayloadReceiverTests
                     Start = e.GetProperty("start").GetInt32(),
                     Known = known,
                     Capture = capture,
-                    Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").GetInt32(), symbols, h.GetProperty("burst").GetInt32()),
-                    HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.HeaderBits),
+                    Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").OldFormat(), symbols, h.GetProperty("burst").GetInt32()).Version0(),
+                    HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.Version0HeaderBits),
                     Converged = e.GetProperty("converged").GetBoolean(),
                     Check = check,
                     Payload = check ? Convert.FromHexString(e.GetProperty("payload").GetString()!) : [],

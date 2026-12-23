@@ -16,8 +16,8 @@ public class OpeningAttackTests
     public static readonly double[] ReadingAttackDb = { -6.5, -5.5, -3.5, -1.0 };
 
     /// <summary>The format of the decoded burst in the ladder cut, and of the burst that failed after it.</summary>
-    private const int Decoded = 174;
-    private const int Failed = 176;
+    private const int Decoded = 366; // the 2 kHz top, rung 14: 174 in the first list, which the recording's header carries
+    private const int Failed = 368; // 176 in the first list
 
     [Fact]
     public void A_Ramped_Opening_Reads_The_Same_Level_As_Its_Payload()
@@ -56,7 +56,7 @@ public class OpeningAttackTests
     public void One_Failed_Burst_In_The_Ladder_Cut_Does_Not_Collapse_The_Rate()
     {
         float[] audio = BenchRecording.ReadWav(Path.Combine(AppContext.BaseDirectory, "Recordings", "rdg-995-fixture.wav"));
-        var station = new Station(new Random(1), runJobsInline: true) { TraceLevel = TraceLevel.Flow };
+        var station = new Station(new Random(1), runJobsInline: true) { TraceLevel = TraceLevel.Flow, ReadsVersion0 = true }; // the recording predates header version 1: read its 51-bit headers
         var calls = new List<(int Format, bool Decoded, double[] Quality, int? Recommended)>();
         station.AdaptationCalled = c =>
         {

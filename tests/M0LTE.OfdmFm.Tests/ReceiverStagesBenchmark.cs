@@ -307,7 +307,7 @@ public class ReceiverStagesBenchmark
 
     private static void Openings(int reps)
     {
-        foreach ((FormatOpening opening, int format) in new[] { (FormatOpening.Full, 27), (FormatOpening.UpTo3000Hz, 4 * 32), (FormatOpening.UpTo1500Hz, StandardFormats.FirstContact) })
+        foreach ((FormatOpening opening, int format) in new[] { (FormatOpening.Full, 27), (FormatOpening.UpTo3000Hz, FirstList.Of(4, 0)), (FormatOpening.UpTo1500Hz, StandardFormats.FirstContact) })
         {
             Case c = new("opening", format, 8, 0, 0, 40);
             (TestBurst burst, float[] capture, int start, _, _) = Make(c);

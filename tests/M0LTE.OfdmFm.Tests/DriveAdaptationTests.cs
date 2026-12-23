@@ -10,7 +10,7 @@ namespace M0LTE.OfdmFm.Tests;
 public class DriveAdaptationTests
 {
     private const int Peer = 2;
-    private const int Format = 124;
+    private const int Format = 188; // the 4 kHz top, rung 28: number 124 before the format number gained its edges (M0LTE.OfdmFm#158)
     private const double Now = 100.0;
 
     private static LinkAdaptation NewRules() => new(1);
@@ -84,8 +84,8 @@ public class DriveAdaptationTests
 
         rules.DriveAdviceFor(Peer).Should().Be(0, "the trials did not gain");
         LinkNeighbour nb = Neighbour(rules);
-        nb.DriveBarUntil[StandardFormats.Describe(Format).Band].Should().BeApproximately(Now + 600, 0.001);
-        nb.DriveBarCount[StandardFormats.Describe(Format).Band].Should().Be(1);
+        nb.DriveBarUntil[StandardFormats.Describe(Format).Top].Should().BeApproximately(Now + 600, 0.001);
+        nb.DriveBarCount[StandardFormats.Describe(Format).Top].Should().Be(1);
 
         // After the bar runs out, two more misses double it.
         double later = Now + 601;
@@ -96,8 +96,8 @@ public class DriveAdaptationTests
             Normal(rules, 20, later + i + 0.1);
         }
 
-        nb.DriveBarUntil[StandardFormats.Describe(Format).Band].Should().BeApproximately(later + 1.1 + 1200, 0.001);
-        nb.DriveBarCount[StandardFormats.Describe(Format).Band].Should().Be(2);
+        nb.DriveBarUntil[StandardFormats.Describe(Format).Top].Should().BeApproximately(later + 1.1 + 1200, 0.001);
+        nb.DriveBarCount[StandardFormats.Describe(Format).Top].Should().Be(2);
     }
 
     [Fact]
@@ -172,8 +172,8 @@ public class DriveAdaptationTests
     {
         LinkAdaptation rules = NewRules();
         Normal(rules);
-        Neighbour(rules).TransmitLimits = TransmitLimits.AllBands(6);
-        int robust = (4 * StandardFormats.Rungs) + 0; // the 3 kHz band's bottom rung, driven 6 dB
+        Neighbour(rules).TransmitLimits = TransmitLimits.AllTops(6);
+        int robust = FirstList.Of(4, 0); // the 3 kHz band's bottom rung, driven 6 dB
         StandardFormats.Describe(robust).DriveDb.Should().Be(6);
         rules.NoteDriveBurst(Peer, robust, true, 0, 20, Now);
         for (int i = 0; i < 2; i++)

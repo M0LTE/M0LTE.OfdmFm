@@ -473,7 +473,7 @@ public sealed partial class Station
         double driveDb = StandardFormats.Describe(format).DriveDb + driveOffsetDb;
         if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
-            byte limit = nb.TransmitLimits.MaxDrive(StandardFormats.Describe(format).Band);
+            byte limit = nb.TransmitLimits.MaxDrive(StandardFormats.Describe(format).Top);
             if (limit != TransmitLimits.NotUsed && limit < driveDb)
             {
                 driveDb = limit;

@@ -66,7 +66,7 @@ public class UnlikeRadioReceiverCutTests
             run.TwoToOne.StayedSettled.Should().BeTrue();
 
             run.OneToTwo.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the narrow direction settles once the band is learned");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(FirstList.Old(127)), "on the 4 kHz band, the widest the cut leaves usable");
             run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
             run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
             run.OneToTwo.SettledTopHz().Should().BeLessThanOrEqualTo(run.OneToTwo.BandTopHz, "the settled format puts nothing outside the band that was learned");
@@ -86,7 +86,7 @@ public class UnlikeRadioReceiverCutTests
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
                 d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
-                d.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+                d.SettledRate.Should().Be(StandardFormats.Rate(FirstList.Old(127)), "on the 4 kHz band, the widest the cut leaves usable");
                 d.SettledFrom.Should().BeLessThanOrEqualTo(12, "the rate settles early and a single lost burst does not move it");
                 d.Lost.Should().BeLessThanOrEqualTo(2, "only the systematic burst 20 on 1->2 is lost");
                 d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
@@ -177,8 +177,8 @@ public class UnlikeRadioKeyUpTests
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
             run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176, "two steps: the one that made the bursts heard and one in hand");
+            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(FirstList.Old(146)) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");
+            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == FirstList.Old(146) ? BurstRenderer.DefaultLeadSamples / 48.0 : 176, "two steps: the one that made the bursts heard and one in hand");
             run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default: its bursts are heard");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
@@ -199,11 +199,11 @@ public class UnlikeRadioKeyUpTests
             // without the key-up loses 2 of 199 on every seed the same way (M0LTE.OfdmFm#132).
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the narrow receiver loses only the systematic burst and a widening probe: its band is learned and the sender stays in it");
             run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the band is learned at 4 kHz, the widest the cut leaves usable, and the widening rule may probe one band above");
-            run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, 127 }, "on the 4 kHz band when it settles");
+            run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, FirstList.Old(127) }, "on the 4 kHz band when it settles");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
+            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(FirstList.Old(146)) });
+            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == FirstList.Old(146) ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

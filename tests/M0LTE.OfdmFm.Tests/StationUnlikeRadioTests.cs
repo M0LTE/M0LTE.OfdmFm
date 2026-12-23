@@ -69,23 +69,25 @@ public class StationUnlikeRadioTests
     // each loss is reported at once and named in a hint, nothing arrives twice, and the control loses nothing. "Lost" is the index, in the order sent, of each burst whose datagram never arrived.
     // 27 November 2026, packet-net/pdn-soundmodem#918: the rules were given a placeholder above each burst's band as if it were a measurement, which held every estimate down above 1.5 kHz after any narrow burst. With NaN there instead
     // every row moved, and the old figures are kept beside each new one below ("was"). The same invariants hold on every row: each loss is reported at once and named in a hint (lost bursts equal hints), nothing arrives twice, the control loses nothing.
+    // 23 December 2026, M0LTE.OfdmFm#158: formats are renumbered (low edge, top edge, rung). The figures below are as recorded; a format the notes name
+    // by its old number is written FirstList.Old(n) in the expected outcome. Nothing else moved.
     public static TheoryData<double, double, Outcome> Cases => new()
     {
         // A good path: the narrow station is sent formats up to 6.5 and 8 kHz wide for 39 of 40 bursts and loses eight of them (four before link addresses, six before packet-net/pdn-soundmodem#899), spread right through the run, and each is reported at once and named in a hint (12 reports from the narrow
         // station, one other, and the wide station's one; 8 hints). It hears the wide station's fast formats well enough to settle on 28 (48.5 kbit/s, band 0) and 61 and 62 (band 1) for it, and 70 kbit/s the other way, where nothing is lost. Its estimate of the path from the wide station falls from 41 dB at 2 kHz to 19 dB at 6 kHz: it does know.
         // 28 November 2026, packet-net/pdn-soundmodem#899: the wait moved the timing, two more bursts were lost and each was named in a hint; the formats it is sent and the other way are unchanged.
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. The learned band (#47) keeps the wide station in the band the narrow station learned: 2 lost (was 8), the last burst at format 127 (was 28), 5 reports from the narrow station (was 12), 2 hints (was 8). Lost bursts still equal hints, nothing arrives twice.
-        { 1.0, 3000, new Outcome(40, "2,36", 39, 127, 40, "", 40, 31, 37, 14, 0, 5, 2) },
+        { 1.0, 3000, new Outcome(40, "2,36", 39, FirstList.Old(127), 40, "", 40, 31, 37, 14, 0, 5, 2) },
 
         // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
         // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. The pin was already stale at #46, before the learned band, which moved it to bursts 3,12,19,21,35 at format 60 (still 5 lost); #47 then kept the sender in the learned band: nothing lost (was 5), the last burst at format 94 (was 28), 3 reports, no hints.
-        { 0.1, 3000, new Outcome(40, "", 39, 94, 40, "", 40, 30, 35, 20, 0, 3, 0) },
+        { 0.1, 3000, new Outcome(40, "", 39, FirstList.Old(94), 40, "", 40, 30, 35, 20, 0, 3, 0) },
 
         // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
         // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).
         // 17 December 2026, M0LTE.OfdmFm#109: re-recorded. This single noisy seed wanders across unrelated changes: it did not move at #47; #52 moved it to 10,27,28 at format 92; #63 through #107 gave 10,24,27,28 at format 25; #116 to #120 gave 10,27,28 at format 92 again. It is now 1 worse than the old pin (was 2 of 40, bursts 8 and 13), each loss named in a hint, with 6 reports from the narrow station. Over seeds 1 to 8 this case delivers 612 of 640 against 623 of 640 before #47, slightly worse, tracked in M0LTE.OfdmFm#128.
-        { 0.03, 3000, new Outcome(40, "10,27,28", 39, 92, 40, "", 40, 26, 26, 10, 0, 6, 3) },
+        { 0.03, 3000, new Outcome(40, "10,27,28", 39, FirstList.Old(92), 40, "", 40, 26, 26, 10, 0, 6, 3) },
 
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.
         // 28 November 2026, #899: the narrow station's estimate is 56 dB at 2 kHz and 49 at 6 kHz (was 54 and 46); nothing is lost.

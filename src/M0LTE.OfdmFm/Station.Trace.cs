@@ -379,7 +379,7 @@ public sealed partial class Station
     private void TraceHeardData(BurstHeader h, BurstJob job, bool decoded, bool usable, int count, uint? forKey, NeighbourBefore before, LossClass loss)
     {
         int sender = h.Sender;
-        double signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers) : double.NaN;
+        double signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format)) : double.NaN;
         if (WantsFlow())
         {
             string who = StationName(sender);

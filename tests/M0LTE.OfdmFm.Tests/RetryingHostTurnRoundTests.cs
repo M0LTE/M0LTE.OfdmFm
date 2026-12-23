@@ -19,7 +19,7 @@ public class RetryingHostTurnRoundTests
     private static int Seeds => int.TryParse(Environment.GetEnvironmentVariable("SM_TURN_SEEDS"), out int n) && n > 0 ? n : 30;
 
     /// <summary>The peer's decode per second of airtime, the Pi 4 figures of 0.6.2 (the densest format 1.339, a slow one 0.267), kept as a peer slower than the current measurement. Not the library's figure.</summary>
-    private static double PeerDecode(int format) => format == 192 ? 0.267 : 1.339;
+    private static double PeerDecode(int format) => format == FirstList.Old(192) ? 0.267 : 1.339;
 
     internal sealed record Cycle(int Retries, double Upper, double Typical, double Airtime, double ReplyWait, bool Answered);
 

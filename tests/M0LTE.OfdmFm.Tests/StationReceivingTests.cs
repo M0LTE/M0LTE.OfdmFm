@@ -208,7 +208,7 @@ public class StationReceivingTests
         Station station = Listening(out List<ReceivingEvent> opened, out List<BurstFinishedEvent> closed, out _);
         station.Locate(ReceiveRig.Address(6), 6);
         var builder = new StreamBuilder().Silence(1.5);
-        builder.Add(TestBurst.Report(6, 1, 120, failed: false, FormatOpening.Full));
+        builder.Add(TestBurst.Report(6, 1, FirstList.Old(120), failed: false, FormatOpening.Full));
         builder.Silence(0.8);
         builder.Add(TestBurst.Identification(6, "M0ABC", 0));
         builder.Silence(2.5);

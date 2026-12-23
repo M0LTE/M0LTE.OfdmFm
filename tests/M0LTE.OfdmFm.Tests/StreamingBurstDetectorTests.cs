@@ -149,7 +149,7 @@ public class StreamingBurstDetectorTests
     {
         var renderer = new BurstRenderer();
         float[] burst = new float[renderer.ReportSamples(opening)];
-        renderer.RenderReport(BurstHeader.Report(5, 6, 100, false), opening, 0.0, burst);
+        renderer.RenderReport(BurstHeader.Report(5, 6, FirstList.Old(100), false), opening, 0.0, burst);
         lead = renderer.LeadSamples;
         return burst;
     }

@@ -415,7 +415,7 @@ public class MeasuredTurnRoundTests
         SimNode b = rig.Nodes[1];
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
-        a.Station.Adaptation.HeardReport(2, 192, failed: false, now: 6);
+        a.Station.Adaptation.HeardReport(2, FirstList.Old(192), failed: false, now: 6);
         bool queued = false;
         TransmittedEvent? origin = null;
         a.Station.Transmitted += e =>
@@ -458,7 +458,7 @@ public class MeasuredTurnRoundTests
     [Fact]
     public void A_peer_learned_on_short_bursts_then_sent_a_long_one_gets_a_figure_with_the_long_bursts_decode()
     {
-        List<PeerReply> replies = Run(seed: 3, _ => 18.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: 192, lengthFor: cycle => cycle < 8 ? 15 : 275);
+        List<PeerReply> replies = Run(seed: 3, _ => 18.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: FirstList.Old(192), lengthFor: cycle => cycle < 8 ? 15 : 275);
         replies.Should().HaveCountGreaterThanOrEqualTo(10);
         // The station may move off the forced format between sends; the pair compared is the last long burst and the last short one that was also sent at the slowest format (a burst of 1 to 3 s of airtime, against 9 s or more for the long one).
         PeerReply firstLong = replies.Last(r => r.AirtimeSeconds > 5);

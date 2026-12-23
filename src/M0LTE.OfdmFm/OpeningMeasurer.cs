@@ -56,10 +56,16 @@ internal sealed class OpeningMeasurer
         }
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        return MeasureOpening(capture, start, spec.Opening, spec.DriveDb, headerBits, quality);
+        int headerBitCount = BurstHeaderCodec.BitCount(header);
+        if (headerBits.Length < headerBitCount)
+        {
+            throw new ArgumentException("Need the header's bits.", nameof(headerBits));
+        }
+
+        return MeasureOpening(capture, start, spec.Opening, spec.DriveDb, headerBits[..headerBitCount], quality);
     }
 
-    /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent).</summary>
+    /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent). The header's bits are exactly its 55 (or the 51 of version 0).</summary>
     internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits, Span<double> quality)
     {
         if (quality.Length < Carriers)
@@ -67,9 +73,9 @@ internal sealed class OpeningMeasurer
             throw new ArgumentException("Need room for 333 values.", nameof(quality));
         }
 
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        if (headerBits.Length is not (BurstHeaderCodec.HeaderBits or BurstHeaderCodec.Version0HeaderBits))
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
         }
 
         int t = HeaderReader.TrainingSymbolCount(opening);

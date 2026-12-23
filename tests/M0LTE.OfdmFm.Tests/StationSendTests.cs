@@ -419,11 +419,11 @@ public class StationSendTests
     {
         var rig = Solo(2);
         Station a = rig.Stations[0];
-        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 100).Should().Be(SendResult.Accepted);
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: FirstList.Old(100)).Should().Be(SendResult.Accepted);
         a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2)).Should().Be(SendResult.Accepted);
-        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(3), format: 100).Should().Be(SendResult.Accepted);
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(3), format: FirstList.Old(100)).Should().Be(SendResult.Accepted);
         rig.RunTo(120);
-        rig.Nodes[0].Transmitted.Select(t => t.Event.Format).Should().Equal(100, StandardFormats.FirstContact, 100);
+        rig.Nodes[0].Transmitted.Select(t => t.Event.Format).Should().Equal(FirstList.Old(100), StandardFormats.FirstContact, FirstList.Old(100));
         rig.Nodes[0].Transmitted.Select(t => t.Event.Tag).Should().Equal(new HostTag(1), new HostTag(2), new HostTag(3));
     }
 
@@ -432,11 +432,11 @@ public class StationSendTests
     {
         var rig = Solo(2);
         Station a = rig.Stations[0];
-        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 100);
-        a.Send(new byte[12], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: 100);
+        a.Send(new byte[10], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: FirstList.Old(100));
+        a.Send(new byte[12], B, SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: FirstList.Old(100));
         rig.RunTo(30);
         // Both datagrams are in burst 0 at format 100: one burst, two Transmitted events.
-        rig.Nodes[0].Transmitted.Select(t => (t.Event.Burst, t.Event.Format)).Should().Equal(new[] { ((int)0, (int?)100), ((int)0, (int?)100) });
+        rig.Nodes[0].Transmitted.Select(t => (t.Event.Burst, t.Event.Format)).Should().Equal(new[] { ((int)0, (int?)FirstList.Old(100)), ((int)0, (int?)FirstList.Old(100)) });
     }
 
     [Fact]

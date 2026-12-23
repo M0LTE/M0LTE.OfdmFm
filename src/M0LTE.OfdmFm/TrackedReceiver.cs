@@ -322,9 +322,10 @@ public sealed class TrackedReceiver
             throw new InvalidOperationException("BeginStream needs a readable data header.");
         }
 
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        int headerBitCount = BurstHeaderCodec.BitCount(header);
+        if (headerBits.Length < headerBitCount)
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's bits.", nameof(headerBits));
         }
 
         int room = PayloadCodec.Capacity(header.Format, header.PayloadSymbols);
@@ -340,7 +341,7 @@ public sealed class TrackedReceiver
         }
 
         _streamHeader = header;
-        headerBits.Slice(0, BurstHeaderCodec.HeaderBits).CopyTo(_streamHeaderBits);
+        headerBits.Slice(0, headerBitCount).CopyTo(_streamHeaderBits);
         _streamStart = start;
         _streamAt = start - Lead;
         _streamCaptureLength = captureLength;
@@ -1177,7 +1178,7 @@ public sealed class TrackedReceiver
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(opening, headerBits[..BurstHeaderCodec.BitCount(header)], gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
         BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);

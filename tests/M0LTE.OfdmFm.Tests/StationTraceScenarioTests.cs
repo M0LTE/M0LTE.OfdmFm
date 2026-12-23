@@ -214,7 +214,7 @@ public class StationTraceScenarioTests
         // The wait doubles: 2, 4, 8, 16 and 32 seconds between queries, each retry with a spread of up to a second. The format does not step down and the address stays located: the datagrams wait in the queue.
         s1.Texts.Should().Contain("Owing S2 a query: ask 1");
         s1.Texts.Should().NotContain("Lost track of S2: sending to everyone until it is heard again");
-        s1.Texts.Should().NotContain("Chose 0.25 kbit/s for S2 [format 192]: two silences running, two steps slower, asking for a report");
+        s1.Texts.Should().NotContain("Chose 0.25 kbit/s for S2 [format 416]: two silences running, two steps slower, asking for a report");
         rig.Stations[0].LocatedNow(SimRig.Address(2)).Should().Be(2, "the address stays located while the path is queried");
 
         // The path comes back: S2 sends S1 a datagram. S2 has never heard S1, so its prelude gives no recommendation: word from S2 but not a report, and the query stands (#998).
@@ -331,8 +331,8 @@ public class StationTraceScenarioTests
         var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0LTE");
         var tap = new TraceTap(station, TraceLevel.Detail);
         byte[] bits = new byte[BurstHeaderCodec.HeaderBits];
-        station.TakeInHeader(1000, FormatOpening.Full, new BurstHeader(1, BurstKind.Data, 0, 0, 0, 0, 0), bits);
-        station.TakeInHeader(2000, FormatOpening.UpTo3000Hz, new BurstHeader(0, (BurstKind)6, 3, 0, 192, 12, 0), bits);
+        station.TakeInHeader(1000, FormatOpening.Full, new BurstHeader(2, BurstKind.Data, 0, 0, 0, 0, 0), bits);
+        station.TakeInHeader(2000, FormatOpening.UpTo3000Hz, new BurstHeader(1, (BurstKind)6, 3, 0, FirstList.Old(192), 12, 0), bits);
         station.TakeInHeader(4000, FormatOpening.Full, BurstHeader.Data(0, 1, 12, 12, 0), bits);
         tap.Events.Where(e => e.Text.StartsWith("Header", StringComparison.Ordinal)).Select(e => e.Text).Should().Equal(
             "Header read but not used: a version this station does not know",

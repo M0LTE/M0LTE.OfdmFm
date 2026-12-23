@@ -19,7 +19,7 @@ public class CapTableLabTests
         {
             foreach (int rung in new[] { 31, 0 })
             {
-                int format = (band * StandardFormats.Rungs) + rung;
+                int format = FirstList.Of(band, rung);
                 FormatSpec spec = StandardFormats.Describe(format);
                 for (int extra = -30; extra <= 9; extra += 3)
                 {

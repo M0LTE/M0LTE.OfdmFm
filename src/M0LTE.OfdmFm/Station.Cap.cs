@@ -4,6 +4,9 @@ namespace M0LTE.OfdmFm;
 // holds every burst to them. The band limits are worked out from the occupied-bandwidth table in OccupiedBandwidth from the station's
 // assumed peak deviation; until calibration exists the trace says the cap is unverified.
 //
+// The limits are held for each of the sixteen top edges of the standard formats. The table is measured for the eight tops of the first list only: each
+// of the other eight has the limit of the next wider measured top until it is measured (OccupiedBandwidth.MeasuredRow, provisional).
+//
 // The station announces its limits in a Transmit item in every identification burst and, beside the capability word, in the extension block
 // of a burst to one station. A receiver keeps what a neighbour announces, leaves out a band the neighbour does not use, and judges every other
 // format at the drive the limit leaves it, which is what the neighbour renders it at. An
@@ -15,7 +18,7 @@ public sealed partial class Station
     private double? _occupiedBandwidthKhz;
     private TransmitLimits _ownTransmitLimits = TransmitLimits.Unknown;
     private bool _capLineSaid;
-    private readonly byte[] _transmitItemValue = new byte[TransmitLimits.BandBytes + CalibrationCodec.DeviationBytes];
+    private readonly byte[] _transmitItemValue = new byte[TransmitLimits.TopBytes + CalibrationCodec.DeviationBytes];
     private double? _capPeakDeviationKhz;
 
     /// <summary>
@@ -98,8 +101,8 @@ public sealed partial class Station
     private bool AnnouncesTransmit => !TransmitLimitsIgnored && (_occupiedBandwidthKhz is not null || OwnDeviationKhz is not null);
 
     /// <summary>
-    /// The six bytes of the Transmit item's value: the four band-limit nibbles, then the calibrated peak deviation at full scale and its anchor (0 and
-    /// none when unknown). One item, as the design has it: slice 1's limits, extended by slice 2's figure. A reader takes the bytes it knows and skips the rest.
+    /// The ten bytes of the Transmit item's value: sixteen nibbles, the limit for each top edge (eight bytes), then the calibrated peak deviation at full
+    /// scale and its anchor (0 and none when unknown). A reader takes the bytes it knows and skips the rest.
     /// </summary>
     private bool TryWriteTransmit(out ReadOnlySpan<byte> value)
     {
@@ -111,9 +114,9 @@ public sealed partial class Station
 
         // A station with a figure but no cap announces every band at the highest drive: the receiver must not read the
         // item's zero (from an unknown set of limits) as a limit of drive 0.
-        TransmitLimits limits = _ownTransmitLimits.Known ? _ownTransmitLimits : TransmitLimits.AllBands(TransmitLimits.Highest);
-        limits.WriteBytes(_transmitItemValue.AsSpan(0, TransmitLimits.BandBytes));
-        Span<byte> tail = _transmitItemValue.AsSpan(TransmitLimits.BandBytes);
+        TransmitLimits limits = _ownTransmitLimits.Known ? _ownTransmitLimits : TransmitLimits.AllTops(TransmitLimits.Highest);
+        limits.WriteBytes(_transmitItemValue.AsSpan(0, TransmitLimits.TopBytes));
+        Span<byte> tail = _transmitItemValue.AsSpan(TransmitLimits.TopBytes);
         if (OwnDeviationKhz is { } khz)
         {
             CalibrationCodec.WriteDeviation(tail, khz, _ownAnchorClass, _ownAnchorHops);
@@ -146,7 +149,7 @@ public sealed partial class Station
         _renderer.MaxDriveDb = drive ?? 0.0;
         if (drive is double to && to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
         {
-            Detail(TraceText.DriveClamped(spec.DriveDb, to, spec.Band, cap));
+            Detail(TraceText.DriveClamped(spec.DriveDb, to, spec.Top, cap));
         }
     }
 
@@ -211,7 +214,7 @@ public sealed partial class Station
         double drive = spec.DriveDb + usedOffsetDb;
         if (!TransmitLimitsIgnored && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
-            byte limit = nb.TransmitLimits.MaxDrive(spec.Band);
+            byte limit = nb.TransmitLimits.MaxDrive(spec.Top);
             if (limit != TransmitLimits.NotUsed && limit < drive)
             {
                 drive = limit;
@@ -235,7 +238,7 @@ public sealed partial class Station
 
         while (items.TryNext(out byte tag, out ReadOnlySpan<byte> value))
         {
-            if (tag == CalibrationCodec.TransmitTag && value.Length >= TransmitLimits.BandBytes)
+            if (tag == CalibrationCodec.TransmitTag && value.Length >= TransmitLimits.TopBytes)
             {
                 TransmitLimits limits = TransmitLimits.FromBytes(value);
                 _link.HeardTransmitLimits(sender, limits, now);

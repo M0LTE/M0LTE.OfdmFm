@@ -361,7 +361,7 @@ public sealed partial class Station
         double signal = double.NaN;
         if (WantsFlow())
         {
-            signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers) : double.NaN;
+            signal = job.HasQuality ? MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format)) : double.NaN;
             string who = StationName(sender);
             Flow(!decoded ? TraceText.HeardNotDecoded(who)
                 : !read ? TraceText.HeardUnreadable(who)

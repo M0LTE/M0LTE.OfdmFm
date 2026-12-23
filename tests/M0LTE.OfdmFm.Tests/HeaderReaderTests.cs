@@ -5,6 +5,8 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
+// The prototype's captures carry version 0's 51-bit header, so the reader is set to read that layout (HeaderReader.Version0); the receive
+// arithmetic is the same for version 1, which the last tests here and HeaderVersion1Tests cover on rendered bursts.
 public class HeaderReaderTests
 {
     private static readonly Lazy<ReadVectors> Vectors = new(ReadVectors.Load);
@@ -26,7 +28,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Outcome_Fields_And_Bits_Of_Every_Case_Match_The_Prototype()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         var wrong = new List<string>();
         foreach (ReadCase c in Vectors.Value.Cases)
         {
@@ -58,7 +60,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Channel_And_Noise_Estimates_Match_The_Prototype()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -74,7 +76,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Delay_Of_Every_Header_Symbol_Matches_The_Prototype()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -90,7 +92,7 @@ public class HeaderReaderTests
     [Fact]
     public void The_Soft_Values_Match_The_Prototype()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         foreach (ReadCase c in Vectors.Value.Cases)
         {
             reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _);
@@ -138,10 +140,10 @@ public class HeaderReaderTests
     [Fact]
     public void A_Result_Survives_Until_The_Next_Call_And_Is_Cleared_By_A_Refused_One()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         ReadCase c = Vectors.Value.Cases.First(x => x.Fields is not null && x.Opening == "UpTo3000Hz");
         reader.TryRead(c.Samples, c.Start, c.OpeningValue, out _).Should().BeTrue();
-        reader.Bits.Length.Should().Be(BurstHeaderCodec.HeaderBits);
+        reader.Bits.Length.Should().Be(BurstHeaderCodec.Version0HeaderBits);
         reader.CarriersReal.Length.Should().Be(5 * BurstRenderer.Carriers);
         reader.Delays.Length.Should().Be(2);
         reader.TryRead(c.Samples.AsSpan(0, 100), 0, c.OpeningValue, out _).Should().BeFalse();
@@ -174,19 +176,20 @@ public class HeaderReaderTests
         var samples = new float[20_000];
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
         {
-            BurstHeader sent = BurstHeader.Report(9, 33, 77, failed: true);
+            BurstHeader sent = BurstHeader.Report(9, 33, FirstList.Old(77), failed: true);
             int n = renderer.RenderReport(sent, opening, 3.0, samples);
             n.Should().Be(HeaderReader.OpeningSamples(opening));
             reader.TryRead(samples.AsSpan(0, n), 0, opening, out BurstHeader got).Should().BeTrue(opening.ToString());
             got.Should().Be(sent);
             reader.Converged.Should().BeTrue();
+            reader.Bits.Length.Should().Be(BurstHeaderCodec.HeaderBits);
         }
     }
 
     [Fact]
     public void A_Second_Read_Allocates_Nothing()
     {
-        var reader = new HeaderReader();
+        var reader = new HeaderReader { Version0 = true };
         foreach (string opening in new[] { "Full", "UpTo3000Hz", "UpTo1500Hz" })
         {
             ReadCase c = Vectors.Value.Cases.First(x => x.Opening == opening && x.Fields is not null);
@@ -446,7 +449,7 @@ public class HeaderReaderTests
                         known ? f.GetProperty("kind").GetInt32() : 0,
                         known ? f.GetProperty("sender").GetInt32() : 0,
                         known ? f.GetProperty("destination").GetInt32() : 0,
-                        known ? f.GetProperty("format").GetInt32() : 0,
+                        known ? f.GetProperty("format").OldFormat() : 0,
                         known ? f.GetProperty("payloadSymbols").GetInt32() : 0,
                         known ? f.GetProperty("burst").GetInt32() : 0);
                 }

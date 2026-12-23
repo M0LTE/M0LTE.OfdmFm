@@ -16,7 +16,7 @@ public class PeakNoiseCalibrationTests
             return;
         }
 
-        foreach (int format in new[] { 122, 188, 87 })
+        foreach (int format in new[] { FirstList.Old(122), FirstList.Old(188), FirstList.Old(87) })
         {
             (float[] audio, _, _, _) = PeakHandlingLab.Render(format);
             FormatSpec spec = StandardFormats.Describe(format);

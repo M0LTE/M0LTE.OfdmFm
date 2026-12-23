@@ -170,7 +170,7 @@ public sealed class PayloadReceiver
     /// <summary>
     /// The samples a burst with this header needs, counted from its first training sample (the start index of
     /// <see cref="Receive"/>): the opening's symbols and the payload's, 2112 samples each. -1 when the header is not one this
-    /// receiver reads (a data or identification burst of version 0 with payload symbols, 4 to 252).
+    /// receiver reads (a data or identification burst of version 1 with payload symbols, 4 to 252).
     /// </summary>
     public static int SamplesNeeded(in BurstHeader header)
     {
@@ -246,11 +246,11 @@ public sealed class PayloadReceiver
 
     /// <summary>
     /// Receives the payload of the burst whose first training sample is <paramref name="start"/> in the capture, its header
-    /// (<paramref name="header"/>) and the header's 51 bits as read (<paramref name="headerBits"/>: the opening's second known
+    /// (<paramref name="header"/>) and the header's 55 bits as read (<paramref name="headerBits"/>: the opening's second known
     /// symbol is rebuilt from them). The unscrambled payload bytes are written to <paramref name="payload"/> when the check
     /// passes (see <see cref="PayloadRoom"/>; <see cref="PayloadCodec.TryUnpack(ReadOnlySpan{byte}, bool, out PayloadPrelude, out DatagramReader)"/> reads them). The result's
     /// <see cref="PayloadReceiveResult.Accepted"/> is false, and nothing is computed, when the header is not a data burst of
-    /// version 0 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
+    /// version 1 with payload symbols or the capture does not hold <see cref="SamplesNeeded"/> samples from the start.
     /// </summary>
     /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadRoom"/>.</exception>
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload) =>
@@ -348,7 +348,7 @@ public sealed class PayloadReceiver
     }
 
     internal static bool Readable(in BurstHeader header) =>
-        (header.Kind is BurstKind.Data or BurstKind.Identification) && header.Version == 0 && header.PayloadSymbols > 0 && header.PayloadSymbols <= StandardFormats.MaxSymbols
+        (header.Kind is BurstKind.Data or BurstKind.Identification) && (header.Version is 0 or BurstHeader.CurrentVersion) && header.PayloadSymbols > 0 && header.PayloadSymbols <= StandardFormats.MaxSymbols
         && (uint)header.Format < StandardFormats.Count && PayloadCodec.Capacity(header.Format, header.PayloadSymbols) >= 0;
 
     // numpy's median: the middle value, or the mean of the two middle ones. Sorts a copy in the scratch.

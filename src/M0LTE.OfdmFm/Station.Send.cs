@@ -100,7 +100,7 @@ public sealed partial class Station
     private const int PreludeBytes = 4;
 
     /// <summary>The largest the Transmit item takes in the extension block: its tag and length and four bytes, present beside the capability word.</summary>
-    private const int TransmitItemBytes = 2 + TransmitLimits.BandBytes + CalibrationCodec.DeviationBytes;
+    private const int TransmitItemBytes = 2 + TransmitLimits.TopBytes + CalibrationCodec.DeviationBytes;
 
     /// <summary>The length that precedes each datagram in a payload.</summary>
     private const int LengthBytes = 2;
@@ -357,7 +357,7 @@ public sealed partial class Station
     /// <param name="priority">Expedited for an acknowledgement or response.</param>
     /// <param name="format">The standard format this datagram's burst is sent at, whatever the rules would choose, or null for the rules. A burst carries only datagrams that name the same format, or only ones that name none when the burst is not named; a datagram that names another format waits for a burst of its own. A named burst is measured and reported like any other, so the rules see what the path did with it.</param>
     /// <exception cref="ArgumentException">The datagram is empty or over 65535 bytes, <paramref name="to"/> is empty, or <paramref name="from"/> is empty or everyone.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a standard format number, 0 to 255.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a standard format number, 0 to 2047.</exception>
     /// <exception cref="InvalidOperationException">Called from inside an event handler or a timer action.</exception>
     public SendResult Send(ReadOnlyMemory<byte> datagram, LinkAddress to, LinkAddress from, byte protocol, HostTag tag, bool reportWanted = false, SendPriority priority = SendPriority.Ordinary, int? format = null)
     {

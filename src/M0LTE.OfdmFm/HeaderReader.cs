@@ -12,7 +12,7 @@ namespace M0LTE.OfdmFm;
 /// channel: a ladder of 97 delays from -12 to +12 microseconds in steps of a quarter of a microsecond, on top of the delay
 /// carried from the previous header symbol, is searched for the one that leaves the carriers nearest to QPSK points
 /// (weighted by signal to noise), two refinement steps follow from the phase slope across the carriers, and the
-/// accumulated delay is carried on. The soft values go to the header code, and the 51 bits it gives to the field reader
+/// accumulated delay is carried on. The soft values go to the header code, and the 55 bits it gives to the field reader
 /// and its check.</para>
 /// <para>One instance per receiver; not thread-safe. Every buffer is allocated by the constructor, so a read allocates
 /// nothing once the header code's plans for the opening are cached (the first read of an opening builds them). The state of
@@ -57,8 +57,15 @@ public sealed class HeaderReader
     private readonly int[] _ladderIndex = new int[MaxHeaderSymbols];
 
     private FormatOpening _opening;
+    private int _bitCount = BurstHeaderCodec.HeaderBits;
     private bool _valid;
     private bool _converged;
+
+    /// <summary>
+    /// Reads the retired version 0 header (51 bits, an 8-bit format) instead of version 1: for tests against recordings and the prototype's
+    /// vectors made before version 1. A reader set this way does not read a version 1 header, and no station on the air is.
+    /// </summary>
+    internal bool Version0 { get; set; }
 
     /// <summary>Makes a reader with every buffer it needs.</summary>
     public HeaderReader()
@@ -94,7 +101,7 @@ public sealed class HeaderReader
     /// the fields otherwise, including a header of a version this code does not know (as
     /// <see cref="BurstHeaderCodec.TryRead"/> reports it). The header's own check is the gate, as in the prototype: a
     /// header whose check passes is accepted whether or not the code converged (<see cref="Converged"/> says which), since
-    /// the 51 bits can be right while some parity is not. The intermediates stay readable either way once the opening was
+    /// the header's bits can be right while some parity is not. The intermediates stay readable either way once the opening was
     /// long enough.
     /// </summary>
     public bool TryRead(ReadOnlySpan<float> capture, int start, FormatOpening opening, out BurstHeader header)
@@ -123,8 +130,10 @@ public sealed class HeaderReader
         }
 
         _valid = true;
-        _converged = HeaderCode.TryDecode(opening, _soft.AsSpan(0, coded), _bits);
-        return BurstHeaderCodec.TryRead(_bits, out header);
+        _bitCount = Version0 ? BurstHeaderCodec.Version0HeaderBits : BurstHeaderCodec.HeaderBits;
+        Span<byte> bits = _bits.AsSpan(0, _bitCount);
+        _converged = HeaderCode.TryDecode(opening, _soft.AsSpan(0, coded), bits);
+        return Version0 ? BurstHeaderCodec.TryReadVersion0(bits, out header) : BurstHeaderCodec.TryRead(bits, out header);
     }
 
     /// <summary>The opening of the last read; meaningful when <see cref="HasResult"/>.</summary>
@@ -136,8 +145,8 @@ public sealed class HeaderReader
     /// <summary>Whether the header code converged in the last read.</summary>
     public bool Converged => _converged;
 
-    /// <summary>The 51 bits the header code gave in the last read (written whether or not it converged); empty when there is no result.</summary>
-    public ReadOnlySpan<byte> Bits => _valid ? _bits : default;
+    /// <summary>The 55 bits the header code gave in the last read (written whether or not it converged); empty when there is no result.</summary>
+    public ReadOnlySpan<byte> Bits => _valid ? _bits.AsSpan(0, _bitCount) : default;
 
     /// <summary>The opening's symbols' carriers, real parts: training symbols then header symbols, 333 carriers each (bins 9 to 341).</summary>
     internal ReadOnlySpan<double> CarriersReal => _valid ? _transform.Real : default;
@@ -353,21 +362,11 @@ public sealed class HeaderReader
     private static OpeningShape[] BuildShapes()
     {
         var shapes = new OpeningShape[3];
-        double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
         int[] training = [1, 3, 6];
         int[] headerSymbols = [1, 2, 3];
         for (int o = 0; o < shapes.Length; o++)
         {
-            int carriers = 0;
-            for (int k = 0; k < BurstRenderer.Carriers; k++)
-            {
-                if ((BurstRenderer.FirstBin + k) * 48000.0 / BurstRenderer.FftSize <= tops[o])
-                {
-                    carriers++;
-                }
-            }
-
-            shapes[o] = new OpeningShape(training[o], headerSymbols[o], carriers);
+            shapes[o] = new OpeningShape(training[o], headerSymbols[o], StandardFormats.OpeningCarriers((FormatOpening)o));
         }
 
         return shapes;

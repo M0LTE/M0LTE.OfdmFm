@@ -189,7 +189,7 @@ public class StationReceiveEdgeTests
     public void Hundreds_Of_Candidates_Inside_A_Strong_Bursts_Payload_Cause_No_Header_Reads()
     {
         // 252 symbols, the longest burst, at full level on the full band: the payload correlates with the opening's reference all the way along.
-        TestBurst burst = TestBurst.Data(6, 1, 96, [TestBurst.Datagram(8, 100)], symbols: 252);
+        TestBurst burst = TestBurst.Data(6, 1, FirstList.Old(96), [TestBurst.Datagram(8, 100)], symbols: 252);
         float[] samples = OneBurst(burst, noise: 0.005);
         using var rig = new ReceiveRig(0);
         rig.Push(samples, () => 4800);
@@ -207,7 +207,7 @@ public class StationReceiveEdgeTests
     public void A_Station_Whose_Workers_Never_Run_Does_Not_Grow_Without_Bound()
     {
         // The longest burst throws a hundred candidates or more; with no worker to read any of them, the station keeps only the newest it is allowed (here 30, for the test).
-        TestBurst burst = TestBurst.Data(6, 1, 96, [TestBurst.Datagram(8, 100)], symbols: 252);
+        TestBurst burst = TestBurst.Data(6, 1, FirstList.Old(96), [TestBurst.Datagram(8, 100)], symbols: 252);
         var station = (new Station(1, new Random(1)) { CandidateLimit = 30 }).WithIdentity("M0LTE");
         float[] samples = OneBurst(burst, noise: 0.005);
         for (int at = 0; at < samples.Length; at += 4800)
@@ -236,9 +236,9 @@ public class StationReceiveEdgeTests
     {
         var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0LTE");
         byte[] bits = new byte[BurstHeaderCodec.HeaderBits];
-        station.TakeInHeader(1000, FormatOpening.Full, new BurstHeader(1, BurstKind.Data, 0, 0, 0, 0, 0), bits);
-        station.TakeInHeader(2000, FormatOpening.UpTo3000Hz, new BurstHeader(0, (BurstKind)6, 3, 0, 192, 12, 0), bits);
-        station.TakeInHeader(3000, FormatOpening.Full, new BurstHeader(0, (BurstKind)5, 3, 0, 12, 12, 0), bits);
+        station.TakeInHeader(1000, FormatOpening.Full, new BurstHeader(2, BurstKind.Data, 0, 0, 0, 0, 0), bits);
+        station.TakeInHeader(2000, FormatOpening.UpTo3000Hz, new BurstHeader(1, (BurstKind)6, 3, 0, FirstList.Old(192), 12, 0), bits);
+        station.TakeInHeader(3000, FormatOpening.Full, new BurstHeader(1, (BurstKind)5, 3, 0, 12, 12, 0), bits);
         station.TakeInHeader(4000, FormatOpening.Full, BurstHeader.Data(0, 1, 12, 12, 0), bits);
         station.TakeInHeader(5000, FormatOpening.UpTo1500Hz, BurstHeader.Data(3, 1, 12, 12, 0), bits);
 
@@ -257,20 +257,20 @@ public class StationReceiveEdgeTests
     public void A_Report_For_This_Station_Is_Heard_And_One_For_Another_Is_Read_And_Left_Alone()
     {
         var b = new StreamBuilder().Silence(1.2);
-        Placed mine = b.Add(TestBurst.Report(6, 1, 140, true, FormatOpening.Full));
+        Placed mine = b.Add(TestBurst.Report(6, 1, FirstList.Old(140), true, FormatOpening.Full));
         b.Silence(1.0);
-        Placed other = b.Add(TestBurst.Report(6, 8, 99, false, FormatOpening.UpTo3000Hz));
+        Placed other = b.Add(TestBurst.Report(6, 8, FirstList.Old(99), false, FormatOpening.UpTo3000Hz));
         b.Silence(2.5).Noise(0.01, 12);
         using var rig = new ReceiveRig(0);
         rig.SendTo(6);
         rig.Push(b.ToArray(), () => 480);
         rig.Finish();
 
-        rig.Calls.Should().ContainSingle().Which.Should().Match<Station.AdaptationCall>(c => c.IsReport && c.Sender == 6 && c.TheirReport!.Value.Format == 140 && c.TheirReport.Value.Failed);
+        rig.Calls.Should().ContainSingle().Which.Should().Match<Station.AdaptationCall>(c => c.IsReport && c.Sender == 6 && c.TheirReport!.Value.Format == FirstList.Old(140) && c.TheirReport.Value.Failed);
         rig.Calls[0].Now.Should().BeApproximately(mine.End / 48000.0, 4.0 / 48000);
-        rig.Log.Where(l => l.StartsWith("path ", StringComparison.Ordinal)).Should().Equal("path #6 fmt 140 failed True");
+        rig.Log.Where(l => l.StartsWith("path ", StringComparison.Ordinal)).Should().Equal("path #6 fmt 236 failed True");
         rig.Station.Adaptation.TryGetNeighbour(6, out LinkNeighbour? nb).Should().BeTrue();
-        nb!.ReportFormat.Should().Be(140);
+        nb!.ReportFormat.Should().Be(FirstList.Old(140));
         rig.Station.BurstsApplied.Should().Be(2, "both reports were read");
         rig.Station.OwedReports.Should().BeEmpty();
         other.Burst.Header.Destination.Should().Be(8);
@@ -299,7 +299,7 @@ public class StationReceiveEdgeTests
     [Fact]
     public void Events_Name_The_Address_The_Host_Sent_To_And_A_Station_It_Sent_Nothing_To_Raises_None()
     {
-        TestBurst burst = TestBurst.Data(7, 1, Format, [TestBurst.Datagram(9, 30)], new PayloadPrelude(false, 77, false, null), symbols: 12);
+        TestBurst burst = TestBurst.Data(7, 1, Format, [TestBurst.Datagram(9, 30)], new PayloadPrelude(false, FirstList.Old(77), false, null), symbols: 12);
         foreach (bool sentTo in new[] { false, true })
         {
             var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0LTE");
@@ -545,7 +545,7 @@ public class StationReceiveEdgeTests
         for (int round = 0; round < bursts.Length; round++)
         {
             // Each burst carries its From keys (and a For to everyone): the learning table is written to on every one, and once it has the addresses that costs nothing.
-            bursts[round] = OneBurst(TestBurst.Data(3, toEveryone ? 0 : 1, Format, [TestBurst.Datagram(40 + round, 40)], toEveryone ? null : new PayloadPrelude(false, 70, false, null), burstNumber: round, symbols: 12,
+            bursts[round] = OneBurst(TestBurst.Data(3, toEveryone ? 0 : 1, Format, [TestBurst.Datagram(40 + round, 40)], toEveryone ? null : new PayloadPrelude(false, FirstList.Old(70), false, null), burstNumber: round, symbols: 12,
                 from: [LinkAddress.FromAscii("X1").Key, LinkAddress.FromAscii("X2").Key], forKey: toEveryone ? LinkAddress.FromAscii("X3").Key : null), noise: 0.005, seed: round);
         }
 

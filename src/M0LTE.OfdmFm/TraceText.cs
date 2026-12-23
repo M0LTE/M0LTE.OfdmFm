@@ -466,14 +466,14 @@ internal static class TraceText
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is verified: {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
 
     /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
-    internal static string DriveClamped(double formatDb, double toDb, int band, double capKhz) =>
-        $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(band)} kHz band";
+    internal static string DriveClamped(double formatDb, double toDb, int top, double capKhz) =>
+        $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(top)} kHz band";
 
     private static string KhzText(double khz) => Fixed(khz, "0.##");
 
     private static string DbText(double db) => Fixed(db, "0.##");
 
-    private static string BandText(int band) => Fixed(StandardFormats.Describe(band * StandardFormats.Rungs).TopHz / 1000.0, "0.##");
+    private static string BandText(int top) => Fixed(StandardFormats.TopHz(top) / 1000.0, "0.##");
 
     /// <summary>A header read that the station did nothing with.</summary>
     internal static string HeaderNotUsed(string reason) => $"Header read but not used: {reason}";

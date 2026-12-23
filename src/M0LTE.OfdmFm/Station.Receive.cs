@@ -75,6 +75,16 @@ public sealed partial class Station
     private readonly List<BurstRecord> _capturing = [];
     private readonly List<BurstRecord> _streams = [];
     private readonly HeaderReader _headerReader = new();
+
+    /// <summary>
+    /// A test's seam for recordings made before header version 1: the station reads the retired version 0 header (51 bits, an 8-bit format)
+    /// instead of version 1, and takes the bursts under it as it would its own. It still sends version 1. Not for a host, and never set on the air.
+    /// </summary>
+    internal bool ReadsVersion0
+    {
+        get => _headerReader.Version0;
+        set => _headerReader.Version0 = value;
+    }
     private readonly float[] _headerScratch = new float[HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz)];
     private int _workerCount = DefaultWorkerCount;
     private int _contextsCreated;
@@ -217,7 +227,7 @@ public sealed partial class Station
         /// <summary>A version this code does not know: nothing else of the header means anything.</summary>
         UnknownVersion,
 
-        /// <summary>A version 0 burst type this code does not receive (one of the spare types).</summary>
+        /// <summary>A version 1 burst type this code does not receive (one of the spare types).</summary>
         UnsupportedKind,
 
         /// <summary>A header that cannot describe a burst: sender 0, or a data burst the receiver cannot read.</summary>
@@ -320,7 +330,7 @@ public sealed partial class Station
     /// <summary>Takes a header read from candidate <paramref name="index"/> of <paramref name="opening"/> in as if a worker had read it. For a test of what a header the audio cannot show does (an unknown version).</summary>
     internal void TakeInHeader(long index, FormatOpening opening, BurstHeader header, ReadOnlySpan<byte> bits)
     {
-        bits[..HeaderBitCount].CopyTo(_headerBits);
+        bits[..Math.Min(bits.Length, HeaderBitCount)].CopyTo(_headerBits);
         HandleHeader(new Candidate(index, opening, 1.0, false, true), HeaderStatus.Read, header);
     }
 
@@ -965,7 +975,7 @@ public sealed partial class Station
             return;
         }
 
-        if (!header.IsKnownVersion)
+        if (!header.IsKnownVersion && !(ReadsVersion0 && header.Version == 0))
         {
             Note(c, header, NoteReason.UnknownVersion);
             HoldForUnknownVersion(c.Warm);
@@ -1947,7 +1957,7 @@ public sealed partial class Station
             _headerRead = read;
             if (status == HeaderStatus.Read)
             {
-                _headerReader.Bits[..HeaderBitCount].CopyTo(_headerBits);
+                _headerReader.Bits.CopyTo(_headerBits);
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -2034,9 +2044,10 @@ public sealed partial class Station
             if (quality.Length == Carriers)
             {
                 quality.CopyTo(job.Quality);
-                MarkUnmeasured(job.Quality, StandardFormats.Describe(r.Header.Format).Carriers);
+                FormatSpec heard = StandardFormats.Describe(r.Header.Format);
+                MarkUnmeasured(job.Quality, heard.FirstCarrier, heard.Carriers);
                 quality.CopyTo(job.OpeningQuality);
-                MarkUnmeasured(job.OpeningQuality, HeaderReader.OpeningCarriers(StandardFormats.Describe(r.Header.Format).Opening));
+                MarkUnmeasured(job.OpeningQuality, 0, HeaderReader.OpeningCarriers(heard.Opening));
                 job.HasQuality = true;
                 job.HasOpeningQuality = true;
             }
@@ -2050,17 +2061,19 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// Makes the quality of a decoded burst safe to give the adaptation rules: NaN on every carrier above the ones its payload used.
-    /// The receiver holds 1.0 (0 dB) on the carriers above the opening's band, and the opening's own estimate on those between the
-    /// payload's and the opening's. Both are placeholders for "not measured by the payload" that the receiver's own results keep, but the
+    /// Makes the quality of a decoded burst safe to give the adaptation rules: NaN on every carrier its payload did not use, those above
+    /// its last tone and, for a payload that starts above the first tone, those below its first. The receiver holds 1.0 (0 dB) on the
+    /// carriers above the opening's band, and the opening's own estimate on those of the opening's band outside the payload. Both are placeholders for "not measured by the payload" that the receiver's own results keep, but the
     /// rules read only NaN as "not measured" and would take them as figures, a burst at the first-contact format as -13.7 dB on 277
     /// carriers. A burst that failed is measured from its opening, which already leaves NaN outside the opening's carriers.
     /// </summary>
-    private static void MarkUnmeasured(Span<double> quality, int payloadCarriers)
+    private static void MarkUnmeasured(Span<double> quality, int firstCarrier, int payloadCarriers)
     {
-        if (payloadCarriers < quality.Length)
+        quality[..firstCarrier].Fill(double.NaN);
+        int end = firstCarrier + payloadCarriers;
+        if (end < quality.Length)
         {
-            quality[payloadCarriers..].Fill(double.NaN);
+            quality[end..].Fill(double.NaN);
         }
     }
 
@@ -2252,6 +2265,11 @@ public sealed partial class Station
         {
             // Every data burst is unpacked, whoever it is for: its From says where its sender's addresses live.
             unpacked = PayloadCodec.TryUnpack(payload, everyone, out prelude, out items, out datagrams);
+            if (unpacked && h.Version == 0 && prelude.Recommended is int oldNumber)
+            {
+                // A recording from before header version 1 (the ReadsVersion0 seam): its prelude names the format by its old 8-bit number.
+                prelude = prelude with { Recommended = BurstHeaderCodec.FromVersion0Format(oldNumber & 255) };
+            }
             if (unpacked && mine)
             {
                 their = new LinkReport(prelude.Recommended, prelude.Failed);
@@ -2368,7 +2386,7 @@ public sealed partial class Station
                 }
 
                 HearingSender = sender;
-                double db = MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format).Carriers);
+                double db = MeanQualityDb(job.Quality, StandardFormats.Describe(h.Format));
                 Addressing addressing = mine ? Addressing.ToThisStation : forKey is null ? Addressing.ToEveryone : Addressing.ForAddressNotYetLocated;
                 LinkAddress? forAddress = forKey is uint askedKey ? LinkAddress.FromKey(askedKey) : null;
                 int run = 0;
@@ -2526,6 +2544,13 @@ public sealed partial class Station
         }
 
         RaiseLinkState(h.Sender, now);
+    }
+
+    // The mean over a format's own payload tones, from its first to its last.
+    private static double MeanQualityDb(ReadOnlySpan<double> quality, FormatSpec spec)
+    {
+        int first = Math.Min(spec.FirstCarrier, quality.Length);
+        return MeanQualityDb(quality[first..], spec.Carriers);
     }
 
     private static double MeanQualityDb(ReadOnlySpan<double> quality, int carriers)

@@ -58,7 +58,7 @@ public class HostileHiddenStationTests
         HostileScenarios.HiddenRound r = Round(-20, 0, 0.43, "C 20 dB stronger, starts 0.43 s later");
         r.ADelivered.Should().BeFalse();
         r.CDelivered.Should().BeFalse("it is ignored: a candidate inside a burst already known is not read");
-        r.BHeard.Should().StartWith("from 1 fmt 192 decoded False").And.Contain("from 3", "C's query is heard after its data burst goes unanswered");
+        r.BHeard.Should().StartWith("from 1 fmt 416 decoded False").And.Contain("from 3", "C's query is heard after its data burst goes unanswered");
         r.ReportsToA.Should().Be(1);
         r.FailedReportAtA.Should().BeTrue();
         r.HintsAtA.Should().Be(1, "A is told which datagram was in the burst that was heard and not decoded");
@@ -95,7 +95,7 @@ public class HostileHiddenStationTests
         HostileScenarios.HiddenRound r = Round(cDb, 0, 0.5, cDb == 0 ? "equal strength, C starts 0.5 s later" : "C 20 dB stronger, starts 0.5 s later");
         r.ADelivered.Should().BeFalse();
         r.CDelivered.Should().BeFalse();
-        r.BHeard.Should().StartWith("from 1 fmt 192 decoded False sudden True");
+        r.BHeard.Should().StartWith("from 1 fmt 416 decoded False sudden True");
         r.MarginForA.Should().BeApproximately(3.0, 1e-9, "a sudden failure leaves the margin alone");
         r.CapForA.Should().BeNull("and sets no cap");
         (r.ReportsToA, r.HintsAtA).Should().Be((1, 0), "B answers A's query with a report, but has no hint to give");

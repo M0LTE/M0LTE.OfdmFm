@@ -6,6 +6,9 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
+// The prototype's waveforms carry version 0's 51-bit header and name formats by the first list's numbers. Each case is rendered with a version 0
+// header (BurstRenderer.AllowVersion0) at the mapped format, so the whole burst, header symbols included, is still held to the prototype sample for
+// sample. BurstVersion1Tests covers the header of version 1 and the tone sets the first list did not have.
 public class BurstRendererTests
 {
     private static readonly Lazy<RenderVectors> Vectors = new(RenderVectors.Load);
@@ -250,9 +253,15 @@ public class BurstRendererTests
 
         public double[] ProbeValues { get; init; } = [];
 
-        public int Render(BurstRenderer r, Span<float> samples) => IsReport
-            ? r.RenderReport(BurstHeader.Report(Sender, Destination, Format, (Burst & 8) != 0), (FormatOpening)Opening, DriveDb, samples)
-            : r.RenderData(BurstHeader.Data(Sender, Destination, Format, Symbols, Burst), Payload, samples);
+        public int Render(BurstRenderer r, Span<float> samples)
+        {
+            r.AllowVersion0 = true;
+            return RenderVersion0(r, samples);
+        }
+
+        private int RenderVersion0(BurstRenderer r, Span<float> samples) => IsReport
+            ? r.RenderReport(BurstHeader.Report(Sender, Destination, Format, (Burst & 8) != 0).Version0(), (FormatOpening)Opening, DriveDb, samples)
+            : r.RenderData(BurstHeader.Data(Sender, Destination, Format, Symbols, Burst).Version0(), Payload, samples);
     }
 
     private sealed class RenderVectors
@@ -283,7 +292,7 @@ public class BurstRendererTests
                 {
                     Name = $"case {index++} ({e.GetProperty("kind").GetString()}, format {e.GetProperty("format").GetInt32()}, {e.GetProperty("symbols").GetInt32()} symbols)",
                     IsReport = report,
-                    Format = e.GetProperty("format").GetInt32(),
+                    Format = e.GetProperty("format").OldFormat(),
                     Opening = e.GetProperty("opening").GetInt32(),
                     Sender = e.GetProperty("sender").GetInt32(),
                     Destination = e.GetProperty("destination").GetInt32(),

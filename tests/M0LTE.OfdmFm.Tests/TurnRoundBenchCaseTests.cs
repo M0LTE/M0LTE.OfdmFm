@@ -14,7 +14,7 @@ public class TurnRoundBenchCaseTests
         SimNode b = rig.Nodes[1];
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
-        a.Station.Adaptation.HeardReport(2, 192, failed: false, now: 6);
+        a.Station.Adaptation.HeardReport(2, FirstList.Old(192), failed: false, now: 6);
         rig.RunTo(6);
         return (rig, a, b);
     }

@@ -47,7 +47,7 @@ public sealed class CaptureReplayLatency
 
     private static List<Applied> Replay(string dir, int block, out Totals totals)
     {
-        var station = new Station(new Random(1), runJobsInline: false) { WorkerCount = 2, TraceLevel = TraceLevel.Detail };
+        var station = new Station(new Random(1), runJobsInline: false) { WorkerCount = 2, TraceLevel = TraceLevel.Detail, ReadsVersion0 = true }; // the recording predates header version 1: read its 51-bit headers
         using var synced = new SyncedWorkers(station, 2);
         var detector = new StreamingBurstDetector();
         var detectorTime = new Stopwatch();

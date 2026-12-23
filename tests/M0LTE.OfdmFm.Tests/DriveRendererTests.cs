@@ -98,7 +98,7 @@ public class DriveRendererTests
     {
         var before = new BurstRenderer();
         var after = new BurstRenderer { DriveOffsetDb = 3 };
-        BurstHeader header = BurstHeader.Report(1, 2, 124, failed: false);
+        BurstHeader header = BurstHeader.Report(1, 2, FirstList.Old(124), failed: false);
         float[] a = new float[before.ReportSamples(FormatOpening.Full)];
         float[] b = new float[a.Length];
         before.RenderReport(header, FormatOpening.Full, 0.0, a);

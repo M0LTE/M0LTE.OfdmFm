@@ -115,7 +115,7 @@ public class BurstFinderTests
     {
         var renderer = new BurstRenderer();
         float[] burst = new float[renderer.ReportSamples(FormatOpening.UpTo3000Hz)];
-        renderer.RenderReport(BurstHeader.Report(5, 6, 100, false), FormatOpening.UpTo3000Hz, 0.0, burst);
+        renderer.RenderReport(BurstHeader.Report(5, 6, FirstList.Old(100), false), FormatOpening.UpTo3000Hz, 0.0, burst);
         var capture = new float[40_000];
         var rng = new Random(840);
         for (int i = 0; i < capture.Length; i++)

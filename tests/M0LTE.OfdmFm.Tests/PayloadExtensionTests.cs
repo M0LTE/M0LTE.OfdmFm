@@ -230,7 +230,7 @@ public class PayloadExtensionTests
         int size = PayloadCodec.ExtensionBlockSize([Item(1, "AABB")]);
         size.Should().Be(5);
         PayloadCodec.ExtensionBlockSize([]).Should().Be(0);
-        foreach (int fmt in new[] { 192, 24, 5 * 32 + 20 })
+        foreach (int fmt in new[] { FirstList.Old(192), 24, FirstList.Of(5, 20) })
         {
             PayloadCodec.Capacity(fmt, 40, 0).Should().Be(PayloadCodec.Capacity(fmt, 40));
             PayloadCodec.Capacity(fmt, 40, size).Should().Be(PayloadCodec.Capacity(fmt, 40) - 5);
@@ -245,7 +245,7 @@ public class PayloadExtensionTests
     public void Round_Trips_Through_The_Scrambler_And_The_Check()
     {
         var rng = new Random(5);
-        foreach (int fmt in new[] { 192, 24, 5 * 32 + 20 })
+        foreach (int fmt in new[] { FirstList.Old(192), 24, FirstList.Of(5, 20) })
         {
             var items = new[] { Item(0x7F, "AABBCC"), Item(3, ""), Item(250, "0102030405060708") };
             var grams = Grams("0102030405", "FF");
@@ -298,8 +298,8 @@ public class PayloadExtensionTests
     {
         for (int low = 0; low < 8; low++)
         {
-            new BurstHeader(0, BurstKind.Report, 1, 2, 40, 0, low).Failed.Should().BeFalse();
-            new BurstHeader(0, BurstKind.Report, 1, 2, 40, 0, 8 | low).Failed.Should().BeTrue();
+            new BurstHeader(1, BurstKind.Report, 1, 2, 40, 0, low).Failed.Should().BeFalse();
+            new BurstHeader(1, BurstKind.Report, 1, 2, 40, 0, 8 | low).Failed.Should().BeTrue();
         }
     }
 

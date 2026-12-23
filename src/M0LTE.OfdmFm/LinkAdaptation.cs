@@ -317,10 +317,10 @@ public sealed class LinkNeighbour
 
     internal double DriveTrialBeforeDb { get; set; }
 
-    /// <summary>Trials in each band that gained at least the threshold, and misses in a row, by band.</summary>
-    internal readonly int[] DriveBandGains = new int[8];
+    /// <summary>Trials at each top edge that gained at least the threshold, and misses in a row. Indexed by <see cref="FormatSpec.Top"/>, as are the bars below.</summary>
+    internal readonly int[] DriveBandGains = new int[StandardFormats.Tops];
 
-    internal readonly int[] DriveBandMisses = new int[8];
+    internal readonly int[] DriveBandMisses = new int[StandardFormats.Tops];
 
     /// <summary>Rises and falls of the advice and bars on a trial, for the proof's count of drive changes after settling.</summary>
     internal int DriveRises { get; set; }
@@ -353,7 +353,7 @@ public sealed class LinkNeighbour
     /// <summary>When a barred trial may be tried again, and how many times that drive has been barred, by band.</summary>
     internal readonly double[] DriveBarUntil = NewBars();
 
-    internal readonly int[] DriveBarCount = new int[8];
+    internal readonly int[] DriveBarCount = new int[StandardFormats.Tops];
 
     /// <summary>The trial offset each band's bar is for, or -1.</summary>
     internal readonly int[] DriveBarOffset = NewOffsets();
@@ -377,7 +377,7 @@ public sealed class LinkNeighbour
     /// <summary>When a bar this sender put on trying an offset runs out, and how many times it has barred it, by band.</summary>
     internal readonly double[] SentBarUntil = NewBars();
 
-    internal readonly int[] SentBarCount = new int[8];
+    internal readonly int[] SentBarCount = new int[StandardFormats.Tops];
 
     internal readonly int[] SentBarOffset = NewOffsets();
 
@@ -385,14 +385,14 @@ public sealed class LinkNeighbour
 
     private static double[] NewBars()
     {
-        var bars = new double[8];
+        var bars = new double[StandardFormats.Tops];
         Array.Fill(bars, double.NegativeInfinity);
         return bars;
     }
 
     private static int[] NewOffsets()
     {
-        var offsets = new int[8];
+        var offsets = new int[StandardFormats.Tops];
         Array.Fill(offsets, -1);
         return offsets;
     }
@@ -1205,7 +1205,7 @@ public sealed class LinkAdaptation
     {
         LinkNeighbour nb = Neighbour(sender, now);
         nb.TransmitLimits = limits;
-        if (nb.Recommended is int recommended && !limits.BandUsable(StandardFormats.Describe(recommended).Band))
+        if (nb.Recommended is int recommended && !limits.TopUsable(StandardFormats.Describe(recommended).Top))
         {
             nb.Recommended = Recommend(nb);
         }
@@ -1282,7 +1282,7 @@ public sealed class LinkAdaptation
     /// </summary>
     private int WithinOwnBands(int n)
     {
-        if (!OwnTransmitLimits.Known || OwnTransmitLimits.BandUsable(StandardFormats.Describe(n).Band))
+        if (!OwnTransmitLimits.Known || OwnTransmitLimits.TopUsable(StandardFormats.Describe(n).Top))
         {
             return n;
         }
@@ -1468,7 +1468,7 @@ public sealed class LinkAdaptation
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        int band = spec.Band;
+        int band = spec.Top;
         int target = advice + 1;
 
         // At the top rung of its band a clean link has no faster rung in that band to reach: every such trial measured a
@@ -1536,12 +1536,12 @@ public sealed class LinkAdaptation
                 nb.SentTrials = 0;
                 if (nb.SentDriveFormat >= 0)
                 {
-                    ClearSentBar(nb, StandardFormats.Describe(nb.SentDriveFormat).Band);
+                    ClearSentBar(nb, StandardFormats.Describe(nb.SentDriveFormat).Top);
                 }
             }
             else if (given <= old && nb.SentTrials >= SenderTrialsToBar && nb.SentDriveFormat >= 0)
             {
-                BarSent(nb, StandardFormats.Describe(nb.SentDriveFormat).Band, old + 1, now);
+                BarSent(nb, StandardFormats.Describe(nb.SentDriveFormat).Top, old + 1, now);
                 nb.SentTrials = 0;
             }
 
@@ -1624,7 +1624,7 @@ public sealed class LinkAdaptation
         }
 
         int advice = nb.DriveAdvice ?? 0;
-        int band = StandardFormats.Describe(format).Band;
+        int band = StandardFormats.Describe(format).Top;
         int max = MaxDriveOffset(nb, format);
         bool trial = usedOffsetDb == advice + 1
             && usedOffsetDb <= max
@@ -1691,7 +1691,7 @@ public sealed class LinkAdaptation
         Array.Clear(nb.DriveBandMisses);
         nb.DriveFalls++;
         nb.DriveTrialPending = false;
-        ClearReceiverBar(nb, StandardFormats.Describe(format).Band);
+        ClearReceiverBar(nb, StandardFormats.Describe(format).Top);
         return new DriveUpdate(false, true, false, advice, advice - 1, 0);
     }
 
@@ -1757,7 +1757,7 @@ public sealed class LinkAdaptation
 
     private static void ClearSentBar(LinkNeighbour nb, int band)
     {
-        if ((uint)band < 8)
+        if ((uint)band < StandardFormats.Tops)
         {
             nb.SentBarUntil[band] = double.NegativeInfinity;
             nb.SentBarOffset[band] = -1;

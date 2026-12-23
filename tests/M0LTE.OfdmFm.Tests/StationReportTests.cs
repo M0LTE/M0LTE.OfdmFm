@@ -765,7 +765,7 @@ public class StationReportTests
         long txStart = 6 * 48000L;
         const int playLength = 3000;
         long txEnd = txStart + playLength;
-        TestBurst report = TestBurst.Report(4, 1, 80, true, FormatOpening.Full);
+        TestBurst report = TestBurst.Report(4, 1, FirstList.Old(80), true, FormatOpening.Full);
         var builder = new StreamBuilder();
         long first = txEnd + ChannelAccess.OwnTail + 6000;
         PlaceAt(builder, report, first);
@@ -792,7 +792,7 @@ public class StationReportTests
         long txStart = 6 * 48000L;
         const int playLength = 3000;
         long txEnd = txStart + playLength;
-        TestBurst report = TestBurst.Report(4, 1, 80, true, FormatOpening.Full);
+        TestBurst report = TestBurst.Report(4, 1, FirstList.Old(80), true, FormatOpening.Full);
         var builder = new StreamBuilder();
         long r1 = txEnd + ChannelAccess.OwnTail + 6000;
         long second = r1 + (6 * 48000);

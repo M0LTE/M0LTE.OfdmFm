@@ -367,6 +367,31 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
+    public void A_Bar_On_Two_Openings_Comes_Off_One_At_A_Time()
+    {
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        LinkNeighbour nb = View(station);
+        int f = StandardFormats.FirstContact;
+        double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
+        station.AnswersNotHeard(Sender, 5.0).Should().BeTrue();
+        station.ReportFor(Sender);
+        station.AnswersNotHeard(Sender, 9.0).Should().BeTrue();
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo1500Hz);
+        double until = nb.OpeningBarUntil;
+        until.Should().Be(9.0 + (2 * LinkAdaptation.OpeningBarSeconds), "the second bar lasts twice as long as the first");
+
+        // it runs out: the 3 kHz opening is tried, and the full band waits another minute
+        station.HeardData(Sender, 1, f, true, burst, until + 1, LinkAdaptation.Footing(f));
+        station.HeardData(Sender, 1, f, true, burst, until + 2, LinkAdaptation.Footing(f));
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        nb.OpeningBar.Should().Be(1);
+        station.HeardData(Sender, 1, f, true, burst, until + LinkAdaptation.OpeningBarSeconds + 1, LinkAdaptation.Footing(f));
+        station.HeardData(Sender, 1, f, true, burst, until + LinkAdaptation.OpeningBarSeconds + 2, LinkAdaptation.Footing(f));
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+        nb.OpeningBar.Should().Be(0);
+    }
+
+    [Fact]
     public void After_The_Ten_Minute_Forget_And_After_A_Restart_Nothing_Is_Barred()
     {
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out int told);

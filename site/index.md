@@ -8,7 +8,7 @@ nexttitle: What you need
 
 OFDM-FM is a data modem that runs through the audio connections of an ordinary FM radio. Two stations work out for themselves how fast the path between them can go, separately in each direction, and keep adjusting as conditions change. You set your callsign. Everything else is learned. One optional setting limits the signal's width so that it fits a 12.5 kHz channel.
 
-It is far faster than 1200 baud packet. A first contact goes at 0.25 kbit/s, which gets through on a poor path, and a good path between good radios runs at tens of kbit/s.
+On a good path between good radios it runs at tens of kbit/s, far faster than 1200 baud packet. On a poor path it slows down and keeps going: on the bench it has delivered data at 1.1 kbit/s on a -124 dBm signal. [Weak signals](weak-signals.html) has the figures.
 
 > **This is a trial.** The modem works on real radios and we want to know how it does on yours. Things will change between releases, so both ends of a link must run the same version. Please [tell us what you see](report.html).
 

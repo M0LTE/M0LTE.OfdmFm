@@ -1,0 +1,452 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// Measurements, not tests (M0LTE.OfdmFm#158, part 2): what settles the probe's length, detection limit and smoothing width, and how its figures agree with a payload's and an
+/// opening's. Set SM_PROBE_BENCH to "decision", "agreement" or "detect". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
+/// </summary>
+public class ProbeBench
+{
+    private const int Tones = 333;
+    private static readonly double[] Levels = [-12, -8, 0, 8, 20];
+    private static readonly int[] Lengths = [2, 4, 6];
+    private static readonly int[] Halves = [3, 5, 8];
+    private static readonly double[] Limits = [3, 6, 9];
+    private static readonly double[] Offsets = [0, 50, 100, 950];
+    private static readonly int[] TopBins = [341, 277, 245, 213, 192, 170, 149, 128, 117, 106, 96, 85, 74, 64, 53, 42];
+    private static readonly int[] LowBins = [9, 13, 17, 21];
+
+    private static string Part => Environment.GetEnvironmentVariable("SM_PROBE_BENCH") ?? "";
+
+    private static string F(double v, string f = "F2") => v.ToString(f, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The decision: the format the margin arithmetic recommends from one probe's figures against the one it recommends from the true response, over noise seeds 1 to 8 and 9 to 32,
+    /// with the edges each gives, for every path, receiver, level, clock offset, length, smoothing width and detection limit.
+    /// </summary>
+    [Fact]
+    public void Decision()
+    {
+        Assert.SkipWhen(Part != "decision", "set SM_PROBE_BENCH=decision");
+        string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? string.Join(",", ProbeChannel.Paths)).Split(',');
+        int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_SEEDS"), out int n) ? n : 32;
+        var jobs = new List<(string Path, bool LowPass)>();
+        foreach (string p in paths)
+        {
+            jobs.Add((p, true));
+            jobs.Add((p, false));
+        }
+
+        Hostile.Say("DECISION path | level | ppm | symbols | half | limit dB | seeds | faster | same | one slower | slower still | margin error mean dB | sd | top steps off: mean abs, within one | low steps off: mean abs | true format | true top, low");
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
+        {
+            var channel = new ProbeChannel(job.Path, job.LowPass);
+            TestBurst burst = SuddenBench.Burst(StandardFormats.FirstContact, 2, 900_001, 8, 16);
+            var measurers = Halves.ToDictionary(h => h, h => new ProbeMeasurer(h, -200));
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            var figures = new double[Tones];
+            var upper = new double[Tones];
+            foreach (double ppm in Offsets)
+            {
+                foreach (int symbols in Lengths)
+                {
+                    (float[] clean, int _, int start) = channel.Clean(burst, symbols, Tones, ppm);
+                    foreach (double level in Levels)
+                    {
+                        double[] truth = channel.Truth(level);
+                        int trueFormat = StandardFormats.Recommend(truth, LinkAdaptation.MarginStart);
+                        double trueMargin = StandardFormats.MarginDb(trueFormat, truth);
+                        int trueTop = TopStep(truth, truth);
+                        int trueLow = LowStep(truth, truth);
+                        var tally = new Dictionary<(int Half, double Limit, int Group), Tally>();
+                        for (int seed = 1; seed <= seeds; seed++)
+                        {
+                            float[] heard = channel.Heard(clean, level, 7000 + seed);
+                            foreach (int half in Halves)
+                            {
+                                // The offsets are compared at the opening's width and the middle limit only; the widths and limits at 50 ppm.
+                                if (half != 5 && ppm != 50)
+                                {
+                                    continue;
+                                }
+
+                                ProbeMeasurer m = measurers[half];
+                                m.Measure(heard, start, symbols, q, bound);
+                                foreach (double limit in Limits)
+                                {
+                                    if (limit != 6 && ppm != 50)
+                                    {
+                                        continue;
+                                    }
+
+                                    double ratio = Math.Pow(10, limit / 10);
+                                    for (int c = 0; c < Tones; c++)
+                                    {
+                                        bool detected = m.DetectionRatio[c] >= ratio;
+                                        figures[c] = detected ? q[c] : 0;
+                                        upper[c] = detected ? q[c] : (ratio - 1) * m.SmoothingGain[c] / symbols / Math.Pow(10, ProbeRenderer.LevelDb / 10);
+                                    }
+
+                                    int format = StandardFormats.Recommend(figures, LinkAdaptation.MarginStart);
+                                    double marginError = StandardFormats.MarginDb(trueFormat, figures) - trueMargin;
+                                    int top = TopStep(figures, upper);
+                                    int low = LowStep(figures, upper);
+                                    foreach (int group in new[] { seed <= 8 ? 0 : 1, 2 })
+                                    {
+                                        if (!tally.TryGetValue((half, limit, group), out Tally? t))
+                                        {
+                                            tally[(half, limit, group)] = t = new Tally();
+                                        }
+
+                                        t.Add(format, trueFormat, marginError, top - trueTop, low - trueLow);
+                                    }
+                                }
+                            }
+                        }
+
+                        foreach (((int half, double limit, int group), Tally t) in tally.OrderBy(k => k.Key.Half).ThenBy(k => k.Key.Limit).ThenBy(k => k.Key.Group))
+                        {
+                            string which = group == 0 ? "1-8" : group == 1 ? $"9-{seeds}" : "all";
+                            Hostile.Say($"DECISION {channel.Name} | {F(level, "F0")} | {F(ppm, "F0")} | {symbols} | {half} | {F(limit, "F0")} | {which} | {t.Faster} | {t.Same} | {t.OneSlower} | {t.SlowerStill} | {F(t.MarginMean)} | {F(t.MarginSd)} | {F(t.TopAbs)}, {t.TopWithinOne}/{t.Count} | {F(t.LowAbs)} | {trueFormat} ({F(StandardFormats.Rate(trueFormat))} kbit/s) | {TopBins[trueTop]}, {LowBins[trueLow]}");
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private sealed class Tally
+    {
+        private double _marginSum;
+        private double _marginSquares;
+        private double _topAbs;
+        private double _lowAbs;
+
+        public int Count { get; private set; }
+
+        public int Faster { get; private set; }
+
+        public int Same { get; private set; }
+
+        public int OneSlower { get; private set; }
+
+        public int SlowerStill { get; private set; }
+
+        public int TopWithinOne { get; private set; }
+
+        public double MarginMean => _marginSum / Count;
+
+        public double MarginSd => Math.Sqrt(Math.Max(0, (_marginSquares / Count) - (MarginMean * MarginMean)));
+
+        public double TopAbs => _topAbs / Count;
+
+        public double LowAbs => _lowAbs / Count;
+
+        public void Add(int format, int trueFormat, double marginError, int topOff, int lowOff)
+        {
+            Count++;
+            double rate = StandardFormats.Rate(format);
+            double want = StandardFormats.Rate(trueFormat);
+            if (rate > want + 1e-9)
+            {
+                Faster++;
+            }
+            else if (rate > want - 1e-9)
+            {
+                Same++;
+            }
+            else if (rate >= StandardFormats.Rate(StandardFormats.Slower(trueFormat, 1)) - 1e-9)
+            {
+                OneSlower++;
+            }
+            else
+            {
+                SlowerStill++;
+            }
+
+            _marginSum += marginError;
+            _marginSquares += marginError * marginError;
+            _topAbs += Math.Abs(topOff);
+            _lowAbs += Math.Abs(lowOff);
+            if (Math.Abs(topOff) <= 1)
+            {
+                TopWithinOne++;
+            }
+        }
+    }
+
+    private static double Median(List<double> v)
+    {
+        v.Sort();
+        return v.Count == 0 ? double.NaN : (v.Count & 1) == 1 ? v[v.Count / 2] : (v[(v.Count / 2) - 1] + v[v.Count / 2]) / 2;
+    }
+
+    // The passband level of the design's edge rules: the median over 0.5 to 2.5 kHz, in dB. An undetected tone has the value of its bound.
+    private static double Passband(double[] upper)
+    {
+        var v = new List<double>();
+        for (int c = 0; c < Tones; c++)
+        {
+            double hz = ProbeChannel.Hz(c);
+            if (hz >= 500 && hz <= 2500)
+            {
+                v.Add(ProbeChannel.Db(upper[c]));
+            }
+        }
+
+        return Median(v);
+    }
+
+    // The design's top: the widest of the sixteen whose last eight tones have a median within 14 dB of the passband. The index into the tops; the narrowest if none.
+    private static int TopStep(double[] figures, double[] upper)
+    {
+        double pass = Passband(upper);
+        for (int i = 0; i < TopBins.Length; i++)
+        {
+            var v = new List<double>();
+            for (int b = TopBins[i] - 7; b <= TopBins[i]; b++)
+            {
+                v.Add(ProbeChannel.Db(upper[b - BurstRenderer.FirstBin]));
+            }
+
+            if (Median(v) >= pass - 14)
+            {
+                return i;
+            }
+        }
+
+        return TopBins.Length - 1;
+    }
+
+    // The design's low edge: raised, when the lowest four tones are 15 dB under the passband, to the lowest step whose four tones' median is within 12 dB of it, or to the last step.
+    private static int LowStep(double[] figures, double[] upper)
+    {
+        double pass = Passband(upper);
+        double Four(int step)
+        {
+            var v = new List<double>();
+            for (int b = LowBins[step]; b < LowBins[step] + 4; b++)
+            {
+                v.Add(ProbeChannel.Db(upper[b - BurstRenderer.FirstBin]));
+            }
+
+            return Median(v);
+        }
+
+        if (Four(0) >= pass - 15)
+        {
+            return 0;
+        }
+
+        for (int i = 1; i < LowBins.Length; i++)
+        {
+            if (Four(i) >= pass - 12)
+            {
+                return i;
+            }
+        }
+
+        return LowBins.Length - 1;
+    }
+
+    /// <summary>
+    /// The agreement: a data burst with a probe after it, and how the probe's figures compare with the payload's and the opening's on the tones they share, each on the common footing,
+    /// for formats of every opening and drive, at levels where they decode.
+    /// </summary>
+    [Fact]
+    public void Agreement()
+    {
+        Assert.SkipWhen(Part != "agreement", "set SM_PROBE_BENCH=agreement");
+        int[] formats = (Environment.GetEnvironmentVariable("SM_PROBE_FORMATS") ?? "0,10,20,23,31,128,138,148,151,159,192,202,212,215,223").Split(',').Select(int.Parse).ToArray();
+        double[] levels = (Environment.GetEnvironmentVariable("SM_PROBE_LEVELS") ?? "0,8,20,35,50").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? "flat,wall,slope,hp400").Split(',');
+        int[] lengths = (Environment.GetEnvironmentVariable("SM_PROBE_LENGTHS") ?? "2,4,6").Split(',').Select(int.Parse).ToArray();
+        var jobs = new List<(string Path, bool LowPass, int Format)>();
+        foreach (string p in paths)
+        {
+            foreach (int f in formats)
+            {
+                jobs.Add((p, true, f));
+                if (p == "flat")
+                {
+                    jobs.Add((p, false, f));
+                }
+            }
+        }
+
+        Hostile.Say("AGREE path | format (top, rung, drive, opening) | level | symbols | decoded of 8 | probe less payload, mean of the tone means dB | least | most | sd | probe less opening, mean | least | most | sd | payload less truth | opening less truth | probe less truth");
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
+        {
+            var channel = new ProbeChannel(job.Path, job.LowPass);
+            FormatSpec spec = StandardFormats.Describe(job.Format);
+            var receiver = new TrackedReceiver();
+            var measurer = new ProbeMeasurer();
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            var opening = new double[Tones];
+            int openingTones = HeaderReader.OpeningCarriers(spec.Opening);
+            foreach (int symbols in lengths)
+            {
+                foreach (double level in levels)
+                {
+                    double[] truth = channel.Truth(level);
+                    var payloadDiff = new List<double>();
+                    var openingDiff = new List<double>();
+                    var payloadTruth = new List<double>();
+                    var openingTruth = new List<double>();
+                    var probeTruth = new List<double>();
+                    for (int seed = 1; seed <= 8; seed++)
+                    {
+                        TestBurst burst = SuddenBench.Burst(job.Format, 2, 900_000 + seed, 8, 16);
+                        (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, symbols, Tones, 0);
+                        float[] heard = channel.Heard(clean, level, 7000 + seed);
+                        measurer.Measure(heard, probeStart, symbols, q, bound);
+                        var bits = new byte[BurstHeaderCodec.HeaderBits];
+                        BurstHeaderCodec.Write(burst.Header, bits);
+                        if (receiver.MeasureOpening(heard, burstStart, burst.Header, bits, opening))
+                        {
+                            double footing = LinkAdaptation.Footing(job.Format, opening: true);
+                            (double d, double a, double b) = Compare(q, opening, footing, truth, openingTones);
+                            if (!double.IsNaN(d))
+                            {
+                                openingDiff.Add(d);
+                                openingTruth.Add(a);
+                            }
+                        }
+
+                        SuddenBench.Heard result = SuddenBench.Receive(receiver, burst, heard, burstStart);
+                        if (result.Decoded)
+                        {
+                            double footing = LinkAdaptation.Footing(job.Format);
+                            (double d, double a, double b) = Compare(q, receiver.Quality.ToArray(), footing, truth, spec.Carriers);
+                            if (!double.IsNaN(d))
+                            {
+                                payloadDiff.Add(d);
+                                payloadTruth.Add(a);
+                                probeTruth.Add(b);
+                            }
+                        }
+                    }
+
+                    Hostile.Say($"AGREE {channel.Name} | {job.Format} ({spec.TopHz / 1000:0.#}k, r{spec.Rung}, {spec.DriveDb:0} dB, {spec.Opening}) | {F(level, "F0")} | {symbols} | {payloadDiff.Count} | {Stats(payloadDiff)} | {Stats(openingDiff)} | {Mean(payloadTruth)} | {Mean(openingTruth)} | {Mean(probeTruth)}");
+                }
+            }
+        });
+    }
+
+    // Over the tones both measured: the mean of the probe's dB less the other's (on the common footing), and each one's mean against the truth.
+    private static (double Diff, double OtherTruth, double ProbeTruth) Compare(double[] probe, double[] other, double footingDb, double[] truth, int tones)
+    {
+        double diff = 0;
+        double a = 0;
+        double b = 0;
+        int n = 0;
+        for (int c = 0; c < tones; c++)
+        {
+            if (probe[c] > 0 && !double.IsNaN(other[c]))
+            {
+                double o = ProbeChannel.Db(other[c]) - footingDb;
+                double p = ProbeChannel.Db(probe[c]);
+                diff += p - o;
+                a += o - ProbeChannel.Db(truth[c]);
+                b += p - ProbeChannel.Db(truth[c]);
+                n++;
+            }
+        }
+
+        return n == 0 ? (double.NaN, double.NaN, double.NaN) : (diff / n, a / n, b / n);
+    }
+
+    private static string Mean(List<double> v) => v.Count == 0 ? "-" : F(v.Average());
+
+    private static string Stats(List<double> v)
+    {
+        if (v.Count == 0)
+        {
+            return "- | - | - | -";
+        }
+
+        double mean = v.Average();
+        double sd = Math.Sqrt(v.Sum(x => (x - mean) * (x - mean)) / v.Count);
+        return $"{F(mean)} | {F(v.Min())} | {F(v.Max())} | {F(sd)}";
+    }
+
+    /// <summary>
+    /// The detection limit: for each length, smoothing width and limit, how many tones a sender did not send are detected all the same, how many it sent weakly are missed, and what
+    /// quality the limit amounts to on the common footing.
+    /// </summary>
+    [Fact]
+    public void Detect()
+    {
+        Assert.SkipWhen(Part != "detect", "set SM_PROBE_BENCH=detect");
+        var channel = new ProbeChannel("flat", true);
+        var wide = new ProbeChannel("flat", false);
+        Hostile.Say("DETECT receiver | symbols | half | limit dB | limit as quality mid-band dB | unsent tones detected % | largest quality a false tone read dB | tones detected % where the truth is: under -15 | -15 to -10 | -10 to -5 | -5 to 0 | over 0");
+        foreach (ProbeChannel ch in new[] { channel, wide })
+        {
+            foreach (int symbols in Lengths)
+            {
+                (float[] clean, int _, int start) = ch.Clean(null, symbols, 120, 50);
+                (float[] full, int _, int fullStart) = ch.Clean(null, symbols, Tones, 50);
+                foreach (int half in Halves)
+                {
+                    var m = new ProbeMeasurer(half, -200);
+                    var q = new double[Tones];
+                    var bound = new double[Tones];
+                    foreach (double limit in new[] { 3.0, 4.5, 6.0, 7.5, 9.0 })
+                    {
+                        double ratio = Math.Pow(10, limit / 10);
+                        int unsent = 0;
+                        int falsely = 0;
+                        double largest = double.NegativeInfinity;
+                        for (int seed = 1; seed <= 32; seed++)
+                        {
+                            float[] heard = ch.Heard(clean, 8.0, 7000 + seed);
+                            m.Measure(heard, start, symbols, q, bound);
+                            for (int c = 120 + half + 1; c < Tones; c++)
+                            {
+                                unsent++;
+                                if (m.DetectionRatio[c] >= ratio)
+                                {
+                                    falsely++;
+                                    largest = Math.Max(largest, ProbeChannel.Db(q[c]));
+                                }
+                            }
+                        }
+
+                        // Weak tones: the whole band at levels where the upper tones sink under the noise, sorted by their true quality.
+                        var seen = new int[5];
+                        var of = new int[5];
+                        foreach (double level in new[] { -12.0, -8.0, 0.0 })
+                        {
+                            double[] truth = ch.Truth(level);
+                            for (int seed = 1; seed <= 32; seed++)
+                            {
+                                float[] heard = ch.Heard(full, level, 7000 + seed);
+                                m.Measure(heard, fullStart, symbols, q, bound);
+                                for (int c = 0; c < Tones; c++)
+                                {
+                                    double t = ProbeChannel.Db(truth[c]);
+                                    int bin = t < -15 ? 0 : t < -10 ? 1 : t < -5 ? 2 : t < 0 ? 3 : 4;
+                                    of[bin]++;
+                                    if (m.DetectionRatio[c] >= ratio)
+                                    {
+                                        seen[bin]++;
+                                    }
+                                }
+                            }
+                        }
+
+                        double asQuality = ProbeChannel.Db((ratio - 1) * m.SmoothingGain[166] / symbols / Math.Pow(10, ProbeRenderer.LevelDb / 10));
+                        string cells = string.Join(" | ", seen.Select((s, i) => of[i] == 0 ? "-" : F(100.0 * s / of[i], "F1")));
+                        Hostile.Say($"DETECT {ch.Name} | {symbols} | {half} | {F(limit, "F1")} | {F(asQuality, "F1")} | {F(100.0 * falsely / unsent)} | {(falsely == 0 ? "-" : F(largest, "F1"))} | {cells}");
+                    }
+                }
+            }
+        }
+    }
+}

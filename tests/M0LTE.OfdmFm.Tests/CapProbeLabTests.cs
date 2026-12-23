@@ -82,6 +82,17 @@ public class CapProbeLabTests
                 $"{CapLabWave.TopHz[a.Key.Item1]},{Lengths[a.Key.Item2]},{Deviations[a.Key.Item3]},{a.Value.Whole:F3},{a.Value.One:F3},{a.Value.Two:F3},{a.Value.Four:F3},{a.Value.Six:F3},{a.Value.Fifty:F3},{a.Value.Row:F3}")));
         }
 
+        // The cap table the design asks for: the probe's own width per top and deviation, the widest of every window and the whole, no guard.
+        using (var file = new CapTableLabTests.ResumableCsv("probe-table.csv", "topHz," + string.Join(",", Deviations.Select(d => CapTableLabTests.Csv($"khzAt{d}"))), fresh: true))
+        {
+            int six = Array.IndexOf(Lengths, 6);
+            file.Add(Enumerable.Range(0, 16).Select(top => CapTableLabTests.Csv($"{CapLabWave.TopHz[top]},") + string.Join(",", Enumerable.Range(0, Deviations.Length).Select(d =>
+            {
+                var a = alone[(top, six, d)];
+                return CapTableLabTests.Csv($"{new[] { a.Whole, a.One, a.Two, a.Fifty }.Max():F3}");
+            }))));
+        }
+
         // What each cap permits, by three readings of "inside the cap", each with the table's guard: the design's lookup, the whole probe, and every window.
         using (var file = new CapTableLabTests.ResumableCsv("probe-caps.csv", "capKhz,deviationKhz,symbols,byRowTopHz,byWholeTopHz,byEveryWindowTopHz", fresh: true))
         {
@@ -106,7 +117,7 @@ public class CapProbeLabTests
                         }
 
                         lines.Add(CapTableLabTests.Csv(
-                            $"{cap},{Deviations[d]},{Lengths[p]},{Top(a => a.Row)},{Top(a => a.Whole)},{Top(a => Math.Max(a.One, Math.Max(a.Two, a.Fifty)))}"));
+                            $"{cap},{Deviations[d]},{Lengths[p]},{Top(a => a.Row)},{Top(a => a.Whole)},{Top(a => Math.Max(a.Whole, Math.Max(a.One, Math.Max(a.Two, a.Fifty))))}"));
                     }
                 }
             }

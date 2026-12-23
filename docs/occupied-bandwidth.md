@@ -96,7 +96,7 @@ Run it with `SM_CAP_LAB=1 SM_CAP_LAB_DIR=<dir> M0LTE.OfdmFm.Tests -class "M0LTE.
 - `openings.csv`: the opening window, the first 50 ms and bursts of 4, 16 and 252 symbols, every top, low edge and drive, one trial each.
 - `spread.csv`: every top and low edge at drives -6, 0, +2, +3, +6 and +9, 96 trials each over all 32 rungs with varied headers, payloads and burst numbers. Of the short bursts, 24 are 4 symbols and 72 are 8 to 16; 8 trials are 252 symbols.
 - `clipfilter.csv`: the clip filter, every top and low edge, total drives +1 to +9, 4 to 64 symbols, 16 trials each (4 at 64 symbols).
-- `probe-real.csv`, `probe-caps.csv` and `probe-join.csv`: the probe, in its own dated section below.
+- `probe-table.csv`, `probe-real.csv`, `probe-caps.csv` and `probe-join.csv`: the probe, in its own dated section below.
 
 Every "largest" figure below is the largest seen in the trials named. None is a bound.
 
@@ -193,55 +193,66 @@ In the form `OccupiedBandwidth.cs` holds it, over the same `Rms` points; `RmsAtD
 - Everything assumes a flat transmitter. On one whose response rises with frequency, a raised low edge moves power to where the deviation is higher and would widen more than 0.2 kHz.
 - The new tops' headers were measured with a stand-in format number, since the library cannot yet name them; the header only changes the bits of the opening's symbols.
 
-## The probe on its real table (23 December 2026)
+## The probe (23 December 2026)
 
-**Superseded in part: after this was measured the probe was changed (random phases at full drive instead of a sweep at 3 dB over). The figures below are for the sweep and will be re-measured; what they showed about the table-row rule is why it changed.**
+The final probe of draft #161: six symbols of random phases, each tone at the power a full-band tone has at full drive, no clip (table and level as at commit 452b085). Measured with the probe's own renderer; all of it is the FM model. To measure again after a change: `tools/occupied-bandwidth-158/probe-lab.sh [ref] [outdir]`.
 
-Measured with the probe renderer and table of draft #161 as it stood at commit 4aa6ba0 (sweep constant 63/64, six cyclic shifts in their own order, a fixed level a tone, no clip). The table is still under review. To measure it again, after any change: `tools/occupied-bandwidth-158/probe-lab.sh [ref] [outdir]`. All of it is the FM model; nothing has been on a radio. It replaces an earlier estimate made from the design's description, which was wrong in the direction that matters: it read under the table row at every width, and the real table does not.
+A "window" is the cap meter's, one Hann window over the stretch named. "Any window" below is the widest of the whole probe, one symbol, two symbols and 50 ms, starting anywhere in steps of a sixteenth of a symbol. The figures for the widest symbol and the whole probe agree with those recorded in #161 to 0.01 kHz.
 
-A "window" here is the cap meter's: one Hann window over the stretch named. "Every window" means the widest of one symbol, two symbols and 50 ms, starting anywhere in steps of a sixteenth of a symbol. Windows that do not start on a symbol read wider than those that do: at full width one symbol reads 15.07 kHz at 5.85 kHz of deviation and 13.01 at 3, against 14.55 and 11.99 over aligned windows in #161. The "whole" figure of a four symbol probe is a single averaging frame.
+### The probe's own cap table
 
-### What each cap permits
+kHz, the widest over any window, no guard, by top and calibrated peak deviation (`probe-table.csv`; per window in `probe-real.csv`). This is what a cap should be checked against, with the 1.05 kHz guard added.
 
-The widest top whose probe fits, six symbols, with the table's 1.05 kHz guard, by three readings. "Row" is the design's rule: the cap table's row for a payload of that top, at the probe's own drive. "Whole" is the probe measured over its whole length. "Every window" is Tom's preference that the signal never occupies more than the cap (#165).
+| top, Hz | 2 | 3 | 4 | 5 | 5.85 | 6.5 | 7 | 8 | 9 | 10 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8000 | 4.62 | 7.48 | 9.77 | 11.62 | 12.77 | 13.59 | 13.92 | 14.84 | 15.56 | 16.55 |
+| 6500 | 4.36 | 6.75 | 8.74 | 10.01 | 11.06 | 11.53 | 11.72 | 12.45 | 13.22 | 14.23 |
+| 5750 | 4.15 | 6.33 | 8.02 | 9.38 | 9.91 | 10.43 | 10.73 | 11.32 | 12.21 | 12.96 |
+| 5000 | 3.91 | 6.05 | 7.45 | 8.20 | 8.91 | 9.30 | 9.54 | 10.17 | 11.09 | 11.98 |
+| 4500 | 3.70 | 5.65 | 6.73 | 7.62 | 8.16 | 8.53 | 8.93 | 9.56 | 10.22 | 10.99 |
+| 4000 | 3.54 | 5.34 | 6.21 | 6.96 | 7.45 | 7.80 | 8.11 | 8.95 | 9.61 | 10.45 |
+| 3500 | 3.38 | 4.99 | 5.81 | 6.33 | 6.75 | 7.03 | 7.24 | 7.85 | 8.79 | 9.61 |
+| 3000 | 3.28 | 4.41 | 5.16 | 5.65 | 5.95 | 6.38 | 6.61 | 7.45 | 8.04 | 8.55 |
+| 2750 | 3.12 | 4.20 | 4.69 | 5.25 | 5.53 | 5.98 | 6.28 | 6.91 | 7.57 | 8.20 |
+| 2500 | 2.91 | 3.75 | 4.38 | 4.80 | 5.25 | 5.74 | 6.21 | 6.59 | 7.20 | 7.88 |
+| 2250 | 2.77 | 3.59 | 4.05 | 4.41 | 4.92 | 5.32 | 5.51 | 6.23 | 6.70 | 7.31 |
+| 2000 | 2.51 | 3.38 | 3.73 | 4.05 | 4.50 | 4.92 | 5.18 | 5.77 | 6.33 | 6.77 |
+| 1750 | 2.32 | 2.95 | 3.31 | 3.56 | 4.15 | 4.50 | 4.69 | 5.23 | 5.72 | 6.33 |
+| 1500 | 2.20 | 2.62 | 2.95 | 3.35 | 3.77 | 4.20 | 4.38 | 4.97 | 5.30 | 5.91 |
+| 1250 | 1.97 | 2.32 | 2.48 | 3.00 | 3.44 | 3.73 | 3.96 | 4.38 | 4.69 | 5.16 |
+| 1000 | 1.69 | 1.90 | 2.37 | 2.58 | 2.88 | 3.19 | 3.33 | 3.68 | 4.08 | 4.41 |
 
-| deviation, kHz | 11 kHz: row | whole | every window | 16 kHz: row | whole | every window |
-|---:|---:|---:|---:|---:|---:|---:|
-| 2 | 8000 | 8000 | 6500 | 8000 | 8000 | 8000 |
-| 3 | 8000 | 8000 | 5000 | 8000 | 8000 | 8000 |
-| 4 | 5750 | 5750 | 5000 | 8000 | 8000 | 8000 |
-| 5 | 5000 | 5000 | 5000 | 8000 | 8000 | 8000 |
-| 5.85 | 4500 | 5000 | 4500 | 8000 | 8000 | 6500 |
-| 6.5 | 4000 | 5000 | 3000 | 6500 | 8000 | 6500 |
-| 7 | 4000 | 4500 | 2750 | 6500 | 8000 | 6500 |
-| 8 | 3000 | 2750 | 2000 | 6500 | 6500 | 6500 |
-| 9 | 2750 | 2000 | 1000 | 5750 | 6500 | 4500 |
-| 10 | 2500 | 1000 | none | 5000 | 5000 | 4000 |
+### The widest probe each cap permits
 
-Figures are the top edge in Hz; "none" means not even 1000 Hz fits. Four symbols give the same answers except in four cells (11 kHz cap at 4, 7 and 10 kHz of deviation, 16 kHz at 8), listed in `probe-caps.csv`.
+Six symbols, guard included, the top edge in Hz. "Row rule" is the design's: the payload table's row for that top at the probe's own drive.
 
-**The design's row rule does not hold the cap.** At 11 kHz the probe it picks reads over the cap over some window at deviations of 2 to 4 and 6.5 to 10 kHz (by up to 3.1 kHz at 3 kHz), and over its whole length at 8 kHz and up (by up to 1.2). Two reasons:
+| deviation, kHz | 11 kHz cap: any window | 11 kHz: row rule | 16 kHz cap: any window | 16 kHz: row rule |
+|---:|---:|---:|---:|---:|
+| 2 | 8000 | 8000 | 8000 | 8000 |
+| 3 | 8000 | 8000 | 8000 | 8000 |
+| 4 | 8000 | 8000 | 8000 | 8000 |
+| 5 | 5750 | 6500 | 8000 | 8000 |
+| 5.85 | 5750 | 5750 | 8000 | 8000 |
+| 6.5 | 5000 | 5000 | 8000 | 8000 |
+| 7 | 5000 | 5000 | 8000 | 8000 |
+| 8 | 4500 | 4500 | 8000 | 8000 |
+| 9 | 4000 | 4000 | 6500 | 6500 |
+| 10 | 3500 | 3500 | 6500 | 6500 |
 
-- **Narrow probes are wider than the row.** A fixed level a tone on few tones gives a high crest (14.6 dB at 34 tones), and the row, measured on payloads, does not see it. Over the whole probe the 1000 to 1250 Hz tops read over the row by 1.9 kHz at 5.85 kHz of deviation and 3.9 at 10.
-- **Short windows at full width are wider than the whole.** A sweep spends part of each symbol only in the high audio tones. At full width one symbol reads 0.5 kHz over the row at 5.85, 3.1 at 3 kHz and 4.3 at 2 kHz, where the whole probe is on the row.
-
-So the probe needs its own measured figures, a top and a deviation at a time, not a payload row. `probe-real.csv` has them (whole, windows of 1, 2, 4, 6 symbols and 50 ms, and the row, for all sixteen tops at ten deviations).
+The two agree except at an 11 kHz cap and 5 kHz of deviation, where the row rule picks one top too wide (6500 against 5750). The row is close for this probe over its whole length (at most 0.13 kHz under it) and not over short windows, which read up to 0.62 kHz over the row and 0.68 over the probe's own whole figure. Use the probe's own table.
 
 ### The join
 
-A burst and the probe straight after it, measured as one piece of audio, at drives 0 and +6, deviations 2, 4, 5.85, 8 and 10 kHz, all sixteen probe tops. "Over" is how far a window across the join reads over the widest window of that length on either side.
+A burst and the probe straight after it as one piece of audio, at drives 0 and +6, deviations 2, 4, 5.85, 8 and 10 kHz, all sixteen probe tops (`probe-join.csv`). How far a window across the join reads over the widest window of that length on either side, largest of any deviation:
 
 | before the probe | 1 symbol | 2 symbols | 50 ms | whole, over the wider of the two alone |
 |---|---:|---:|---:|---:|
-| data burst, each top | 0.02 | 0.04 | 0.16 | 0.18 |
-| identification | 0.09 | 0.00 | 0.07 | 0.00 |
-| lone report, at 5.85 kHz | 0.61 | 0.23 | 0.66 | 0.50 |
-| lone report, any deviation | 0.98 | 0.23 | 0.91 | 0.86 |
+| data burst, each top | 0.12 | 0.07 | 0.16 | 0.01 |
+| identification | 0.12 | 0.06 | 0.16 | 0.01 |
+| lone report | 1.20 | 0.69 | 1.12 | 0.09 |
 
-The join adds nothing after a data burst or an identification. After a lone report on the narrow opening it can: the worst is the 1.5 kHz report followed by a 1750 Hz probe. A report is shorter than one averaging frame, so it and its join are each measured as one window.
+A report is shorter than one averaging frame, so it and its join are each measured as one window. The one real excess is after a lone 1.5 kHz report at drive 0: up to 1.2 kHz over for one symbol, worst into a 5000 to 6500 Hz probe at 10 kHz of deviation, where it can put a 16 kHz cap over by about 0.5 kHz.
 
-### What this does not cover
+### Not covered
 
-- One transmitter model, flat, with no filtering. A narrow-mode radio's transmit filter would change all of it.
-- The probe on a lower low edge than 211 Hz (the design has it start at the first tone) and any change to the table after commit 4aa6ba0.
-- The 1.05 kHz guard is the payload table's; nothing has measured how far the model reads under a radio on a sweep.
+One flat transmitter model, no filtering, nothing on a radio. The 1.05 kHz guard is the payload table's; nothing has measured how far the model reads under a radio on this probe. The deviations above about 7 kHz also meet #164 on the payload side.

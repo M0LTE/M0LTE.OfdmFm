@@ -237,7 +237,7 @@ internal sealed class PayloadPass
         _followedSymbols = 0;
         _openingFollowed = false;
         _total = 0;
-        if (!Readable(header))
+        if (!Readable(header, _owner?.ReadsVersion0 ?? false))
         {
             return false;
         }

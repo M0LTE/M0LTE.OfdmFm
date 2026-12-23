@@ -14,9 +14,9 @@ public class MeasureOnceTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[2];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
         var ticks = new long[(int)ReceiveStage.Count];
-        var receiver = new TrackedReceiver { StageTicks = ticks };
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, StageTicks = ticks };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeTrue();
@@ -33,9 +33,9 @@ public class MeasureOnceTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
         c.FineRan.Should().BeFalse();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
         var ticks = new long[(int)ReceiveStage.Count];
-        var receiver = new TrackedReceiver { StageTicks = ticks };
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, StageTicks = ticks };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeTrue();
@@ -50,8 +50,8 @@ public class MeasureOnceTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[20];
         c.Check.Should().BeFalse();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
+        var receiver = new TrackedReceiver { ReadsVersion0 = true };
         PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         r.CheckPassed.Should().BeFalse();
@@ -63,8 +63,8 @@ public class MeasureOnceTests
     public void A_deferred_passing_finish_measures_only_when_the_pending_measure_is_run()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new PayloadReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
+        var receiver = new PayloadReceiver { ReadsVersion0 = true };
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, payload.Length).Should().BeTrue();
         PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);
 
@@ -82,8 +82,8 @@ public class MeasureOnceTests
     public void A_deferred_failing_finish_leaves_no_pending_measure()
     {
         TrackedCase c = TrackedVectors.Cases.Value[20];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new PayloadReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
+        var receiver = new PayloadReceiver { ReadsVersion0 = true };
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, payload.Length).Should().BeTrue();
         PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);
 

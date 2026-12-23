@@ -99,7 +99,7 @@ public sealed partial class Station
     /// <summary>The prelude's largest size: two bytes and the capability word.</summary>
     private const int PreludeBytes = 4;
 
-    /// <summary>The largest the Transmit item takes in the extension block: its tag and length and four bytes, present beside the capability word.</summary>
+    /// <summary>The largest the Transmit item takes in the extension block: its tag and length, the limits and the deviation, present beside the capability word.</summary>
     private const int TransmitItemBytes = 2 + TransmitLimits.TopBytes + CalibrationCodec.DeviationBytes;
 
     /// <summary>The length that precedes each datagram in a payload.</summary>

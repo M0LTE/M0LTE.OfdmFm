@@ -13,8 +13,8 @@ public class ReceiveInstrumentationTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var plain = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
+        var plain = new TrackedReceiver { ReadsVersion0 = true };
         PayloadReceiveResult expected = plain.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         byte[] expectedPayload = payload.ToArray();
         byte[] expectedCurve = System.Runtime.InteropServices.MemoryMarshal.AsBytes(plain.Curve).ToArray();
@@ -22,7 +22,7 @@ public class ReceiveInstrumentationTests
         var ticks = new long[(int)ReceiveStage.Count];
         var phases = new long[8];
         var rounds = new List<RoundOutcome>();
-        var staged = new TrackedReceiver { StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
+        var staged = new TrackedReceiver { ReadsVersion0 = true, StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
         PayloadReceiveResult actual = staged.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         actual.Should().Be(expected);
@@ -74,10 +74,10 @@ public class ReceiveInstrumentationTests
     public void A_second_instrumented_receive_allocates_nothing()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
         var ticks = new long[(int)ReceiveStage.Count];
         var rounds = new List<RoundOutcome>(128);
-        var receiver = new TrackedReceiver { StageTicks = ticks, RoundLog = rounds };
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, StageTicks = ticks, RoundLog = rounds };
         for (int i = 0; i < 4; i++)
         {
             receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);

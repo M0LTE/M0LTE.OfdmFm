@@ -71,9 +71,9 @@ public class ParallelReceiveTests
 
     private static string Snapshot(TrackedCase c, int? helperLimit)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
         var rounds = new List<RoundOutcome>();
-        var receiver = new TrackedReceiver { RoundLog = rounds };
+        var receiver = new TrackedReceiver { ReadsVersion0 = true, RoundLog = rounds };
         PayloadReceiveResult r;
         try
         {
@@ -125,8 +125,8 @@ public class ParallelReceiveTests
         Assert.SkipWhen(BlockDecodePool.HelperThreads == 0, "one processor: every receive is serial");
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, readsVersion0: true)];
+        var receiver = new TrackedReceiver { ReadsVersion0 = true };
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         long blocksBefore = BlockDecodePool.HelperBlocks;
         long tasksBefore = BlockDecodePool.HelperTasks;

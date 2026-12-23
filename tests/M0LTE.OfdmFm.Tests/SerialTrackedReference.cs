@@ -55,6 +55,12 @@ internal sealed class SerialTrackedReference
 
     internal int MeasureCalls => _receiver.MeasureCalls;
 
+    internal bool ReadsVersion0
+    {
+        get => _receiver.ReadsVersion0;
+        set => _receiver.ReadsVersion0 = value;
+    }
+
     internal SerialTrackedReference()
     {
         int blocks = _tracker.MaxBlocks;
@@ -101,7 +107,7 @@ internal sealed class SerialTrackedReference
         RoundLog?.Clear();
         PassLog?.Clear();
         _firstCheckStage = "none";
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, ReadsVersion0);
         if (need < 0)
         {
             return _receiver.Receive(capture, start, header, headerBits, payload);

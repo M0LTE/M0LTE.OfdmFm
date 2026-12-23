@@ -19,7 +19,20 @@ internal static class StationVectorFile
 
     private static readonly Lazy<JsonElement> ScenarioDoc = new(() => LinkVectorFile.Load("station_scenarios.json"));
 
+    private static readonly Lazy<JsonElement> PrototypeFunctionDoc = new(() => LinkVectorFile.Load("station_function_vectors.prototype.json"));
+
+    private static readonly Lazy<JsonElement> PrototypeScenarioDoc = new(() => LinkVectorFile.Load("station_scenarios.prototype.json"));
+
     public static JsonElement Functions => FunctionDoc.Value;
+
+    /// <summary>The function vectors exactly as the prototype made them. Since 23 December 2026 the ones in use differ from them in the entries listed in station_vectors_changed.txt (see station_vectors_changed.md).</summary>
+    public static JsonElement PrototypeFunctions => PrototypeFunctionDoc.Value;
+
+    /// <summary>The scenarios exactly as the prototype made them.</summary>
+    public static JsonElement PrototypeScenarios => PrototypeScenarioDoc.Value;
+
+    /// <summary>The recorded list of every entry in which the vectors in use differ from the prototype's, one line each.</summary>
+    public static string[] RecordedChanges => File.ReadAllLines(Path.Combine(Dir, "station_vectors_changed.txt"));
 
     public static JsonElement Scenarios => ScenarioDoc.Value;
 

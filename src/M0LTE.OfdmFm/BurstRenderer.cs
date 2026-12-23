@@ -172,7 +172,7 @@ public sealed class BurstRenderer
 
     /// <summary>
     /// Renders a sounding: the ordinary opening and header of <paramref name="header"/>'s format (which must be the
-    /// first-contact format), at the format's drive, then the stepped tone and multitone of <see cref="Sounding"/>. The
+    /// first-contact format), at the format's drive or what the cap leaves of it, then the stepped tone and multitone of <see cref="Sounding"/>. The
     /// header's burst number is the number of ladder steps.
     /// </summary>
     /// <returns>The samples written: <see cref="SoundingSamples"/>.</returns>
@@ -203,7 +203,9 @@ public sealed class BurstRenderer
         BuildOpening(spec.Opening, 1.0);
         _gridSymbols = shape.Training + shape.HeaderSymbols;
         Span<double> body = Transform();
-        double scale = BurstGrid.Level(body, spec.DriveDb + ExtraDriveDb);
+        double drive = Math.Min(spec.DriveDb + ExtraDriveDb, MaxDriveDb ?? double.PositiveInfinity);
+        LastDriveDb = drive;
+        double scale = BurstGrid.Level(body, drive);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] *= scale;

@@ -790,6 +790,7 @@ public sealed partial class Station
         _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SoundingSamples(steps);
         float[] audio = RentAudio(total);
+        ClampRenderer(StandardFormats.FirstContact);
         _renderer.RenderSounding(header, audio);
         _soundingAudio = audio;
         _soundingBuilt = true;

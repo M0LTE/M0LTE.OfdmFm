@@ -136,7 +136,7 @@ public sealed partial class Station
 
     /// <summary>
     /// Holds the renderer to the drive the cap leaves <paramref name="format"/>'s band before the burst is rendered, and says in the detail trace when
-    /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one, and a host
+    /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one (the most robust format, its last resort, is held inside the cap), and a host
     /// that names a format does so as a bench override. A raised low edge is held inside the cap at any top.
     /// </summary>
     private void ClampRenderer(int format)

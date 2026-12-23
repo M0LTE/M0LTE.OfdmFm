@@ -267,14 +267,15 @@ internal static class OccupiedBandwidth
 
     /// <summary>
     /// The highest drive a capped station may render <paramref name="format"/> at: its own drive held to its top's limit in <paramref name="limits"/>, and
-    /// for a raised low edge down from there in whole decibels, below 0 if it must, until its own figure fits the cap. Null when the payload starts at the first
-    /// tone and the top is not used.
+    /// for a raised low edge down from there in whole decibels, below 0 if it must, until its own figure fits the cap. The most robust format goes down the same way
+    /// when no top fits at 0, which a calibrated deviation can bring about: it is what a station falls back to, and sends its reports and identifications at. Null for
+    /// any other format that starts at the first tone when its top is not used.
     /// </summary>
     public static double? DriveLimit(int format, in TransmitLimits limits, double capKhz, double peakDeviationKhz)
     {
         FormatSpec spec = StandardFormats.Describe(format);
         double? limit = limits.DriveFor(format);
-        if (spec.Low == 0)
+        if (spec.Low == 0 && (limit is not null || format != StandardFormats.MostRobust))
         {
             return limit;
         }

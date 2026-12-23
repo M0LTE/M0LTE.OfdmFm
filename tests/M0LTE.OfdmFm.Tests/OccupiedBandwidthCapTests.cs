@@ -356,7 +356,7 @@ public class OccupiedBandwidthCapTests
                 {
                     FormatSpec spec = StandardFormats.Describe(n);
                     double? drive = OccupiedBandwidth.DriveLimit(n, limits, cap, peak);
-                    if (spec.Low == 0)
+                    if (spec.Low == 0 && (n != StandardFormats.MostRobust || limits.TopUsable(spec.Top)))
                     {
                         drive.Should().Be(limits.DriveFor(n), "format {0} starts at the first tone: its top's limit is its own", n);
                         continue;
@@ -403,6 +403,67 @@ public class OccupiedBandwidthCapTests
             rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap, "format {0} under {1} kHz", format, cap);
             rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
         }
+    }
+
+    // The cap is checked against the assumed deviation when it is set. A calibrated one above it can leave no top at all, and the station then still sends the
+    // most robust format: first contacts, reports, queries, identifications and whatever it is told to send faster.
+    [Fact]
+    public void A_capped_station_whose_deviation_leaves_no_top_sends_everything_below_drive_0()
+    {
+        const double Cap = 9.0;
+        const double Deviation = 8.5;
+        var rig = new SimRig(2, occupiedBandwidthKhz: Cap);
+        var lines = new List<string>();
+        for (int i = 0; i < 2; i++)
+        {
+            rig.Nodes[i].CapMeterPeakDeviationKhz = Deviation;
+            rig.Stations[i].TellOwnDeviationForTest(2, Deviation);
+            rig.Stations[i].TraceLevel = TraceLevel.Detail;
+            rig.Stations[i].Trace += e => lines.Add(e.Text);
+        }
+
+        Enumerable.Range(0, StandardFormats.Tops).Should().OnlyContain(top => !rig.Stations[0].OwnTransmitLimits.TopUsable(top));
+        rig.Stations[0].Adaptation.HeardReport(2, 31, failed: false, now: 0);
+        for (int k = 0; k < 4; k++)
+        {
+            rig.RunTo(6 + (k * 20));
+            rig.Send(1, 2, k, reportWanted: true);
+            rig.RunTo(16 + (k * 20));
+            rig.Send(2, 1, 50 + k, reportWanted: true);
+        }
+
+        rig.RunTo(120);
+        foreach (SimNode node in rig.Nodes)
+        {
+            node.ModemSent.Select(m => m.Kind).Should().Contain(ModemSentKind.Identification);
+            node.ModemSent.Select(m => m.Format).Should().OnlyContain(f => f == StandardFormats.MostRobust, "no other format fits");
+            node.Transmitted.Should().NotBeEmpty();
+            node.PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, Cap);
+            node.PeakOccupiedWindowKhz.Should().BeInRange(1.0, Cap);
+        }
+
+        rig.Nodes.Should().Contain(n => n.ModemSent.Any(m => m.Kind == ModemSentKind.Report), "a lone report is among them");
+        lines.Where(l => l.StartsWith("Drive ", StringComparison.Ordinal)).Should().NotBeEmpty().And.OnlyContain(l => l.Contains("clamped to -", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_capped_stations_sounding_opens_inside_the_cap()
+    {
+        const double Cap = 11.0;
+        var renderer = new BurstRenderer(0) { MaxDriveDb = OccupiedBandwidth.LimitsFor(Cap, PeakDeviationKhz).DriveFor(StandardFormats.FirstContact) };
+        var audio = new float[renderer.SoundingSamples(Sounding.FirstSoundingSteps)];
+        renderer.RenderSounding(BurstHeader.SoundingBurst(1, 2, Sounding.FirstSoundingSteps), audio);
+        renderer.LastDriveDb.Should().Be(2.0, "the first contact's own 6 dB held to what the cap leaves");
+
+        // The station's own, over the air.
+        var rig = new SimRig(2, occupiedBandwidthKhz: Cap);
+        Station b = rig.Stations[1];
+        b.SoundingsSuspended = false;
+        rig.Nodes[1].CapMeterPeakDeviationKhz = PeakDeviationKhz;
+        rig.Send(1, 2, 1, reportWanted: true);
+        rig.Run(120);
+        rig.Nodes[1].ModemSent.Select(m => m.Kind).Should().Contain(ModemSentKind.Sounding);
+        rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeInRange(1.0, Cap, "every window of what it sent, the sounding's opening included");
     }
 
     [Fact]

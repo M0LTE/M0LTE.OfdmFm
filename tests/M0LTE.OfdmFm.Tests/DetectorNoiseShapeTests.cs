@@ -26,12 +26,13 @@ public class DetectorNoiseShapeTests
     public static IEnumerable<object[]> ShapeNames => NoiseShapes.All.Select(s => new object[] { s.Name });
 
     /// <summary>
-    /// The ceilings, by shape: candidates clear of the noise a minute (all openings together), and the busy share with carrier sense off, percent. See the table in the pull request that set them
-    /// (2026-12-23): each is the figure measured over seeds 1 to 8 with headroom, never less than 0.5 a minute and 1%.
+    /// The ceilings, the same for every shape. Measured on 2026-12-23 over seeds 1 to 8 (8 minutes of each shape after the warm-up): no candidate clear of the noise on any of the twenty shapes, at most
+    /// 6.9 candidates a minute in all (hum on hiss), and the channel busy at most 0.11% of the time with the carrier sense off. The ceilings leave room for a few events in the eight minutes: half a strong
+    /// candidate a minute, fifteen candidates a minute, and 1% busy. Energy-only filtering, the fault this guards against, gave 65 to 298 strong candidates a minute and 22 to 32% busy on the tone bursts.
     /// </summary>
-    private static readonly Dictionary<string, (double Strong, double Busy)> Ceilings = new()
-    {
-    };
+    private const double StrongCeiling = 0.5;
+    private const double AllCeiling = 15.0;
+    private const double BusyCeiling = 1.0;
 
     internal static Figures Measure(NoiseShapes.Shape shape, int seconds, double clearOfNoise = Station.ClearOfNoise)
     {
@@ -168,9 +169,8 @@ public class DetectorNoiseShapeTests
         }
 
         f.HeadersPassed.Should().Be(0, "nothing here is a burst");
-        Ceilings.Should().ContainKey(name, "every shape has ceilings set from a measurement");
-        (double strongCeiling, double busyCeiling) = Ceilings[name];
-        f.StrongPerMinute.Sum().Should().BeLessThanOrEqualTo(strongCeiling, "candidates clear of the noise are what hold the channel");
-        f.BusyPercentSenseOff.Should().BeLessThanOrEqualTo(busyCeiling, "with the carrier sense off only the search can make the channel busy");
+        f.StrongPerMinute.Sum().Should().BeLessThanOrEqualTo(StrongCeiling, "candidates clear of the noise are what hold the channel");
+        f.PerMinute.Sum().Should().BeLessThanOrEqualTo(AllCeiling, "every candidate costs a header read");
+        f.BusyPercentSenseOff.Should().BeLessThanOrEqualTo(BusyCeiling, "with the carrier sense off only the search can make the channel busy");
     }
 }

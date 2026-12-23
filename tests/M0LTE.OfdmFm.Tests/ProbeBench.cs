@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Measurements, not tests (M0LTE.OfdmFm#158, part 2): what settles the probe's length, detection limit and smoothing width, and how its figures agree with a payload's and an
-/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
+/// opening's. Set SM_PROBE_BENCH to "target", "agreement", "clock", "kinds", "detect" or "shape". Every line goes through <see cref="Hostile.Say"/>; SM_HOSTILE_OUT names a file to keep them in.
 /// </summary>
 public class ProbeBench
 {
@@ -448,6 +448,48 @@ public class ProbeBench
             }
 
             return (int)(h & 0x7fffffff);
+        }
+    }
+
+    /// <summary>
+    /// The probes compared in <see cref="Target"/>, on the air: largest sample, the finder's largest correlation, and occupied bandwidth (the whole probe, and the widest
+    /// window of one symbol's length at any alignment) at 5.85 and 3 kHz of deviation, with a first-contact burst's own figure beside them.
+    /// </summary>
+    [Fact]
+    public void Kinds()
+    {
+        Assert.SkipWhen(Part != "kinds", "set SM_PROBE_BENCH=kinds");
+        Hostile.Say("KIND name | tones | largest sample | crest dB | finder correlation, worst opening | occupied kHz at 5.85 kHz: whole probe, widest one-symbol window | at 3 kHz: whole probe, widest one-symbol window");
+        foreach (ProbeKit.Kind kind in ProbeKit.Kinds.Value)
+        {
+            foreach (int width in new[] { 333, 120, 56 })
+            {
+                double[] body = kind.Body(6, width);
+                (double peak, double crest) = ProbeKit.Crest(kind.Table, 6, width);
+                peak *= Math.Pow(10, (kind.LevelDb - ProbeRenderer.LevelDb) / 20);
+                double correlation = ProbeKit.Openings.Max(o => ProbeKit.FinderPeak(kind.Table, 6, width, o));
+                double whole = PeakHandlingLab.FmOccupiedKhz(body, 5850, 0, body.Length);
+                double wholeLow = PeakHandlingLab.FmOccupiedKhz(body, 3000, 0, body.Length);
+                double one = ProbeKit.WorstOccupiedKhz(kind.Table, 6, width, 1, 5850, 64, kind.LevelDb);
+                double oneLow = ProbeKit.WorstOccupiedKhz(kind.Table, 6, width, 1, 3000, 64, kind.LevelDb);
+                Hostile.Say($"KIND {kind.Name} | {width} | {F(peak, "F3")} | {F(crest)} | {F(correlation, "F3")} | {F(whole)}, {F(one)} | {F(wholeLow)}, {F(oneLow)}");
+            }
+        }
+
+        // A first contact and an identification are bursts of the first-contact format: their own width by the same measure, for comparison.
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            TestBurst burst = SuddenBench.Burst(StandardFormats.FirstContact, 2, 900_000 + seed, 8, 16);
+            double[] body = burst.Audio.Skip(burst.Lead).Select(v => (double)v).ToArray();
+            double one = 0;
+            double oneLow = 0;
+            for (int at = 0; at + BurstRenderer.SymbolSamples <= body.Length; at += 64)
+            {
+                one = Math.Max(one, PeakHandlingLab.FmOccupiedKhz(body, 5850, at, BurstRenderer.SymbolSamples));
+                oneLow = Math.Max(oneLow, PeakHandlingLab.FmOccupiedKhz(body, 3000, at, BurstRenderer.SymbolSamples));
+            }
+
+            Hostile.Say($"KIND first-contact burst {seed} | {StandardFormats.Describe(StandardFormats.FirstContact).Carriers} | - | - | - | {F(PeakHandlingLab.FmOccupiedKhz(body, 5850, 0, body.Length))}, {F(one)} | {F(PeakHandlingLab.FmOccupiedKhz(body, 3000, 0, body.Length))}, {F(oneLow)}");
         }
     }
 

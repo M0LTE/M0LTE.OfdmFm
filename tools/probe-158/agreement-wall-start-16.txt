@@ -1,7 +1,0 @@
-AGREE path | format (top, rung, drive, opening) | level | symbols | decoded of 8 | probe less payload, mean of the tone means dB | least | most | sd | probe less opening, mean | least | most | sd | payload less truth | opening less truth | probe less truth
-AGREE wall/lp8 | 128 (3k, r0, 6 dB, UpTo3000Hz) | 20 | 6 | 8 | 1.00 | 0.75 | 1.58 | 0.24 | 4.51 | 4.18 | 4.95 | 0.28 | -1.07 | -4.57 | -0.06
-AGREE wall/lp8 | 128 (3k, r0, 6 dB, UpTo3000Hz) | 35 | 6 | 8 | 9.35 | 8.33 | 10.63 | 0.69 | 16.75 | 16.03 | 17.49 | 0.43 | -9.65 | -17.06 | -0.30
-AGREE wall/lp8 | 183 (2k, r23, 3 dB, UpTo3000Hz) | 20 | 6 | 8 | 1.11 | 0.02 | 1.99 | 0.57 | -0.67 | -1.22 | 0.35 | 0.46 | -1.12 | 0.60 | -0.01
-AGREE wall/lp8 | 191 (2k, r31, 0 dB, UpTo3000Hz) | 20 | 6 | 0 | - | - | - | - | -1.24 | -1.79 | -0.65 | 0.38 | - | 1.17 | -
-AGREE wall/lp8 | 183 (2k, r23, 3 dB, UpTo3000Hz) | 35 | 6 | 8 | 9.47 | 7.81 | 10.64 | 0.96 | 6.50 | 4.12 | 9.54 | 1.44 | -9.84 | -6.80 | -0.37
-AGREE wall/lp8 | 191 (2k, r31, 0 dB, UpTo3000Hz) | 35 | 6 | 4 | 6.75 | 6.58 | 6.96 | 0.14 | 5.13 | 2.92 | 6.92 | 1.43 | -7.13 | -5.43 | -0.39

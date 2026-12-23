@@ -48,6 +48,7 @@ internal sealed class PayloadPass
     private readonly double[] _ladderWRe = new double[Carriers];
     private readonly double[] _ladderWIm = new double[Carriers];
     private readonly double[] _taus = new double[MaxSymbols];
+    private readonly double[] _applied = new double[MaxSymbols];
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
@@ -115,6 +116,11 @@ internal sealed class PayloadPass
     private double _followNqM1;
     private bool _followQuadrature;
     private double _drift;
+    private double _clockDelay;
+    private double _clockRate;
+    private double _p00;
+    private double _p01;
+    private double _p11;
 
     /// <summary>When set (by the benchmark or a round dump), each stage of <see cref="Prepare"/> and <see cref="Finish"/> adds its stopwatch ticks to this array at <see cref="ReceiveStage"/> indices plus <see cref="StageContext"/>'s base. Null (the default) times nothing.</summary>
     internal long[]? StageTicks { get; set; }
@@ -274,6 +280,7 @@ internal sealed class PayloadPass
         _loading.AsSpan().Clear();
         _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
         _transform.BeginSymbols(n);
+        _applied.AsSpan(0, n).Clear();
         MarkStage(0);
         _begun = true;
         return true;
@@ -324,7 +331,7 @@ internal sealed class PayloadPass
     /// Feeds the next symbol in order: its transform, and its delay step. The opening's channel and noise and its own delay
     /// steps run once the opening's last symbol is fed. The symbol's 2112 samples start with its cyclic prefix.
     /// </summary>
-    internal void FeedSymbol(ReadOnlySpan<float> symbol)
+    internal void FeedSymbol(ReadOnlySpan<float> symbol, double applied = 0)
     {
         if (!_begun)
         {
@@ -342,6 +349,7 @@ internal sealed class PayloadPass
         }
 
         int k = _fed;
+        _applied[k] = applied;
         StartStage();
         _transform.TransformSymbol(symbol, 0, k);
         _fed = k + 1;
@@ -382,7 +390,7 @@ internal sealed class PayloadPass
     /// Feeds <paramref name="count"/> consecutive symbols in order, their samples contiguous in <paramref name="symbols"/>:
     /// the transforms on the helper pool when helpers are free, then each symbol's delay step as <see cref="FeedSymbol"/> runs it.
     /// </summary>
-    internal void FeedSymbols(ReadOnlySpan<float> symbols, int count)
+    internal void FeedSymbols(ReadOnlySpan<float> symbols, int count, ReadOnlySpan<double> applied = default)
     {
         if (!_begun)
         {
@@ -400,6 +408,11 @@ internal sealed class PayloadPass
         }
 
         int first = _fed;
+        if (!applied.IsEmpty)
+        {
+            applied.Slice(0, count).CopyTo(_applied.AsSpan(first));
+        }
+
         StartStage();
         _transform.TransformRowsParallel(symbols, 0, first, count);
         _fed = first + count;
@@ -808,6 +821,8 @@ internal sealed class PayloadPass
 
     private void FollowSymbol(ReadOnlySpan<double> rawRe, ReadOnlySpan<double> rawIm, int k)
     {
+        TimingLab? lab = TimingLab.Now;
+        int mode = lab?.Mode ?? 0;
         int used = _followUsed;
         double scale = _followScale;
         double niM1 = _followNiM1;
@@ -816,8 +831,62 @@ internal sealed class PayloadPass
         int listed = _followListed;
         int steadyCount = _followSteadyCount;
         bool isKnown = k < _known;
-        double tau = k > 0 ? _taus[k - 1] + _drift : 0.0;
         int row = k * Carriers;
+        double driftBefore = _drift;
+        if (mode == 1)
+        {
+            for (int c = 0; c < Carriers; c++)
+            {
+                _corrRe[row + c] = rawRe[row + c];
+                _corrIm[row + c] = rawIm[row + c];
+            }
+
+            _miss[k] = 1;
+            _taus[k] = 0;
+            if (lab!.Dump is null)
+            {
+                return;
+            }
+        }
+
+        // The filter's prediction: where the clock's delay is expected to stand at this symbol, less what the resampling already took out.
+        double applied = mode == 3 && lab!.Absolute ? _applied[k] : 0;
+        double predicted;
+        if (mode == 3)
+        {
+            if (k == 0)
+            {
+                _clockDelay = applied;
+                _clockRate = 0;
+                _p00 = 1e-6;
+                _p01 = 0;
+                _p11 = 1e-8;
+            }
+            else
+            {
+                if (!lab!.Absolute)
+                {
+                    applied = 0;
+                }
+
+                _clockDelay += _clockRate;
+                _p00 += (2 * _p01) + _p11 + lab.QDelay;
+                _p01 += _p11;
+                _p11 += lab.QRate;
+            }
+
+            predicted = _clockDelay - applied;
+        }
+        else if (mode == 1)
+        {
+            predicted = 0;
+        }
+        else
+        {
+            predicted = k > 0 ? _taus[k - 1] + _drift : 0.0;
+        }
+
+        double tau = predicted;
         for (int c = 0; c < Carriers; c++)
         {
             _yRe[c] = rawRe[row + c];
@@ -835,11 +904,17 @@ internal sealed class PayloadPass
         tau += Ladder[pick];
 
         // The fine measurement: a carrier votes only while its decided point could not have been pushed across a boundary by an error of the size still in doubt.
+        double lastDen = 0;
+        int lastVotes = 0;
+        double sandwich = 0;
         for (int stage = 0; stage < Doubts.Length; stage++)
         {
             double doubt = Doubts[stage];
             double num = 0;
             double den = 0;
+            double s2 = 0;
+            double s3 = 0;
+            double s4 = 0;
             int votes = 0;
             for (int c = 0; c < used; c++)
             {
@@ -884,6 +959,13 @@ internal sealed class PayloadPass
 
                 num += w * ang * Freq[c];
                 den += w * Freq[c] * Freq[c];
+                if (lab?.Dump is not null)
+                {
+                    double wf = w * Freq[c];
+                    s2 += wf * wf * ang * ang;
+                    s3 += wf * wf * ang * Freq[c];
+                    s4 += wf * wf * Freq[c] * Freq[c];
+                }
             }
 
             if (votes < 12)
@@ -894,6 +976,47 @@ internal sealed class PayloadPass
             double step = -num / den / (2 * Math.PI);
             Rotate(step);
             tau += step;
+            lastDen = den;
+            lastVotes = votes;
+            sandwich = (s2 + (4 * Math.PI * step * s3) + (4 * Math.PI * Math.PI * step * step * s4)) / (4 * Math.PI * Math.PI * den * den);
+        }
+
+        double measured = tau;
+        double gain0 = 1;
+        double loopPull = double.NaN;
+        if (mode == 2 && !isKnown)
+        {
+            double pull = tau - predicted;
+            double held = predicted + (0.15 * pull);
+            Rotate(held - tau);
+            tau = held;
+            loopPull = 0.01 * pull;
+        }
+        else if (mode == 3)
+        {
+            // What this symbol's measurement is worth: the variance of a delay read from the phases of the carriers that voted.
+            double pull = tau - predicted;
+            double kappa = isKnown ? lab!.Kappa : lab!.KappaPayload;
+            double r = lastVotes > 0 ? kappa / (8 * Math.PI * Math.PI * lastDen) : double.PositiveInfinity;
+            double s = _p00 + r;
+            gain0 = double.IsInfinity(r) ? 0 : _p00 / s;
+            double gain1 = double.IsInfinity(r) ? 0 : _p01 / s;
+            _clockDelay += gain0 * pull;
+            _clockRate += gain1 * pull;
+            double p00 = _p00;
+            double p01 = _p01;
+            _p00 = (1 - gain0) * p00;
+            _p01 = (1 - gain0) * p01;
+            _p11 -= gain1 * p01;
+            double kept = predicted + (gain0 * pull);
+            Rotate(kept - tau);
+            tau = kept;
+        }
+
+        lab?.Dump?.Add([k, isKnown ? 1 : 0, measured, predicted, lastDen, lastVotes, sandwich, pick, gain0, tau]);
+        if (mode == 1)
+        {
+            return;
         }
 
         for (int c = 0; c < Carriers; c++)
@@ -930,6 +1053,11 @@ internal sealed class PayloadPass
         {
             double move = tau - _taus[k - 1];
             _drift = k == 1 ? move : (0.8 * _drift) + (0.2 * move);
+            if (mode == 2)
+            {
+                // Known symbols: no momentum from noise; the drift is the loop's own.
+                _drift = double.IsNaN(loopPull) ? 0 : driftBefore + loopPull;
+            }
         }
 
         _taus[k] = tau;

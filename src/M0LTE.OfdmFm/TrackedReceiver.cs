@@ -854,11 +854,11 @@ public sealed class TrackedReceiver
         MarkStage(resampleStage);
         if (count == 1)
         {
-            node.Pass!.FeedSymbol(_wave.AsSpan(0, SymbolSamples));
+            node.Pass!.FeedSymbol(_wave.AsSpan(0, SymbolSamples), node.P == 0 ? 0 : node.Curve[k]);
         }
         else
         {
-            node.Pass!.FeedSymbols(_wave.AsSpan(0, samples), count);
+            node.Pass!.FeedSymbols(_wave.AsSpan(0, samples), count, node.P == 0 ? default : node.Curve.AsSpan(k, count));
         }
 
         node.Fed += count;

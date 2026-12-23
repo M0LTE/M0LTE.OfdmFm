@@ -494,6 +494,104 @@ public class ProbeBench
     }
 
     /// <summary>
+    /// The delay search: how the weighting of the tones, the two priors and the number of resamplings do against clock offsets, on narrow probes and full ones, weak and strong,
+    /// over four paths. For each: the mean error of the detected tones against the truth, how many were detected, and the error in the delay found a symbol. Noise seeds are
+    /// independent from case to case.
+    /// </summary>
+    [Fact]
+    public void Clock()
+    {
+        Assert.SkipWhen(Part != "clock", "set SM_PROBE_BENCH=clock");
+        (string Name, ProbeTuning Tuning)[] variants =
+        [
+            ("same-say", new ProbeTuning(CoherenceFloor: 1.0, Passes: 1)),
+            ("same-say-x2", new ProbeTuning(CoherenceFloor: 1.0, Passes: 2)),
+            ("snr40", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 1)),
+            ("snr40-x2", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 2)),
+            ("snr30-x2", new ProbeTuning(CoherenceFloor: 1e-3, Passes: 2)),
+            ("snr20-x2", new ProbeTuning(CoherenceFloor: 1e-2, Passes: 2)),
+            ("snr40-x2-offset10", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 2, OffsetPrior: 10e-6)),
+            ("snr40-x2-offset40", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 2, OffsetPrior: 40e-6)),
+            ("snr40-x2-line0.5", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 2, LinePrior: 0.5e-6)),
+            ("snr40-x2-line2", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 2, LinePrior: 2e-6)),
+            ("snr40-x3", new ProbeTuning(CoherenceFloor: 1e-4, Passes: 3)),
+        ];
+        string[] only = (Environment.GetEnvironmentVariable("SM_PROBE_VARIANTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? "flat,slope,wall,hp400").Split(',');
+        int[] widths = [34, 56, 120, 333];
+        double[] levels = [-8, 0, 8, 20, 28, 35];
+        double[] offsets = [0, 50, 100, 200, 950];
+        var jobs = (from p in paths from w in widths select (Path: p, Width: w)).ToArray();
+        Hostile.Say("CLOCK variant | path | tones | level | ppm | error of the detected tones against the truth dB | detected % | delay a symbol, error: mean, worst (millionths of a second)");
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
+        {
+            var channel = new ProbeChannel(job.Path, true);
+            TestBurst burst = SuddenBench.Burst(StandardFormats.FirstContact, 2, 900_001, 8, 16);
+            var measurers = variants.Where(v => only.Length == 0 || only.Contains(v.Name)).Select(v => (v.Name, M: new ProbeMeasurer(ProbeMeasurer.SmoothHalf, ProbeMeasurer.DetectionLimitDb, v.Tuning))).ToArray();
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            foreach (double ppm in offsets)
+            {
+                (float[] clean, int _, int start) = channel.Clean(burst, 6, job.Width, ppm);
+                foreach (double level in levels)
+                {
+                    double[] truth = channel.Truth(level);
+                    var sum = new double[measurers.Length];
+                    var seen = new int[measurers.Length];
+                    var delay = new double[measurers.Length];
+                    var worst = new double[measurers.Length];
+                    const int Seeds = 16;
+                    for (int seed = 1; seed <= Seeds; seed++)
+                    {
+                        float[] heard = channel.Heard(clean, level, Seed(job.Path, job.Width, level, ppm, seed));
+                        for (int v = 0; v < measurers.Length; v++)
+                        {
+                            ProbeMeasurer m = measurers[v].M;
+                            m.Measure(heard, start, 6, q, bound);
+                            double off = ((m.Delays[5] - m.Delays[0]) / 5 * 1e6) + (ppm * BurstRenderer.SymbolSamples / 48000.0);
+                            delay[v] += off / Seeds;
+                            worst[v] = Math.Max(worst[v], Math.Abs(off));
+                            for (int c = 0; c < job.Width - 5; c++)
+                            {
+                                if (q[c] > 0)
+                                {
+                                    sum[v] += ProbeChannel.Db(q[c]) - ProbeChannel.Db(truth[c]);
+                                    seen[v]++;
+                                }
+                            }
+                        }
+                    }
+
+                    for (int v = 0; v < measurers.Length; v++)
+                    {
+                        Hostile.Say($"CLOCK {measurers[v].Name} | {job.Path} | {job.Width} | {F(level, "F0")} | {F(ppm, "F0")} | {(seen[v] == 0 ? "-" : F(sum[v] / seen[v]))} | {F(100.0 * seen[v] / (Seeds * (job.Width - 5)), "F0")} | {F(delay[v])}, {F(worst[v])}");
+                    }
+                }
+            }
+        });
+    }
+
+    // A noise seed of its own for every case, so that no two cases share a draw.
+    private static int Seed(string path, params double[] parts)
+    {
+        unchecked
+        {
+            uint h = 2166136261;
+            foreach (char ch in path)
+            {
+                h = (h ^ ch) * 16777619;
+            }
+
+            foreach (double d in parts)
+            {
+                h = (h ^ (uint)BitConverter.DoubleToInt64Bits(d).GetHashCode()) * 16777619;
+            }
+
+            return (int)(h & 0x7fffffff);
+        }
+    }
+
+    /// <summary>
     /// The detection limit: for each length, smoothing width and limit, how many tones a sender did not send are detected all the same, how many it sent weakly are missed, and what
     /// quality the limit amounts to on the common footing.
     /// </summary>

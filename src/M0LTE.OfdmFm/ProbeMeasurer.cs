@@ -17,13 +17,32 @@ namespace M0LTE.OfdmFm;
 /// <see cref="DetectionLimitDb"/> over that share is not detected.</para>
 /// <para>Every window is taken <see cref="WindowSlack"/> samples early, inside the cyclic prefix, and the known turn that makes is
 /// taken out. A window that starts late takes in the next symbol; one that starts early only gives up prefix. So the probe's start
-/// may be wrong by up to the slack either way, plus whatever the clocks drift over the probe, at no cost.</para>
+/// may be late by up to the slack, or early by about as much, at no cost. The start is the probe's own first sample as the payload's tracking
+/// leaves it (the end of the last payload symbol), not the reader's earlier position.</para>
 /// <para>One instance per receiver; not thread-safe. Nothing is allocated by a measurement.</para>
 /// </remarks>
 internal sealed class ProbeMeasurer
 {
-    /// <summary>How many samples early each window is taken: a quarter of the cyclic prefix.</summary>
-    public const int WindowSlack = 16;
+    // The delay search's constants, settled by the probe bench's clock sweep (widths 34 to 333 tones, levels -8 to 35, offsets 0 to 950 ppm, four paths).
+    //
+    // A tone's say in the search follows its signal to noise ratio, up to 30 dB (one less the coherence squared is held to a thousandth). Giving every coherent
+    // tone the same say however strong left the two priors below in charge on a strong probe: a narrow probe (whose low tones hardly turn with delay) then
+    // read 8 dB low at 100 ppm and 2.7 dB low with no offset at all, because each symbol's delay wandered inside the prior and showed as noise.
+    internal const double DefaultCoherenceFloor = 1e-3;
+
+    // What the searches expect unless the tones say otherwise: an offset of about 450 parts in a million or less (20 millionths of a second a symbol), and each
+    // symbol within about a millionth of a second of the straight line. On a weak probe an offset of 950 ppm is found short, which reads it up to 1 dB low.
+    internal const double DefaultOffsetPrior = 20e-6;
+    internal const double DefaultLinePrior = 1e-6;
+
+    // The capture is resampled along the delays found, the delays found again on the cleaner symbols, and it is resampled once more if they moved.
+    internal const int DefaultPasses = 2;
+
+    /// <summary>
+    /// How many samples early each window is taken. The same as the header's and payload's readers take (the receive-window slack of M0LTE.OfdmFm#152, which this
+    /// does not depend on): a found start is up to 18 samples late on a path with a linear-phase filter.
+    /// </summary>
+    public const int WindowSlack = 20;
 
     /// <summary>Tones either side in the smoothing across tones: the opening's own, a window of 11.</summary>
     public const int SmoothHalf = 5;
@@ -44,17 +63,19 @@ internal sealed class ProbeMeasurer
     private const double FineSpan = 4e-6;
     private const double FineStep = 0.25e-6;
 
-    // What the searches expect unless the tones say otherwise: an offset of about 450 parts in a million or less (20 millionths of a second a symbol), and each
-    // symbol within about a millionth of a second of the straight line. An offset of 950 ppm is found all the same when the probe is strong enough to show it;
-    // on a weak probe it is found short, which reads the upper tones low.
-    private const double OffsetPrior = 20e-6;
-    private const double LinePrior = 1e-6;
-
     // Tones either side over which a tone's coherence is judged, and how many times what noise alone gives it must reach to have a say.
     private const int WeighHalf = 8;
     private const double CoherenceGate = 2.5;
 
-    private static readonly double FootingRatio = Math.Pow(10, ProbeRenderer.LevelDb / 10);
+    // What is sought after a resampling: the little the first search left.
+    private const double ResidualSpan = 6e-6;
+
+    private readonly double FootingRatio;
+    private readonly double _coherenceFloor;
+    private readonly double _offsetPrior;
+    private readonly double _linePrior;
+    private readonly int _passes;
+    private double _sought;
 
     private readonly int _half;
     private readonly double _limitRatio;
@@ -90,8 +111,14 @@ internal sealed class ProbeMeasurer
     private readonly double[] _stepIm = new double[Carriers];
 
     /// <summary>Makes a measurer. The arguments are for the measurement that settled the constants; the station uses the defaults.</summary>
-    internal ProbeMeasurer(int smoothHalf = SmoothHalf, double detectionLimitDb = DetectionLimitDb)
+    internal ProbeMeasurer(int smoothHalf = SmoothHalf, double detectionLimitDb = DetectionLimitDb, ProbeTuning? tuning = null)
     {
+        tuning ??= new ProbeTuning();
+        FootingRatio = Math.Pow(10, tuning.LevelDb / 10);
+        _coherenceFloor = tuning.CoherenceFloor;
+        _offsetPrior = tuning.OffsetPrior;
+        _linePrior = tuning.LinePrior;
+        _passes = tuning.Passes;
         _half = smoothHalf;
         _limitRatio = Math.Pow(10, detectionLimitDb / 10);
         _smoother = new QuadraticSmoother(Carriers, smoothHalf);
@@ -115,6 +142,12 @@ internal sealed class ProbeMeasurer
         for (int s = 0; s < MaxSymbols; s++)
         {
             ProbeSymbols.Points(s, _knownRe.AsSpan(s * Carriers, Carriers), _knownIm.AsSpan(s * Carriers, Carriers));
+            for (int c = 0; tuning.Table is not null && c < Carriers; c++)
+            {
+                double th = 2 * Math.PI * tuning.Table[(s * Carriers) + c] / ProbeSymbols.Steps;
+                _knownRe[(s * Carriers) + c] = Math.Cos(th);
+                _knownIm[(s * Carriers) + c] = Math.Sin(th);
+            }
         }
     }
 
@@ -162,38 +195,55 @@ internal sealed class ProbeMeasurer
             Divide(s);
         }
 
-        FindDelays(symbols);
+        Array.Clear(_tau);
+        FindDelays(symbols, _tau, PairSpan, PairStep);
 
-        // Second pass: the capture resampled along the delays, so a clock offset does not smear a symbol's own tones.
-        for (int s = 0; s < symbols; s++)
-        {
-            _knots[s + 1] = ((s * SymbolSamples) + Cp - WindowSlack + (Fft / 2)) / (double)BurstRenderer.SampleRate;
-            _along[s + 1] = _tau[s];
-        }
-
+        // Then the capture resampled along the delays, so a clock offset does not smear a symbol's own tones, and the delays found again on the cleaner symbols.
+        // Once more if that moved anything; what is left after the last resampling is turned out of the symbols.
         double symbolSeconds = SymbolSamples / (double)BurstRenderer.SampleRate;
-        _knots[0] = _knots[1] - symbolSeconds;
-        _along[0] = (2 * _along[1]) - _along[2];
-        _knots[symbols + 1] = _knots[symbols] + symbolSeconds;
-        _along[symbols + 1] = (2 * _along[symbols]) - _along[symbols - 1];
         int n = (symbols * SymbolSamples) + (2 * Pad);
-        DelayResampler.Resample(capture, start - Pad, n, _knots.AsSpan(0, symbols + 2), _along.AsSpan(0, symbols + 2), Pad, _wave.AsSpan(0, n));
-        for (int s = 0; s < symbols; s++)
+        for (int pass = 0; pass < _passes; pass++)
         {
-            _wave.AsSpan(Pad + (s * SymbolSamples) + Cp - WindowSlack, Fft).CopyTo(_fftRe);
-            Array.Clear(_fftIm);
-            Divide(s);
+            for (int s = 0; s < symbols; s++)
+            {
+                _knots[s + 1] = ((s * SymbolSamples) + Cp - WindowSlack + (Fft / 2)) / (double)BurstRenderer.SampleRate;
+                _along[s + 1] = _tau[s];
+            }
+
+            _knots[0] = _knots[1] - symbolSeconds;
+            _along[0] = (2 * _along[1]) - _along[2];
+            _knots[symbols + 1] = _knots[symbols] + symbolSeconds;
+            _along[symbols + 1] = (2 * _along[symbols]) - _along[symbols - 1];
+            DelayResampler.Resample(capture, start - Pad, n, _knots.AsSpan(0, symbols + 2), _along.AsSpan(0, symbols + 2), Pad, _wave.AsSpan(0, n));
+            for (int s = 0; s < symbols; s++)
+            {
+                _wave.AsSpan(Pad + (s * SymbolSamples) + Cp - WindowSlack, Fft).CopyTo(_fftRe);
+                Array.Clear(_fftIm);
+                Divide(s);
+            }
+
+            // What delay the resampling left: sought near none, with the offset already taken out counted against the prior.
+            _sought = (_tau[symbols - 1] - _tau[0]) / (symbols - 1);
+            FindDelays(symbols, _left, ResidualSpan, FineStep);
+            double largest = 0;
+            for (int s = 0; s < symbols; s++)
+            {
+                largest = Math.Max(largest, Math.Abs(_left[s]));
+                _tau[s] += _left[s];
+            }
+
+            if (pass == _passes - 1 || largest < FineStep)
+            {
+                for (int s = 0; s < symbols; s++)
+                {
+                    Turn(s, _left[s]);
+                }
+
+                break;
+            }
         }
 
-        // What delay the resampling left, each symbol against the rest, turned out of the symbol.
-        Array.Clear(_left);
-        Refine(symbols, _left);
-        Refine(symbols, _left);
-        for (int s = 0; s < symbols; s++)
-        {
-            Turn(s, _left[s]);
-            _tau[s] += _left[s];
-        }
+        _sought = 0;
 
         // The channel: the mean of the symbols. The noise of one symbol on a tone: their scatter about it.
         for (int c = 0; c < Carriers; c++)
@@ -325,14 +375,15 @@ internal sealed class ProbeMeasurer
 
             double each = Math.Max(e / symbols, VarianceFloor);
             double coherence = Math.Sqrt((pr * pr) + (pi * pi)) / (each * (symbols - 1));
-            _say[c] = coherence > CoherenceGate * noiseAlone ? coherence * coherence * (hi - lo) / each : 0;
+            double capped = Math.Min(coherence, 1);
+            _say[c] = coherence > CoherenceGate * noiseAlone ? coherence * coherence * (hi - lo) / (each * Math.Max(1 - (capped * capped), _coherenceFloor)) : 0;
         }
     }
 
-    // Each symbol's delay against the mean of them all, from the first pass. The clocks' offset is one delay a symbol: it is searched for once, with every
+    // Each symbol's delay against the mean of them all, as the symbols now stand. The clocks' offset is one delay a symbol: it is searched for once, with every
     // symbol set against the one before it and the products added, so a weak probe has all its symbols behind the one search. Each symbol is then placed
     // against the rest, near where that offset puts it. Both searches lean towards no offset and a straight line unless the tones say otherwise.
-    private void FindDelays(int symbols)
+    private void FindDelays(int symbols, double[] tau, double span, double step)
     {
         Weigh(symbols);
         for (int c = 0; c < Carriers; c++)
@@ -341,24 +392,24 @@ internal sealed class ProbeMeasurer
             _prodIm[c] *= _say[c];
         }
 
-        double offset = Climb(0, PairSpan, PairStep, 0, OffsetPrior);
+        double offset = Climb(0, span, step, -_sought, _offsetPrior);
         for (int s = 0; s < symbols; s++)
         {
-            _tau[s] = offset * (s - ((symbols - 1) / 2.0));
+            tau[s] = offset * (s - ((symbols - 1) / 2.0));
         }
 
-        Refine(symbols, _tau);
-        Refine(symbols, _tau);
+        Refine(symbols, tau);
+        Refine(symbols, tau);
         double mean = 0;
         for (int s = 0; s < symbols; s++)
         {
-            mean += _tau[s];
+            mean += tau[s];
         }
 
         mean /= symbols;
         for (int s = 0; s < symbols; s++)
         {
-            _tau[s] -= mean;
+            tau[s] -= mean;
         }
     }
 
@@ -395,7 +446,7 @@ internal sealed class ProbeMeasurer
                 _prodIm[c] = say * ((_zIm[own + c] * _refRe[c]) - (_zRe[own + c] * _refIm[c]));
             }
 
-            tau[s] = Climb(tau[s], FineSpan, FineStep, tau[s], LinePrior);
+            tau[s] = Climb(tau[s], FineSpan, FineStep, tau[s], _linePrior);
         }
     }
 
@@ -444,3 +495,14 @@ internal sealed class ProbeMeasurer
         return first + (at * step);
     }
 }
+
+/// <summary>
+/// What the probe's measurements vary to settle the measurer's constants, and to try another table or level; the station uses the defaults.
+/// </summary>
+/// <param name="Table">Six rows of 333 phases in 4096ths of a turn to measure against, or null for <see cref="ProbeSymbols"/>.</param>
+/// <param name="LevelDb">The level the probe was sent at, decibels over full drive for the full band.</param>
+/// <param name="CoherenceFloor">The least that one less the coherence squared may be in a tone's say: 1 gives every coherent tone the same say however strong; smaller lets a strong tone say more, up to one over this.</param>
+/// <param name="OffsetPrior">The clock offset the search expects or less, seconds a symbol.</param>
+/// <param name="LinePrior">How far from the straight line a symbol is expected to be or less, seconds.</param>
+/// <param name="Passes">How many times the capture may be resampled.</param>
+internal sealed record ProbeTuning(short[]? Table = null, double LevelDb = ProbeRenderer.LevelDb, double CoherenceFloor = ProbeMeasurer.DefaultCoherenceFloor, double OffsetPrior = ProbeMeasurer.DefaultOffsetPrior, double LinePrior = ProbeMeasurer.DefaultLinePrior, int Passes = ProbeMeasurer.DefaultPasses);

@@ -110,26 +110,19 @@ public class ProbeSymbolsTests
         short[] table = ProbeKit.Frozen();
         double worstWhole = 0;
         double worstEnds = 0;
-        double worstWide = 0;
         foreach (int width in ProbeKit.Widths)
         {
             double whole = ProbeKit.SymbolLikeness(table, 6, width);
             double ends = Math.Max(ProbeKit.NeighbourLikeness(table, 6, width, 64), ProbeKit.NeighbourLikeness(table, 6, width, 128));
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-TABLE width {width} tones | symbols alike {whole:F3} | neighbours alike where they meet {ends:F3}"));
             worstWhole = Math.Max(worstWhole, whole);
-            if (width >= 109)
-            {
-                worstWide = Math.Max(worstWide, ends);
-            }
-
             worstEnds = Math.Max(worstEnds, ends);
         }
 
-        // Whole symbols are unlike at every width. Where neighbours meet, a narrow probe's 64 samples are a fraction of a cycle of its low tones, so two stretches are
-        // alike by chance more often; the bounds are what this table gives, with a little room. Whether a filter's ringing is seen in practice is measured in the probe bench.
+        // Whole symbols are unlike at every width. Where neighbours meet they are less so: a stretch of 64 samples is short, and for a narrow probe a fraction of a cycle of
+        // its low tones. 0.7 is the bound the search held its tables to. Whether a filter's ringing is seen in practice is measured in the probe bench.
         worstWhole.Should().BeLessThan(0.25);
-        worstWide.Should().BeLessThan(0.6);
-        worstEnds.Should().BeLessThan(0.8);
+        worstEnds.Should().BeLessThan(0.7);
     }
 
     [Fact]
@@ -142,6 +135,29 @@ public class ProbeSymbolsTests
             {
                 int gap = Math.Abs(d[i] - d[j]);
                 Math.Min(gap, 2048 - gap).Should().BeGreaterThanOrEqualTo(128);
+            }
+        }
+    }
+
+    [Fact]
+    public void Its_Short_Windows_Occupy_What_The_Search_Found()
+    {
+        // The cap lab's windowed measure over every window of one and of two symbols. The search found tables between 14.2 and 15.2 kHz at 5.85 kHz of deviation and between
+        // 10.2 and 12.8 kHz at 3 kHz (the full band); this one was chosen near the bottom of both, and the bounds hold it there. The narrower widths are printed for the record.
+        short[] table = ProbeKit.Frozen();
+        foreach (int width in ProbeKit.Widths)
+        {
+            double one = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 5850);
+            double two = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 5850);
+            double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 3000);
+            double twoLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 3000);
+            double[] body = ProbeKit.Body(table, 6, width);
+            string whole = string.Join(", ", new[] { 2, 4, 6 }.Select(n => PeakHandlingLab.FmOccupiedKhz(body, 5850, 0, n * BurstRenderer.SymbolSamples).ToString("F2", CultureInfo.InvariantCulture)));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-TABLE width {width} tones | occupied kHz, widest window of one symbol, of two: at 5.85 kHz {one:F2}, {two:F2}; at 3 kHz {oneLow:F2}, {twoLow:F2} | a whole probe of 2, 4, 6 symbols at 5.85 kHz: {whole}"));
+            if (width == 333)
+            {
+                Math.Max(one, two).Should().BeLessThan(14.7);
+                Math.Max(oneLow, twoLow).Should().BeLessThan(12.1);
             }
         }
     }

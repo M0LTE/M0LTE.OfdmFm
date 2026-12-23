@@ -376,6 +376,68 @@ public class ProbeBench
     }
 
     /// <summary>
+    /// Where a probe's figures sit against the truth, by stretch of the band: the mean error over the detected tones of each stretch and how many were detected, with the spread of the
+    /// delay found a symbol, for each path, level and length at 50 ppm. Seeds 1 to 32.
+    /// </summary>
+    [Fact]
+    public void Shape()
+    {
+        Assert.SkipWhen(Part != "shape", "set SM_PROBE_BENCH=shape");
+        string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? string.Join(",", ProbeChannel.Paths)).Split(',');
+        (double From, double To)[] stretches = [(200, 500), (500, 1000), (1000, 2000), (2000, 3000), (3000, 5000), (5000, 8000)];
+        Hostile.Say("SHAPE path | level | symbols | delay a symbol: mean, sd (millionths of a second; -2.17 is right) | then for 0.2-0.5, 0.5-1, 1-2, 2-3, 3-5, 5-8 kHz: true quality dB, error dB, detected %");
+        Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = 4 }, path =>
+        {
+            var channel = new ProbeChannel(path, true);
+            TestBurst burst = SuddenBench.Burst(StandardFormats.FirstContact, 2, 900_001, 8, 16);
+            var m = new ProbeMeasurer();
+            var q = new double[Tones];
+            var bound = new double[Tones];
+            foreach (int symbols in Lengths)
+            {
+                (float[] clean, int _, int start) = channel.Clean(burst, symbols, Tones, 50);
+                foreach (double level in Levels)
+                {
+                    double[] truth = channel.Truth(level);
+                    var error = new double[stretches.Length];
+                    var seen = new int[stretches.Length];
+                    var of = new int[stretches.Length];
+                    var real = new double[stretches.Length];
+                    var slopes = new List<double>();
+                    for (int seed = 1; seed <= 32; seed++)
+                    {
+                        float[] heard = channel.Heard(clean, level, 7000 + seed);
+                        m.Measure(heard, start, symbols, q, bound);
+                        slopes.Add((m.Delays[symbols - 1] - m.Delays[0]) / (symbols - 1) * 1e6);
+                        for (int c = 0; c < Tones; c++)
+                        {
+                            double hz = ProbeChannel.Hz(c);
+                            int i = Array.FindIndex(stretches, x => hz >= x.From && hz < x.To);
+                            if (i < 0)
+                            {
+                                continue;
+                            }
+
+                            of[i]++;
+                            real[i] += ProbeChannel.Db(truth[c]);
+                            if (q[c] > 0)
+                            {
+                                seen[i]++;
+                                error[i] += ProbeChannel.Db(q[c]) - ProbeChannel.Db(truth[c]);
+                            }
+                        }
+                    }
+
+                    double mean = slopes.Average();
+                    double sd = Math.Sqrt(slopes.Sum(x => (x - mean) * (x - mean)) / slopes.Count);
+                    string cells = string.Join(" | ", stretches.Select((_, i) => $"{F(real[i] / of[i], "F0")}, {(seen[i] == 0 ? "-" : F(error[i] / seen[i], "F1"))}, {F(100.0 * seen[i] / of[i], "F0")}"));
+                    Hostile.Say($"SHAPE {channel.Name} | {F(level, "F0")} | {symbols} | {F(mean)}, {F(sd)} | {cells}");
+                }
+            }
+        });
+    }
+
+    /// <summary>
     /// The detection limit: for each length, smoothing width and limit, how many tones a sender did not send are detected all the same, how many it sent weakly are missed, and what
     /// quality the limit amounts to on the common footing.
     /// </summary>

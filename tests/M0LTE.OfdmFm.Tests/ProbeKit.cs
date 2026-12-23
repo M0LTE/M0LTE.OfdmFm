@@ -185,4 +185,20 @@ internal static class ProbeKit
 
         return worst;
     }
+
+    /// <summary>
+    /// The widest 99 percent FM occupied bandwidth, kHz, over every window of <paramref name="windowSymbols"/> whole symbols of a probe, on a transmitter of this
+    /// full-scale peak deviation: the cap lab's windowed measure (<see cref="PeakHandlingLab.FmOccupiedKhz(ReadOnlySpan{double}, double, int, int)"/>).
+    /// </summary>
+    public static double WorstOccupiedKhz(short[] table, int symbols, int tones, int windowSymbols, double deviationHz)
+    {
+        double[] body = Body(table, symbols, tones);
+        double worst = 0;
+        for (int s = 0; s + windowSymbols <= symbols; s++)
+        {
+            worst = Math.Max(worst, PeakHandlingLab.FmOccupiedKhz(body, deviationHz, s * Sym, windowSymbols * Sym));
+        }
+
+        return worst;
+    }
 }

@@ -36,13 +36,22 @@ internal sealed class ProbeMeasurer
     private const int Pad = 64;
     private const int MaxSymbols = ProbeSymbols.Rows;
 
-    // The first search, one symbol against the one before: 950 ppm is 42 millionths of a second a symbol.
+    // The first search, each symbol against the one before: 950 ppm is 42 millionths of a second a symbol.
     private const double PairSpan = 60e-6;
     private const double PairStep = 0.5e-6;
 
     // The second, each symbol against the rest: the opening measurement's step.
-    private const double FineSpan = 12e-6;
+    private const double FineSpan = 4e-6;
     private const double FineStep = 0.25e-6;
+
+    // What the searches expect unless the tones say otherwise: an offset of about 150 parts in a million or less (6.6 millionths of a second a symbol), and each
+    // symbol within about a millionth of a second of the straight line. An offset of 950 ppm is found all the same when the probe is strong enough to show it.
+    private const double OffsetPrior = 6.6e-6;
+    private const double LinePrior = 1e-6;
+
+    // Tones either side over which a tone's coherence is judged, and how many times what noise alone gives it must reach to have a say.
+    private const int WeighHalf = 8;
+    private const double CoherenceGate = 2.5;
 
     private static readonly double FootingRatio = Math.Pow(10, ProbeRenderer.LevelDb / 10);
 
@@ -70,7 +79,10 @@ internal sealed class ProbeMeasurer
     private readonly double[] _left = new double[MaxSymbols];
     private readonly double[] _knots = new double[MaxSymbols + 2];
     private readonly double[] _along = new double[MaxSymbols + 2];
-    private readonly double[] _pair = new double[MaxSymbols];
+    private readonly double[] _prodRe = new double[Carriers];
+    private readonly double[] _prodIm = new double[Carriers];
+    private readonly double[] _power = new double[Carriers];
+    private readonly double[] _say = new double[Carriers];
     private readonly double[] _turnRe = new double[Carriers];
     private readonly double[] _turnIm = new double[Carriers];
     private readonly double[] _stepRe = new double[Carriers];
@@ -270,20 +282,65 @@ internal sealed class ProbeMeasurer
         }
     }
 
-    // Each symbol's delay against the mean of them all, from the first pass. One symbol against the one before gives a delay a symbol;
-    // the middle one of those is the clocks' offset, and each symbol is then placed against the rest, near where that offset puts it.
-    private void FindDelays(int symbols)
+    // How much each tone is trusted to say anything about delay, from the first pass. A tone that is only noise has as much say in a search over delay as one that
+    // carries the probe, and where the probe reaches only the low tones (which hardly turn with delay) the many empty ones above would decide it. So each tone's
+    // products of one symbol with the one before are averaged over its neighbours and set against its power: where that coherence is no more than noise gives,
+    // the tone has no say; elsewhere its say is the coherence squared over its power, so that a wholly coherent tone counts once for each pair of symbols.
+    private void Weigh(int symbols)
     {
-        for (int s = 1; s < symbols; s++)
+        Array.Clear(_prodRe);
+        Array.Clear(_prodIm);
+        Array.Clear(_power);
+        for (int s = 0; s < symbols; s++)
         {
-            _zRe.AsSpan((s - 1) * Carriers, Carriers).CopyTo(_refRe);
-            _zIm.AsSpan((s - 1) * Carriers, Carriers).CopyTo(_refIm);
-            _pair[s - 1] = Best(s, 0, PairSpan, PairStep);
+            int row = s * Carriers;
+            int before = row - Carriers;
+            for (int c = 0; c < Carriers; c++)
+            {
+                _power[c] += (_zRe[row + c] * _zRe[row + c]) + (_zIm[row + c] * _zIm[row + c]);
+                if (s > 0)
+                {
+                    _prodRe[c] += (_zRe[row + c] * _zRe[before + c]) + (_zIm[row + c] * _zIm[before + c]);
+                    _prodIm[c] += (_zIm[row + c] * _zRe[before + c]) - (_zRe[row + c] * _zIm[before + c]);
+                }
+            }
         }
 
-        Array.Sort(_pair, 0, symbols - 1);
-        int m = symbols - 1;
-        double offset = (m & 1) == 1 ? _pair[m / 2] : (_pair[(m / 2) - 1] + _pair[m / 2]) / 2;
+        // What noise alone gives: the mean size of the average of (2 * 8 + 1)(symbols - 1) products, over the power of symbols - 1 of them.
+        double noiseAlone = 0.886 / Math.Sqrt(((2 * WeighHalf) + 1) * (symbols - 1));
+        for (int c = 0; c < Carriers; c++)
+        {
+            int lo = Math.Max(0, c - WeighHalf);
+            int hi = Math.Min(Carriers, c + WeighHalf + 1);
+            double pr = 0;
+            double pi = 0;
+            double e = 0;
+            for (int j = lo; j < hi; j++)
+            {
+                pr += _prodRe[j];
+                pi += _prodIm[j];
+                e += _power[j];
+            }
+
+            double each = Math.Max(e / symbols, VarianceFloor);
+            double coherence = Math.Sqrt((pr * pr) + (pi * pi)) / (each * (symbols - 1));
+            _say[c] = coherence > CoherenceGate * noiseAlone ? coherence * coherence * (hi - lo) / each : 0;
+        }
+    }
+
+    // Each symbol's delay against the mean of them all, from the first pass. The clocks' offset is one delay a symbol: it is searched for once, with every
+    // symbol set against the one before it and the products added, so a weak probe has all its symbols behind the one search. Each symbol is then placed
+    // against the rest, near where that offset puts it. Both searches lean towards no offset and a straight line unless the tones say otherwise.
+    private void FindDelays(int symbols)
+    {
+        Weigh(symbols);
+        for (int c = 0; c < Carriers; c++)
+        {
+            _prodRe[c] *= _say[c];
+            _prodIm[c] *= _say[c];
+        }
+
+        double offset = Climb(0, PairSpan, PairStep, 0, OffsetPrior);
         for (int s = 0; s < symbols; s++)
         {
             _tau[s] = offset * (s - ((symbols - 1) / 2.0));
@@ -329,34 +386,39 @@ internal sealed class ProbeMeasurer
                 }
             }
 
-            tau[s] = Best(s, tau[s], FineSpan, FineStep);
+            int own = s * Carriers;
+            for (int c = 0; c < Carriers; c++)
+            {
+                double say = _say[c] / (symbols - 1);
+                _prodRe[c] = say * ((_zRe[own + c] * _refRe[c]) + (_zIm[own + c] * _refIm[c]));
+                _prodIm[c] = say * ((_zIm[own + c] * _refRe[c]) - (_zRe[own + c] * _refIm[c]));
+            }
+
+            tau[s] = Climb(tau[s], FineSpan, FineStep, tau[s], LinePrior);
         }
     }
 
-    // The delay, within span of centre, at which symbol s turned by it agrees best with the reference: the largest real part of the sum over the tones.
-    // Each tone's turn is stepped along the ladder by one multiplication a step instead of being worked out afresh.
-    private double Best(int s, double centre, double span, double step)
+    // The delay, within span of centre, that turns the products (a symbol times the conjugate of what it is set against, tone by tone, weighed) most nearly real
+    // and positive: the largest real part of their sum, less what the prior takes for the distance from where the delay is expected. Each tone's turn is stepped
+    // along the ladder by one multiplication a step instead of being worked out afresh.
+    private double Climb(double centre, double span, double step, double expected, double prior)
     {
-        int row = s * Carriers;
         int steps = (int)Math.Round(span / step);
         double first = centre - (steps * step);
         for (int c = 0; c < Carriers; c++)
         {
-            // The product of the symbol and the reference's conjugate, already turned to the ladder's first step.
-            double pr = (_zRe[row + c] * _refRe[c]) + (_zIm[row + c] * _refIm[c]);
-            double pi = (_zIm[row + c] * _refRe[c]) - (_zRe[row + c] * _refIm[c]);
             double th = TwoPiF[c] * first;
             double cs = Math.Cos(th);
             double sn = Math.Sin(th);
-            _turnRe[c] = (pr * cs) - (pi * sn);
-            _turnIm[c] = (pr * sn) + (pi * cs);
+            _turnRe[c] = (_prodRe[c] * cs) - (_prodIm[c] * sn);
+            _turnIm[c] = (_prodRe[c] * sn) + (_prodIm[c] * cs);
             double by = TwoPiF[c] * step;
             _stepRe[c] = Math.Cos(by);
             _stepIm[c] = Math.Sin(by);
         }
 
         double best = double.NegativeInfinity;
-        int at = 0;
+        int at = steps;
         for (int i = 0; i <= 2 * steps; i++)
         {
             double sum = 0;
@@ -369,6 +431,8 @@ internal sealed class ProbeMeasurer
                 _turnIm[c] = (re * _stepIm[c]) + (im * _stepRe[c]);
             }
 
+            double away = (first + (i * step) - expected) / prior;
+            sum -= away * away / 2;
             if (sum > best)
             {
                 best = sum;

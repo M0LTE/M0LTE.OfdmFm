@@ -5,8 +5,8 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// A search, not a test (M0LTE.OfdmFm#158, part 2): sweep constants and sets of six cyclic shifts for the probe's table, each scored by the largest correlation with any opening's
-/// training at any alignment and any of the sixteen widths, and by its peak. Set SM_PROBE_TABLE=1; SM_PROBE_TABLE_TRIES sets how many shift sets are tried for each constant.
+/// A search, not a test (M0LTE.OfdmFm#158, part 2): sweep constants and sets of six cyclic shifts for the probe's table, each scored by the occupied bandwidth of its
+/// widest window of one or two symbols (the cap lab's measure, at 5.85 and 3 kHz of deviation), given a correlation with every opening's training under 0.16 at any alignment and width. Set SM_PROBE_TABLE=1; SM_PROBE_TABLE_TRIES sets how many shift sets are tried for each constant.
 /// The chosen constant and shifts are the ones in <see cref="ProbeSymbols"/>.
 /// </summary>
 public class ProbeTableLab
@@ -28,6 +28,7 @@ public class ProbeTableLab
         }
 
         var lines = new ConcurrentBag<(double Score, string Line)>();
+        var spread = new ConcurrentBag<(double High, double Low, double Correlation)>();
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
         {
             short[] table = ProbeKit.Table(job.Constant, job.Shifts);
@@ -65,8 +66,19 @@ public class ProbeTableLab
                 whole = Math.Max(whole, ProbeKit.SymbolLikeness(table, 6, width));
             }
 
-            string line = string.Create(CultureInfo.InvariantCulture, $"TABLE a {job.Constant} shifts {string.Join(",", job.Shifts)} | correlation {worst:F3} at {where} | full crest {crestFull:F2} dB | largest sample {largest:F3} | neighbours alike {like:F2} | symbols alike {whole:F2}");
-            lines.Add((worst, line));
+            // Occupied bandwidth over every window of one and of two symbols, full width, at 5.85 and at 3 kHz of peak deviation: the short windows are where a probe is widest.
+            double one = ProbeKit.WorstOccupiedKhz(table, 6, 333, 1, 5850);
+            double two = ProbeKit.WorstOccupiedKhz(table, 6, 333, 2, 5850);
+            double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, 333, 1, 3000);
+            double twoLow = ProbeKit.WorstOccupiedKhz(table, 6, 333, 2, 3000);
+            double firstTwo = PeakHandlingLab.FmOccupiedKhz(ProbeKit.Body(table, 6, 333), 5850, 0, 2 * BurstRenderer.SymbolSamples);
+            double firstTwoLow = PeakHandlingLab.FmOccupiedKhz(ProbeKit.Body(table, 6, 333), 3000, 0, 2 * BurstRenderer.SymbolSamples);
+            string line = string.Create(CultureInfo.InvariantCulture, $"TABLE a {job.Constant} shifts {string.Join(",", job.Shifts)} | correlation {worst:F3} at {where} | full crest {crestFull:F2} dB | largest sample {largest:F3} | neighbours alike {like:F2} | symbols alike {whole:F2} | occupied kHz, worst window of 1, of 2, at 5.85 kHz: {one:F2}, {two:F2}; at 3 kHz: {oneLow:F2}, {twoLow:F2}; first two symbols: {firstTwo:F2}, {firstTwoLow:F2}");
+
+            // The score: the widest short window at each deviation, added; a table whose correlation is over 0.16, or whose neighbours are alike past 0.7, is put last.
+            double score = Math.Max(one, two) + Math.Max(oneLow, twoLow) + (worst > 0.16 || like > 0.7 ? 100 : 0);
+            lines.Add((score, line));
+            spread.Add((Math.Max(one, two), Math.Max(oneLow, twoLow), worst));
         });
 
         foreach ((double _, string line) in lines.OrderBy(l => l.Score).Take(12))
@@ -74,6 +86,10 @@ public class ProbeTableLab
             Hostile.Say(line);
         }
 
+        double[] high = spread.Select(x => x.High).Order().ToArray();
+        double[] low = spread.Select(x => x.Low).Order().ToArray();
+        double[] corr = spread.Select(x => x.Correlation).Order().ToArray();
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"SPREAD over {high.Length} tables: widest window of one or two symbols at 5.85 kHz, least {high[0]:F2} median {high[high.Length / 2]:F2} most {high[^1]:F2} kHz; at 3 kHz, least {low[0]:F2} median {low[low.Length / 2]:F2} most {low[^1]:F2} kHz; correlation least {corr[0]:F3} median {corr[corr.Length / 2]:F3} most {corr[^1]:F3}"));
         foreach (int a in constants)
         {
             var mine = lines.Where(l => l.Line.StartsWith($"TABLE a {a} ", StringComparison.Ordinal)).OrderBy(l => l.Score).ToArray();

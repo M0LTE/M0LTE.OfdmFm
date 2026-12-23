@@ -38,13 +38,27 @@ They are one pair of radios with flat audio connections, on a bench, with a stea
 
 ## Against 1200 baud packet
 
-This has not yet been measured side by side on real radios. In a simulation of a 25 kHz FM link, with both modems set to the same peak deviation:
+This has not yet been measured side by side on real radios. The figures below are from a simulation of a 25 kHz FM link, with both modems set to the same peak deviation through a flat data port. Each row is the signal needed for nine bursts in ten to decode, compared with 1200 baud AFSK on the same link.
 
-- The modem's slowest formats still decoded nine bursts in ten with about 6 to 7 dB less signal than ordinary 1200 baud AX.25 packet.
-- Against 1200 baud packet with modern error correction (IL2P), the gap was about 4 to 5 dB.
-- At that limit the modem is slow, under 200 bit/s. What it buys there is reach, not speed.
-- Where 1200 baud packet only just works, the modem should run at a few kbit/s.
+| Modem rate | Against ordinary AX.25 packet | Against packet with IL2P |
+| --- | --- | --- |
+| 0.25 kbit/s (first contact) | 7 dB less signal needed | about 5 dB less |
+| 0.55 kbit/s | 7 dB less | about 5 dB less |
+| 2.7 kbit/s | 4 dB less | 1.5 dB less |
+| 4.2 kbit/s | about 3 dB less | about the same |
+| 8.7 kbit/s | about the same | 2 dB more |
+| 23 kbit/s | about 10 dB more | about 13 dB more |
+| 62 kbit/s | about 33 dB more | about 35 dB more |
 
-Fading and interference were not modelled. The squelch must be open at these levels: they are near or below where a squelch closes.
+What that means:
+
+- **Reach.** The slowest formats get through with about 7 dB less signal than ordinary packet, and about 5 dB less than packet with IL2P error correction.
+- **At that limit it is slow:** under 400 bit/s, and under 200 for a first contact. What it buys there is reach, not speed.
+- **Where ordinary packet only just works,** the modem runs at about 9 kbit/s.
+- **The fast rates need a strong signal.** That is the trade the modem makes for you, burst by burst.
+
+Through a speaker and microphone connection ordinary packet needs 1.5 to 2 dB more signal than through a data port.
+
+Fading and interference were not modelled, and the figures are good to about half a decibel. The squelch must be open at these levels: they are near or below where a squelch closes. The method and the full tables are in [the sensitivity study](https://github.com/M0LTE/M0LTE.OfdmFm/blob/main/docs/sensitivity.md).
 
 That is what the trial is for. If you have a path that ordinary packet cannot use, try it and [tell us what happened](report.html).

@@ -111,9 +111,10 @@ public class ClockFilterTests
     [InlineData(192, 2.0)]
     public void Three_Samples_Lost_Part_Way_Are_Followed(int format, double snrDb)
     {
-        // A sound card drops three samples between two symbols: everything after comes 62.5 us early.
+        // A sound card drops three samples between two symbols: everything after comes 62.5 us early. Resampled along a curve with
+        // a step in it, the first symbol after the slip can be read half on each side, so one symbol 62.5 us out (9 us rms over the payload) is allowed for.
         double slip = 30 * Sym / (double)BurstRenderer.SampleRate;
-        Follows(format, snrDb, t => (60e-6 * t) - (t >= slip ? 3.0 / BurstRenderer.SampleRate : 0), format is 192 or 142 ? 30e-6 : 10e-6);
+        Follows(format, snrDb, t => (60e-6 * t) - (t >= slip ? 3.0 / BurstRenderer.SampleRate : 0), format is 192 or 142 ? 30e-6 : 15e-6);
     }
 
     private static void Follows(int format, double snrDb, Func<double, double> late, double within)
@@ -173,6 +174,32 @@ public class ClockFilterTests
             double worst = Errors(receiver, Late).Max(Math.Abs);
             Console.WriteLine($"MEASURED gap seed {seed}: worst {worst * 1e6:F1} us");
             worst.Should().BeLessThan(40e-6, $"seed {seed}");
+        }
+    }
+
+    [Theory]
+    [InlineData(192, 30.0, 6.0)]
+    [InlineData(128, 30.0, 6.0)]
+    [InlineData(140, 11.5, -3.0)]
+    [InlineData(140, 26.5, -3.0)]
+    public void Another_Burst_Over_This_One_Is_Not_Followed(int format, double snrDb, double otherDb)
+    {
+        // The other burst lands three quarters of the way through the payload, between this one's symbol edges, and runs on to its end. Its symbols fit better at other delays than
+        // at this burst's, but fit none well: a filter that took that for a jump of the clock lost bursts the code carries.
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = SuddenBench.Burst(format, 2, 7000 + seed);
+            TestBurst other = SuddenBench.Burst(format, 3, 8000 + seed, 64, 64);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, _ => 0);
+            int at = start + ((StandardFormats.OpeningSymbols(format) + (3 * burst.Header.PayloadSymbols / 4)) * Sym) + new Random(seed).Next(200, Sym - 200);
+            double gain = Math.Pow(10, otherDb / 20);
+            for (int i = 0; at + i < Pad + burst.Audio.Length; i++)
+            {
+                capture[at + i] += (float)(other.Audio[other.Lead + i] * gain);
+            }
+
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
         }
     }
 

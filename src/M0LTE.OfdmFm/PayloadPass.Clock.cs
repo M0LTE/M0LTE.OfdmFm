@@ -68,6 +68,12 @@ internal sealed partial class PayloadPass
     /// </summary>
     private const double JumpPenalty = 12;
 
+    /// <summary>
+    /// How badly the symbol may fit where it is said to have jumped to, against the worst symbol of the opening. Another station's burst over this one also fits better at some
+    /// other delay than at this burst's own, but nowhere fits well; following it there turned bursts the code would have carried into lost ones.
+    /// </summary>
+    private const double JumpFit = 1.6;
+
     /// <summary>What measuring from the best of the delays tried can still add to its likelihood; less than this short of the penalty is not worth measuring.</summary>
     private const double JumpRefines = 3;
 
@@ -86,6 +92,7 @@ internal sealed partial class PayloadPass
     private readonly double[] _jumpCos = new double[Carriers];
     private readonly double[] _jumpSin = new double[Carriers];
     private double _jumpStep;
+    private double _openingMisfit;
     private int _clockFirst;
     private int _clockEnd;
     private bool _clockResampled;
@@ -157,7 +164,11 @@ internal sealed partial class PayloadPass
 
         double moved = tau - expected;
         double worth = MeasureClock(row, isKnown, _p00, ref tau, ref moved);
-        if (!isKnown)
+        if (isKnown)
+        {
+            _openingMisfit = Math.Max(k == 0 ? 0 : _openingMisfit, OpeningMisfit(row));
+        }
+        else
         {
             FindJump(row, k, expected, ref tau, ref moved, ref worth);
         }
@@ -290,8 +301,9 @@ internal sealed partial class PayloadPass
 
     // Whether the clock jumped at this symbol. The measurement only climbs from where it starts, and a wide symbol put a few tens of microseconds out has other places to
     // settle, or none: the filter would then run on at the old rate and never find the burst again. So the symbol's likelihood is also taken over delays about where the
-    // measurement started, half a turn of the top tone each way, and where one of those explains the symbol better by more than JumpPenalty the clock is taken to have
-    // moved: the symbol is measured from there with little held about the delay and the rate, and the smoother, seeing the same, does not carry the move back to earlier symbols.
+    // measurement started, half a turn of the top tone each way. Where one of those explains the symbol better by more than JumpPenalty, and as well as this burst's own
+    // symbols are explained (JumpFit), the clock is taken to have moved: the symbol is measured from there with little held about the delay and the rate, and the smoother,
+    // seeing the same, does not carry the move back to earlier symbols.
     private void FindJump(int row, int k, double expected, ref double tau, ref double moved, ref double worth)
     {
         double here = ClockLikelihood() - (moved * moved / (2 * _p00));
@@ -326,7 +338,7 @@ internal sealed partial class PayloadPass
             double away = jumped - expected;
             Rotate((pick - ((2 * JumpSteps) + 1)) * _jumpStep);
             double jumpWorth = MeasureClock(row, false, known, ref jumped, ref away);
-            if (ClockLikelihood() - (away * away / (2 * known)) > here + JumpPenalty)
+            if (ClockLikelihood() - (away * away / (2 * known)) > here + JumpPenalty && Misfit() <= JumpFit * _openingMisfit)
             {
                 _p00 = known;
                 _p11 += FirstRateVariance;
@@ -341,6 +353,36 @@ internal sealed partial class PayloadPass
 
         _heldRe.AsSpan().CopyTo(_yRe);
         _heldIm.AsSpan().CopyTo(_yIm);
+    }
+
+    // How badly the working symbol fits points of the payload's kind sent at the opening's level, in units of the noise expected: one for a symbol with nothing on it but that noise.
+    private double Misfit()
+    {
+        double sum = 0;
+        double power = _followScale * _followScale * (_followQuadrature ? 2 : 1);
+        for (int c = _clockFirst; c < _clockEnd; c++)
+        {
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
+            double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+            sum += ((zr * zr) + (zi * zi) + power) / (2 * _sigma2[c]);
+        }
+
+        double axes = (_followQuadrature ? 2 : 1) * (_clockEnd - _clockFirst);
+        return (sum - ClockLikelihood() - (axes * Ln2)) / (_clockEnd - _clockFirst);
+    }
+
+    // The same of a symbol of the opening, against the points it is known to hold: what the noise and the sender's peak limit do to a symbol of this burst.
+    private double OpeningMisfit(int row)
+    {
+        double sum = 0;
+        for (int c = _clockFirst; c < _clockEnd; c++)
+        {
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]) - _knownRe[row + c];
+            double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]) - _knownIm[row + c];
+            sum += ((zr * zr) + (zi * zi)) / (2 * _sigma2[c]);
+        }
+
+        return sum / (_clockEnd - _clockFirst);
     }
 
     // The working symbol's log-likelihood as it stands, to a constant that does not change with its delay.

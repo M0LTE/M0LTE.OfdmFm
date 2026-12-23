@@ -163,6 +163,11 @@ public class CarrierSenseFloorBench
             Spells(run, seed, 240, 20, 3, 3, 40);
             SendsEvery(run, seed, 240);
         }),
+        new("bare carriers back to back for 3 min, 10 s on, 0.06 s off", 240, (run, seed) =>
+        {
+            Spells(run, seed, 240, 20, 10, 0.06, 40, until: 200);
+            SendsEvery(run, seed, 240);
+        }),
         new("busy for 2 min (AFSK, 4 s on, 0.4 s off), then hiss", 240, (run, seed) =>
         {
             Func<long, double> afsk = ScriptedSignals.From(ScriptedSignals.Afsk(seed, 20 * 48000, 0.4));

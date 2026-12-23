@@ -136,6 +136,19 @@ The same traffic with the cut at station 1's transmitter, the sound card floor o
 
 With wide audio nothing is heard at all at the weak level; with band-limited audio nearly everything is. The odd one is the Reading curve at 5 dB with wide audio, where the seeds run from 1 to 38 of 39 delivered; it is recorded, not explained. These are `ReceiveAudio*Tests`.
 
+## A filter at the receiver, with a noise floor
+
+Station 2's receiver filtered, band-limited audio, seeds 1 to 8, at 35 dB (the level as above), with the sound card floor 65 dB under a full-drive burst. Delivered of 312 and the mean rate. On the receiver as it stands before the window fix of M0LTE.OfdmFm#152:
+
+| Receiver filter | delivered | rate, kbit/s |
+|---|---:|---:|
+| none | 307 | 47.8 |
+| low-pass at 3 kHz, fourth order | 293 | 34.0 |
+| Reading receive curve | 271 | 17.0 |
+| high-pass at 300 Hz, fourth order | 275 | 46.5 |
+
+Floors 50, 60 and 70 dB under the burst, and no floor, give much the same figures: at these levels the channel's own noise is well above any of them in band. These are `ReceiveFilterFloor*Tests`.
+
 ## Where the figures come from
 
 The cases are gated tests: `UnlikeRadioReceiverCutTests`, `UnlikeRadioNarrowChannelTests`, `UnlikeRadioKeyUpTests` and `UnlikeRadioDeafnessTests`, each running its cases over seeds 1 to 8 and printing the table above. `SM_MASK_GATE=1` turns them on; each case is about four minutes of simulated traffic and the four classes can run side by side in about three minutes each on a sixteen core machine, under 700 MB each. In one process at four threads the whole gated tier peaked at about 7.2 GB rather than the 5 GB it needed before these cases; a smaller machine wants `-maxThreads 2`, or the four classes one at a time. The channel's own knobs are pinned by `SimChannelTests`, which is not gated.

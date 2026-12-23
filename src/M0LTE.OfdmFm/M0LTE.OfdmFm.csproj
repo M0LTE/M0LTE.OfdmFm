@@ -18,6 +18,7 @@
     <EmbeddedResource Include="Tables/header-ldpc-bg2-set4.txt" LogicalName="header-ldpc-bg2-set4.txt" />
     <EmbeddedResource Include="Tables/link-training.txt" LogicalName="link-training.txt" />
     <EmbeddedResource Include="Tables/link-gmi.txt" LogicalName="link-gmi.txt" />
+    <EmbeddedResource Include="Tables/link-probe.txt" LogicalName="link-probe.txt" />
   </ItemGroup>
 
   <ItemGroup>

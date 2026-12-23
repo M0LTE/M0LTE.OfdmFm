@@ -14,8 +14,9 @@ public class ProbeBench
     private static readonly double[] Levels = [-12, -8, 0, 8, 20];
     private static readonly int[] Lengths = [2, 4, 6];
     private static readonly int[] Halves = [3, 5, 8];
-    private static readonly double[] Limits = [3, 6, 9];
+    private static readonly double[] Limits = [3, 4.5, 6];
     private static readonly double[] Offsets = [0, 50, 100, 950];
+    private static readonly double[] TakeOff = [0, 0.5, 1.0, 1.5, 2.0];
     private static readonly int[] TopBins = [341, 277, 245, 213, 192, 170, 149, 128, 117, 106, 96, 85, 74, 64, 53, 42];
     private static readonly int[] LowBins = [9, 13, 17, 21];
 
@@ -40,7 +41,8 @@ public class ProbeBench
             jobs.Add((p, false));
         }
 
-        Hostile.Say("DECISION path | level | ppm | symbols | half | limit dB | seeds | faster | same | one slower | slower still | margin error mean dB | sd | top steps off: mean abs, within one | low steps off: mean abs | true format | true top, low");
+        Hostile.Say("TAKEOFF path | level | symbols | limit dB | taken off dB | seeds | faster | same | one slower | slower still");
+        Hostile.Say("DECISION path | level | ppm | symbols | half | limit dB | seeds | faster | same | one slower | slower still | margin error mean dB | sd | top steps off: mean abs, within one | low steps off: mean abs | true format | true top, low | least true margin of a recommended format dB | most a recommended format was faster %");
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, job =>
         {
             var channel = new ProbeChannel(job.Path, job.LowPass);
@@ -50,6 +52,7 @@ public class ProbeBench
             var bound = new double[Tones];
             var figures = new double[Tones];
             var upper = new double[Tones];
+            var lowered = new double[Tones];
             foreach (double ppm in Offsets)
             {
                 foreach (int symbols in Lengths)
@@ -63,6 +66,7 @@ public class ProbeBench
                         int trueTop = TopStep(truth, truth);
                         int trueLow = LowStep(truth, truth);
                         var tally = new Dictionary<(int Half, double Limit, int Group), Tally>();
+                        var takeOff = new Dictionary<(double Limit, double Down, int Group), Tally>();
                         for (int seed = 1; seed <= seeds; seed++)
                         {
                             float[] heard = channel.Heard(clean, level, 7000 + seed);
@@ -91,6 +95,30 @@ public class ProbeBench
                                         upper[c] = detected ? q[c] : (ratio - 1) * m.SmoothingGain[c] / symbols / Math.Pow(10, ProbeRenderer.LevelDb / 10);
                                     }
 
+                                    // What taking the probe's figures down by a fixed amount does to the decision: the opening's width at 50 ppm only.
+                                    if (half == 5 && ppm == 50)
+                                    {
+                                        foreach (double down in TakeOff)
+                                        {
+                                            double scale = Math.Pow(10, -down / 10);
+                                            for (int c = 0; c < Tones; c++)
+                                            {
+                                                lowered[c] = figures[c] * scale;
+                                            }
+
+                                            int lower = StandardFormats.Recommend(lowered, LinkAdaptation.MarginStart);
+                                            foreach (int group in new[] { seed <= 8 ? 0 : 1, 2 })
+                                            {
+                                                if (!takeOff.TryGetValue((limit, down, group), out Tally? t))
+                                                {
+                                                    takeOff[(limit, down, group)] = t = new Tally();
+                                                }
+
+                                                t.Add(lower, trueFormat, 0, 0, 0);
+                                            }
+                                        }
+                                    }
+
                                     int format = StandardFormats.Recommend(figures, LinkAdaptation.MarginStart);
                                     double marginError = StandardFormats.MarginDb(trueFormat, figures) - trueMargin;
                                     int top = TopStep(figures, upper);
@@ -102,16 +130,22 @@ public class ProbeBench
                                             tally[(half, limit, group)] = t = new Tally();
                                         }
 
-                                        t.Add(format, trueFormat, marginError, top - trueTop, low - trueLow);
+                                        t.Add(format, trueFormat, marginError, top - trueTop, low - trueLow, StandardFormats.MarginDb(format, truth));
                                     }
                                 }
                             }
                         }
 
+                        foreach (((double limit, double down, int group), Tally t) in takeOff.OrderBy(k => k.Key.Limit).ThenBy(k => k.Key.Down).ThenBy(k => k.Key.Group))
+                        {
+                            string which = group == 0 ? "1-8" : group == 1 ? $"9-{seeds}" : "all";
+                            Hostile.Say($"TAKEOFF {channel.Name} | {F(level, "F0")} | {symbols} | {F(limit, "F1")} | {F(down, "F1")} | {which} | {t.Faster} | {t.Same} | {t.OneSlower} | {t.SlowerStill}");
+                        }
+
                         foreach (((int half, double limit, int group), Tally t) in tally.OrderBy(k => k.Key.Half).ThenBy(k => k.Key.Limit).ThenBy(k => k.Key.Group))
                         {
                             string which = group == 0 ? "1-8" : group == 1 ? $"9-{seeds}" : "all";
-                            Hostile.Say($"DECISION {channel.Name} | {F(level, "F0")} | {F(ppm, "F0")} | {symbols} | {half} | {F(limit, "F0")} | {which} | {t.Faster} | {t.Same} | {t.OneSlower} | {t.SlowerStill} | {F(t.MarginMean)} | {F(t.MarginSd)} | {F(t.TopAbs)}, {t.TopWithinOne}/{t.Count} | {F(t.LowAbs)} | {trueFormat} ({F(StandardFormats.Rate(trueFormat))} kbit/s) | {TopBins[trueTop]}, {LowBins[trueLow]}");
+                            Hostile.Say($"DECISION {channel.Name} | {F(level, "F0")} | {F(ppm, "F0")} | {symbols} | {half} | {F(limit, "F1")} | {which} | {t.Faster} | {t.Same} | {t.OneSlower} | {t.SlowerStill} | {F(t.MarginMean)} | {F(t.MarginSd)} | {F(t.TopAbs)}, {t.TopWithinOne}/{t.Count} | {F(t.LowAbs)} | {trueFormat} ({F(StandardFormats.Rate(trueFormat))} kbit/s) | {TopBins[trueTop]}, {LowBins[trueLow]} | {F(t.LeastTrueMargin)} | {F(t.MostFasterPercent, "F1")}");
                         }
                     }
                 }
@@ -125,6 +159,7 @@ public class ProbeBench
         private double _marginSquares;
         private double _topAbs;
         private double _lowAbs;
+        private int _margins;
 
         public int Count { get; private set; }
 
@@ -138,17 +173,29 @@ public class ProbeBench
 
         public int TopWithinOne { get; private set; }
 
-        public double MarginMean => _marginSum / Count;
+        public double MarginMean => _margins == 0 ? double.NaN : _marginSum / _margins;
 
-        public double MarginSd => Math.Sqrt(Math.Max(0, (_marginSquares / Count) - (MarginMean * MarginMean)));
+        public double MarginSd => _margins == 0 ? double.NaN : Math.Sqrt(Math.Max(0, (_marginSquares / _margins) - (MarginMean * MarginMean)));
 
         public double TopAbs => _topAbs / Count;
 
         public double LowAbs => _lowAbs / Count;
 
-        public void Add(int format, int trueFormat, double marginError, int topOff, int lowOff)
+        /// <summary>The least true margin, dB, that a format recommended from a probe had: the true format has 3 dB or more by definition.</summary>
+        public double LeastTrueMargin { get; private set; } = double.PositiveInfinity;
+
+        /// <summary>The most a format recommended from a probe was faster than the true one, percent.</summary>
+        public double MostFasterPercent { get; private set; }
+
+        public void Add(int format, int trueFormat, double marginError, int topOff, int lowOff, double trueMarginOfFormat = double.NaN)
         {
             Count++;
+            if (!double.IsNaN(trueMarginOfFormat))
+            {
+                LeastTrueMargin = Math.Min(LeastTrueMargin, trueMarginOfFormat);
+            }
+
+            MostFasterPercent = Math.Max(MostFasterPercent, 100 * ((StandardFormats.Rate(format) / StandardFormats.Rate(trueFormat)) - 1));
             double rate = StandardFormats.Rate(format);
             double want = StandardFormats.Rate(trueFormat);
             if (rate > want + 1e-9)
@@ -168,8 +215,14 @@ public class ProbeBench
                 SlowerStill++;
             }
 
-            _marginSum += marginError;
-            _marginSquares += marginError * marginError;
+            // The margin search stops at -40 dB: an error that large only says the true format did not hold at all by the probe's figures, which the counts above already show.
+            if (marginError > -20)
+            {
+                _margins++;
+                _marginSum += marginError;
+                _marginSquares += marginError * marginError;
+            }
+
             _topAbs += Math.Abs(topOff);
             _lowAbs += Math.Abs(lowOff);
             if (Math.Abs(topOff) <= 1)
@@ -265,6 +318,9 @@ public class ProbeBench
         double[] levels = (Environment.GetEnvironmentVariable("SM_PROBE_LEVELS") ?? "0,8,20,35,50").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? "flat,wall,slope,hp400").Split(',');
         int[] lengths = (Environment.GetEnvironmentVariable("SM_PROBE_LENGTHS") ?? "2,4,6").Split(',').Select(int.Parse).ToArray();
+
+        // SM_PROBE_START_ERROR moves the probe's start, in samples: 16 puts its windows where a receiver with no slack takes its own, to tell what the slack does from what the probe's waveform does.
+        int startError = int.TryParse(Environment.GetEnvironmentVariable("SM_PROBE_START_ERROR"), out int e) ? e : 0;
         var jobs = new List<(string Path, bool LowPass, int Format)>();
         foreach (string p in paths)
         {
@@ -304,7 +360,7 @@ public class ProbeBench
                         TestBurst burst = SuddenBench.Burst(job.Format, 2, 900_000 + seed, 8, 16);
                         (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, symbols, Tones, 0);
                         float[] heard = channel.Heard(clean, level, 7000 + seed);
-                        measurer.Measure(heard, probeStart, symbols, q, bound);
+                        measurer.Measure(heard, probeStart + startError, symbols, q, bound);
                         var bits = new byte[BurstHeaderCodec.HeaderBits];
                         BurstHeaderCodec.Write(burst.Header, bits);
                         if (receiver.MeasureOpening(heard, burstStart, burst.Header, bits, opening))

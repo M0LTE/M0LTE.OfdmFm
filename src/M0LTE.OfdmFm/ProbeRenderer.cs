@@ -12,6 +12,12 @@ namespace M0LTE.OfdmFm;
 /// </remarks>
 internal static class ProbeRenderer
 {
+    /// <summary>
+    /// The symbols in a probe. Settled by measurement from 2, 4 and 6 (the probe bench in the tests): six gave the steadiest figures and edges, and the longer probe is
+    /// also the narrower on the air over short windows. Nothing in the station sends a probe yet.
+    /// </summary>
+    public const int Symbols = 6;
+
     /// <summary>The probe's level: decibels over full drive that a full-band probe has.</summary>
     public const double LevelDb = 3.0;
 

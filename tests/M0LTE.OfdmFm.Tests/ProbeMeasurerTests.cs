@@ -172,6 +172,29 @@ public class ProbeMeasurerTests
     }
 
     [Fact]
+    public void Empty_Upper_Tones_Do_Not_Steer_The_Delay_And_Cost_The_Low_Tones()
+    {
+        // A sloping path at a middling level: the probe reaches the receiver on the low tones only, which hardly turn with delay, and two hundred tones above them are noise.
+        // A delay search that gave every tone the same say put the symbols tens of millionths of a second apart here and read the low tones up to 4 dB low.
+        var slope = new ProbeChannel("slope", receiverLowPass: true);
+        double[] truth = slope.Truth(8.0);
+        double worst = 0;
+        double widest = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (double[] q, _, ProbeMeasurer m) = Measure(slope, 6, 333, 50, 8.0, seed);
+            (double low, int detected) = Against(q, truth, 0, 34);
+            detected.Should().Be(34);
+            worst = Math.Max(worst, Math.Abs(low));
+            widest = Math.Max(widest, Math.Abs(m.Delays[5] - m.Delays[0]));
+        }
+
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE slope, level 8, 6 symbols: 0.2 to 1 kHz reads within {worst:F2} dB of the truth on seeds 1 to 8; first to last symbol at most {widest * 1e6:F1} millionths of a second apart"));
+        worst.Should().BeLessThan(0.7);
+        widest.Should().BeLessThan(25e-6);
+    }
+
+    [Fact]
     public void A_Capture_That_Does_Not_Hold_The_Probe_Is_Refused()
     {
         var m = new ProbeMeasurer();

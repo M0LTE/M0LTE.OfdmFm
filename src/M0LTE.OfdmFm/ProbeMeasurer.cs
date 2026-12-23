@@ -44,9 +44,10 @@ internal sealed class ProbeMeasurer
     private const double FineSpan = 4e-6;
     private const double FineStep = 0.25e-6;
 
-    // What the searches expect unless the tones say otherwise: an offset of about 150 parts in a million or less (6.6 millionths of a second a symbol), and each
-    // symbol within about a millionth of a second of the straight line. An offset of 950 ppm is found all the same when the probe is strong enough to show it.
-    private const double OffsetPrior = 6.6e-6;
+    // What the searches expect unless the tones say otherwise: an offset of about 450 parts in a million or less (20 millionths of a second a symbol), and each
+    // symbol within about a millionth of a second of the straight line. An offset of 950 ppm is found all the same when the probe is strong enough to show it;
+    // on a weak probe it is found short, which reads the upper tones low.
+    private const double OffsetPrior = 20e-6;
     private const double LinePrior = 1e-6;
 
     // Tones either side over which a tone's coherence is judged, and how many times what noise alone gives it must reach to have a say.

@@ -32,13 +32,7 @@ public static class BurstFinder
     private const int Sym = BurstRenderer.SymbolSamples;
 
     /// <summary>Training symbols the opening starts with: the count the station searches with.</summary>
-    public static int TrainingSymbolCount(FormatOpening opening) => opening switch
-    {
-        FormatOpening.Full => 1,
-        FormatOpening.UpTo3000Hz => 3,
-        FormatOpening.UpTo1500Hz => 6,
-        _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-    };
+    public static int TrainingSymbolCount(FormatOpening opening) => StandardFormats.TrainingSymbolCount(opening);
 
     /// <summary>Samples of the opening's reference (training symbols with their prefixes).</summary>
     public static int ReferenceLength(FormatOpening opening) => TrainingSymbolCount(opening) * Sym;

@@ -3,7 +3,7 @@ title: Weak signals
 description: How the OFDM-FM modem behaves as a path gets weaker, with measured figures.
 ---
 
-The modem does not stop when a path gets poor. It slows down, and keeps slowing down, until it is sending a few hundred bits a second on a signal you would struggle to hear a voice on. A path that carries nothing useful on ordinary packet may still carry data this way.
+The modem does not stop when a path gets poor. It slows down, and keeps slowing down, until it is sending a few hundred bits a second on a signal you would struggle to hear a voice on. A path a little too weak for ordinary packet may still carry data this way.
 
 ## Measured on the bench
 
@@ -34,6 +34,17 @@ The slowest format, used for a first contact, is 0.25 kbit/s. On this bench it r
 
 ## What these figures are not
 
-They are one pair of radios with flat audio connections, on a bench, with a steady signal. Your radios, audio path and noise level will differ, and a real path fades. We do not yet have like-for-like measurements against 1200 baud packet on the same radios; those are being made and will be added here.
+They are one pair of radios with flat audio connections, on a bench, with a steady signal. Your radios, audio path and noise level will differ, and a real path fades.
+
+## Against 1200 baud packet
+
+This has not yet been measured side by side on real radios. In a simulation of a 25 kHz FM link, with both modems set to the same peak deviation:
+
+- The modem's slowest formats still decoded nine bursts in ten with about 6 to 7 dB less signal than ordinary 1200 baud AX.25 packet.
+- Against 1200 baud packet with modern error correction (IL2P), the gap was about 4 to 5 dB.
+- At that limit the modem is slow, under 200 bit/s. What it buys there is reach, not speed.
+- Where 1200 baud packet only just works, the modem should run at a few kbit/s.
+
+Fading and interference were not modelled. The squelch must be open at these levels: they are near or below where a squelch closes.
 
 That is what the trial is for. If you have a path that ordinary packet cannot use, try it and [tell us what happened](report.html).

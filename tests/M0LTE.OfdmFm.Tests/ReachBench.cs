@@ -17,8 +17,38 @@ public class ReachBench
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Fft = BurstRenderer.FftSize;
     private const int Cp = BurstRenderer.CyclicPrefix;
-    private const int Format = StandardFormats.FirstContact;
-    private const FormatOpening Opening = FormatOpening.UpTo1500Hz;
+    /// <summary>The format under test: the first-contact format unless <c>SM_REACH_FORMAT</c> names another (to set these figures beside docs/sensitivity.md's slow wide formats).</summary>
+    private static readonly int Format = int.TryParse(Environment.GetEnvironmentVariable("SM_REACH_FORMAT"), out int f) ? f : StandardFormats.FirstContact;
+    private static readonly FormatOpening Opening = StandardFormats.Describe(Format).Opening;
+    private static readonly int Tones = HeaderReader.OpeningCarriers(Opening);
+    private static readonly int OpeningSymbols = HeaderReader.TrainingSymbolCount(Opening) + HeaderReader.HeaderSymbolCount(Opening);
+
+    /// <summary>
+    /// <c>SM_REACH_NOISE=white</c>: white noise (before the receiver's filters) in place of the FM-shaped noise, with the same density at 1 kHz, so the level still means the signal to noise ratio on a tone at 1 kHz
+    /// for a full-band burst at full drive. The FM-shaped noise's density at 1 kHz is 12.53 / 1348.4 of its mean density (its shape is 1 + 2a(1+a)(1 - cos w), a = 48000 / (2 pi 300)).
+    /// </summary>
+    private static readonly int DatagramBytes = int.TryParse(Environment.GetEnvironmentVariable("SM_REACH_BYTES"), out int n) ? n : 20;
+
+    private static readonly bool WhiteNoise = Environment.GetEnvironmentVariable("SM_REACH_NOISE") == "white";
+    private static readonly double WhiteShare = Math.Sqrt(12.53 / 1348.4);
+
+    private static void AddNoise(float[] s, int seed, double rms)
+    {
+        if (!WhiteNoise)
+        {
+            new FmNoise(seed, rms).AddTo(s);
+            return;
+        }
+
+        var rng = new Random(seed);
+        double sigma = rms * WhiteShare;
+        for (int i = 0; i < s.Length; i++)
+        {
+            double u = 1.0 - rng.NextDouble();
+            double v = rng.NextDouble();
+            s[i] += (float)(sigma * Math.Sqrt(-2.0 * Math.Log(u)) * Math.Cos(2 * Math.PI * v));
+        }
+    }
     private const int WarmSamples = 6 * 48000;
 
     /// <summary>The level is the signal to noise ratio on a tone at 1 kHz for a full-band burst at full drive: 0.004 rms of the sim's FM-shaped noise is 60.36 dB (the calib part checks it).</summary>
@@ -171,10 +201,10 @@ public class ReachBench
         }
     }
 
-    /// <summary>A first-contact data burst as a station sends one: a 20-byte datagram to one station, the fewest symbols that carry it.</summary>
+    /// <summary>A first-contact data burst as a station sends one: a 20-byte datagram (or <c>SM_REACH_BYTES</c>) to one station, the fewest symbols that carry it.</summary>
     private static TestBurst FirstContactBurst(int seed)
     {
-        var datagram = new byte[20];
+        var datagram = new byte[DatagramBytes];
         new Random(seed).NextBytes(datagram);
         return TestBurst.Data(2, 1, Format, [datagram]);
     }
@@ -234,7 +264,7 @@ public class ReachBench
 
         if (noise)
         {
-            new FmNoise((seed * 104729) + 7, NoiseFor(levelDb)).AddTo(s);
+            AddNoise(s, (seed * 104729) + 7, NoiseFor(levelDb));
         }
 
         if (c.RxHighPass is { } rxHp)
@@ -417,24 +447,23 @@ public class ReachBench
 
             Laid sig = Build(c, 0, 1, 4, noise: false);
             Laid noise = Build(c, 0, 1, 12, signal: false);
-            var s = new double[56];
-            int training = HeaderReader.TrainingSymbolCount(Opening);
+            var s = new double[Tones];
             foreach ((int start, TestBurst _) in sig.Bursts)
             {
-                double[] p = TonePowers(sig.Audio, start, training + 3, 56);
-                for (int i = 0; i < 56; i++)
+                double[] p = TonePowers(sig.Audio, start, OpeningSymbols, Tones);
+                for (int i = 0; i < Tones; i++)
                 {
                     s[i] += p[i] / sig.Bursts.Count;
                 }
             }
 
-            double[] nz = TonePowers(noise.Audio, 48000, (noise.Audio.Length / Sym) - 30, 56);
-            var snr = new double[56];
+            double[] nz = TonePowers(noise.Audio, 48000, (noise.Audio.Length / Sym) - 30, Tones);
+            var snr = new double[Tones];
             double mean = 0;
-            for (int i = 0; i < 56; i++)
+            for (int i = 0; i < Tones; i++)
             {
                 snr[i] = 10 * Math.Log10(s[i] / nz[i]);
-                mean += s[i] / nz[i] / 56;
+                mean += s[i] / nz[i] / Tones;
             }
 
             // The noise-free peak: the raw correlation at its best lag near the start, against the flat path's.
@@ -474,14 +503,14 @@ public class ReachBench
 
             total /= noise.Audio.Length - 48000;
             double inBand = 0;
-            for (int i = 0; i < 56; i++)
+            for (int i = 0; i < Tones; i++)
             {
                 inBand += nz[i];
             }
 
-            // TonePowers is |X_k|^2 with an unscaled forward transform: the sum over all 2048 bins is 2048 times the window's energy, so power in these 56 tones (both signs) is 2 * sum / 2048^2.
+            // TonePowers is |X_k|^2 with an unscaled forward transform: the sum over all 2048 bins is 2048 times the window's energy, so power in these tones (both signs) is 2 * sum / 2048^2.
             double inBandPower = 2 * inBand / ((double)Fft * Fft);
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"CALIB {c.Name} | level 0 | tone snr dB: mean of ratios {10 * Math.Log10(mean):F2} | bottom {snr[0]:F1} {snr[1]:F1} {snr[2]:F1} {snr[3]:F1} {snr[4]:F1} {snr[5]:F1} {snr[6]:F1} {snr[7]:F1} | 500 Hz {snr[12]:F1} | 750 Hz {snr[23]:F1} | 1 kHz {snr[34]:F1} | 1.25 kHz {snr[44]:F1} | 1.5 kHz {snr[55]:F1} | noise in the opening's band is {10 * Math.Log10(inBandPower / total):F1} dB of what the energy sum sees | noise-free peak {(flatPeak > 0 ? 20 * Math.Log10(peak / flatPeak) : 0):F2} dB against flat, at {where:+0;-0;0} samples"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"CALIB {c.Name} | level 0 | tone snr dB: mean of ratios {10 * Math.Log10(mean):F2} | bottom {snr[0]:F1} {snr[1]:F1} {snr[2]:F1} {snr[3]:F1} {snr[4]:F1} {snr[5]:F1} {snr[6]:F1} {snr[7]:F1} | 500 Hz {snr[12]:F1} | 750 Hz {snr[23]:F1} | 1 kHz {snr[34]:F1} | 1.25 kHz {snr[44]:F1} | 1.5 kHz {snr[55]:F1} | top tone {snr[Tones - 1]:F1} | noise in the opening's band is {10 * Math.Log10(inBandPower / total):F1} dB of what the energy sum sees | noise-free peak {(flatPeak > 0 ? 20 * Math.Log10(peak / flatPeak) : 0):F2} dB against flat, at {where:+0;-0;0} samples"));
             Hostile.Say("CALIBTONES " + c.Name + " " + string.Join(",", snr.Select(v => v.ToString("F2", CultureInfo.InvariantCulture))));
         }
     }
@@ -664,7 +693,7 @@ public class ReachBench
 
     private static void FmInto(float[] s, int seed, double? highPass, double? lowPass)
     {
-        new FmNoise((seed * 104729) + 7, 1.0).AddTo(s);
+        AddNoise(s, (seed * 104729) + 7, 1.0);
         if (highPass is { } hp)
         {
             new HighPass(hp).Process(s);

@@ -27,11 +27,12 @@ internal static class ProbeSymbols
     /// <summary>Phase steps in a turn.</summary>
     public const int Steps = 4096;
 
-    /// <summary>The sweep's constant A, in 64ths: 64 would sweep the 333 tones across exactly one symbol; 63 leaves the sweep just short of it.</summary>
-    public const int PhaseConstant = 63;
+    /// <summary>The sweep's constant A, in 64ths: 64 would sweep the 333 tones across exactly one symbol; 62 leaves the sweep a little short of it.</summary>
+    public const int PhaseConstant = 62;
 
-    // Of 3200 sets searched, the one whose widest window of one or two symbols occupies the least radio bandwidth, among those least like any opening's training.
-    private static readonly int[] ShiftTable = [288, 2032, 1288, 1728, 1448, 1104];
+    // Of 1600 sets searched, the one whose widest window of one or two symbols' length, at any alignment, occupies the least radio bandwidth, among those least like
+    // any opening's training. The shifts move that figure little (0.7 kHz from best to worst at 5.85 kHz of deviation): a window on the top of the sweep is the widest.
+    private static readonly int[] ShiftTable = [184, 1328, 544, 1872, 960, 712];
 
     private static readonly Lazy<short[]> Table = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly double[] StepRe = BuildSteps(false);

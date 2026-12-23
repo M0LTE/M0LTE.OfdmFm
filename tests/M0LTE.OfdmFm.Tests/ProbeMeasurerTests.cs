@@ -79,7 +79,7 @@ public class ProbeMeasurerTests
     {
         // A strong signal, so that any smearing of the top tones would show: at 30 dB with no correction, six symbols 950 ppm apart would all but cancel at 8 kHz.
         double[] truth = Flat.Truth(30.0);
-        for (int seed = 1; seed <= 3; seed++)
+        for (int seed = 1; seed <= 8; seed++)
         {
             (double[] q, _, ProbeMeasurer m) = Measure(Flat, 6, 333, ppm, 30.0, seed);
             (double top, int detected) = Against(q, truth, 247, 333);
@@ -94,19 +94,22 @@ public class ProbeMeasurerTests
     }
 
     [Theory]
-    [InlineData(-12)]
-    [InlineData(-6)]
-    [InlineData(6)]
-    [InlineData(12)]
+    [InlineData(-16)]
+    [InlineData(-8)]
+    [InlineData(8)]
+    [InlineData(16)]
     public void A_Start_Wrong_By_Less_Than_The_Slack_Costs_Nothing(int error)
     {
         double[] truth = Flat.Truth(30.0);
-        (double[] right, _, _) = Measure(Flat, 4, 333, 50, 30.0, 1);
-        (double[] wrong, _, _) = Measure(Flat, 4, 333, 50, 30.0, 1, error);
-        (double a, int _) = Against(right, truth, 0, 333);
-        (double b, int detected) = Against(wrong, truth, 0, 333);
-        detected.Should().Be(333);
-        b.Should().BeApproximately(a, 0.3);
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (double[] right, _, _) = Measure(Flat, 4, 333, 50, 30.0, seed);
+            (double[] wrong, _, _) = Measure(Flat, 4, 333, 50, 30.0, seed, error);
+            (double a, int _) = Against(right, truth, 0, 333);
+            (double b, int detected) = Against(wrong, truth, 0, 333);
+            detected.Should().Be(333);
+            b.Should().BeApproximately(a, 0.3);
+        }
     }
 
     [Fact]
@@ -192,6 +195,135 @@ public class ProbeMeasurerTests
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE slope, level 8, 6 symbols: 0.2 to 1 kHz reads within {worst:F2} dB of the truth on seeds 1 to 8; first to last symbol at most {widest * 1e6:F1} millionths of a second apart"));
         worst.Should().BeLessThan(0.7);
         widest.Should().BeLessThan(25e-6);
+    }
+
+    // The mean error over a stretch of tones, over seeds 1 to 8, and the fewest tones of the stretch any seed detected.
+    private static (double MeanDb, int FewestDetected) Over(ProbeChannel channel, int tones, double ppm, double level, int from, int to)
+    {
+        double[] truth = channel.Truth(level);
+        double sum = 0;
+        int fewest = int.MaxValue;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (double[] q, _, _) = Measure(channel, 6, tones, ppm, level, seed);
+            (double mean, int detected) = Against(q, truth, from, to);
+            sum += mean / 8;
+            fewest = Math.Min(fewest, detected);
+        }
+
+        return (sum, fewest);
+    }
+
+    [Theory]
+    [InlineData(34, 0, 20)]
+    [InlineData(34, 100, 20)]
+    [InlineData(34, 950, 20)]
+    [InlineData(34, 0, 35)]
+    [InlineData(34, 100, 35)]
+    [InlineData(34, 950, 35)]
+    [InlineData(120, 0, 20)]
+    [InlineData(120, 100, 20)]
+    [InlineData(120, 950, 20)]
+    [InlineData(120, 0, 35)]
+    [InlineData(120, 100, 35)]
+    [InlineData(120, 950, 35)]
+    public void A_Narrow_Probe_Follows_A_Clock_Offset_Too(int tones, double ppm, double level)
+    {
+        // What a capped station sends. Its low tones hardly turn with delay, so the delay search has little to go on; when every coherent tone had the same say however
+        // strong, these read up to 23 dB low (34 tones, level 35, 950 ppm), 5 dB low at 100 ppm, and 2.7 dB low with no offset at all.
+        (double mean, int fewest) = Over(Flat, tones, ppm, level, 0, tones - ProbeMeasurer.SmoothHalf);
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {tones} tones, level {level}, {ppm} ppm: {mean:F2} dB against the truth, seeds 1 to 8"));
+        fewest.Should().Be(tones - ProbeMeasurer.SmoothHalf);
+        mean.Should().BeInRange(ppm > 500 ? -1.0 : -0.5, 0.5);
+    }
+
+    [Theory]
+    [InlineData(0, 20)]
+    [InlineData(100, 20)]
+    [InlineData(950, 20)]
+    [InlineData(0, 35)]
+    [InlineData(100, 35)]
+    [InlineData(950, 35)]
+    public void A_Wall_Is_Read_Right_Under_It_With_A_Clock_Offset(double ppm, double level)
+    {
+        // The Reading wall, full width: 0.5 to 2.2 kHz, under the wall, where every tone is detected. Above it the probe reaches the receiver on few tones or none.
+        var wall = new ProbeChannel("wall", receiverLowPass: true);
+        (double mean, int fewest) = Over(wall, 333, ppm, level, 13, 85);
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE wall, level {level}, {ppm} ppm: 0.5 to 2.2 kHz reads {mean:F2} dB against the truth, seeds 1 to 8"));
+        fewest.Should().Be(72);
+        mean.Should().BeInRange(ppm > 500 ? -1.5 : -0.6, 0.6);
+    }
+
+    [Theory]
+    [InlineData("hp300", 8)]
+    [InlineData("hp300", 20)]
+    [InlineData("hp400", 8)]
+    [InlineData("hp400", 20)]
+    public void A_Low_Cut_Is_Read_Right_Above_It_And_No_Better_Than_It_Is_Below(string path, double level)
+    {
+        // Above the cut (0.6 to 3 kHz) the figures are the truth's. At the first tones a 4th order cut rings for longer than the prefix, which the truth here (the
+        // filter's response alone) leaves out; the stronger the signal the more that ringing is the limit, so the probe reads under the truth there, never over it.
+        var channel = new ProbeChannel(path, receiverLowPass: true);
+        (double mean, int fewest) = Over(channel, 333, 100, level, 17, 119);
+        double[] truth = channel.Truth(level);
+        double sum = 0;
+        int seen = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            (double[] q, double[] bound, _) = Measure(channel, 6, 333, 100, level, seed);
+            (double low, int detected) = Against(q, truth, 0, 4);
+            if (detected > 0)
+            {
+                sum += low * detected;
+                seen += detected;
+            }
+        }
+
+        double lowest = seen == 0 ? double.NegativeInfinity : sum / seen;
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {path}, level {level}: 0.6 to 3 kHz reads {mean:F2} dB against the truth; the first four tones, where detected ({seen} of 32), {lowest:F1} dB against it"));
+        fewest.Should().Be(102);
+        mean.Should().BeInRange(-0.8, 0.5);
+        lowest.Should().BeLessThan(1.0);
+    }
+
+    [Theory]
+    [InlineData("flat", 100)]
+    [InlineData("flat", -100)]
+    [InlineData("wall", 100)]
+    [InlineData("wall", -100)]
+    [InlineData("hp400", 100)]
+    public void A_Probe_Is_Measured_From_Where_The_Payloads_Tracking_Ended(string path, double ppm)
+    {
+        // As the station will do it: the burst found by the finder, read from the slack before that, and the probe taken from the end the payload's tracking reached,
+        // after 48 payload symbols with the clocks 100 ppm apart (10 samples of drift, which the found start plus the burst's nominal length would miss).
+        var channel = new ProbeChannel(path, receiverLowPass: true);
+        var receiver = new TrackedReceiver();
+        var measurer = new ProbeMeasurer();
+        double[] truth = channel.Truth(20.0);
+        var q = new double[333];
+        var bound = new double[333];
+        FormatSpec spec = StandardFormats.Describe(StandardFormats.FirstContact);
+        double sum = 0;
+        int widest = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = SuddenBench.Burst(StandardFormats.FirstContact, 2, 900_000 + seed, 48, 48);
+            (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, 6, 333, ppm);
+            float[] heard = channel.Heard(clean, 20.0, seed);
+            int? found = ProbeChannel.Found(heard, spec.Opening, burstStart);
+            found.Should().NotBeNull();
+            SuddenBench.Receive(receiver, burst, heard, found!.Value - ProbeMeasurer.WindowSlack).Decoded.Should().BeTrue();
+            int start = ProbeChannel.TrackedStart(receiver, found.Value, 9 + burst.Header.PayloadSymbols);
+            widest = Math.Max(widest, Math.Abs(start - probeStart));
+            measurer.Measure(heard, start, 6, q, bound).Should().BeTrue();
+            (double mean, int detected) = Against(q, truth, 17, 85);
+            detected.Should().Be(68);
+            sum += mean / 8;
+        }
+
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {path}, {ppm} ppm, start from the tracked end of 57 symbols: at most {widest} samples from the true start; 0.6 to 2.2 kHz reads {sum:F2} dB against the truth"));
+        widest.Should().BeLessThanOrEqualTo(ProbeMeasurer.WindowSlack);
+        sum.Should().BeInRange(-0.8, 0.6);
     }
 
     [Fact]

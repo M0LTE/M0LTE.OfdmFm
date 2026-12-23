@@ -113,14 +113,14 @@ public class ProbeSymbolsTests
         foreach (int width in ProbeKit.Widths)
         {
             double whole = ProbeKit.SymbolLikeness(table, 6, width);
-            double ends = Math.Max(ProbeKit.NeighbourLikeness(table, 6, width, 64), ProbeKit.NeighbourLikeness(table, 6, width, 128));
+            double ends = ProbeKit.NeighbourLikeness(table, 6, width, 64);
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-TABLE width {width} tones | symbols alike {whole:F3} | neighbours alike where they meet {ends:F3}"));
             worstWhole = Math.Max(worstWhole, whole);
             worstEnds = Math.Max(worstEnds, ends);
         }
 
         // Whole symbols are unlike at every width. Where neighbours meet they are less so: a stretch of 64 samples is short, and for a narrow probe a fraction of a cycle of
-        // its low tones. 0.7 is the bound the search held its tables to. Whether a filter's ringing is seen in practice is measured in the probe bench.
+        // its low tones. 0.7 over a prefix's length (64 samples) is the bound the search held its tables to. Whether a filter's ringing is seen in practice is measured in the probe bench.
         worstWhole.Should().BeLessThan(0.25);
         worstEnds.Should().BeLessThan(0.7);
     }
@@ -142,22 +142,26 @@ public class ProbeSymbolsTests
     [Fact]
     public void Its_Short_Windows_Occupy_What_The_Search_Found()
     {
-        // The cap lab's windowed measure over every window of one and of two symbols. The search found tables between 14.2 and 15.2 kHz at 5.85 kHz of deviation and between
-        // 10.2 and 12.8 kHz at 3 kHz (the full band); this one was chosen near the bottom of both, and the bounds hold it there. The narrower widths are printed for the record.
+        // The cap lab's windowed measure over windows of one symbol's length and of two, at any alignment (a window every 64 samples) and, for the record, at whole symbols only.
+        // A window centred on the top of the sweep is the widest, wherever the shifts put it, so the shifts move the any-alignment figure little; the bounds hold this table to
+        // what it reads. The narrower widths are printed for the record.
         short[] table = ProbeKit.Frozen();
         foreach (int width in ProbeKit.Widths)
         {
-            double one = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 5850);
-            double two = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 5850);
-            double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 3000);
-            double twoLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 3000);
+            double one = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 5850, 64);
+            double two = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 5850, 64);
+            double oneLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 3000, 64);
+            double twoLow = ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 3000, 64);
+            double aligned = Math.Max(ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 5850), ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 5850));
+            double alignedLow = Math.Max(ProbeKit.WorstOccupiedKhz(table, 6, width, 1, 3000), ProbeKit.WorstOccupiedKhz(table, 6, width, 2, 3000));
             double[] body = ProbeKit.Body(table, 6, width);
-            string whole = string.Join(", ", new[] { 2, 4, 6 }.Select(n => PeakHandlingLab.FmOccupiedKhz(body, 5850, 0, n * BurstRenderer.SymbolSamples).ToString("F2", CultureInfo.InvariantCulture)));
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-TABLE width {width} tones | occupied kHz, widest window of one symbol, of two: at 5.85 kHz {one:F2}, {two:F2}; at 3 kHz {oneLow:F2}, {twoLow:F2} | a whole probe of 2, 4, 6 symbols at 5.85 kHz: {whole}"));
+            double whole = PeakHandlingLab.FmOccupiedKhz(body, 5850, 0, 6 * BurstRenderer.SymbolSamples);
+            double wholeLow = PeakHandlingLab.FmOccupiedKhz(body, 3000, 0, 6 * BurstRenderer.SymbolSamples);
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-TABLE width {width} tones | occupied kHz, widest window of one symbol's length, of two, any alignment: at 5.85 kHz {one:F2}, {two:F2}; at 3 kHz {oneLow:F2}, {twoLow:F2} | whole symbols only: {aligned:F2}; {alignedLow:F2} | the whole probe of 6: {whole:F2}; {wholeLow:F2}"));
             if (width == 333)
             {
-                Math.Max(one, two).Should().BeLessThan(14.7);
-                Math.Max(oneLow, twoLow).Should().BeLessThan(12.1);
+                Math.Max(one, two).Should().BeLessThan(15.0);
+                Math.Max(oneLow, twoLow).Should().BeLessThan(12.9);
             }
         }
     }

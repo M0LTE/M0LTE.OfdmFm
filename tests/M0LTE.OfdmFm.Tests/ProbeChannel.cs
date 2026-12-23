@@ -148,11 +148,23 @@ internal sealed class ProbeChannel
     /// </summary>
     public (float[] Clean, int BurstStart, int ProbeStart) Clean(TestBurst? burst, int symbols, int tones, double ppm)
     {
+        var body = new double[ProbeRenderer.Samples(symbols)];
+        ProbeRenderer.Render(ProbeKit.Frozen(), symbols, tones, body);
+        return Clean(burst, body, ppm);
+    }
+
+    /// <summary>The same for any probe's samples.</summary>
+    public (float[] Clean, int BurstStart, int ProbeStart) Clean(TestBurst? burst, double[] probe, double ppm)
+    {
         int lead = burst?.Lead ?? BurstRenderer.DefaultLeadSamples;
         int body = burst?.Length ?? 0;
-        var s = new float[lead + body + ProbeRenderer.Samples(symbols) + 4800];
+        var s = new float[lead + body + probe.Length + 4800];
         burst?.Audio.CopyTo(s, 0);
-        ProbeRenderer.Render(symbols, tones, s.AsSpan(lead + body));
+        for (int i = 0; i < probe.Length; i++)
+        {
+            s[lead + body + i] = (float)probe[i];
+        }
+
         Transmit(s);
         int burstStart = lead + Delay;
         int probeStart = burstStart + body;
@@ -166,6 +178,40 @@ internal sealed class ProbeChannel
         double end = s.Length / (double)BurstRenderer.SampleRate;
         DelayResampler.Resample(s, 0, s.Length, [0.0, end], [0.0, ppm * 1e-6 * end], burstStart, o);
         return (o, burstStart, burstStart + (int)Math.Round(body / (1 + (ppm * 1e-6))));
+    }
+
+    /// <summary>Where the finder puts the burst's start: the candidate nearest <paramref name="expected"/> within a symbol of it, or null.</summary>
+    public static int? Found(float[] heard, FormatOpening opening, int expected)
+    {
+        int? best = null;
+        foreach (BurstCandidate c in BurstFinder.Find(heard, opening))
+        {
+            if (Math.Abs(c.Index - expected) < Sym && (best is null || Math.Abs(c.Index - expected) < Math.Abs(best.Value - expected)))
+            {
+                best = c.Index;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Where a probe starts after a burst the receiver has just tracked: the burst's found start, the burst's symbols, and the delay the payload's tracking ended on
+    /// (the curve it resampled along and what its last pass found beyond that), carried one symbol on. With nothing tracked, the nominal place.
+    /// </summary>
+    public static int TrackedStart(TrackedReceiver receiver, int found, int burstSymbols)
+    {
+        ReadOnlySpan<double> curve = receiver.Curve;
+        ReadOnlySpan<double> beyond = receiver.Delays;
+        double delay = 0;
+        if (curve.Length >= 2 && beyond.Length == curve.Length)
+        {
+            double last = curve[^1] + beyond[^1];
+            double before = curve[^2] + beyond[^2];
+            delay = (2 * last) - before;
+        }
+
+        return found + (burstSymbols * Sym) + (int)Math.Round(delay * BurstRenderer.SampleRate);
     }
 
     /// <summary>The capture a receiver has: the clean samples with the level's noise of this seed, through the receiver's filter.</summary>

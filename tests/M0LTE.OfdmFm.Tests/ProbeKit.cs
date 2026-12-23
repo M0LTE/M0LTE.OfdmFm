@@ -187,18 +187,64 @@ internal static class ProbeKit
     }
 
     /// <summary>
-    /// The widest 99 percent FM occupied bandwidth, kHz, over every window of <paramref name="windowSymbols"/> whole symbols of a probe, on a transmitter of this
+    /// The widest 99 percent FM occupied bandwidth, kHz, over windows of <paramref name="windowSymbols"/> symbols' length of a probe, on a transmitter of this
     /// full-scale peak deviation: the cap lab's windowed measure (<see cref="PeakHandlingLab.FmOccupiedKhz(ReadOnlySpan{double}, double, int, int)"/>).
+    /// The windows start every <paramref name="step"/> samples: a symbol's length for windows that hold whole symbols only, less for windows at any alignment.
     /// </summary>
-    public static double WorstOccupiedKhz(short[] table, int symbols, int tones, int windowSymbols, double deviationHz)
+    public static double WorstOccupiedKhz(short[] table, int symbols, int tones, int windowSymbols, double deviationHz, int step = Sym, double levelDb = ProbeRenderer.LevelDb)
     {
         double[] body = Body(table, symbols, tones);
-        double worst = 0;
-        for (int s = 0; s + windowSymbols <= symbols; s++)
+        double gain = Math.Pow(10, (levelDb - ProbeRenderer.LevelDb) / 20);
+        for (int i = 0; i < body.Length; i++)
         {
-            worst = Math.Max(worst, PeakHandlingLab.FmOccupiedKhz(body, deviationHz, s * Sym, windowSymbols * Sym));
+            body[i] *= gain;
+        }
+
+        double worst = 0;
+        for (int at = 0; at + (windowSymbols * Sym) <= body.Length; at += step)
+        {
+            worst = Math.Max(worst, PeakHandlingLab.FmOccupiedKhz(body, deviationHz, at, windowSymbols * Sym));
         }
 
         return worst;
+    }
+
+    /// <summary>A probe to compare: a table and the level it is sent at (decibels over full drive for the full band).</summary>
+    public sealed record Kind(string Name, short[] Table, double LevelDb)
+    {
+        public double[] Body(int symbols, int tones)
+        {
+            double[] body = ProbeKit.Body(Table, symbols, tones);
+            double gain = Math.Pow(10, (LevelDb - ProbeRenderer.LevelDb) / 20);
+            for (int i = 0; i < body.Length; i++)
+            {
+                body[i] *= gain;
+            }
+
+            return body;
+        }
+
+        public ProbeMeasurer Measurer(double detectionLimitDb = ProbeMeasurer.DetectionLimitDb) =>
+            new(ProbeMeasurer.SmoothHalf, detectionLimitDb, new ProbeTuning(Table: Table, LevelDb: LevelDb));
+    }
+
+    /// <summary>The probe as built (the sweep, 3 dB over full drive), the same at full drive, and the reviewer's rows of random phases (four values, as training; seed 158) at full drive.</summary>
+    public static readonly Lazy<Kind[]> Kinds = new(() =>
+    [
+        new Kind("sweep+3", Frozen(), 3),
+        new Kind("sweep+0", Frozen(), 0),
+        new Kind("random+0", RandomTable(158), 0),
+    ]);
+
+    private static short[] RandomTable(int seed)
+    {
+        var rng = new Random(seed);
+        var t = new short[ProbeSymbols.Rows * ProbeSymbols.Carriers];
+        for (int i = 0; i < t.Length; i++)
+        {
+            t[i] = (short)(512 + (1024 * rng.Next(4)));
+        }
+
+        return t;
     }
 }

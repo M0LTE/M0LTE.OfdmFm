@@ -8,10 +8,10 @@ Start with the first thing that matches. If nothing does, run again with `--deta
 ## It will not start
 
 **`cannot open the cm108 PTT device "/dev/hidraw0": Access to the path '/dev/hidraw0' is denied`**
-Your user cannot reach the PTT. Add yourself to the `audio` group and add the udev rule, both on the [Install](install.html) page, then replug the interface and log in again.
+Your user cannot reach the PTT. The tool prints what to do on the next line: usually add yourself to the `audio` group ([Install](install.html)), log in again and replug the interface. Check you are on 0.123.0 or later, which installs the permission rule.
 
-**It prints the `ptt:` line and stops**
-The sound card could not be opened: the name is wrong or another program has the card. List the names with `aplay -L | grep plughw`, and stop anything else that uses the card, including a `pdn-soundmodem` service.
+**`cannot open the sound device ...`**
+The name is wrong or another program has the card. The next line says which. List the names with `aplay -L | grep plughw`, and stop anything else that uses the card, including a `pdn-soundmodem` service.
 
 **`--call must be 1 to 16 characters of A-Z, 0-9, / and -`**
 As it says. `call` and `answer` are stricter: a callsign with an optional suffix from 0 to 15.

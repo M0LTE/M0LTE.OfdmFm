@@ -28,7 +28,7 @@ Check the install:
 pdn-ofdm --version
 ```
 
-You should see something like `pdn-ofdm 0.122.0, M0LTE.OfdmFm 0.8.4`. The second figure is the modem itself. **Both ends of a link need the same versions**, so compare this line with the other station's before you start.
+You should see something like `pdn-ofdm 0.123.0, M0LTE.OfdmFm 0.8.4`. The second figure is the modem itself. **Both ends of a link need the same versions**, so compare this line with the other station's before you start.
 
 ## Let your user reach the devices
 
@@ -40,15 +40,7 @@ sudo usermod -aG audio,dialout $USER
 
 Log out and back in for it to take effect.
 
-A CM108 or AIOC PTT also needs a udev rule that opens it to the `audio` group. If `pdn-ofdm` says access to `/dev/hidraw0` is denied, add the rule and replug the interface:
-
-```sh
-sudo tee /etc/udev/rules.d/70-pdn-ofdm.rules <<'RULE'
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", GROUP="audio", MODE="0660"
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", GROUP="audio", MODE="0660"
-RULE
-sudo udevadm control --reload
-```
+The package installs the rule that opens a CM108 or AIOC PTT to the `audio` group. If you had the interface plugged in while installing, replug it once.
 
 ## Find your devices
 

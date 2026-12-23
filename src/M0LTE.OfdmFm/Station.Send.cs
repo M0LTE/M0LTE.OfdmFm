@@ -1649,7 +1649,7 @@ public sealed partial class Station
                     Detail(TraceText.AnswerInTime(StationName(dest)));
                 }
 
-                if (attempt >= LeadMissesToGrow)
+                if (attempt > 0)
                 {
                     ClearQuery(dest);
                 }

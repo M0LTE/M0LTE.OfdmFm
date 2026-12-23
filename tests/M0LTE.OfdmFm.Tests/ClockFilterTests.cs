@@ -1,0 +1,218 @@
+using AwesomeAssertions;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The timing of BPSK and QPSK payloads (<c>PayloadPass.Clock.cs</c>; M0LTE.OfdmFm#158): weak bursts keep their timing, a far clock that is off, bends or stops is followed, a gap is carried
+/// across, and <see cref="TrackedReceiver.SymbolDelays"/> says where each symbol stood. The bursts are seeded, seeds 1 to 8, in white noise.
+/// </summary>
+public class ClockFilterTests
+{
+    private const int Pad = 2400;
+    private const int Sym = BurstRenderer.SymbolSamples;
+
+    /// <summary>A burst as a far clock gives it (<paramref name="late"/>: how late the capture runs, in seconds, at a time from the burst's first training sample), in white noise of <paramref name="snrDb"/> on each of the payload's carriers.</summary>
+    private static (float[] Capture, int Start) Heard(TestBurst burst, double snrDb, int seed, Func<double, double> late)
+    {
+        var padded = new float[burst.Audio.Length + (2 * Pad)];
+        burst.Audio.CopyTo(padded, Pad);
+        int start = Pad + burst.Lead;
+        const int Knots = 401;
+        var times = new double[Knots];
+        var delays = new double[Knots];
+        double from = -(double)start / BurstRenderer.SampleRate;
+        double seconds = padded.Length / (double)BurstRenderer.SampleRate;
+        for (int i = 0; i < Knots; i++)
+        {
+            times[i] = from + (seconds * i / (Knots - 1));
+            delays[i] = -late(times[i]);
+        }
+
+        var capture = new float[padded.Length];
+        DelayResampler.Resample(padded, 0, padded.Length, times, delays, start, capture);
+        var rng = new Random((seed * 7919) + 5);
+        double sigma = SuddenBench.Sigma(burst.Header.Format, snrDb);
+        for (int i = 0; i < capture.Length; i++)
+        {
+            double u = 1.0 - rng.NextDouble();
+            capture[i] += (float)(sigma * Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * rng.NextDouble()));
+        }
+
+        return (capture, start);
+    }
+
+    private static TestBurst Burst(int format, int bytes, int seed, int symbols = 0)
+    {
+        var datagram = new byte[bytes];
+        new Random((seed * 1000) + format).NextBytes(datagram);
+        return TestBurst.Data(2, 1, format, [datagram], symbols: symbols);
+    }
+
+    private static double Middle(int symbol) => (symbol + 0.5) * Sym / BurstRenderer.SampleRate;
+
+    /// <summary>How far each payload symbol's delay is from the far clock's, seconds, once the constant the channel estimate takes up (the mean over the opening) is off both.</summary>
+    private static double[] Errors(TrackedReceiver receiver, Func<double, double> late)
+    {
+        double[] found = receiver.SymbolDelays.ToArray();
+        int known = receiver.KnownSymbols;
+        double[] error = [.. found.Select((d, k) => d - late(Middle(k)))];
+        double shared = error.Take(known).Average();
+        return [.. error.Skip(known).Select(e => e - shared)];
+    }
+
+    [Theory]
+    [InlineData(192, 20, -3.0, 0)]
+    [InlineData(192, 128, -4.0, 0)]
+    [InlineData(192, 128, -4.0, 100)]
+    [InlineData(192, 128, -4.0, -300)]
+    [InlineData(128, 128, -4.0, 0)]
+    [InlineData(204, 128, 2.0, 150)]
+    public void Weak_Bursts_Keep_Their_Timing(int format, int bytes, double snrDb, double ppm)
+    {
+        var receiver = new TrackedReceiver();
+        int decoded = 0;
+        double worst = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            double Late(double t) => ppm * 1e-6 * t;
+            TestBurst burst = Burst(format, bytes, seed);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, Late);
+            decoded += SuddenBench.Receive(receiver, burst, capture, start).Decoded ? 1 : 0;
+            double rms = Math.Sqrt(Errors(receiver, Late).Average(e => e * e));
+            worst = Math.Max(worst, rms);
+        }
+
+        Console.WriteLine($"MEASURED weak {format} {bytes} {snrDb} {ppm}: {decoded} of 8, worst rms {worst * 1e6:F1} us");
+        decoded.Should().Be(8);
+    }
+
+    [Theory]
+    [InlineData(0, 0.0)]
+    [InlineData(5, 2.0)]
+    [InlineData(10, 6.0)]
+    [InlineData(14, 9.0)]
+    [InlineData(142, 6.0)]
+    [InlineData(192, 2.0)]
+    public void A_Clock_That_Stops_Drifting_At_Once_Is_Followed(int format, double snrDb)
+    {
+        // 300 ppm off for the first 36 symbols, then none. On a wide payload the symbol after the corner is a quarter turn out at the top tone: a filter that only climbs from
+        // where it expects the symbol ran on at the old rate for the rest of the burst.
+        double corner = 36 * Sym / (double)BurstRenderer.SampleRate;
+        Follows(format, snrDb, t => 300e-6 * Math.Min(t, corner), format is 192 or 142 ? 30e-6 : 10e-6);
+    }
+
+    [Theory]
+    [InlineData(0, 0.0)]
+    [InlineData(5, 2.0)]
+    [InlineData(10, 6.0)]
+    [InlineData(14, 9.0)]
+    [InlineData(142, 6.0)]
+    [InlineData(192, 2.0)]
+    public void Three_Samples_Lost_Part_Way_Are_Followed(int format, double snrDb)
+    {
+        // A sound card drops three samples between two symbols: everything after comes 62.5 us early.
+        double slip = 30 * Sym / (double)BurstRenderer.SampleRate;
+        Follows(format, snrDb, t => (60e-6 * t) - (t >= slip ? 3.0 / BurstRenderer.SampleRate : 0), format is 192 or 142 ? 30e-6 : 10e-6);
+    }
+
+    private static void Follows(int format, double snrDb, Func<double, double> late, double within)
+    {
+        var receiver = new TrackedReceiver { RoundLog = [] };
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(format, format switch { 192 => 50, 0 => 300, _ => 450 }, seed, symbols: 52);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, late);
+            bool decoded = SuddenBench.Receive(receiver, burst, capture, start).Decoded;
+            double rms = Math.Sqrt(Errors(receiver, late).Average(e => e * e));
+            Console.WriteLine($"MEASURED follows {format} seed {seed}: decoded {decoded}, passes {receiver.SymbolPasses}, rms {rms * 1e6:F1} us");
+            decoded.Should().BeTrue($"seed {seed}");
+            receiver.RoundLog!.Should().NotContain(r => r.Attempt >= 2, $"seed {seed}");
+            rms.Should().BeLessThan(within, $"seed {seed}");
+        }
+    }
+
+    [Theory]
+    [InlineData(950)]
+    [InlineData(-950)]
+    public void A_Wide_BPSK_Burst_Far_Off_Frequency_Settles_Without_The_Recovery(double ppm)
+    {
+        // Six times what two sound cards differ by: at the top tone each symbol comes a third of a turn on from the last.
+        var receiver = new TrackedReceiver { RoundLog = [] };
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(0, 300, seed, symbols: 52);
+            double Late(double t) => ppm * 1e-6 * t;
+            (float[] capture, int start) = Heard(burst, 12, seed, Late);
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
+            double worst = Errors(receiver, Late).Max(Math.Abs);
+            Console.WriteLine($"MEASURED far {ppm} seed {seed}: passes {receiver.SymbolPasses}, worst {worst * 1e6:F1} us");
+            receiver.RoundLog!.Should().NotContain(r => r.Attempt >= 2);
+            worst.Should().BeLessThan(20e-6, $"seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void A_Gap_Is_Carried_Across()
+    {
+        // Six symbols of the payload never arrive. The clock runs on at the rate found before them, and the symbols after say where it went.
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(192, 60, seed);
+            double Late(double t) => 100e-6 * t;
+            (float[] capture, int start) = Heard(burst, 3, seed, Late);
+            int from = start + (30 * Sym);
+            var hiss = new Random(seed);
+            for (int i = from; i < from + (6 * Sym); i++)
+            {
+                capture[i] = (float)(0.1 * (hiss.NextDouble() - 0.5));
+            }
+
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
+            double worst = Errors(receiver, Late).Max(Math.Abs);
+            Console.WriteLine($"MEASURED gap seed {seed}: worst {worst * 1e6:F1} us");
+            worst.Should().BeLessThan(40e-6, $"seed {seed}");
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 200, 15.0)]
+    [InlineData(192, 60, 10.0)]
+    [InlineData(22, 1500, 30.0)]
+    [InlineData(28, 2000, 45.0)]
+    public void Symbol_Delays_Say_Where_Every_Symbol_Stood(int format, int bytes, double snrDb)
+    {
+        // The same on every path through the receiver: no fine track, a fine round received, or the fine track run and not believed.
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(format, bytes, seed);
+            double Late(double t) => (120e-6 * t) + (30e-6 * t * t);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, Late);
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
+            receiver.SymbolDelays.Length.Should().Be(receiver.Curve.Length);
+            double worst = Errors(receiver, Late).Max(Math.Abs);
+            Console.WriteLine($"MEASURED position {format} seed {seed}: worst {worst * 1e6:F2} us, passes {receiver.Passes}");
+            worst.Should().BeLessThan(20e-6, $"seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void Reading_The_Burst_Backwards_A_Second_Time_Changes_Nothing()
+    {
+        TrackedCase c = TrackedVectors.Cases.Value[14];
+        var receiver = new PayloadReceiver();
+        receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header)).Should().BeTrue();
+        PayloadPass pass = receiver.RentPass();
+        pass.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header)).Should().BeTrue();
+        double[] forward = pass.FollowedDelays.ToArray();
+        pass.SmoothClock();
+        double[] once = pass.FollowedDelays.ToArray();
+        pass.SmoothClock();
+        pass.FollowedDelays.ToArray().Should().Equal(once);
+        once.Should().NotEqual(forward);
+        once[^1].Should().Be(forward[^1], "nothing comes after the last symbol to correct it");
+        receiver.ReturnPass(pass);
+    }
+}

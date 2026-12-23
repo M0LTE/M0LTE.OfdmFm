@@ -20,7 +20,8 @@ namespace M0LTE.OfdmFm;
 /// that step lowers the worth when the symbol fits worse than the noise estimate says. A two-state filter (delay, rate)
 /// then moves by the step in proportion to its worth against what was already known: a strong symbol is followed
 /// whole, a weak one hardly moves it, and a symbol that says nothing (a fade, a gap) leaves the clock running on at
-/// the rate found so far.</para>
+/// the rate found so far. A clock that jumps (samples lost by a sound card, a rate that changes at once) is found by
+/// looking further about when the symbol fits much better elsewhere (<see cref="FindJump"/>).</para>
 /// <para>Delays are counted from the mean of what the capture was resampled along over the opening, because the channel
 /// estimate takes up whatever delay the opening's symbols share: the filter's delays are then the same on every pass of
 /// the tracked receiver, whatever the curve of the pass before. What is known before the burst (<see cref="FirstRateVariance"/>)
@@ -61,11 +62,30 @@ internal sealed partial class PayloadPass
     /// </summary>
     private const double DelayWalk = 20 * RateWalk;
 
+    /// <summary>
+    /// How much better a jump must explain a symbol before it is believed, in natural log units: 160,000 to 1. A weak symbol's noise offers less than that (on first-contact
+    /// bursts at the edge of reach 12 cost nothing in 200 a point, and 8 a burst or two), and one symbol of a wide burst offers far more where the clock really moved.
+    /// </summary>
+    private const double JumpPenalty = 12;
+
+    /// <summary>What measuring from the best of the delays tried can still add to its likelihood; less than this short of the penalty is not worth measuring.</summary>
+    private const double JumpRefines = 3;
+
+    /// <summary>Delays tried each way for a jump, a sixteenth of a turn of the payload's top tone apart (8 microseconds on the widest payload, 62 on the narrowest).</summary>
+    private const int JumpSteps = 8;
+
+    private const double Ln2 = 0.69314718055994531;
+
     // What the filter held before each symbol's measurement and after it: delay, rate and their three covariances, five to a symbol.
     private readonly double[] _forecast = new double[MaxSymbols * 5];
     private readonly double[] _filtered = new double[MaxSymbols * 5];
     private bool _clockFollowed;
     private bool _clockSmoothed;
+    private readonly double[] _heldRe = new double[Carriers];
+    private readonly double[] _heldIm = new double[Carriers];
+    private readonly double[] _jumpCos = new double[Carriers];
+    private readonly double[] _jumpSin = new double[Carriers];
+    private double _jumpStep;
     private bool _clockResampled;
     private double _clockAnchor;
     private double _clockDelay;
@@ -93,6 +113,11 @@ internal sealed partial class PayloadPass
             _p00 = FirstDelayVariance;
             _p01 = 0;
             _p11 = FirstRateVariance;
+            _jumpStep = 2 * Math.PI / 16 / TwoPiF[_followUsed - 1];
+            for (int c = 0; c < Carriers; c++)
+            {
+                (_jumpSin[c], _jumpCos[c]) = Math.SinCos(TwoPiF[c] * _jumpStep);
+            }
         }
         else
         {
@@ -124,18 +149,11 @@ internal sealed partial class PayloadPass
 
         Rotate(tau);
 
-        // Each step moves the symbol to where its own likelihood and what the filter expected agree, the two weighed by what each is worth.
         double moved = tau - expected;
-        double worth = 0;
-        for (int measurement = 0; measurement < ClockMeasurements; measurement++)
+        double worth = MeasureClock(row, isKnown, _p00, ref tau, ref moved);
+        if (!isKnown)
         {
-            Slope(row, isKnown, out double slope, out double curvature, out double scatter);
-            worth = curvature > 0 ? (scatter > curvature ? curvature * (curvature / scatter) : curvature) : 0;
-            double pull = curvature > 0 ? slope * (worth / curvature) : 0;
-            double step = double.IsNaN(slope) || double.IsNaN(curvature) ? double.NaN : (pull - (moved / _p00)) / (worth + (1 / _p00));
-            Rotate(step);
-            tau += step;
-            moved += step;
+            FindJump(row, k, expected, ref tau, ref moved, ref worth);
         }
 
         // The filter after the measurement: the delay moved, the rate by its share of the move, and both known better by what the measurement was worth.
@@ -243,6 +261,103 @@ internal sealed partial class PayloadPass
             _miss[k] = CorrectedMiss(row, k < _known);
             _taus[k] += turn;
         }
+    }
+
+    // Measures the working symbol: each step moves it to where its own likelihood and what the filter expected (variance `known`) agree, the two weighed by what each is
+    // worth. `moved` is how far it stands from the expected place. Returns what the measurement is worth.
+    private double MeasureClock(int row, bool isKnown, double known, ref double tau, ref double moved)
+    {
+        double worth = 0;
+        for (int measurement = 0; measurement < ClockMeasurements; measurement++)
+        {
+            Slope(row, isKnown, out double slope, out double curvature, out double scatter);
+            worth = curvature > 0 ? (scatter > curvature ? curvature * (curvature / scatter) : curvature) : 0;
+            double pull = curvature > 0 ? slope * (worth / curvature) : 0;
+            double step = double.IsNaN(slope) || double.IsNaN(curvature) ? double.NaN : (pull - (moved / known)) / (worth + (1 / known));
+            Rotate(step);
+            tau += step;
+            moved += step;
+        }
+
+        return worth;
+    }
+
+    // Whether the clock jumped at this symbol. The measurement only climbs from where it starts, and a wide symbol put a few tens of microseconds out has other places to
+    // settle, or none: the filter would then run on at the old rate and never find the burst again. So the symbol's likelihood is also taken over delays about where the
+    // measurement started, half a turn of the top tone each way, and where one of those explains the symbol better by more than JumpPenalty the clock is taken to have
+    // moved: the symbol is measured from there with little held about the delay and the rate, and the smoother, seeing the same, does not carry the move back to earlier symbols.
+    private void FindJump(int row, int k, double expected, ref double tau, ref double moved, ref double worth)
+    {
+        double here = ClockLikelihood() - (moved * moved / (2 * _p00));
+        double from = (_clockResampled ? 0 : expected) - (JumpSteps * _jumpStep);
+        _yRe.AsSpan().CopyTo(_heldRe);
+        _yIm.AsSpan().CopyTo(_heldIm);
+        Rotate(from - tau);
+        double best = double.NegativeInfinity;
+        int pick = 0;
+        for (int i = 0; i <= 2 * JumpSteps; i++)
+        {
+            double likelihood = ClockLikelihood();
+            if (likelihood > best)
+            {
+                best = likelihood;
+                pick = i;
+            }
+
+            for (int c = 0; c < Carriers; c++)
+            {
+                double r = (_yRe[c] * _jumpCos[c]) - (_yIm[c] * _jumpSin[c]);
+                _yIm[c] = (_yRe[c] * _jumpSin[c]) + (_yIm[c] * _jumpCos[c]);
+                _yRe[c] = r;
+            }
+        }
+
+        if (best + JumpRefines > here + JumpPenalty)
+        {
+            double reach = JumpSteps * _jumpStep;
+            double known = _p00 + (reach * reach / 3);
+            double jumped = from + (pick * _jumpStep);
+            double away = jumped - expected;
+            Rotate((pick - ((2 * JumpSteps) + 1)) * _jumpStep);
+            double jumpWorth = MeasureClock(row, false, known, ref jumped, ref away);
+            if (ClockLikelihood() - (away * away / (2 * known)) > here + JumpPenalty)
+            {
+                _p00 = known;
+                _p11 += FirstRateVariance;
+                _forecast[(k * 5) + 2] = _p00;
+                _forecast[(k * 5) + 4] = _p11;
+                tau = jumped;
+                moved = away;
+                worth = jumpWorth;
+                return;
+            }
+        }
+
+        _heldRe.AsSpan().CopyTo(_yRe);
+        _heldIm.AsSpan().CopyTo(_yIm);
+    }
+
+    // The working symbol's log-likelihood as it stands, to a constant that does not change with its delay.
+    private double ClockLikelihood()
+    {
+        double sum = 0;
+        for (int c = 0; c < _followUsed; c++)
+        {
+            double weight = _followScale / _sigma2[c];
+            sum += LogCosh(weight * ((_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c])));
+            if (_followQuadrature)
+            {
+                sum += LogCosh(weight * ((_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c])));
+            }
+        }
+
+        return sum;
+    }
+
+    private static double LogCosh(double x)
+    {
+        x = Math.Abs(x);
+        return x > 12 ? x - Ln2 : x - Ln2 + Math.Log(1 + Math.Exp(-2 * x));
     }
 
     // Turns a corrected symbol's carriers by a further delay.

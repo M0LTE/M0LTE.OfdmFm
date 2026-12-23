@@ -10,7 +10,7 @@ namespace M0LTE.OfdmFm;
 /// n - <see cref="HalfLength"/> to n + <see cref="HalfLength"/>. So a burst found in the filtered audio starts at the same sample as in the unfiltered audio, and a search needs
 /// <see cref="HalfLength"/> samples either side of what it searches.</para>
 /// <para>The passband is the opening's tones, half a tone's spacing beyond the first and the last. The response is half-way down <see cref="EdgeHz"/> beyond that and 53 dB down about
-/// twice as far, so the bottom of every band is clear of 50 and 60 Hz hum but not of sub-audible tones from about 120 Hz up, which lie too close to the first tone (211 Hz) to part from it.</para>
+/// twice as far, so at the bottom of every band 50 Hz hum is 41 dB down and 60 Hz hum 31 dB down. Sub-audible tones from about 120 Hz up are not taken out: they lie too close to the first tone (211 Hz) to part from it.</para>
 /// </remarks>
 internal static class OpeningBandFilter
 {

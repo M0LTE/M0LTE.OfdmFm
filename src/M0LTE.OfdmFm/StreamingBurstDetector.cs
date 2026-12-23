@@ -452,21 +452,28 @@ internal sealed class StreamingBurstDetector
         /// <summary>The band-pass's gain at each bin of the frame's transform.</summary>
         public double[] Gain { get; }
 
-        // The running sum of squares of the frame through the band-pass.
+        // The running sum of squares of the frame through the band-pass, in two doubles (the sum and what rounding dropped: see BurstFinder.EnergyExact), and the energy under which a window is silence.
         private readonly double[] _cumulative = new double[TransformSize + 1];
+        private readonly double[] _cumulativeLow = new double[TransformSize + 1];
+        private double _silence;
 
         public void Accumulate(double[] filtered)
         {
             double[] cum = _cumulative;
+            double[] cumLow = _cumulativeLow;
             double sum = 0;
+            double low = 0;
             cum[0] = 0;
+            cumLow[0] = 0;
             const double inv = 1.0 / TransformSize;
             for (int i = 0; i < TransformSize; i++)
             {
-                double x = filtered[i] * inv;
-                sum += x * x;
+                BurstFinder.AddSquare(filtered[i] * inv, ref sum, ref low);
                 cum[i + 1] = sum;
+                cumLow[i + 1] = low;
             }
+
+            _silence = BurstFinder.SilenceEnergy(sum + low);
         }
 
         public RunningThreshold Estimator { get; } = new();
@@ -490,6 +497,8 @@ internal sealed class StreamingBurstDetector
             }
 
             double[] cumulative = _cumulative;
+            double[] cumulativeLow = _cumulativeLow;
+            double silence = _silence;
             double largest = _owner.LargestValue;
             int length = Length;
             int m = (int)(Next - frameStart);
@@ -497,11 +506,11 @@ internal sealed class StreamingBurstDetector
             double scale = _scale;
             for (; m <= end; m++)
             {
-                double energy = Math.Max(cumulative[m + length] - cumulative[m], 1e-12);
+                double energy = (cumulative[m + length] - cumulative[m]) + (cumulativeLow[m + length] - cumulativeLow[m]);
                 double c = raw[m];
 
-                // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale.
-                double value = Math.Abs(c) * scale / Math.Sqrt(energy);
+                // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale. A window of silence reads 0.
+                double value = energy < silence ? 0.0 : Math.Abs(c) * scale / Math.Sqrt(energy);
                 if (value > largest)
                 {
                     largest = value;

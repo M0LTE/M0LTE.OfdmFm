@@ -100,7 +100,7 @@ public partial class StreamingBurstDetectorTests
         checks.Should().Be(7 + 8);
     }
 
-    [Fact(Skip = "Fails as of 2026-12-23 (detector commit 0bad4d7): a burst some 120 dB or more under full-scale audio that ended within a frame before it, in digital silence, reads up to 7.8 on the streaming form and 25 on the offline form. Reported to the coordinator; take the Skip off when the energy sum is fixed.")]
+    [Fact]
     public void A_Tiny_Burst_In_Digital_Silence_Just_After_Full_Scale_Audio_Still_Reads_At_Most_One()
     {
         // The one case found where a value passes 1. 0.2 s of full-scale square wave, digital silence, then a clean report at -130 dB of full scale, 1500 samples (31 ms) or

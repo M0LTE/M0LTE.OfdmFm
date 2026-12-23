@@ -29,7 +29,8 @@ public static class BurstFinder
 
     /// <summary>
     /// The lowest threshold used when none is given: where <see cref="DefaultFactor"/> times the median settles by itself in noise that is flat across the opening's band, so that the
-    /// threshold is right before any noise has been measured and the median only ever raises it (for noise that is not flat in the band).
+    /// threshold is right before any noise has been measured. Noise of any shape gives about the same median (measured: 0.179 to 0.184 for white, rising, in-band and low-passed noise on
+    /// every opening); what raises it is audio in the band that is not noise-like, such as a steady tone.
     /// </summary>
     /// <remarks>
     /// Not fitted. In band-limited noise alone the value at one start is close to normal with mean 0 and variance 1 / (2BT), where B is the band's width and T the reference's length, and
@@ -104,12 +105,24 @@ public static class BurstFinder
         }
 
         double[] correlation = Correlate(x, reference);
-        double[] energy = Energy(x, reference.Length, correlation.Length);
         double referenceEnergy = SumOfSquares(reference);
         double[] rho = new double[correlation.Length];
-        for (int j = 0; j < rho.Length; j++)
+        if (wholeBand)
         {
-            rho[j] = Math.Abs(correlation[j]) / Math.Sqrt(Math.Max(energy[j], 1e-12) * referenceEnergy);
+            double[] energy = Energy(x, reference.Length, correlation.Length);
+            for (int j = 0; j < rho.Length; j++)
+            {
+                rho[j] = Math.Abs(correlation[j]) / Math.Sqrt(Math.Max(energy[j], 1e-12) * referenceEnergy);
+            }
+        }
+        else
+        {
+            double[] energy = EnergyExact(x, reference.Length, correlation.Length, out double total);
+            double silence = SilenceEnergy(total);
+            for (int j = 0; j < rho.Length; j++)
+            {
+                rho[j] = energy[j] < silence ? 0.0 : Math.Abs(correlation[j]) / Math.Sqrt(energy[j] * referenceEnergy);
+            }
         }
 
         threshold = fixedThreshold ?? Math.Max(least, factor * MedianEvery16th(rho));
@@ -228,6 +241,56 @@ public static class BurstFinder
         }
 
         return energy;
+    }
+
+    /// <summary>
+    /// The energy under a window below which the window is taken as silence and its value as 0: an absolute least, and <see cref="SilenceShare"/> of all the energy the transform was given
+    /// (<paramref name="total"/>: the capture's, or a streaming frame's). The correlation comes out of a transform whose rounding is a small fixed share of everything in it, so under a
+    /// window that holds almost nothing beside loud audio elsewhere, what the transform gives is rounding and must not be divided by almost nothing.
+    /// </summary>
+    internal static double SilenceEnergy(double total) => Math.Max(LeastEnergy, SilenceShare * total);
+
+    /// <summary>The share of a transform's whole energy under which a window's own is silence: 140 dB down, far under anything a sound card resolves.</summary>
+    internal const double SilenceShare = 1e-14;
+
+    /// <summary>The energy under a window that is silence whatever else the audio holds (the prototype's least divisor).</summary>
+    internal const double LeastEnergy = 1e-12;
+
+    /// <summary>
+    /// As <see cref="Energy"/>, but exact to rounding of each window's own energy however loud the audio before it: the running sum is kept in two doubles (the sum and what rounding
+    /// dropped from it), since a plain running sum that has reached 10^4 no longer holds squares of 10^-12 and a quiet window after loud audio would read as nothing.
+    /// </summary>
+    internal static double[] EnergyExact(double[] capture, int referenceLength, int count, out double total)
+    {
+        var hi = new double[capture.Length + 1];
+        var lo = new double[capture.Length + 1];
+        double sum = 0;
+        double low = 0;
+        for (int i = 0; i < capture.Length; i++)
+        {
+            AddSquare(capture[i], ref sum, ref low);
+            hi[i + 1] = sum;
+            lo[i + 1] = low;
+        }
+
+        total = sum + low;
+        var energy = new double[count];
+        for (int j = 0; j < count; j++)
+        {
+            energy[j] = (hi[referenceLength + j] - hi[j]) + (lo[referenceLength + j] - lo[j]);
+        }
+
+        return energy;
+    }
+
+    /// <summary>Adds x squared to a running sum held as <paramref name="sum"/> plus <paramref name="low"/>, keeping what the addition rounds off (Knuth's two-sum).</summary>
+    internal static void AddSquare(double x, ref double sum, ref double low)
+    {
+        double a = x * x;
+        double s = sum + a;
+        double b = s - sum;
+        low += (sum - (s - b)) + (a - b);
+        sum = s;
     }
 
     /// <summary>

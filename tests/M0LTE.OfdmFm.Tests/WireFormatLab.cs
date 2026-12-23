@@ -195,7 +195,7 @@ public class WireFormatLab
         Gate();
         FormatSpec spec = StandardFormats.Describe(format);
         var renderer = new BurstRenderer { Layout = PrototypeOpening.OldHeaderOnly };
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.OldHeaderOnly };
         var bits = new byte[BurstHeaderCodec.HeaderBits];
         var sums = new double[2];
         var squares = new double[2];
@@ -214,7 +214,7 @@ public class WireFormatLab
                 renderer.RenderData(h, payload, audio);
                 new FmNoise(900 + k, 0.004).AddTo(audio);
                 int count = BurstHeaderCodec.WriteAny(h, bits);
-                PayloadReceiveResult r = receiver.Receive(audio, renderer.LeadSamples, h, bits.AsSpan(0, count), new byte[PayloadReceiver.PayloadRoomIf(h, PrototypeOpening.Layout)]);
+                PayloadReceiveResult r = receiver.Receive(audio, renderer.LeadSamples, h, bits.AsSpan(0, count), new byte[PayloadReceiver.PayloadRoomIf(h, PrototypeOpening.OldHeaderOnly)]);
                 r.CheckPassed.Should().BeTrue();
                 double mean = 0;
                 for (int c = spec.FirstCarrier; c < spec.FirstCarrier + spec.Carriers; c++)

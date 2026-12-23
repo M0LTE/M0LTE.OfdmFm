@@ -7,6 +7,18 @@ namespace M0LTE.OfdmFm;
 internal readonly record struct DetectedBurst(FormatOpening Opening, long Index, double Peak);
 
 /// <summary>
+/// EXPERIMENT SWITCHES for the reach investigation (M0LTE.OfdmFm#153). Not a setting and not for release: nothing in the library sets
+/// <see cref="Current"/>, so every detector behaves as before unless a bench sets it before building one. A detector reads it once, when it is built.
+/// </summary>
+/// <param name="BandLimitEnergy">The energy the correlation is divided by is taken over the opening's own band, not over the whole audio band.</param>
+/// <param name="Floor">The lowest threshold, in place of <see cref="BurstFinder.DefaultLeast"/>. Null: unchanged.</param>
+internal sealed record ReachExperiment(bool BandLimitEnergy = false, double? Floor = null)
+{
+    /// <summary>What the next detector built will do. Null (always, outside the reach bench): the standing behaviour.</summary>
+    internal static ReachExperiment? Current { get; set; }
+}
+
+/// <summary>
 /// <see cref="BurstFinder"/> for a stream: audio is pushed in blocks of any size and the burst starts of the three openings
 /// come out, each confirmed a symbol or more after it happened (a peak is only known to be the largest within a symbol
 /// either side once a symbol more has been seen), plus up to one block of transform delay.
@@ -56,6 +68,11 @@ internal sealed class StreamingBurstDetector
 
     private readonly double? _fixed;
     private readonly double _floor;
+
+    // EXPERIMENT (M0LTE.OfdmFm#153): see ReachExperiment. Null outside the reach bench.
+    private readonly ReachExperiment? _experiment = ReachExperiment.Current;
+    private readonly double[]? _bandRe;
+    private readonly double[]? _bandIm;
     private readonly ComplexFft _fft = new(TransformSize);
     private readonly double[] _frame = new double[TransformSize];
     private readonly double[] _cumulative = new double[TransformSize + 1];
@@ -79,7 +96,12 @@ internal sealed class StreamingBurstDetector
     public StreamingBurstDetector(double? fixedThreshold = null)
     {
         _fixed = fixedThreshold;
-        _floor = fixedThreshold ?? BurstFinder.DefaultLeast;
+        _floor = fixedThreshold ?? _experiment?.Floor ?? BurstFinder.DefaultLeast;
+        if (_experiment is { BandLimitEnergy: true })
+        {
+            _bandRe = new double[TransformSize];
+            _bandIm = new double[TransformSize];
+        }
         for (int o = 0; o < Openings; o++)
         {
             _channels[o] = new Channel(this, (FormatOpening)o);
@@ -308,8 +330,9 @@ internal sealed class StreamingBurstDetector
             }
 
             _fft.InverseUnscaled(wre, wim);
-            a.Consume(wre, cum, _frameStart);
-            b.Consume(wim, cum, _frameStart);
+            BandEnergy(a, b);
+            a.Consume(wre, a.BandCumulative ?? cum, _frameStart);
+            b.Consume(wim, b.BandCumulative ?? cum, _frameStart);
         }
 
         if (c3.Next <= c3.LastStart)
@@ -324,13 +347,50 @@ internal sealed class StreamingBurstDetector
             }
 
             _fft.InverseUnscaled(wre, wim);
-            c3.Consume(wre, cum, _frameStart);
+            BandEnergy(c3, null);
+            c3.Consume(wre, c3.BandCumulative ?? cum, _frameStart);
         }
 
         foreach (Channel c in _channels)
         {
             c.Settle(null);
         }
+    }
+
+    // EXPERIMENT (M0LTE.OfdmFm#153): the running energy of the frame as each opening's own band passes it. The frame's spectrum times the opening's
+    // mask is transformed back (two openings to a transform: both results are real), squared and summed. The filtering is circular within the frame,
+    // which steady noise cannot tell from the real thing; a production form would want a streaming filter.
+    private void BandEnergy(Channel first, Channel? second)
+    {
+        if (_bandRe is null || _bandIm is null)
+        {
+            return;
+        }
+
+        double[] sre = _spectrumRe;
+        double[] sim = _spectrumIm;
+        double[] zre = _bandRe;
+        double[] zim = _bandIm;
+        double[] ma = first.Mask!;
+        double[]? mb = second?.Mask;
+        for (int k = 0; k < TransformSize; k++)
+        {
+            double pr = sre[k] * ma[k];
+            double pi = sim[k] * ma[k];
+            if (mb is not null)
+            {
+                // Z = A + iB
+                pr -= sim[k] * mb[k];
+                pi += sre[k] * mb[k];
+            }
+
+            zre[k] = pr;
+            zim[k] = pi;
+        }
+
+        _fft.InverseUnscaled(zre, zim);
+        first.Accumulate(zre);
+        second?.Accumulate(zim);
     }
 
     private void Enqueue(FormatOpening opening, long index, double peak)
@@ -380,6 +440,13 @@ internal sealed class StreamingBurstDetector
             }
 
             _scale = 1.0 / TransformSize / Math.Sqrt(energy);
+            Estimator = new RunningThreshold(owner._floor);
+            if (owner._experiment is { BandLimitEnergy: true })
+            {
+                Mask = BuildMask(opening);
+                BandCumulative = new double[TransformSize + 1];
+            }
+
             RefRe = new double[TransformSize];
             RefIm = new double[TransformSize];
             reference.CopyTo(RefRe, 0);
@@ -392,7 +459,52 @@ internal sealed class StreamingBurstDetector
 
         public double[] RefIm { get; }
 
-        public RunningThreshold Estimator { get; } = new();
+        public RunningThreshold Estimator { get; }
+
+        /// <summary>EXPERIMENT (M0LTE.OfdmFm#153): the opening's band as a weight on each bin of the frame's transform; null unless the experiment is on.</summary>
+        public double[]? Mask { get; }
+
+        /// <summary>EXPERIMENT (M0LTE.OfdmFm#153): the running sum of squares of the frame within the opening's band; null unless the experiment is on.</summary>
+        public double[]? BandCumulative { get; }
+
+        // One over the opening's tones (half a tone's spacing beyond the first and the last), falling to nothing over four tones' spacing either side.
+        private static double[] BuildMask(FormatOpening opening)
+        {
+            int perTone = TransformSize / BurstRenderer.FftSize;
+            int tones = HeaderReader.OpeningCarriers(opening);
+            double low = (BurstRenderer.FirstBin - 0.5) * perTone;
+            double high = (BurstRenderer.FirstBin + tones - 0.5) * perTone;
+            double taper = 4.0 * perTone;
+            var mask = new double[TransformSize];
+            for (int k = 0; k <= TransformSize / 2; k++)
+            {
+                double w = k >= low && k <= high ? 1.0
+                    : k < low && k > low - taper ? 0.5 * (1 + Math.Cos(Math.PI * (low - k) / taper))
+                    : k > high && k < high + taper ? 0.5 * (1 + Math.Cos(Math.PI * (k - high) / taper))
+                    : 0.0;
+                mask[k] = w;
+                if (k > 0 && k < TransformSize / 2)
+                {
+                    mask[TransformSize - k] = w;
+                }
+            }
+
+            return mask;
+        }
+
+        public void Accumulate(double[] filtered)
+        {
+            double[] cum = BandCumulative!;
+            double sum = 0;
+            cum[0] = 0;
+            double inv = 1.0 / TransformSize;
+            for (int i = 0; i < TransformSize; i++)
+            {
+                double x = filtered[i] * inv;
+                sum += x * x;
+                cum[i + 1] = sum;
+            }
+        }
 
         public long MarksRead { get; private set; }
 

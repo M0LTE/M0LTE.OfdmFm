@@ -27,7 +27,15 @@ internal sealed class RunningThreshold
     private int _count;
     private int _medianBin;
     private int _below;
-    private double _threshold = BurstFinder.DefaultLeast;
+    private readonly double _least;
+    private double _threshold;
+
+    /// <summary>The estimate with the standing floor, or (experiment, M0LTE.OfdmFm#153) another one.</summary>
+    public RunningThreshold(double least = BurstFinder.DefaultLeast)
+    {
+        _least = least;
+        _threshold = least;
+    }
 
     /// <summary>The threshold now.</summary>
     public double Threshold => _threshold;
@@ -91,7 +99,7 @@ internal sealed class RunningThreshold
         {
             Warm = true;
             double median = (_medianBin + 0.5) / Bins;
-            _threshold = Math.Max(BurstFinder.DefaultLeast, BurstFinder.DefaultFactor * median);
+            _threshold = Math.Max(_least, BurstFinder.DefaultFactor * median);
         }
     }
 }

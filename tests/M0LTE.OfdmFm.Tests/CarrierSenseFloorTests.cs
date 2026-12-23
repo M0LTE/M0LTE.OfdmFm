@@ -1,0 +1,256 @@
+using AwesomeAssertions;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// The carrier sense's hiss floor (M0LTE.OfdmFm#169): it is taken whatever the station did first, it follows the receiver's level both ways, and it does not follow a carrier. One station on a
+/// <see cref="ScriptedReceiver"/>; every time is a sample count. The eight-seed figures are <see cref="CarrierSenseFloorBench"/>'s, in <c>docs/carrier-sense-floor.md</c>.
+/// </summary>
+public class CarrierSenseFloorTests
+{
+    private const long Second = ScriptedReceiver.Second;
+
+    private static FloorRun Rig(int seed) => new(seed, new ScriptedReceiver(seed));
+
+    private static double Error(FloorRun run) => run.Station.CarrierSenseFloorDb - run.Receiver.TrueFloorDb(run.Clock - 1);
+
+    [Fact]
+    public void The_floor_sits_at_the_hiss_and_does_not_creep()
+    {
+        FloorRun run = Rig(1);
+        run.Run(12 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue("5 s of hiss is a floor");
+        Error(run).Should().BeInRange(-0.3, 0.3, "the floor is the hiss's mean");
+        run.Run(180 * Second);
+        Error(run).Should().BeInRange(-0.3, 0.3, "three minutes on, it has not crept up");
+        run.QuietBlocks.Should().Be(0, "plain hiss never reads as a carrier");
+    }
+
+    [Theory]
+    [InlineData(-3.0)]
+    [InlineData(-6.0)]
+    [InlineData(-12.0)]
+    public void A_receive_level_turned_down_is_followed(double db)
+    {
+        FloorRun run = Rig(2);
+        run.Priority = SendPriority.Expedited;
+        run.Receiver.GainSteps.Add((20 * Second, Math.Pow(10, db / 20)));
+        run.Sends.Add(30 * Second);
+        run.Run(20 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue();
+
+        run.Run(28 * Second);
+        Error(run).Should().BeInRange(-1, 1, "five steady seconds at the lower level, and the 1.4 s left for a burst found late, bring the floor down");
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        run.QuietBlocks.Should().Be(0, "the level falling by less than 20 dB is not a carrier");
+
+        // The station transmits at the new level and trusts the sense again half a second after: the fault was that it never did.
+        run.Run(31 * Second);
+        run.Transmissions.Should().NotBeEmpty("an expedited datagram on a clear channel goes at once");
+        long ended = run.Transmissions[0].End;
+        run.Run(ended + Second);
+        run.Station.CarrierSenseReady.Should().BeTrue("the band is back at the floor after the station's own transmission");
+
+        // And a carrier is still heard.
+        run.Receiver.Carriers.Add(new ScriptedCarrier(ended + Second, ended + (3 * Second), 40));
+        run.Run(ended + (2 * Second));
+        run.Station.CarrierSenseQuiet.Should().BeTrue("a carrier quiets the hiss at the new level as it did at the old");
+    }
+
+    [Theory]
+    [InlineData(3.0)]
+    [InlineData(6.0)]
+    [InlineData(12.0)]
+    public void A_receive_level_turned_up_is_followed(double db)
+    {
+        FloorRun run = Rig(3);
+        run.Receiver.GainSteps.Add((20 * Second, Math.Pow(10, db / 20)));
+        run.Run(25 * Second);
+        Error(run).Should().BeInRange(-1, 1, "two steady seconds at the higher level, and the 1.4 s left for a burst found late, bring the floor up");
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        run.QuietBlocks.Should().Be(0);
+
+        // A carrier that quiets by 25 dB is 13 dB below the old floor at +12 dB: it is heard only because the floor came up.
+        run.Receiver.Carriers.Add(new ScriptedCarrier(26 * Second, 28 * Second, 25));
+        run.Run(27 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeTrue("the floor is the hiss at the new level");
+    }
+
+    [Fact]
+    public void A_level_turned_down_as_the_station_transmits_is_followed()
+    {
+        // The level falls 6 dB while the station is keyed. Before, the half second of the band back at the floor less 10 dB never completed, and the sense stayed off until a restart.
+        FloorRun run = Rig(4);
+        run.Priority = SendPriority.Expedited;
+        run.Sends.Add(20 * Second);
+        run.Run(20 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        run.Run(21 * Second);
+        run.Transmissions.Should().NotBeEmpty("an expedited datagram on a clear channel goes at once");
+        long ended = run.Transmissions[0].End;
+        ended.Should().BeGreaterThan(run.Clock, "the station is still keyed");
+        run.Receiver.GainSteps.Add((run.Clock, 0.5));
+
+        // The station keeps sending (nobody answers it), so the five seconds of listening come from the gaps between its transmissions.
+        run.Run(ended + (20 * Second));
+        run.Transmissions.Count.Should().BeGreaterThan(1);
+        Error(run).Should().BeInRange(-1, 1, "five steady seconds of listening at the lower level bring the floor down");
+        long last = run.Transmissions[^1].End;
+        run.Run(Math.Max(run.Clock, last + Second));
+        run.Station.CarrierSenseReady.Should().BeTrue("and the wait after each transmission ends again");
+    }
+
+    [Fact]
+    public void Audio_dropped_in_the_first_second_does_not_stop_a_floor_being_taken()
+    {
+        FloorRun run = Rig(5);
+        run.Drops.Add((1 * Second, 4800));
+        run.Run(12 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue("the wait after dropped audio ends with the first steady stretch of hiss; before, it never ended because nothing could be compared with a floor that did not exist");
+        Error(run).Should().BeInRange(-0.5, 0.5);
+    }
+
+    [Fact]
+    public void A_transmission_before_any_clean_hiss_does_not_stop_a_floor_being_taken()
+    {
+        // A carrier is on the air until 4 s and a datagram is queued at the start: the station's first transmission comes before it has heard two seconds of hiss.
+        FloorRun run = Rig(6);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(0, 4 * Second, 40));
+        run.Sends.Add(0);
+        run.Run(14 * Second);
+        run.Transmissions.Should().NotBeEmpty();
+        run.Transmissions[0].Start.Should().BeLessThan(8 * Second, "the transmission came before a floor could be trusted");
+        run.Station.CarrierSenseFloorDb.Should().NotBe(double.NegativeInfinity, "the hiss after the transmission is a floor");
+        Error(run).Should().BeInRange(-0.5, 0.5);
+        run.Run(60 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue("and it is trusted");
+    }
+
+    [Fact]
+    public void A_squelch_opened_after_the_first_transmission_gives_a_floor()
+    {
+        FloorRun run = Rig(7);
+        run.Receiver.SquelchSteps.Add((0, true));
+        run.Receiver.SquelchSteps.Add((20 * Second, false));
+        run.Sends.Add(0);
+        run.Run(20 * Second);
+        run.Transmissions.Should().NotBeEmpty();
+        run.Station.CarrierSenseReady.Should().BeFalse("silence is no floor");
+        run.Run(60 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue("the hiss since the squelch opened is a floor, whatever the station sent before");
+        Error(run).Should().BeInRange(-0.5, 0.5);
+    }
+
+    [Fact]
+    public void A_weak_carrier_shorter_than_five_seconds_does_not_move_the_floor()
+    {
+        FloorRun run = Rig(8);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, (24 * Second) + 24000, 10, null, FmShaped: false));
+        run.Run(20 * Second);
+        double before = run.Station.CarrierSenseFloorDb;
+        for (long at = 20 * Second; at <= 34 * Second; at += Second / 2)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseFloorDb.Should().BeInRange(before - 0.3, before + 0.3, $"at {at / (double)Second:0.0} s: a carrier that quiets by 10 dB for 4.5 s is not the receive level turned down");
+        }
+    }
+
+    [Fact]
+    public void A_carrier_that_quiets_fully_is_never_followed()
+    {
+        FloorRun run = Rig(9);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 50 * Second, 40));
+        run.Run(20 * Second);
+        double before = run.Station.CarrierSenseFloorDb;
+        for (long at = 21 * Second; at <= 50 * Second; at += Second)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / Second} s: the carrier is on");
+            run.Station.CarrierSenseFloorDb.Should().BeInRange(before - 0.3, before + 0.3, "a carrier is not the floor");
+        }
+
+        run.Run(52 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("the carrier has gone");
+    }
+
+    [Fact]
+    public void A_steady_weak_carrier_longer_than_five_seconds_is_taken_for_the_level_turned_down_until_the_hiss_returns()
+    {
+        // The trade the estimator makes, stated as a test: a carrier with nothing on it, quieting by 12 dB and steady for 20 s, cannot be told from the receive level turned down 12 dB.
+        FloorRun run = Rig(10);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 40 * Second, 12, null, FmShaped: false));
+        run.Run(20 * Second);
+        double hiss = run.Station.CarrierSenseFloorDb;
+        run.Run(25 * Second);
+        run.Station.CarrierSenseFloorDb.Should().BeInRange(hiss - 0.3, hiss + 0.3, "not within five seconds");
+        run.Run(39 * Second);
+        run.Station.CarrierSenseFloorDb.Should().BeInRange(hiss - 13, hiss - 11, "it is followed");
+        run.Run(44 * Second);
+        run.Station.CarrierSenseFloorDb.Should().BeInRange(hiss - 0.3, hiss + 0.3, "and the floor is back 3.4 s after the hiss is");
+        run.QuietBlocks.Should().Be(0, "a carrier that quiets by less than 20 dB never held the channel");
+    }
+
+    [Fact]
+    public void A_level_that_falls_by_20_dB_or_more_is_read_afresh_at_the_bound()
+    {
+        FloorRun run = Rig(11);
+        var trace = new List<string>();
+        run.Station.TraceLevel = TraceLevel.Detail;
+        run.Station.Trace += e => trace.Add(e.Text);
+        run.Receiver.GainSteps.Add((20 * Second, Math.Pow(10, -24 / 20.0)));
+        run.Run(79 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeTrue("a fall of 24 dB reads as a carrier, and holds for the 60 s a quieting may");
+        run.Run(90 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeFalse();
+        run.Station.CarrierSenseReady.Should().BeTrue("at the bound the floor is given up and read afresh from the hiss that is there");
+        Error(run).Should().BeInRange(-0.5, 0.5);
+        trace.Should().ContainInOrder("Stopped holding for a carrier: quiet for 60 s", "No hiss floor: the top of the band is too quiet");
+        trace[^1].Should().StartWith("Hiss floor -5", "the new floor is said");
+    }
+
+    [Fact]
+    public void A_squelch_that_closes_gives_the_floor_up()
+    {
+        FloorRun run = Rig(12);
+        run.Receiver.SquelchSteps.Add((20 * Second, true));
+        run.Run(20 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        run.Run(90 * Second);
+        run.Station.CarrierSenseReady.Should().BeFalse("a receiver that has given silence for more than a minute has no hiss floor");
+        run.Station.CarrierSenseFloorDb.Should().Be(double.NegativeInfinity);
+        run.Station.CarrierSenseQuiet.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_floor_that_moves_3_dB_is_said_again()
+    {
+        FloorRun run = Rig(13);
+        var trace = new List<string>();
+        run.Station.TraceLevel = TraceLevel.Detail;
+        run.Station.Trace += e => trace.Add(e.Text);
+        run.Receiver.GainSteps.Add((20 * Second, 0.5));
+        run.Run(30 * Second);
+        trace.Where(t => t.StartsWith("Hiss floor", StringComparison.Ordinal)).Should().HaveCount(2, "the floor at the start, and the floor 6 dB down");
+    }
+
+    [Fact]
+    public void A_carrier_heard_after_the_stations_own_transmission_is_not_taken_for_the_floor()
+    {
+        // The other station answers 0.3 s after this one unkeys, with a bare carrier of 8 s: the sense is still waiting for the band to come back, so nothing holds the channel, and the carrier must still not become the floor.
+        FloorRun run = Rig(14);
+        run.Priority = SendPriority.Expedited;
+        run.Sends.Add(20 * Second);
+        run.Run(20 * Second);
+        double before = run.Station.CarrierSenseFloorDb;
+        run.Run(21 * Second);
+        run.Transmissions.Should().NotBeEmpty();
+        long ended = run.Transmissions[0].End;
+        run.Receiver.Carriers.Add(new ScriptedCarrier(ended + 14400, ended + 14400 + (8 * Second), 30));
+        run.Run(ended + (9 * Second));
+        run.Station.CarrierSenseFloorDb.Should().BeInRange(before - 0.3, before + 0.3, "30 dB down is a carrier, not the level turned down");
+        run.Run(ended + (14 * Second));
+        run.Station.CarrierSenseReady.Should().BeTrue("the hiss came back");
+        run.Station.CarrierSenseFloorDb.Should().BeInRange(before - 0.3, before + 0.3);
+    }
+}

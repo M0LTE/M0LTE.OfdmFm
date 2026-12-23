@@ -186,7 +186,7 @@ internal sealed class OfdmSubject : Subject
 
             stage = 1;
             var received = new byte[PayloadReceiver.PayloadRoom(read)];
-            PayloadReceiveResult result = receiver.Receive(heard, ReceiveWindow.ReadFrom(found.Index), read, headerReader.Bits, received);
+            PayloadReceiveResult result = receiver.Receive(heard, ReceiveWindow.Choose(receiver, heard, found.Index, read, headerReader.Bits), read, headerReader.Bits, received);
             if (result.Accepted && result.CheckPassed && result.PayloadBytes >= length && received.AsSpan(0, length).SequenceEqual(payload.AsSpan(0, length)))
             {
                 // The figure pdn-ofdm prints as "signal N dB": the mean over the format's carriers of the measured quality in dB.

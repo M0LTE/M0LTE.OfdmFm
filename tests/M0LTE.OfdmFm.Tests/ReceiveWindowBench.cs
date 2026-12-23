@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Measurements for the receive window's slack (M0LTE.OfdmFm#152), not tests: one burst at a time through a filter at the transmitter or the receiver, read from the
-/// start the finder gives ("before") and from <see cref="ReceiveWindow.ReadFrom(int)"/> of it ("after"); the same read from a swept offset about the found start; and the
+/// start the finder gives ("before") and from the start a station chooses, <see cref="ReceiveWindow.Choose(TrackedReceiver, ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte})"/> ("after"); the same read from a swept offset about the found start; and the
 /// header and payload reach near threshold. Set SM_WINDOW_BENCH=1. SM_WINDOW_THREADS sets how many trials run side by side (6).
 /// </summary>
 /// <remarks>
@@ -244,14 +244,14 @@ public class ReceiveWindowBench
         return string.Create(CultureInfo.InvariantCulture, $"{format} ({spec.TopHz / 1000:0.#}k r{spec.Rung})");
     }
 
-    /// <summary>Seeds 1 to 8, each case, level and format: the quality by region read from the found start and from the window's start.</summary>
+    /// <summary>Seeds 1 to 8, each case, level and format: the quality by region read from the found start and from the start a station chooses, with how many samples early that was on each seed.</summary>
     [Fact]
     public void Single_bursts()
     {
         Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
-        int[] formats = Ints("SM_WINDOW_FORMATS", "20,152,185,192");
+        int[] formats = Ints("SM_WINDOW_FORMATS", "20,26,152,185,192");
         double[] levels = Doubles("SM_WINDOW_LEVELS", "20,35,50");
-        Hostile.Say("WINDOW case | level | format | found | start error | read | decoded | lowest 600-1800 | " + string.Join(" | ", Regions.Select(r => r.Name)));
+        Hostile.Say("WINDOW case | level | format | found | start error | read | samples early | decoded | lowest 600-1800 | " + string.Join(" | ", Regions.Select(r => r.Name)));
         var receiver = new TrackedReceiver();
         foreach (Variant v in Chosen("flat,tx-hp300,rx-hp300,tx-hp400,rx-hp400,tx-wall,rx-wall,rx-lp4k,rx-hp300-lp4k,tx-hp300-rx-lp4k"))
         {
@@ -264,6 +264,7 @@ public class ReceiveWindowBench
                     var errors = new List<int>();
                     var before = new Tally();
                     var after = new Tally();
+                    var backs = new List<int>();
                     for (int seed = 1; seed <= 8; seed++)
                     {
                         (TestBurst burst, float[] s, int expected) = Make(v, level, format, seed);
@@ -275,13 +276,18 @@ public class ReceiveWindowBench
                         found++;
                         errors.Add(hit.Index - expected);
                         before.Add(SuddenBench.Receive(receiver, burst, s, hit.Index), receiver, spec.Carriers);
-                        after.Add(SuddenBench.Receive(receiver, burst, s, ReceiveWindow.ReadFrom(hit.Index)), receiver, spec.Carriers);
+                        var bits = new byte[BurstHeaderCodec.HeaderBits];
+                        BurstHeaderCodec.Write(burst.Header, bits);
+                        int from = ReceiveWindow.Choose(receiver, s, hit.Index, burst.Header, bits);
+                        backs.Add(hit.Index - from);
+                        after.Add(SuddenBench.Receive(receiver, burst, s, from), receiver, spec.Carriers);
                     }
 
                     string err = errors.Count == 0 ? "-" : $"{errors.Min()}..{errors.Max()}";
                     string head = $"WINDOW {v.Name} | {Hostile.F(level, "0.#")} | {Label(format)} | {found}/8 | {err}";
-                    Hostile.Say($"{head} | before | {before.Decoded}/8 | {before.PassbandLow()} | {before.Cells()}");
-                    Hostile.Say($"{head} | after | {after.Decoded}/8 | {after.PassbandLow()} | {after.Cells()}");
+                    string window = backs.Count == 0 ? "-" : string.Join(",", backs.Distinct().Order().Select(b => $"{b}x{backs.Count(x => x == b)}"));
+                    Hostile.Say($"{head} | before | 0 | {before.Decoded}/8 | {before.PassbandLow()} | {before.Cells()}");
+                    Hostile.Say($"{head} | after | {window} | {after.Decoded}/8 | {after.PassbandLow()} | {after.Cells()}");
                 }
             }
         }
@@ -360,7 +366,9 @@ public class ReceiveWindowBench
     /// <summary>
     /// Seeds 1 to 8: for a window chosen burst by burst instead of a fixed slack. At each candidate (samples before the found start) the opening's mean quality, which a
     /// receiver could measure before the payload, and the payload's mean quality, which is what the choice is for. Then what each rule would have picked and got: the fixed
-    /// slack, the candidate whose opening reads best, and the fixed slack unless another candidate's opening reads better by a margin.
+    /// slack, the candidate whose opening reads best, and the fixed slack unless another candidate's opening reads better by a margin. Formats 0, 20, 128, 144 and 192 are sent 6 dB
+    /// over full drive, where the opening's reading stops near 24 to 29 dB and the best-opening rule goes wrong; 152 and 216 are at 3 dB over and 26 at full drive, where it works. A station
+    /// uses the best opening for the second group and the fixed slack for the first (<see cref="ReceiveWindow.Chosen"/>).
     /// </summary>
     [Fact]
     public void Choice()
@@ -370,7 +378,7 @@ public class ReceiveWindowBench
         double margin = Doubles("SM_WINDOW_MARGIN", "1.0")[0];
         (double Level, int[] Formats)[] plan =
         [
-            (5, [0, 128, 192]), (12, [0, 128, 192]), (20, [20, 152, 192]), (35, [20, 152, 192]), (50, [20, 152, 192]),
+            (5, [0, 128, 192]), (12, [0, 128, 192]), (20, [20, 144, 152, 192, 216]), (35, [20, 26, 144, 152, 192, 216]), (50, [20, 26, 144, 152, 192, 216]),
         ];
         Hostile.Say("CHOICE case | level | format | start error | what | " + string.Join(" | ", candidates.Select(c => $"{c} early")) + " | fixed | best opening | fixed unless better by margin | picks (best opening) | picks (margin)");
         var receiver = new TrackedReceiver();
@@ -469,6 +477,60 @@ public class ReceiveWindowBench
     }
 
     /// <summary>
+    /// What the choice costs in processor time on the machine it is run on: one header read, one choice (the opening measured at each candidate) and one whole receive of a
+    /// 16-symbol burst, for a format on each opening whose window is chosen. A figure to read, nothing is asserted.
+    /// </summary>
+    [Fact]
+    public void Choice_cost()
+    {
+        Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
+        Hostile.Say("COST format | header read ms | window choice ms | receive of 16 symbols ms | choice as a share of the receive");
+        var reader = new HeaderReader();
+        var receiver = new TrackedReceiver();
+        foreach (int format in new[] { 26, 152, 216 })
+        {
+            FormatSpec spec = StandardFormats.Describe(format);
+            TestBurst burst = SuddenBench.Burst(format, 2, 900_001, 16, 16);
+            var s = new float[burst.Audio.Length + 4800];
+            burst.Audio.CopyTo(s, 0);
+            new FmNoise(7001, NoiseFor(35)).AddTo(s);
+            var bits = new byte[BurstHeaderCodec.HeaderBits];
+            BurstHeaderCodec.Write(burst.Header, bits);
+            var payload = new byte[PayloadReceiver.PayloadRoom(burst.Header)];
+            const int rounds = 200;
+            for (int warm = 0; warm < 20; warm++)
+            {
+                reader.TryRead(s, burst.Lead, spec.Opening, out _);
+                ReceiveWindow.Choose(receiver, s, burst.Lead, burst.Header, bits);
+                receiver.Receive(s, burst.Lead, burst.Header, bits, payload);
+            }
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < rounds; i++)
+            {
+                reader.TryRead(s, burst.Lead, spec.Opening, out _);
+            }
+
+            double read = watch.Elapsed.TotalMilliseconds / rounds;
+            watch.Restart();
+            for (int i = 0; i < rounds; i++)
+            {
+                ReceiveWindow.Choose(receiver, s, burst.Lead, burst.Header, bits);
+            }
+
+            double choose = watch.Elapsed.TotalMilliseconds / rounds;
+            watch.Restart();
+            for (int i = 0; i < 20; i++)
+            {
+                receiver.Receive(s, burst.Lead, burst.Header, bits, payload);
+            }
+
+            double receive = watch.Elapsed.TotalMilliseconds / 20;
+            Hostile.Say($"COST {Label(format)} | {Hostile.F(read, "F2")} | {Hostile.F(choose, "F2")} | {Hostile.F(receive, "F1")} | {Hostile.F(100 * choose / receive)}%");
+        }
+    }
+
+    /// <summary>
     /// Weak signal: many seeded bursts in white noise at each signal to noise ratio (per payload carrier), about the level where half fail. For each, whether the header reads
     /// and whether the payload decodes, from the start the finder gives and from the window's start, on the same capture, so a difference of a few bursts in a thousand shows.
     /// SM_WINDOW_TRIALS sets the header trials at each level (2000); the payload takes a fifth as many.
@@ -477,7 +539,7 @@ public class ReceiveWindowBench
     public void Reach()
     {
         Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
-        int[] formats = Ints("SM_WINDOW_FORMATS", "0,128,192");
+        int[] formats = Ints("SM_WINDOW_FORMATS", "0,128,192,24,152");
         int trials = int.TryParse(Environment.GetEnvironmentVariable("SM_WINDOW_TRIALS"), out int n) ? n : 2000;
         Hostile.Say("REACH format | what | S/N dB | trials | found | before | after | only before | only after");
         foreach (int format in formats)
@@ -505,7 +567,16 @@ public class ReceiveWindowBench
                         ? SuddenBench.Receive(tools.Item2, a, c, from).Decoded
                         : tools.Item1.TryRead(c, from, spec.Opening, out BurstHeader read) && read == a.Header;
                     bool b = Good(hit.Index);
-                    bool w = Good(ReceiveWindow.ReadFrom(hit.Index));
+                    // The header is read from the slack; the payload from the start a station chooses once the header is in.
+                    int window = ReceiveWindow.ReadFrom(hit.Index);
+                    if (payload)
+                    {
+                        var bits = new byte[BurstHeaderCodec.HeaderBits];
+                        BurstHeaderCodec.Write(a.Header, bits);
+                        window = ReceiveWindow.Choose(tools.Item2, c, hit.Index, a.Header, bits);
+                    }
+
+                    bool w = Good(window);
                     if (b)
                     {
                         Interlocked.Increment(ref before);

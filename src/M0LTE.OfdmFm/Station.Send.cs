@@ -1668,6 +1668,12 @@ public sealed partial class Station
             else if (!QueriesSuspended)
             {
                 // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
+                if (attempt > 0)
+                {
+                    // A query went unanswered, not only a burst. If this station asked the neighbour for an opening that has not been arriving, the next query recommends a narrower one.
+                    NoteAnswersNotHeard(dest, ClockSeconds(due));
+                }
+
                 OweQuery(dest, due, attempt + 1);
                 SilenceCounted?.Invoke(dest, attempt + 1);
                 if (WantsFlow())

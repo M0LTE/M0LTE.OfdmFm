@@ -695,7 +695,10 @@ public sealed partial class Station
         }
 
         RaiseLinkState(dest, now); // what this station has told them may have changed
-        FormatSpec spec = StandardFormats.Describe(choice.Format);
+
+        // A query that follows an unanswered one opens a step narrower each time, down to the first-contact format: the neighbour may not be finding the opening the data uses (M0LTE.OfdmFm#152).
+        int sendFormat = slot.Kind == OwedKind.Query ? _link.QueryFormat(choice.Format, slot.Attempt) : choice.Format;
+        FormatSpec spec = StandardFormats.Describe(sendFormat);
         _renderer ??= NewRenderer();
         NoteCapOnce();
         _renderer.LeadSamples = LeadFor(dest);
@@ -704,7 +707,7 @@ public sealed partial class Station
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
-        ClampRenderer(choice.Format);
+        ClampRenderer(sendFormat);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         _report.Built = true;
@@ -720,8 +723,27 @@ public sealed partial class Station
         _report.Length = total;
         ReportsBuilt++;
         request.Samples = audio.AsMemory(0, total);
-        request.Modem = new ModemSentEvent(ModemSentKind.Report, choice.Format);
+        request.Modem = new ModemSentEvent(ModemSentKind.Report, sendFormat);
         return true;
+    }
+
+    /// <summary>
+    /// Bursts from <paramref name="who"/> to this station are not arriving (a query of this station's went unanswered, or one came from them). The rules bar the opening this station asked them for
+    /// if it has not been found from them lately, and the trace says so.
+    /// </summary>
+    private void NoteAnswersNotHeard(int who, double now)
+    {
+        if (!_link.AnswersNotHeard(who, now))
+        {
+            return;
+        }
+
+        if (WantsFlow() && _link.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is { Recommended: int format })
+        {
+            Flow(TraceText.OpeningBarred(StationName(who), nb.OpeningBar == 1, StandardFormats.Rate(format)));
+        }
+
+        RaiseLinkState(who, now);
     }
 
     /// <summary>

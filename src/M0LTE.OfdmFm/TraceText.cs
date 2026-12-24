@@ -305,6 +305,7 @@ internal static class TraceText
             LossClass.Sudden => $"Put the failed burst from {who} down to sudden: nothing is held against the path",
             LossClass.HitAtStart => $"Put the failed burst from {who} down to a hit at the start: nothing is held against the path",
             LossClass.TooAmbitious => $"Put the failed burst from {who} down to too ambitious: the estimate moves and the margin rises",
+            LossClass.CutStart => $"Put the failed burst from {who} down to its start not arriving: nothing is held against the path",
             LossClass.Decoded => $"Put the burst from {who} down as decoded",
             _ => $"Put the failed burst from {who} down as not classified",
         };
@@ -504,6 +505,10 @@ internal static class TraceText
 
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
+
+    /// <summary>A burst was read whose opening had lost its start.</summary>
+    internal static string CutStart(string who, double milliseconds) =>
+        $"The burst from {who} arrived without its first {milliseconds.ToString("F0", Inv)} ms";
 
     /// <summary>The lead a sender's carrier had before its burst began, as this receiver saw it, or that it could not be measured.</summary>
     internal static string KeyUpLead(string who, double? milliseconds) =>

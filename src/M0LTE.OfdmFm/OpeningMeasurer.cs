@@ -39,6 +39,12 @@ internal sealed class OpeningMeasurer
     private readonly double[] _preparedDelays = new double[3];
     private bool _delaysFound;
 
+    /// <summary>The first training symbol that arrived whole in the last measurement (see <see cref="OpeningStart"/>): 0 for a whole opening, the opening's training symbols when none did, and then nothing was measured.</summary>
+    internal int LastFirstWhole { get; private set; }
+
+    /// <summary>How much of the opening did not arrive in the last measurement, samples; 0 for a whole opening.</summary>
+    internal int LastCutSamples { get; private set; }
+
     /// <summary>What each tone of the opening left over in the last measurement, before the smoothing across tones: the header symbols' mean squared miss against the known symbols, in the known symbols' units. For measurements of the measurement.</summary>
     internal ReadOnlySpan<double> LastError => _qErr.AsSpan(0, HeaderReader.OpeningCarriers(_preparedOpening));
 
@@ -108,6 +114,27 @@ internal sealed class OpeningMeasurer
     }
 
     /// <summary>
+    /// The first training symbol that arrived whole of an opening whose header has been read from <paramref name="start"/> (see <see cref="OpeningStart"/>): 0 for a whole opening. The opening is
+    /// compared as built, with no peak limit, since a report's drive is not known to its reader. False, with a whole opening reported, when the capture does not hold the opening from there.
+    /// </summary>
+    internal bool FindStart(ReadOnlySpan<float> capture, int start, FormatOpening opening, ReadOnlySpan<byte> headerBits, out int firstWhole, out int cutSamples)
+    {
+        firstWhole = 0;
+        cutSamples = 0;
+        int t = HeaderReader.TrainingSymbolCount(opening);
+        int h = HeaderReader.HeaderSymbolCount(opening);
+        if (start < 0 || capture.Length - start < (t + h) * SymbolSamples)
+        {
+            return false;
+        }
+
+        Prepare(opening, double.NaN, headerBits);
+        _transform.Transform(capture, start, t + h);
+        firstWhole = OpeningStart.Find(_transform.Real, _transform.Imaginary, _knownRe, _knownIm, t, h, HeaderReader.OpeningCarriers(opening), out cutSamples);
+        return true;
+    }
+
+    /// <summary>
     /// Builds what the opening holds as sent, once, for several <see cref="MeasurePrepared"/> calls on the same burst at different starts (<see cref="ReceiveWindow"/>): the known
     /// training and header symbols with the sender's peak limit applied. The known opening does not depend on the start, so measuring it at four starts need build it only once.
     /// </summary>
@@ -154,10 +181,22 @@ internal sealed class OpeningMeasurer
         ReadOnlySpan<double> yRe = _transform.Real;
         ReadOnlySpan<double> yIm = _transform.Imaginary;
 
+        // A start that was cut off (a transmitter slow to key) is left out: the channel comes from the training symbols that arrived, and with none of them there is nothing to
+        // measure the header against (M0LTE.OfdmFm#133). Averaged in, the missing symbols read as a path that lost them: 8 dB where the path gives 50.
+        int first = OpeningStart.Find(yRe, yIm, _knownRe, _knownIm, t, h, nb, out int cutSamples);
+        LastFirstWhole = first;
+        LastCutSamples = cutSamples;
+        if (first >= t)
+        {
+            return false;
+        }
+
+        int whole = t - first;
+
         // The opening's power in its training and in its header. A receiver's attack is a common gain over the first symbols: it
         // lifts the header above the training, and the channel from the training is then low by that much.
         double trainingPower = 0;
-        for (int r = 0; r < t; r++)
+        for (int r = first; r < t; r++)
         {
             int row = r * Carriers;
             for (int c = 0; c < nb; c++)
@@ -185,21 +224,21 @@ internal sealed class OpeningMeasurer
         {
             double sr = 0;
             double si = 0;
-            for (int r = 0; r < t; r++)
+            for (int r = first; r < t; r++)
             {
                 int at = (r * Carriers) + c;
                 sr += (yRe[at] * _knownRe[at]) + (yIm[at] * _knownIm[at]);
                 si += (yIm[at] * _knownRe[at]) - (yRe[at] * _knownIm[at]);
             }
 
-            _rawRe[c] = sr / t;
-            _rawIm[c] = si / t;
+            _rawRe[c] = sr / whole;
+            _rawIm[c] = si / whole;
         }
 
         // If the header is stronger than the training, the receiver was still coming out of its quieting over the training: take the
         // channel up to the header's level. The attack is a gain on the whole opening, so one scale serves every carrier; the header's
         // own fit to the corrected channel is then what is left over, the path's and the noise's.
-        double trainingMean = trainingPower / (t * (double)nb);
+        double trainingMean = trainingPower / (whole * (double)nb);
         double headerMean = headerPower / (h * (double)nb);
         if (headerMean > trainingMean * Math.Pow(10.0, AttackPowerDb / 10.0))
         {
@@ -280,8 +319,8 @@ internal sealed class OpeningMeasurer
         quality.Slice(0, Carriers).Fill(double.NaN);
         for (int c = 0; c < nb; c++)
         {
-            double err = _qErrMedian[c] * (t / (t + 1.0)) / power;
-            quality[c] = Math.Max((1.0 / Math.Max(err, 1e-9)) - (1.0 / (5.0 * t)), 1e-3);
+            double err = _qErrMedian[c] * (whole / (whole + 1.0)) / power;
+            quality[c] = Math.Max((1.0 / Math.Max(err, 1e-9)) - (1.0 / (5.0 * whole)), 1e-3);
         }
 
         return true;

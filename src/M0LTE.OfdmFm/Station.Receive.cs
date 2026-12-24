@@ -101,6 +101,13 @@ public sealed partial class Station
     /// <summary>Samples before the found start that the header job chose to read the burst from (see <see cref="ReceiveWindow"/>).</summary>
     private int _headerBack = ReceiveWindow.Slack;
 
+    /// <summary>The first training symbol that arrived whole in the opening the header job read, and how much of the opening was missing, samples (see <see cref="OpeningStart"/>).</summary>
+    private int _headerFirstWhole;
+    private int _headerCutSamples;
+
+    /// <summary>Bursts read since the station started whose opening arrived with its start cut off. For tests.</summary>
+    internal int CutOpenings { get; private set; }
+
     private long _candidatesSeen;
     private long _candidatesIgnored;
     private long _candidatesDropped;
@@ -170,6 +177,10 @@ public sealed partial class Station
 
         /// <summary>Samples before <see cref="Start"/> that the burst is read from.</summary>
         public int ReadBack = ReceiveWindow.Slack;
+
+        /// <summary>The first training symbol of the opening that arrived whole, 0 for a whole opening, and how much of the opening was missing, samples.</summary>
+        public int FirstWhole;
+        public int CutSamples;
         public LinkAddress From;
         public bool Finished;
         public volatile BurstState State;
@@ -333,6 +344,8 @@ public sealed partial class Station
     {
         bits[..HeaderBitCount].CopyTo(_headerBits);
         _headerBack = ReceiveWindow.Slack;
+        _headerFirstWhole = 0;
+        _headerCutSamples = 0;
         HandleHeader(new Candidate(index, opening, 1.0, false, true), HeaderStatus.Read, header);
     }
 
@@ -1074,6 +1087,16 @@ public sealed partial class Station
         record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.ReadBack = _headerBack;
+        record.FirstWhole = _headerFirstWhole;
+        record.CutSamples = _headerCutSamples;
+        if (record.FirstWhole > 0)
+        {
+            CutOpenings++;
+            if (WantsDetail())
+            {
+                Detail(TraceText.CutStart(StationName(header.Sender), record.CutSamples / 48.0));
+            }
+        }
         WindowChosen?.Invoke(c.Index, _headerBack);
         record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
@@ -1949,6 +1972,8 @@ public sealed partial class Station
         Span<float> opening = _headerScratch.AsSpan(0, found + n);
         HeaderStatus status;
         BurstHeader read = default;
+        int firstWhole = 0;
+        int cutSamples = 0;
         int at = ReceiveWindow.ReadFrom(found);
         if (!TryRingCopy(from, opening))
         {
@@ -1958,6 +1983,12 @@ public sealed partial class Station
         {
             Interlocked.Increment(ref _headerReads);
             status = _headerReader.TryRead(opening, at, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            if (status == HeaderStatus.Read)
+            {
+                // How much of the opening arrived, before the window is chosen: the choice prepares the measurer again for the format's drive.
+                _headerOpening.FindStart(opening, at, c.Opening, _headerReader.Bits, out firstWhole, out cutSamples);
+            }
+
             if (status == HeaderStatus.Read && read.Kind is BurstKind.Data or BurstKind.Identification && (uint)read.Format < StandardFormats.Count && StandardFormats.Describe(read.Format).Opening == c.Opening)
             {
                 at = ReceiveWindow.Choose(_headerOpening, opening, found, read, _headerReader.Bits, _headerQuality);
@@ -1974,6 +2005,8 @@ public sealed partial class Station
             {
                 _headerReader.Bits[..HeaderBitCount].CopyTo(_headerBits);
                 _headerBack = back;
+                _headerFirstWhole = firstWhole;
+                _headerCutSamples = cutSamples;
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -2043,9 +2076,11 @@ public sealed partial class Station
         miss.CopyTo(job.Miss);
         if (r.Header.Kind is BurstKind.Data or BurstKind.Identification)
         {
-            int training = HeaderReader.TrainingSymbolCount(r.Opening) * BurstRenderer.SymbolSamples;
+            // The level of the training that arrived: a start that was cut off is no part of it, and with none of the training there the level is not known (0).
+            int whole = Math.Max(0, HeaderReader.TrainingSymbolCount(r.Opening) - r.FirstWhole);
+            int training = whole * BurstRenderer.SymbolSamples;
             double sum = 0;
-            int from = job.Pre;
+            int from = job.Pre + (r.FirstWhole * BurstRenderer.SymbolSamples);
             int count = Math.Min(training, job.Length - from);
             for (int i = 0; i < count; i++)
             {
@@ -2313,6 +2348,12 @@ public sealed partial class Station
 
         double footing = ReceivedFooting(sender, h.Format, opening: !decoded, usedDriveOffsetDb);
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
+        if (!decoded && !job.HasQuality && r.FirstWhole >= HeaderReader.TrainingSymbolCount(r.Opening))
+        {
+            // None of the training arrived, so the opening could not be measured and the payload was read against the header alone: the failure says nothing about the path.
+            loss = LossClass.CutStart;
+        }
+
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));

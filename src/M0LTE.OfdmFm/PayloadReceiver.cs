@@ -196,6 +196,12 @@ public sealed class PayloadReceiver
     /// <summary>Symbols the opening has (training and header) for the last burst: the first payload symbol's index in <see cref="Delays"/> and <see cref="Miss"/>.</summary>
     public int KnownSymbols => _current.KnownSymbols;
 
+    /// <summary>The first training symbol of the last burst's opening that arrived whole: 0 for a whole opening (see <see cref="OpeningStart"/>).</summary>
+    internal int FirstWholeSymbol => _current.FirstWholeSymbol;
+
+    /// <summary>How much of the last burst's opening did not arrive, samples; 0 for a whole opening.</summary>
+    internal int CutSamples => _current.CutSamples;
+
     /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: the accumulated delay after that symbol's ladder search and refinements, the next symbol starts from it plus the running drift. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
     internal ReadOnlySpan<double> Delays => _current.Delays;
 

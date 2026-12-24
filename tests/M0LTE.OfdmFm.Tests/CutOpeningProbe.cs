@@ -1,0 +1,67 @@
+using System.Globalization;
+using M0LTE.OfdmFm;
+
+namespace M0LTE.OfdmFm.Tests;
+
+/// <summary>
+/// One run of two stations where one loses the start of every transmission, for the tables of M0LTE.OfdmFm#133: what the key-up end's direction ends at, what it delivered and what it lost.
+/// Not a test of anything: it prints one line. Run one case and one seed per process (SM_CUT_PROBE=1, SM_CUT_CASE, SM_CUT_SEED), as the loss baseline is run.
+/// </summary>
+/// <remarks>
+/// Cases: <c>k150</c> the first 150 ms lost at one end; <c>k150cut</c> the same with that end's receiver cut at 3 kHz; <c>kN</c> the first N ms lost; <c>oneway150</c> the first 150 ms lost and
+/// traffic only from the end that loses it; <c>control</c> nothing lost. SM_CUT_NOISE sets the paths' noise (the default is the tier's 0.004).
+/// </remarks>
+public class CutOpeningProbe
+{
+    [Fact]
+    public void One_Run()
+    {
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CUT_PROBE") != "1", "set SM_CUT_PROBE=1, SM_CUT_CASE and SM_CUT_SEED: one run of four minutes between two stations, one of which loses the start of its transmissions");
+        string name = Environment.GetEnvironmentVariable("SM_CUT_CASE") ?? "k150";
+        int seed = int.Parse(Environment.GetEnvironmentVariable("SM_CUT_SEED") ?? "1", CultureInfo.InvariantCulture);
+        double noise = double.TryParse(Environment.GetEnvironmentVariable("SM_CUT_NOISE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double n) ? n : 0.004;
+        UnlikeCase kind = UnlikeCase.Control;
+        int keyUpMs = 0;
+        int onlyFrom = 0;
+        switch (name)
+        {
+            case "control":
+                break;
+            case "k150cut":
+                kind = UnlikeCase.ReceiveCut3kAndLostFirst150ms;
+                keyUpMs = 150;
+                break;
+            case "oneway150":
+                keyUpMs = 150;
+                onlyFrom = 2;
+                break;
+            default:
+                keyUpMs = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
+                break;
+        }
+
+        UnlikeRun run = UnlikeRadioCase.Run(kind, seed, noise: noise, onlyFrom: onlyFrom, configure: rig =>
+        {
+            if (keyUpMs > 0)
+            {
+                rig.Nodes[1].KeyUpSamples = keyUpMs * 48;
+            }
+        });
+
+        Console.WriteLine(Line(name, seed, "2->1", run.TwoToOne, run.LeadTwoMs, run.CutOpeningsOne));
+        Console.WriteLine(Line(name, seed, "1->2", run.OneToTwo, run.LeadOneMs, run.CutOpeningsTwo));
+    }
+
+    // One direction: the last twenty bursts' mean rate is the end rate; "top from" is the first burst from which every burst went at the fastest format.
+    private static string Line(string name, int seed, string way, UnlikeDirection d, double leadMs, int cutSeen)
+    {
+        string[] formats = d.Formats.Length == 0 ? [] : d.Formats.Split(',');
+        int topFrom = formats.Length;
+        while (topFrom > 0 && formats[topFrom - 1] == "31")
+        {
+            topFrom--;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"CUT {name} seed {seed} {way} delivered {d.Delivered} of {d.Offered} bursts {d.Bursts} lost {d.LostBursts} endrate {d.TailMeanRate():F2} settled {d.SettledFormat} topfrom {(topFrom == formats.Length ? -1 : topFrom)} lead {leadMs:F0} recommended {d.RecommendRate:F2} est2k {d.EstimateLowDb:F1} cutseen {cutSeen} formats {d.Formats}");
+    }
+}

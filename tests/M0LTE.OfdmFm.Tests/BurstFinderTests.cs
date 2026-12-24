@@ -150,12 +150,12 @@ public class BurstFinderTests
     }
 
     [Fact]
-    public void Openings_Search_With_One_Three_And_Five_Training_Symbols()
+    public void Openings_Search_With_One_Three_And_Six_Training_Symbols()
     {
         BurstFinder.TrainingSymbolCount(FormatOpening.Full).Should().Be(1);
         BurstFinder.TrainingSymbolCount(FormatOpening.UpTo3000Hz).Should().Be(3);
-        BurstFinder.TrainingSymbolCount(FormatOpening.UpTo1500Hz).Should().Be(5);
-        BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz).Should().Be(5 * 2112);
+        BurstFinder.TrainingSymbolCount(FormatOpening.UpTo1500Hz).Should().Be(6);
+        BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz).Should().Be(6 * 2112);
     }
 
     [Fact]

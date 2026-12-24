@@ -111,6 +111,27 @@ public sealed partial class Station
     /// </summary>
     public static double MinimumOccupiedBandwidthKhz => OccupiedBandwidth.MinimumCapKhz;
 
+    /// <summary>
+    /// The loudest a host may send a tone of its own, such as its Morse identification, and stay inside <see cref="OccupiedBandwidthKhz"/>: the tone's peak level in decibels to full scale, never
+    /// over 0, and 0 with no cap. Full scale is that of the samples in <see cref="TransmitRequest"/>, so a gain the host puts on those goes on the tone too. Keying does not matter if its edges are
+    /// shaped over a few milliseconds.
+    /// <para>
+    /// Ask just before each send: the answer moves when the cap is set and when a calibration arrives or grows old, and nothing is raised for it. It assumes a transmitter as sensitive at the tone's
+    /// frequency as at 1 kHz, where a calibration measures it, and 5.85 kHz of peak deviation until there is one. Audio thread, or serialised with it; it may be called from an event handler.
+    /// </para>
+    /// </summary>
+    /// <param name="toneHz">The tone's frequency, 100 to 8000 Hz.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The frequency is outside that range.</exception>
+    public double LoudestToneDbfs(double toneHz)
+    {
+        if (!(toneHz is >= 100 and <= 8000))
+        {
+            throw new ArgumentOutOfRangeException(nameof(toneHz), toneHz, "A tone is 100 to 8000 Hz.");
+        }
+
+        return _occupiedBandwidthKhz is double cap ? OccupiedBandwidth.LoudestToneDbfs(toneHz, cap, PeakDeviationKhz) : 0.0;
+    }
+
     /// <summary>The limits the station's own cap leaves, for tests and the trace.</summary>
     internal TransmitLimits OwnTransmitLimits => _ownTransmitLimits;
 

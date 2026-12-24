@@ -81,6 +81,10 @@ The 0.7 kHz bench guard is whole in all but 108 of them, all at 3 and 4.5 kHz of
 
 How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
 
+## A host's own tone
+
+The library makes no Morse; a host that sends it sets its level. `Station.LoudestToneDbfs(toneHz)` gives the highest peak level at which a tone fits the cap at the deviation the cap assumes, with the 0.7 kHz guard. The host asks just before each send, because the answer moves with the cap and with a calibration. A tone's spectrum is exact lines, a tone is not cut at full scale, and keying only adds plain carrier, so nothing here needs a table; `HostToneTests` measures keyed Morse with the FM model to hold it to that. It assumes a transmitter as sensitive at the tone's frequency as at 1 kHz. For a 1500 Hz tone at 5.85 kHz of deviation an 11 kHz cap allows about -4.1 dB.
+
 ## The Transmit item
 
 Tag 4, four bytes: a nibble for each of the eight standard bands, band 0 in the top nibble of the first byte and band 7 in the bottom nibble of the fourth. A nibble is the highest total drive in decibels the station will use in that band, 0 to 9, or 15 for "band not used". It travels in the extension block of a burst to one station, beside the capability word and only when "report wanted" is set (so at first contact and whenever a report is being asked for), and in every identification burst after the station id. A station with no cap sends neither: absent means no limits, which is what a receiver assumes anyway. A station that does not know the tag skips it, as it skips any item.

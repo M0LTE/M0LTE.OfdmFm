@@ -393,6 +393,54 @@ internal static class OccupiedBandwidth
         }
     }
 
+    /// <summary>
+    /// The highest peak level of a tone, decibels to full scale and never over 0, at which it fits a cap with <see cref="GuardKhz"/> in hand. A steady tone's spectrum is lines at multiples of its
+    /// frequency, worked out exactly here. It is never cut at full scale, so its width follows level times deviation alone. Keying only adds carrier, which is narrower.
+    /// </summary>
+    public static double LoudestToneDbfs(double toneHz, double capKhz, double peakDeviationKhz)
+    {
+        double toneKhz = toneHz / 1000.0;
+        double fullScale = peakDeviationKhz / toneKhz;
+        int pairs = (int)Math.Min(Math.Max(0.0, capKhz - GuardKhz) / (2 * toneKhz), Math.Ceiling(fullScale) + 10);
+        if (Inside(fullScale))
+        {
+            return 0.0;
+        }
+
+        // The power inside falls steadily as the index rises from 0 to one more than the pairs, where well over 1 percent is outside.
+        double low = 0;
+        double high = Math.Min(fullScale, pairs + 1.0);
+        for (int i = 0; i < 40; i++)
+        {
+            double middle = (low + high) / 2;
+            (low, high) = Inside(middle) ? (middle, high) : (low, middle);
+        }
+
+        return 20 * Math.Log10(low / fullScale);
+
+        // Whether the carrier and this many pairs of lines hold 99 percent of the power at a modulation index: the sum of the squared Bessel functions.
+        bool Inside(double index)
+        {
+            int points = (2 * (pairs + (int)Math.Ceiling(index))) + 64;
+            double inside = 0;
+            for (int line = 0; line <= pairs; line++)
+            {
+                double j = 0;
+                for (int i = 0; i < points; i++)
+                {
+                    double at = 2 * Math.PI * i / points;
+                    j += Math.Cos((line * at) - (index * Math.Sin(at)));
+                }
+
+                j /= points;
+                inside += (line == 0 ? 1 : 2) * j * j;
+            }
+
+            // A hair over 99 percent, so that the answer does not sit on the edge where the next pair of lines counts.
+            return inside >= 0.9905;
+        }
+    }
+
     /// <summary>The ladder steps a sounding may carry under a cap: the most, up to <paramref name="most"/>, whose tone and multitone fit it on their own, or 0 when none does.</summary>
     public static int SoundingSteps(int most, double capKhz, double peakDeviationKhz)
     {

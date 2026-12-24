@@ -184,9 +184,9 @@ public class CarrierSenseTests
         bool stayedQuiet = true;
         double worst = double.NegativeInfinity;
 
-        // From 50 ms after the edge, the time the other tests allow a carrier to be heard in. It was 10 ms, which the band's fall to 20 dB under the floor and the 5 ms confirmation only just met while the floor sat
-        // above the hiss's mean; the floor is now the mean (M0LTE.OfdmFm#169, 23 December 2026), the fall to 20 dB under it takes a little longer, and at 10 ms the band is down but not yet confirmed.
-        channel.Run((10 * Second) + 2400);
+        // From 20 ms after the edge. It was 10 ms, which the band's fall to 20 dB under the floor and the 5 ms confirmation only just met while the floor sat above the hiss's mean; the floor is now the mean
+        // (M0LTE.OfdmFm#169, 23 December 2026), the fall to 20 dB under it takes a little longer, and at 10 ms the band is down but not yet confirmed.
+        channel.Run((10 * Second) + 960);
         while (channel.Clock < endAt - 2400)
         {
             channel.Run(channel.Clock + 480);

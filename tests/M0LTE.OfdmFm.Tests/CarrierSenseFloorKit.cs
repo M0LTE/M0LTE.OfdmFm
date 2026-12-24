@@ -58,6 +58,12 @@ internal sealed class ScriptedReceiver
     /// <summary>The sound card's own noise, white, root mean square, whatever the receiver does and whatever the gain: what is left behind a closed squelch. None by default.</summary>
     public double CardNoise { get; set; }
 
+    /// <summary>A constant the sound card adds to every sample, whatever the receiver does. None by default.</summary>
+    public double CardOffset { get; set; }
+
+    /// <summary>Stretches the host's sound system fills with zeros without telling the station it dropped audio.</summary>
+    public List<(long Start, long End)> Zeros { get; } = [];
+
     public double HissAt(long at) => Last(HissSteps, at, BenchHiss);
 
     public double GainAt(long at) => Last(GainSteps, at, 1.0);
@@ -186,6 +192,22 @@ internal sealed class ScriptedReceiver
             for (int i = 0; i < block.Length; i++)
             {
                 block[i] += (float)(CardNoise * Math.Sqrt(-2 * Math.Log(1 - _card.NextDouble())) * Math.Cos(2 * Math.PI * _card.NextDouble()));
+            }
+        }
+
+        if (CardOffset != 0)
+        {
+            for (int i = 0; i < block.Length; i++)
+            {
+                block[i] += (float)CardOffset;
+            }
+        }
+
+        foreach ((long start, long end) in Zeros)
+        {
+            if (at >= start && at < end)
+            {
+                block.Clear();
             }
         }
     }

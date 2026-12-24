@@ -211,14 +211,15 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
-    public void A_carrier_whose_signal_fills_the_audio_band_as_the_hiss_does_holds_the_channel()
+    public void A_carrier_whose_signal_fills_the_audio_band_as_the_hiss_does_holds_the_channel_for_two_seconds()
     {
-        // Loud wide data has the hiss's own share at the top of the band. With no lower floor for the hiss to have come back above, it is a carrier's signal.
+        // Loud wide data has the hiss's own share at the top of the band. With no lower floor for the hiss to have come back above, it is a carrier's signal until it has been as steady as hiss for two seconds: by then it
+        // is what the receive level turned up under a carrier looks like.
         FloorRun run = Rig(20);
         var wide = new float[4 * (int)Second];
         new OpenReceiverNoise(20, 9000, wide.Length).AddTo(wide, 0.25);
         run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 24 * Second, 40, i => i < (20 * Second) + 9600 ? 0 : wide[(int)(i - (20 * Second))]));
-        for (long at = (20 * Second) + 4800; at <= 24 * Second; at += 4800)
+        for (long at = (20 * Second) + 4800; at <= 22 * Second; at += 4800)
         {
             run.Run(at);
             run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the carrier is on");
@@ -338,6 +339,89 @@ public class CarrierSenseFloorTests
         run.Transmissions.Should().ContainSingle("nothing more was sent over it");
         run.Run(ended + (4 * Second) + 4800);
         run.Station.CarrierSenseQuiet.Should().BeFalse("the carrier has gone");
+    }
+
+    [Fact]
+    public void A_signal_that_opens_the_squelch_after_more_than_a_minute_of_silence_is_heard()
+    {
+        FloorRun run = Rig(21);
+        run.Receiver.SquelchSteps.Add((20 * Second, true));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(100 * Second, 104 * Second, 40, ScriptedSignals.From(ScriptedSignals.Afsk(21, 5 * 48000, 0.4))));
+        run.Run((100 * Second) + 9600);
+        run.Station.CarrierSenseQuiet.Should().BeTrue("a signal opened the squelch");
+        run.Run(104 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeTrue("and it is still on: the silence before it is no part of its minute");
+        run.Station.CarrierSenseReady.Should().BeTrue("the floor is kept through the silence");
+    }
+
+    [Fact]
+    public void The_hiss_back_for_a_second_after_a_carrier_longer_than_the_bound_is_the_floor_again()
+    {
+        FloorRun run = Rig(22);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 110 * Second, 40));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(113 * Second, 130 * Second, 40));
+        run.Run(100 * Second);
+        run.Station.CarrierSenseReady.Should().BeFalse("the bound gave the floor up");
+        run.Run((111 * Second) + 9600);
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        Error(run).Should().BeInRange(-0.7, 0.7);
+        run.Run(114 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeTrue("the next over is heard");
+    }
+
+    [Fact]
+    public void A_band_between_the_quiet_level_and_the_end_of_a_quieting_does_not_flap()
+    {
+        FloorRun run = Rig(23);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 40 * Second, 12, null, FmShaped: false));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(40 * Second, 60 * Second, 21, null, FmShaped: false));
+        run.Run(40 * Second);
+        int before = run.BusyChanges.Count;
+        run.Run(60 * Second);
+        (run.BusyChanges.Count - before).Should().BeLessThan(20, "a carrier 9 dB under a floor that has come down is on or it is not");
+    }
+
+    [Fact]
+    public void Zeros_in_the_middle_of_a_carrier_do_not_clear_the_channel()
+    {
+        FloorRun run = Rig(24);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 30 * Second, 40));
+        run.Receiver.Zeros.Add((22 * Second, (22 * Second) + 14400));
+        run.Receiver.SquelchSteps.Add((30 * Second, true));
+        run.Receiver.SquelchTail = 0;
+        for (long at = (20 * Second) + 4800; at <= 30 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the carrier is on, though the host gave 0.3 s of zeros");
+        }
+
+        run.Run((32 * Second) + 4800);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("two seconds of silence is a squelch that closed");
+        run.Station.CarrierSenseReady.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_level_turned_up_during_a_carrier_does_not_hold_the_channel_after_it()
+    {
+        FloorRun run = Rig(25);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 30 * Second, 40));
+        run.Receiver.GainSteps.Add((25 * Second, 2.0));
+        run.Run(30 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeTrue();
+        run.Run((32 * Second) + 14400);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("two seconds of the hiss, 6 dB louder than it was");
+    }
+
+    [Fact]
+    public void A_tone_at_the_top_of_the_band_is_not_the_floor()
+    {
+        FloorRun run = Rig(26);
+        double amp = Math.Pow(10, (run.Receiver.TrueFloorDb(0) + 22) / 20) * Math.Sqrt(2);
+        run.Receiver.Added = i => i >= 20 * Second && i < 40 * Second ? amp * Math.Sin(2 * Math.PI * 12000 * i / 48000.0) : 0;
+        run.Run(40 * Second);
+        Error(run).Should().BeInRange(-0.5, 0.5);
+        run.Run(42 * Second);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("the tone has gone, and the hiss it left is the floor");
     }
 
     [Fact]

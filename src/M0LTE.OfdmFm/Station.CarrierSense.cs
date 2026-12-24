@@ -27,15 +27,25 @@ public sealed partial class Station
     private const double QuietEntryCeilingShare = 0.158;
 
     /// <summary>
-    /// Audio in which every sample stays within this of zero (4e-5, about one step of a 16-bit sound card, -88 dBFS) for <see cref="ConfirmSamples"/> is silence: no receiver is on the other end of the lead, which is a
-    /// closed squelch (or a muted source, or a radio still deaf after transmitting), not a carrier. A carrier leaves the receiver's own noise in the audio: in the repository's recordings the quietest 5 ms under a
-    /// carrier peaks at 7e-4 and never stays under 1e-4 for more than 1.5 ms, and at the lowest receive level that still gives a usable floor (12 dB down) that is still four times this line. A closed squelch
-    /// behind a sound card whose own noise is above the line cannot be told from a deeply quieting carrier by level, and is not recognised: it reads as a carrier, as before.
+    /// Audio whose samples all lie within this of each other (8e-5, two to three steps of a 16-bit sound card) for <see cref="ConfirmSamples"/> is silence: no receiver is on the other end of the lead, which is a closed
+    /// squelch (or a muted source, or a radio still deaf after transmitting), not a carrier. It is the spread and not the distance from zero, so a card's offset does not matter. A carrier leaves the receiver's own noise in
+    /// the audio, but at a low receive level the odd 5 ms of it can be this still, so silence never ends a quieting by itself: see <see cref="SilenceHoldSamples"/>. A closed squelch behind a sound card whose own noise is above
+    /// the line is not recognised: it reads as a carrier, as before.
     /// </summary>
-    private const double SilenceLevel = 4e-5;
+    private const double SilenceSpread = 8e-5;
+
+    /// <summary>
+    /// How long silence straight after a quieting, with no hiss between, keeps the channel: 2 s. A squelch gives a tail of hiss as a carrier drops and then closes; a host whose sound system fills a dropout with zeros goes
+    /// straight from the carrier to silence and back. Two seconds cover a dropout and a stream that restarts. The cost is two seconds more of busy after each carrier on a receiver whose squelch closes with no tail.
+    /// </summary>
+    private const int SilenceHoldSamples = 96000;
 
     /// <summary>At or above this share of the floor's power the band is not quiet: 10 dB down. The 10 dB between the two is the hysteresis that keeps a marginal carrier from flapping.</summary>
     private const double ReleasePowerShare = 0.1;
+
+    /// <summary>When the quiet level is above 20 dB under the floor (<see cref="SetQuietLevels"/>), the level that ends a quieting moves up with it, 10 dB above it but never above this share of the floor's power: 0.4, 4 dB down,
+    /// which the hiss passes at once when it returns.</summary>
+    private const double ReleaseCeilingShare = 0.4;
 
     /// <summary>Samples the band must stay quiet (or not quiet) before the channel changes: 5 ms. The bench's edge completes in about 5 ms.</summary>
     private const int ConfirmSamples = 240;
@@ -76,6 +86,16 @@ public sealed partial class Station
 
     /// <summary>The band must be at least this share of the whole audio's power for a floor to be hiss rather than a carrier: 0.005 (-23 dB). The bench's hiss is about -18 dB; a bare carrier's residual is far below it.</summary>
     private const double FloorBandShare = 0.005;
+
+    /// <summary>The band may be at most this share of the whole audio's power for a floor to be hiss: 0.5 (-3 dB). The bench's hiss is -11 dB and noise flat to the top of the card's range is -6 dB; a steady tone in the band that
+    /// stands 11 dB or more over the hiss there has a larger share.</summary>
+    private const double FloorBandCeiling = 0.5;
+
+    /// <summary>A rise in the floor to more than this ratio below the new level keeps the old level in mind: 0.0158, 18 dB, near enough to the 20 dB at which the old hiss would read as a carrier.</summary>
+    private const double KnownJumpShare = 0.0158;
+
+    /// <summary>Blocks of the hiss back at the level it was last known at before a floor given up is trusted again: 10, one second. Gaps between long overs are too short for a floor to be read afresh.</summary>
+    private const int FloorReturnBlocks = 10;
 
     /// <summary>A lower level is the same hiss turned down only if the band's share of the whole audio is within this ratio of the floor's own: 2 (3 dB). A gain change keeps the share exactly; a carrier with a tone,
     /// speech or data on it does not.</summary>
@@ -118,6 +138,9 @@ public sealed partial class Station
     private int _goodSamples;
     private int _rearmRun;
     private int _silentRun;
+    private double _silentLow;
+    private double _silentHigh;
+    private int _silentHeld;
     private int _hissRun;
     private bool _rearming;
     /// <summary>The first sample of audio after whatever set the sense waiting (the end of the mute after the station's own transmission, or dropped audio): a steady stretch of hiss that began at or after it ends the wait.</summary>
@@ -143,6 +166,21 @@ public sealed partial class Station
     private double _floorBeforeMark;
     private int _floorBeforeBlocks;
     private double _quietEntryPower;
+    private double _quietReleasePower;
+
+    // Hiss the station has trusted and no longer has as its floor: given up at the bound, or left behind when the floor jumped 18 dB or more. The levels run from the floor to the level it had lately come down from. The hiss
+    // back between them for a second is the floor again.
+    private double _knownLow;
+    private double _knownHigh;
+    private double _knownOverallShare;
+    private int _returnBlocks;
+    private double _returnBand;
+    private double _returnOverall;
+    private double _returnBandMin;
+    private double _returnBandMax;
+    private int _backBlocks;
+    private double _backMin;
+    private double _backMax;
     private double _floorAnnounced;
     private int _floorBlockNext;
     private int _floorBlocksStored;
@@ -246,8 +284,7 @@ public sealed partial class Station
                 continue;
             }
 
-            _silentRun = Math.Abs(x) <= SilenceLevel ? Math.Min(_silentRun + 1, ConfirmSamples) : 0;
-            bool silent = _silentRun >= ConfirmSamples;
+            bool silent = Silent(x);
 
             double v = x;
             double[] state = _bandState;
@@ -276,8 +313,10 @@ public sealed partial class Station
             bool signalHigh = _overallFloorPower > 0 && _overallPower >= _overallFloorPower * SignalPowerShare;
 
             bool below = _floorPower > 0 && _bandPower < _quietEntryPower;
-            bool above = _floorPower > 0 && _bandPower >= _floorPower * ReleasePowerShare;
-            _belowRun = below ? _belowRun + 1 : 0;
+            bool above = _floorPower > 0 && _bandPower >= _quietReleasePower;
+
+            // Silence is no part of a quieting: a signal that opens the squelch begins one, however long the squelch was shut.
+            _belowRun = below && !silent ? _belowRun + 1 : 0;
             _aboveRun = above ? _aboveRun + 1 : 0;
 
             // The hiss itself, back above a floor that had come down (by 3 dB or more: less, and the hiss coming back is not loud): loud overall, as a carrier's signal is, but with the band's own share of the whole audio, which a signal on a carrier does not keep for long.
@@ -297,8 +336,8 @@ public sealed partial class Station
 
             if (_rearming && _floorPower > 0)
             {
-                // Half a second of the band back at the floor ends the wait; so does a steady stretch of hiss read since (TrackFloor), which is what ends it when there was no floor to compare with or the level has moved.
-                if (above)
+                // Half a second of the band back within 10 dB of the floor ends the wait; so does a steady stretch of hiss read since (TrackFloor), which is what ends it when there was no floor to compare with or the level has moved.
+                if (_bandPower >= _floorPower * ReleasePowerShare)
                 {
                     if (++_rearmRun >= RearmSamples)
                     {
@@ -329,15 +368,17 @@ public sealed partial class Station
 
             if (_quiet)
             {
-                if (silent)
+                _silentHeld = silent ? _silentHeld + 1 : 0;
+                if (_silentHeld >= SilenceHoldSamples)
                 {
-                    // The audio has gone to silence: the squelch closed. That is a clear channel, with the floor kept for when it opens; a signal that opens it is under the floor and is heard as a carrier.
+                    // Two seconds of silence with no hiss before it: the squelch closed as the carrier went. That is a clear channel, with the floor kept for when it opens; a signal that opens it is under the floor and is heard as a
+                    // carrier.
                     _quiet = false;
                     _transition = true;
                     return i + 1;
                 }
 
-                if ((above && !signalHigh && _aboveRun >= ConfirmSamples) || _hissRun >= HissReturnSamples)
+                if ((above && !signalHigh && _aboveRun >= ConfirmSamples) || _hissRun >= HissReturnSamples || _backBlocks >= FloorWindowBlocks)
                 {
                     _quiet = false;
                     _transition = true;
@@ -347,10 +388,11 @@ public sealed partial class Station
                 if (index - _quietAt >= CarrierSenseBound)
                 {
                     // Quiet for a minute is not a carrier to wait for: a stuck transmitter, or the receiver itself has changed (its level turned far down, its squelch closed). The floor is given up, so the sense is
-                    // off until a steady stretch of hiss is read afresh: the old hiss when the carrier goes, or the new level if that is what the receiver now gives.
+                    // off until the hiss is back at the old level for a second, or a steady stretch is read afresh if the receiver now gives another level.
                     _quiet = false;
                     _boundAnnounce = true;
                     _transition = true;
+                    KeepKnownHiss();
                     DropFloor();
                     return i + 1;
                 }
@@ -358,6 +400,8 @@ public sealed partial class Station
             else if (_floorWarm && _floorUsable && below && _belowRun >= ConfirmSamples && !silent)
             {
                 _quiet = true;
+                _silentHeld = 0;
+                _backBlocks = 0;
 
                 // With a floor already known, the band well under it straight after the station's own transmission (or dropped audio) is a carrier that came up meanwhile, and holds the channel like any other: the
                 // wait for the band to come back is only for telling a floor from a deaf radio's silence. Where that carrier began was not seen, so it measures no one's key-up.
@@ -372,6 +416,27 @@ public sealed partial class Station
         }
 
         return audio.Length;
+    }
+
+    /// <summary>Whether the last 5 ms of audio, this sample included, were silence: all within <see cref="SilenceSpread"/> of each other.</summary>
+    private bool Silent(double x)
+    {
+        double low = Math.Min(_silentLow, x);
+        double high = Math.Max(_silentHigh, x);
+        if (_silentRun == 0 || high - low > SilenceSpread)
+        {
+            _silentRun = 1;
+            _silentLow = x;
+            _silentHigh = x;
+        }
+        else
+        {
+            _silentLow = low;
+            _silentHigh = high;
+            _silentRun = Math.Min(_silentRun + 1, ConfirmSamples);
+        }
+
+        return _silentRun >= ConfirmSamples;
     }
 
     /// <summary>
@@ -432,6 +497,7 @@ public sealed partial class Station
         _floorBlockCount = 0;
         double band = _floorBlockBandSum / FloorBlockSamples;
         double overall = _floorBlockOverallSum / FloorBlockSamples;
+        WatchForHiss(band, overall);
         if (_floorBlockCleanNow && _floorBlockBandMax <= band * FloorPeakShare && _floorBlockOverallMax <= overall * FloorPeakShare)
         {
             _floorBlockBand[_floorBlockNext] = band;
@@ -446,6 +512,98 @@ public sealed partial class Station
         }
 
         TrackFloor(index + 1);
+    }
+
+    /// <summary>
+    /// Two ways the hiss is known to be back without a floor read afresh, a 100 ms block at a time, occupied or not. A second of it at a level the station lately trusted, with the share of the whole audio it had then, makes it the
+    /// floor again: the gaps between overs longer than the 60 s bound are long enough for that, and not for a floor to be read afresh. And two seconds of it during a quieting, steady, above the floor and with the floor's own share, ends the quieting: the
+    /// hiss came back louder than it was (the receive level went up under the carrier), which the whole audio alone reads as a signal on the carrier.
+    /// </summary>
+    private void WatchForHiss(double band, double overall)
+    {
+        if (_quiet && _floorPower > 0 && band >= _floorPower && ShareHeld(band, overall))
+        {
+            _backMin = _backBlocks == 0 ? band : Math.Min(_backMin, band);
+            _backMax = _backBlocks == 0 ? band : Math.Max(_backMax, band);
+            _backBlocks++;
+            if (_backMax > _backMin * FloorSteadyShare)
+            {
+                // Not steady with what came before: begin again from this block.
+                _backBlocks = 1;
+                _backMin = band;
+                _backMax = band;
+            }
+        }
+        else
+        {
+            _backBlocks = 0;
+        }
+
+        if (_knownHigh <= 0)
+        {
+            return;
+        }
+
+        double was = overall * _knownOverallShare;
+        bool known = band * FloorSteadyShare >= _knownLow && band <= _knownHigh * FloorSteadyShare && band <= was * FloorShareShift && was <= band * FloorShareShift;
+        if (!known)
+        {
+            _returnBlocks = 0;
+            return;
+        }
+
+        _returnBandMin = Math.Min(_returnBandMin, band);
+        _returnBandMax = Math.Max(_returnBandMax, band);
+        if (_returnBlocks == 0 || _returnBandMax > _returnBandMin * FloorSteadyShare)
+        {
+            // The first of them, or not steady with those before (a block the carrier ended in): begin from this one.
+            _returnBlocks = 0;
+            _returnBand = 0;
+            _returnOverall = 0;
+            _returnBandMin = band;
+            _returnBandMax = band;
+        }
+
+        _returnBand += band;
+        _returnOverall += overall;
+        if (++_returnBlocks < FloorReturnBlocks)
+        {
+            return;
+        }
+
+        double high = _knownHigh;
+        ForgetKnownHiss();
+        _floorPower = _returnBand / FloorReturnBlocks;
+        _overallFloorPower = _returnOverall / FloorReturnBlocks;
+        _floorWarm = true;
+        _floorUsable = true;
+        _floorUnconfirmed = 0;
+        _floorBefore = high > _floorPower * FloorFallSteadyShare ? high : 0;
+        _floorBeforeMark = _floorPower;
+        _floorBeforeBlocks = FloorStaleBlocks;
+        _rearming = false;
+        _announce = true;
+
+        // The blocks kept are of another level: they must not be read as the floor now.
+        _floorBlocksStored = 0;
+        _floorBlockNext = 0;
+        SetQuietLevels();
+    }
+
+    /// <summary>Keeps the hiss the station trusts now, from the floor to the level it lately came down from, for <see cref="WatchForHiss"/>.</summary>
+    private void KeepKnownHiss()
+    {
+        _knownLow = _floorPower;
+        _knownHigh = Math.Max(_floorPower, _floorBefore);
+        _knownOverallShare = _floorPower / _overallFloorPower;
+        _returnBlocks = 0;
+    }
+
+    private void ForgetKnownHiss()
+    {
+        _knownLow = 0;
+        _knownHigh = 0;
+        _returnBlocks = 0;
     }
 
     /// <summary>
@@ -497,10 +655,16 @@ public sealed partial class Station
         if (take || ++_floorUnconfirmed >= FloorStaleBlocks)
         {
             RememberFloorBefore(band);
+            if (_floorWarm && _floorPower <= band * KnownJumpShare)
+            {
+                // A jump this large would make the old hiss, if it came back, read as a carrier.
+                KeepKnownHiss();
+            }
+
             _floorPower = band;
             _overallFloorPower = overall;
             _floorUnconfirmed = 0;
-            SetQuietEntry();
+            SetQuietLevels();
             if (_rearming && oldest >= _rearmFrom)
             {
                 _rearming = false;
@@ -547,8 +711,11 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>Sets the level under which the band is quiet: 20 dB under the floor, or under the level the floor lately came down from if that is higher, and never above 8 dB under the floor.</summary>
-    private void SetQuietEntry()
+    /// <summary>
+    /// Sets the levels a quieting begins and ends at. It begins 20 dB under the floor, or under the level the floor lately came down from if that is higher, and never above 8 dB under the floor. It ends 10 dB above where it
+    /// begins, and never above 4 dB under the floor, so that the two never cross: a band between them changes nothing.
+    /// </summary>
+    private void SetQuietLevels()
     {
         double entry = _floorPower * QuietPowerShare;
         if (_floorBefore > 0)
@@ -557,6 +724,7 @@ public sealed partial class Station
         }
 
         _quietEntryPower = entry;
+        _quietReleasePower = Math.Min(entry * (ReleasePowerShare / QuietPowerShare), _floorPower * ReleaseCeilingShare);
     }
 
     /// <summary>Whether the band's share of the whole audio is the floor's own, to 3 dB either way: the same hiss at another level.</summary>
@@ -607,7 +775,7 @@ public sealed partial class Station
             overallMax = Math.Max(overallMax, o);
             band += b;
             overall += o;
-            if (b < MinimumFloorRms * MinimumFloorRms || b < o * FloorBandShare)
+            if (b < MinimumFloorRms * MinimumFloorRms || b < o * FloorBandShare || b > o * FloorBandCeiling)
             {
                 hiss = false;
             }
@@ -632,7 +800,7 @@ public sealed partial class Station
         _floorReadAt = now;
         _floorUnconfirmed = 0;
         _floorBefore = 0;
-        SetQuietEntry();
+        SetQuietLevels();
 
         // The stretch, and the wait for candidates to settle after it, count towards the five seconds the floor must be trusted over, so the start-up is not delayed by that wait.
         _goodSamples = (int)Math.Clamp(now - windowStart, 0, (FloorWindowBlocks * FloorBlockSamples) + (2L * CandidateReach) + FloorBlockSamples);
@@ -659,6 +827,7 @@ public sealed partial class Station
         _floorUnconfirmed = 0;
         _floorBefore = 0;
         _quietEntryPower = 0;
+        _quietReleasePower = 0;
         _belowRun = 0;
         _aboveRun = 0;
         _floorBlocksStored = 0;

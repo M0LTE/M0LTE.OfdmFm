@@ -207,9 +207,10 @@ public class UnlikeRadioKeyUpTests
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
             // 24 December 2026, M0LTE.OfdmFm#133: the far end reads the cut opening from the training that arrived, tells this end how much was missing (61 ms) in the Lead item, and
             // recommends only formats whose opening survives the cut until a burst arrives whole. So the lead-in goes to 168 ms in one step after three bursts and nothing is lost but
-            // what was sent before the far end had heard this station at all: 1 or 2 bursts a seed over twenty-four seeds (905 of 936 delivered, where 767 were). No seed may end slow:
-            // format 146 as an end state was the fault, and is no longer allowed.
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "only what is sent before the far end has heard this station is lost");
+            // what was sent before the far end had heard this station at all, or before two cut bursts running had shown the cut for a key-up's: 1 to 3 bursts a seed over twenty-four
+            // seeds (899 of 936 delivered; main delivers the same 899 and sits at 5.07 kbit/s on every one). No seed may end slow: format 146 as an end state was the fault, and is no
+            // longer allowed.
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 3, "only what is sent before the far end knows of the key-up is lost");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
             run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "the top format on every seed");
@@ -240,7 +241,8 @@ public class UnlikeRadioKeyUpTests
             run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
             // 24 December 2026, M0LTE.OfdmFm#158: was format 95; format 61 for the reason given at the receiver cut above.
             run.OneToTwo.SettledFormat.Should().Be(61, "faster than the top of the 5 kHz band, on the carriers it has");
-            // 24 December 2026, M0LTE.OfdmFm#133: as the case above. 1 to 3 bursts lost a seed over twenty-four seeds (903 of 936 delivered, where 765 were), every seed at the top format.
+            // 24 December 2026, M0LTE.OfdmFm#133: as the case above. 1 to 3 bursts lost a seed over twenty-four seeds (899 of 936 delivered), every seed at the top format; seed 8, which
+            // two crossing queries and the fallback's bar left at format 159 on main, among them: the cut is measured and the lead-in lengthened before any query is owed.
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 3, "the end with both faults loses only what it sends before it is heard");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first burst is still lost to the key-up");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));

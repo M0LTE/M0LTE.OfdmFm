@@ -147,7 +147,8 @@ internal static class OpeningStart
         return first;
     }
 
-    // Whether the symbols from the first whole one on are level with each other: each against the others, within LevelBand either way by more than twice its own spread allows.
+    // Whether the symbols from the first whole one on are level with each other, and seen to be: each against the others within LevelBand either way, measured to better than
+    // LevelBand. In noise too deep to tell, the answer is no: a key-up is claimed on evidence, and a burst that weak loses little to a cut start.
     private static bool Level(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, int from, int to, int carriers, ReadOnlySpan<double> sumRe, ReadOnlySpan<double> sumIm, int members)
     {
         Span<double> zRe = stackalloc double[Carriers];
@@ -164,7 +165,7 @@ internal static class OpeningStart
             }
 
             double share = Share(zRe, zIm, restRe, restIm, members - 1, carriers, out double spread);
-            if (Math.Abs(share - 1.0) - (OwnDeviations * spread) > LevelBand)
+            if (Math.Abs(share - 1.0) > LevelBand || spread > LevelBand)
             {
                 return false;
             }

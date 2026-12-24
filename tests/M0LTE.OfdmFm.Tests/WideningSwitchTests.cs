@@ -74,7 +74,7 @@ public class WideningSwitchTests
     {
         if (rig.Stations[receiver].Adaptation.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
         {
-            return LinkAdaptation.BandTops[nb.BandTop];
+            return StandardFormats.TopHz(nb.TopEdge);
         }
 
         return 0;

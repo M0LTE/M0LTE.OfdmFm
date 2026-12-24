@@ -25,8 +25,8 @@ public class StandardFormatsRecommendTests
             expected.Length.Should().Be(2 * MarginSteps.Length);
             for (int m = 0; m < MarginSteps.Length; m++)
             {
-                int plain = StandardFormats.Recommend(StationVectorFile.Profile(index), MarginSteps[m], drive);
-                int capped = StandardFormats.Recommend(StationVectorFile.Profile(index), MarginSteps[m], drive, cap);
+                int plain = FirstList.Recommend(StationVectorFile.Profile(index), MarginSteps[m], drive);
+                int capped = FirstList.Recommend(StationVectorFile.Profile(index), MarginSteps[m], drive, cap);
                 if (plain != expected[2 * m])
                 {
                     failures.Add($"profile {index} ({c.GetProperty("kind").GetString()}), margin {MarginSteps[m]}, no ceiling: got {plain}, prototype {expected[2 * m]}");
@@ -77,12 +77,12 @@ public class StandardFormatsRecommendTests
         {
             int profile = e.GetProperty("profile").GetInt32();
             double margin = e.GetProperty("margin").GetDouble();
-            int winner = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin);
+            int winner = FirstList.Recommend(StationVectorFile.Profile(profile), margin);
             winner.Should().Be(e.GetProperty("winner").OldFormat(), "profile {0}", profile);
-            StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, winner)
+            FirstList.Recommend(StationVectorFile.Profile(profile), margin, 0.0, winner)
                 .Should().Be(e.GetProperty("at_winner").OldFormat(), "profile {0} capped at the winner", profile);
-            int stricter = StandardFormats.Recommend(StationVectorFile.Profile(profile), 6.0);
-            StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter)
+            int stricter = FirstList.Recommend(StationVectorFile.Profile(profile), 6.0);
+            FirstList.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter)
                 .Should().Be(e.GetProperty("below_winner").OldFormat(), "profile {0} capped at the stricter winner", profile);
         }
     }

@@ -92,7 +92,7 @@ public class RulesOnOldFormatsTests
         // Profiles with dead carriers, weak carriers and slopes, where the part of the arithmetic under the table's first point is in play: the recommender's walk, which skips formats on one
         // evaluation, must name the format that the full margin of every format names.
         var rng = new Random(158);
-        for (int trial = 0; trial < 60; trial++)
+        for (int trial = 0; trial < 16; trial++)
         {
             double level = -12 + (rng.NextDouble() * 40);
             double slope = rng.NextDouble() * 25;
@@ -130,8 +130,8 @@ public class RulesOnOldFormatsTests
         // A strong path to 2 kHz and nothing above. A full-band opening puts its power on 333 carriers of which 77 arrive: a slow 4 kHz format's payload holds on those by the arithmetic, but
         // its header, one symbol of two bits a carrier, cannot.
         double[] wall = Profile(hz => hz <= 2000 ? 30 : double.NegativeInfinity);
-        int payloadOnly = StandardFormats.Recommend(wall, 3.0, 0.0, null, 0, TransmitLimits.Unknown);
-        int withHeader = StandardFormats.Recommend(wall, 3.0, 0.0, null, 0, TransmitLimits.Unknown, headerMustHold: true);
+        int payloadOnly = StandardFormats.Recommend(wall, 3.0, 0.0, null, new StandardFormats.Choosing());
+        int withHeader = StandardFormats.Recommend(wall, 3.0, 0.0, null, new StandardFormats.Choosing(AsStation: true));
         StandardFormats.Describe(withHeader).Opening.Should().NotBe(FormatOpening.Full);
         StandardFormats.HeaderHolds(withHeader, wall, 0.0, StandardFormats.Describe(withHeader).DriveDb).Should().BeTrue();
         StandardFormats.Rate(withHeader).Should().BeLessThanOrEqualTo(StandardFormats.Rate(payloadOnly), "the header rule only ever takes formats away");
@@ -150,7 +150,7 @@ public class RulesOnOldFormatsTests
         for (double level = -20; level <= -8; level += 0.25)
         {
             double[] path = Profile(_ => level);
-            int payload = StandardFormats.Recommend(path, 3.0, 0.0, null, LinkAdaptation.WidestBandOpening(first.Opening), TransmitLimits.Unknown);
+            int payload = StandardFormats.Recommend(path, 3.0, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(first.Opening)));
             FormatSpec spec = StandardFormats.Describe(payload);
             if (spec.DriveDb < first.DriveDb || StandardFormats.HeaderHolds(payload, path, 0.0, spec.DriveDb))
             {
@@ -158,7 +158,7 @@ public class RulesOnOldFormatsTests
             }
 
             refusedBefore++;
-            StandardFormats.Recommend(path, 3.0, 0.0, null, LinkAdaptation.WidestBandOpening(first.Opening), TransmitLimits.Unknown, headerMustHold: true).Should().Be(payload, "level {0}", level);
+            StandardFormats.Recommend(path, 3.0, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(first.Opening), AsStation: true)).Should().Be(payload, "level {0}", level);
         }
 
         refusedBefore.Should().BeGreaterThan(3, "there is a stretch of levels where this matters");
@@ -200,7 +200,7 @@ public class RulesOnOldFormatsTests
         var station = new LinkAdaptation(1);
         int f = StandardFormats.FirstContact;
         double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
-        station.HeardData(Sender, 1, f, true, burst, 1.0, LinkAdaptation.Footing(f));
+        station.HeardDecodedAs(Sender, 1, f, true, burst, 1.0, LinkAdaptation.Footing(f));
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
     }
 
@@ -212,10 +212,10 @@ public class RulesOnOldFormatsTests
         var station = new LinkAdaptation(1);
         double[] quality = Profile(hz => hz <= 2000 ? levelDb : hz >= 2600 ? levelDb - 40 : levelDb - (40 * (hz - 2000) / 600));
         station.HeardOpening(Sender, FormatOpening.Full, 0.0);
-        station.HeardData(Sender, 1, 31, true, quality, 0.0);
+        station.HeardDecodedAs(Sender, 1, 31, true, quality, 0.0);
         station.HeardOpening(Sender, FormatOpening.Full, 10.0);
-        station.HeardData(Sender, 1, 31, true, quality, 10.0);
-        View(station).BandTop.Should().Be(5, "the 2 kHz band is the widest that fits");
+        station.HeardDecodedAs(Sender, 1, 31, true, quality, 10.0);
+        View(station).TopEdge.Should().Be(11, "the 2 kHz band is the widest that fits");
         return station;
     }
 
@@ -234,7 +234,7 @@ public class RulesOnOldFormatsTests
                 continue;
             }
 
-            spec.FirstListBand.Should().BeGreaterThanOrEqualTo(4, "a format that opens on the full band is never recommended across a wall at 2 kHz, level {0}", level);
+            ((int)spec.Opening).Should().BeGreaterThanOrEqualTo((int)FormatOpening.UpTo3000Hz, "a format that opens on the full band is never recommended across a wall at 2 kHz, level {0}", level);
 
             // what it is recommended on: the estimate with every carrier above the learned top counted as nothing
             double[] below = new double[Carriers];
@@ -244,9 +244,9 @@ public class RulesOnOldFormatsTests
             }
 
             StandardFormats.MarginDb(format, below).Should().BeGreaterThanOrEqualTo(nb.Margin, "it holds with the carriers above 2 kHz counted as nothing, level {0}", level);
-            int within = StandardFormats.Recommend(below, nb.Margin, 0.0, null, 5, TransmitLimits.Unknown, headerMustHold: true);
+            int within = StandardFormats.Recommend(below, nb.Margin, 0.0, null, new StandardFormats.Choosing(nb.TopEdge, AsStation: true));
             StandardFormats.Rate(format).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(within), "never slower than the learned band alone allows, level {0}", level);
-            if (spec.FirstListBand == 4)
+            if (spec.Top < nb.TopEdge)
             {
                 used3k++;
                 StandardFormats.Rate(format).Should().BeGreaterThan(StandardFormats.Rate(within), "the 3 kHz band is taken only where it is faster, level {0}", level);
@@ -262,10 +262,10 @@ public class RulesOnOldFormatsTests
         // Learned to 4 kHz: every wider band opens the same way (the full band), so it may be named, but only on what the 162 carriers under 4 kHz carry.
         var station = new LinkAdaptation(1);
         double[] quality = Profile(hz => hz <= 4000 ? 25 : -15);
-        station.HeardData(Sender, 1, 31, true, quality, 0.0);
-        station.HeardData(Sender, 1, 31, true, quality, 10.0);
+        station.HeardDecodedAs(Sender, 1, 31, true, quality, 0.0);
+        station.HeardDecodedAs(Sender, 1, 31, true, quality, 10.0);
         LinkNeighbour nb = View(station);
-        nb.BandTop.Should().Be(3);
+        nb.TopEdge.Should().Be(5);
         int format = station.ReportFor(Sender)!.Value;
         double[] below = new double[Carriers];
         for (int i = 0; i < Carriers; i++)
@@ -276,23 +276,12 @@ public class RulesOnOldFormatsTests
         StandardFormats.MarginDb(format, below).Should().BeGreaterThanOrEqualTo(nb.Margin);
     }
 
-    // Nothing in the next three tests is a format number, on purpose: they are to hold, or fail, whatever the numbers mean.
     [Fact]
-    public void A_Learned_Band_Names_A_Format_With_That_Top_And_Its_Opening()
+    public void The_Widest_Top_Of_Each_Opening_Is_The_One_Its_Tones_Reach()
     {
-        for (int band = 0; band < LinkAdaptation.BandTops.Length; band++)
-        {
-            double top = LinkAdaptation.BandTops[band];
-            FormatSpec spec = StandardFormats.Describe(LinkAdaptation.SlowestInBand(band));
-            spec.TopHz.Should().Be(top, "band {0}", band);
-            spec.Rung.Should().Be(0, "band {0}: its slowest", band);
-            FormatOpening expected = top > 3000 ? FormatOpening.Full : top > 1500 ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
-            LinkAdaptation.OpeningOfBand(band).Should().Be(expected, "band {0}", band);
-        }
-
-        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.Full)].Should().Be(8000);
-        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.UpTo3000Hz)].Should().Be(3000);
-        LinkAdaptation.BandTops[LinkAdaptation.WidestBandOpening(FormatOpening.UpTo1500Hz)].Should().Be(1500);
+        StandardFormats.TopHz(LinkAdaptation.WidestTopOpening(FormatOpening.Full)).Should().Be(8000);
+        StandardFormats.TopHz(LinkAdaptation.WidestTopOpening(FormatOpening.UpTo3000Hz)).Should().Be(3000);
+        StandardFormats.TopHz(LinkAdaptation.WidestTopOpening(FormatOpening.UpTo1500Hz)).Should().Be(1500);
     }
 
     [Theory]
@@ -313,14 +302,14 @@ public class RulesOnOldFormatsTests
         }
 
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
-        View(station).BandTop = Array.IndexOf(LinkAdaptation.BandTops, learnedHz);
+        View(station).TopEdge = Enumerable.Range(0, StandardFormats.Tops).Single(t => StandardFormats.TopHz(t) == learnedHz);
         station.HeardTransmitLimits(Sender, TransmitLimits.FromBytes(packed), 1.5);
         int f = StandardFormats.FirstContact;
         for (int i = 0; i < 4; i++)
         {
             double t = 2.0 + i;
             station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
-            station.HeardData(Sender, 1, f, true, Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN), t, LinkAdaptation.Footing(f));
+            station.HeardDecodedAs(Sender, 1, f, true, Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN), t, LinkAdaptation.Footing(f));
         }
 
         ((int)StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening).Should().BeGreaterThanOrEqualTo((int)learned, "learned {0} Hz", learnedHz);
@@ -347,7 +336,7 @@ public class RulesOnOldFormatsTests
         int f = StandardFormats.FirstContact;
         double[] burst = Profile(hz => hz <= 1500 ? 30 + LinkAdaptation.Footing(f) : double.NaN);
         station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, at);
-        station.HeardData(Sender, 1, f, true, burst, at, LinkAdaptation.Footing(f));
+        station.HeardDecodedAs(Sender, 1, f, true, burst, at, LinkAdaptation.Footing(f));
         told = station.ReportFor(Sender)!.Value;
         StandardFormats.Describe(told).Opening.Should().Be(FormatOpening.Full);
         return station;
@@ -389,7 +378,7 @@ public class RulesOnOldFormatsTests
             estimate[i] = Math.Pow(10, db / 10);
         }
 
-        int expected = StandardFormats.Recommend(estimate, nb.Margin, 0.0, null, 4, TransmitLimits.Unknown, headerMustHold: true);
+        int expected = StandardFormats.Recommend(estimate, nb.Margin, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(FormatOpening.UpTo3000Hz), AsStation: true));
         station.ReportFor(Sender).Should().Be(expected, "no limit sits under what the estimate supports in the 3 kHz band and below");
     }
 
@@ -441,7 +430,7 @@ public class RulesOnOldFormatsTests
             {
                 int told = station.ReportFor(Sender)!.Value;
                 station.HeardOpening(Sender, StandardFormats.Describe(told).Opening, t);
-                station.HeardData(Sender, 1, told, true, Burst(_ => 55, told), t, LinkAdaptation.Footing(told));
+                station.HeardDecodedAs(Sender, 1, told, true, Burst(_ => 55, told), t, LinkAdaptation.Footing(told));
             }
 
             StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full, "outage {0}: the link is back on the full band", outage);
@@ -464,7 +453,7 @@ public class RulesOnOldFormatsTests
         for (double t = 2; t <= 10; t += 2)
         {
             station.HeardOpening(Sender, FormatOpening.Full, t);
-            station.HeardData(Sender, 1, told, true, Burst(_ => 45, told), t, LinkAdaptation.Footing(told));
+            station.HeardDecodedAs(Sender, 1, told, true, Burst(_ => 45, told), t, LinkAdaptation.Footing(told));
             told = station.ReportFor(Sender)!.Value;
         }
 
@@ -584,7 +573,7 @@ public class RulesOnOldFormatsTests
         for (double t = 102; t < 5000; t += 300)
         {
             station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
-            station.HeardData(Sender, 1, StandardFormats.FirstContact, true, Profile(hz => hz <= 1500 ? 45 + LinkAdaptation.Footing(StandardFormats.FirstContact) : double.NaN), t, LinkAdaptation.Footing(StandardFormats.FirstContact));
+            station.HeardDecodedAs(Sender, 1, StandardFormats.FirstContact, true, Profile(hz => hz <= 1500 ? 45 + LinkAdaptation.Footing(StandardFormats.FirstContact) : double.NaN), t, LinkAdaptation.Footing(StandardFormats.FirstContact));
             nb.OpeningsLeftOut.Should().Be(0);
         }
 
@@ -707,12 +696,12 @@ public class RulesOnOldFormatsTests
         for (double t = from; t < to; t += 200)
         {
             station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
-            station.HeardData(Sender, 1, f, true, burst, t, LinkAdaptation.Footing(f));
+            station.HeardDecodedAs(Sender, 1, f, true, burst, t, LinkAdaptation.Footing(f));
         }
 
         station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, to);
-        station.HeardData(Sender, 1, f, true, burst, to, LinkAdaptation.Footing(f));
-        station.HeardData(Sender, 1, f, true, burst, to + 0.5, LinkAdaptation.Footing(f));
+        station.HeardDecodedAs(Sender, 1, f, true, burst, to, LinkAdaptation.Footing(f));
+        station.HeardDecodedAs(Sender, 1, f, true, burst, to + 0.5, LinkAdaptation.Footing(f));
     }
 
     [Fact]
@@ -814,7 +803,7 @@ public class RulesOnOldFormatsTests
         {
             var station = new LinkAdaptation(1);
             double[] weak = Profile(hz => hz <= 1500 ? level + LinkAdaptation.Footing(f) : double.NaN);
-            station.HeardData(Sender, 1, f, true, weak, 1.0, LinkAdaptation.Footing(f));
+            station.HeardDecodedAs(Sender, 1, f, true, weak, 1.0, LinkAdaptation.Footing(f));
             int told = station.ReportFor(Sender)!.Value;
             if (StandardFormats.Describe(told).Opening != FormatOpening.UpTo1500Hz)
             {

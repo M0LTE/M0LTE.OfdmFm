@@ -58,8 +58,8 @@ public class PinnedVectorInventory
             for (int m = 0; m < MarginSteps.Length; m++)
             {
                 recommends += 2;
-                int plain = StandardFormats.Recommend(profile, MarginSteps[m], drive);
-                int capped = StandardFormats.Recommend(profile, MarginSteps[m], drive, cap);
+                int plain = FirstList.Recommend(profile, MarginSteps[m], drive);
+                int capped = FirstList.Recommend(profile, MarginSteps[m], drive, cap);
                 foreach ((int got, int was, string what) in new[] { (plain, expected[2 * m], "no ceiling"), (capped, expected[(2 * m) + 1], $"no faster than {cap}") })
                 {
                     if (got != was)
@@ -75,10 +75,10 @@ public class PinnedVectorInventory
         {
             int profile = e.GetProperty("profile").GetInt32();
             double margin = e.GetProperty("margin").GetDouble();
-            int winner = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin);
-            int atWinner = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, winner);
-            int stricter = StandardFormats.Recommend(StationVectorFile.Profile(profile), 6.0);
-            int below = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter);
+            int winner = FirstList.Recommend(StationVectorFile.Profile(profile), margin);
+            int atWinner = FirstList.Recommend(StationVectorFile.Profile(profile), margin, 0.0, winner);
+            int stricter = FirstList.Recommend(StationVectorFile.Profile(profile), 6.0);
+            int below = FirstList.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter);
             foreach ((string field, int got) in new[] { ("winner", winner), ("at_winner", atWinner), ("below_winner", below) })
             {
                 int was = e.GetProperty(field).OldFormat();

@@ -378,7 +378,7 @@ public class FailedFormatRetryTests
         station.HeardDataClassified(Sender, 1, 20, false, default, 1, null, false, null, null, LossClass.TooAmbitious);
         station.TryGetNeighbour(Sender, out LinkNeighbour? nb).Should().BeTrue();
         nb!.FailedRepeats.Should().Be(0);
-        double.IsNaN(nb.FailedLevelDb).Should().BeTrue();
+        nb.FailedEstimate.Should().OnlyContain(v => double.IsNaN(v));
         nb.Cap.Should().NotBeNull("the usual cap still applies");
     }
 

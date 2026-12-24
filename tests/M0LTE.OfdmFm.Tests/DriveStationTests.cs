@@ -97,7 +97,7 @@ public class DriveStationTests
         station.WithIdentity("M0S1");
         station.Adaptation.NoteTuneSent(2, shutdown: false, 0);
         station.Adaptation.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
-        nb!.BandTop = 1; // a learned edge now says this station cannot tune, before it has heard an answer
+        nb!.TopEdge = 1; // a learned edge now says this station cannot tune, before it has heard an answer
 
         station.TuneShutdownDueForTest(2).Should().BeTrue("the station offered the exchange and then stopped, so it owes a no-trials item");
         station.Adaptation.NoteTuneSent(2, shutdown: true, 1);

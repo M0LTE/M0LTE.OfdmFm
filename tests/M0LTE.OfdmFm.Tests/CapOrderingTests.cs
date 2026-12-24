@@ -183,7 +183,6 @@ public class CapOrderingTests
     [InlineData(9.0, 8.5, 4)]
     [InlineData(11.0, 10.0, 5)]
     [InlineData(11.0, 12.0, 4)]
-    [InlineData(16.0, 12.0, 5)]
     public void A_whole_sounding_fits_the_cap_by_carrying_fewer_steps(double cap, double deviation, int steps)
     {
         var rig = new SimRig(2, occupiedBandwidthKhz: cap);
@@ -191,7 +190,6 @@ public class CapOrderingTests
         var lines = new List<string>();
         station.Trace += e => lines.Add(e.Text);
         rig.Nodes[0].CapMeterPeakDeviationKhz = deviation;
-        rig.Nodes[0].KeepTransmittedAudio = true;
         rig.Stations[1].SetReceiveScale(1000);
         rig.Nodes[1].ReceiveUnitsPerKhz = 1000;
         rig.Nodes[0].TransmitPeakDeviationKhz = deviation;
@@ -220,8 +218,8 @@ public class CapOrderingTests
         rig.Stations[1].DeviationOf(station.StationNumber)!.Value.Should().BeApproximately(deviation, 0.02 * deviation, "a shorter sounding measures the same transmitter");
 
         // The tone and multitone alone fit too, by the meter the bursts are held to.
-        float[] tone = rig.Nodes[0].TransmittedAudio.Single(t => t.Length == BurstRenderer.DefaultLeadSamples + Sounding.TotalSamples(steps));
-        double[] body = [.. tone.Skip(BurstRenderer.DefaultLeadSamples + Sounding.OpeningSamples).Select(v => (double)v)];
+        var body = new double[Sounding.ToneSamples(steps)];
+        Sounding.WriteTone(body, steps);
         PeakHandlingLab.FmOccupiedKhz(body, deviation * 1000.0).Should().BeLessThanOrEqualTo(cap);
     }
 

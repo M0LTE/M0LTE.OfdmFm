@@ -476,7 +476,7 @@ public class EdgeRulesTests
                 int sent = StandardFormats.WithinLimits(asked, limits);
                 if (sent != StandardFormats.MostRobust)
                 {
-                    (StandardFormats.MarginDb(sent, path) - StandardFormats.DecoderShortfall(StandardFormats.Describe(sent).Rung)).Should().BeGreaterThanOrEqualTo(2.0, "level {0}, slope {1}", level, slope);
+                    (StandardFormats.MarginDb(sent, path) - StandardFormats.DecoderAllowance(StandardFormats.Describe(sent).Rung)).Should().BeGreaterThanOrEqualTo(2.0, "level {0}, slope {1}", level, slope);
                 }
             }
         }

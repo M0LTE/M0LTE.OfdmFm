@@ -153,7 +153,7 @@ public class RulesOnOldFormatsTests
             double[] path = Profile(_ => level);
             int payload = Enumerable.Range(0, StandardFormats.Count)
                 .Where(n => StandardFormats.Describe(n) is { } s && s.Opening == first.Opening && s.DriveDb >= first.DriveDb && s.KbitPerSecond > first.KbitPerSecond
-                    && StandardFormats.MarginDb(n, path) - StandardFormats.DecoderShortfall(s.Rung) >= 3.0)
+                    && StandardFormats.MarginDb(n, path) - StandardFormats.DecoderAllowance(s.Rung) >= 3.0)
                 .DefaultIfEmpty(StandardFormats.FirstContact)
                 .MaxBy(StandardFormats.Rate);
             if (payload == StandardFormats.FirstContact || StandardFormats.HeaderHolds(payload, path, 0.0, StandardFormats.Describe(payload).DriveDb))

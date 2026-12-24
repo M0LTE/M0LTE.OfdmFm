@@ -32,18 +32,24 @@ public static partial class StandardFormats
 
     /// <summary>
     /// How far the decoder is from what the bits table promises, for each rung, dB: the level at which half of the bursts decode, less the level at which the table says the format just holds. A margin
-    /// asked for by a station is over this, so that 3 dB is 3 dB over where the decoder fails whatever the rung. Measured by DecoderShortfallProbe in the tests, which prints this table:
+    /// asked for by a station is taken over this, whatever the rung (see <see cref="MarginForDecoderDb"/>). Measured by DecoderShortfallProbe in the tests, which prints this table:
     /// measure it again whenever the payload's receiver changes.
     /// </summary>
     private static readonly double[] DecoderShortfallDb =
     [
-        // 24 December 2026, before the payload's new timing filter (#178), which will bring rungs 6 to 9 down.
-        3.0, 3.0, 2.8, 2.2, 1.9, 1.9, 5.3, 4.7, 4.3, 4.5, 3.1, 2.6, 2.8, 2.5, 1.9, 1.7,
-        1.4, 2.3, 3.1, 2.6, 2.2, 1.7, 1.2, 2.7, 2.2, 1.9, 2.2, 2.5, 2.9, 3.6, 2.3, 1.2,
+        // 24 December 2026, with the clock filters of #178: rungs 0 to 16 came down by up to 3 dB.
+        2.2, 2.2, 2.2, 1.7, 1.6, 1.6, 2.3, 2.2, 1.8, 1.7, 1.7, 1.6, 1.4, 1.6, 1.4, 1.4,
+        1.3, 2.3, 3.1, 2.6, 2.2, 1.7, 1.2, 2.7, 2.2, 1.9, 2.2, 2.5, 2.9, 3.6, 2.3, 1.2,
     ];
 
-    /// <summary>The decoder's shortfall at a rung, dB (see the table).</summary>
-    internal static double DecoderShortfall(int rung) => DecoderShortfallDb[rung];
+    /// <summary>
+    /// How much of a neighbour's margin a station counts as covering the decoder's shortfall, dB. The margin starts at 3 dB, the prototype's figure, which it asked over the bits table with nothing for
+    /// the decoder. Over what the decoder does need, 2 dB is enough: with 3 a flat path runs about a tenth slower, with 2 about 1 burst in 150 is lost, and each loss raises the margin (M0LTE.OfdmFm#158).
+    /// </summary>
+    private const double MarginForDecoderDb = 1.0;
+
+    /// <summary>What a station takes from a format's margin at a rung before it compares it with the neighbour's, dB.</summary>
+    internal static double DecoderAllowance(int rung) => DecoderShortfallDb[rung] - MarginForDecoderDb;
 
     /// <summary>
     /// What a recommendation may choose from and how it judges a format. The default is every format, judged as the prototype did: by the payload alone, against the bits table.
@@ -53,7 +59,7 @@ public static partial class StandardFormats
     /// <param name="Limits">The sender's announced transmit limits: a top it does not use is left out, and a format is judged at the drive its limit leaves it.</param>
     /// <param name="AsStation">
     /// Judge as a station does for a path it has measured: the opening must carry its header too (<see cref="HeaderHolds"/>), the margin is over what the decoder needs and not what the table
-    /// promises (<see cref="DecoderShortfall"/>), and nothing slower than first contact is named.
+    /// promises (<see cref="DecoderAllowance"/>), and nothing slower than first contact is named.
     /// </param>
     /// <param name="FirstListOnly">Only the 256 formats of the first list (version 0): for the prototype's vectors, which knew no other. The header must hold; the rest of <paramref name="AsStation"/> came later.</param>
     internal readonly record struct Choosing(int WidestTop = 0, int LowestLow = 0, TransmitLimits Limits = default, bool AsStation = false, bool FirstListOnly = false)
@@ -151,7 +157,7 @@ public static partial class StandardFormats
 
         return from.Limits.EffectiveDrive(number) is double driveDb
             && (!from.AsStation || OpensAsTheFallback(number, driveDb, from.Limits) || HeaderHolds(number, quality, heardDriveDb, driveDb))
-            && MarginDb(number, quality, heardDriveDb, driveDb) - (from.Finer ? DecoderShortfallDb[Table[number].Rung] : 0.0) >= marginDb;
+            && MarginDb(number, quality, heardDriveDb, driveDb) - (from.Finer ? DecoderAllowance(Table[number].Rung) : 0.0) >= marginDb;
     }
 
     // The narrowest opening is what is left when no header holds, and first contact would be named instead. A format that opens the same way and is driven at least as hard has a header no less
@@ -246,7 +252,7 @@ public static partial class StandardFormats
                 continue;
             }
 
-            double shortfall = from.Finer ? DecoderShortfallDb[spec.Rung] : 0.0;
+            double shortfall = from.Finer ? DecoderAllowance(spec.Rung) : 0.0;
             if (!MayHold(spec, quality, qualityDb, heardDriveDb, marginDb + shortfall, driveDb))
             {
                 continue;

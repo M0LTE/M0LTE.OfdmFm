@@ -280,12 +280,12 @@ public class CapProofCalibratedTests
             }
 
             // Until both know their own deviation the cap is unverified and the assumed figure holds; from there on, fresh or old, nothing may be wider than the cap.
-            for (int k = 0; k < 40 && rig.Stations.Any(s => s.OwnDeviationKhz is null); k++)
+            for (int k = 0; k < 40 && rig.Stations.Any(s => s.CalibrationsReceived == 0); k++)
             {
                 Traffic((rig.Channel.Clock / 48000.0) + 30);
             }
 
-            rig.Stations.Should().OnlyContain(s => s.OwnDeviationKhz != null, $"seed {seed}: both were measured");
+            rig.Stations.Should().OnlyContain(s => s.CalibrationsReceived > 0, $"seed {seed}: both were measured, though a figure may have grown old again since");
             foreach (SimNode node in rig.Nodes)
             {
                 node.CapMeterPeakDeviationKhz = deviation;

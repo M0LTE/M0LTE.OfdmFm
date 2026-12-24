@@ -414,6 +414,7 @@ public sealed partial class Station
         ResetQuery(who);
         if (sent)
         {
+            LeadTrialAnswered(who);
             QueriesAnswered++;
             if (WantsFlow())
             {
@@ -708,7 +709,7 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         NoteCapOnce();
         byte? leadNotice = slot.Kind == OwedKind.Asked ? LeadNoticeDue(dest) : null;
-        _renderer.LeadSamples = slot.Kind == OwedKind.Asked && leadNotice is null ? LeadForAskedReport(dest, now) : LeadFor(dest);
+        _renderer.LeadSamples = slot.Kind == OwedKind.Query ? LeadForQuery(dest, slot.Attempt) : LeadFor(dest);
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query

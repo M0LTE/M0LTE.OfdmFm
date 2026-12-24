@@ -103,7 +103,7 @@ public class CutOpeningStationTests
     }
 
     [Fact]
-    public void The_Shorter_Lead_In_Is_Tried_Again_On_A_Report_And_Kept_If_It_Is_Heard()
+    public void The_Shorter_Lead_In_Is_Tried_Again_On_A_Query_And_Kept_If_It_Is_Answered()
     {
         var station = new Station(new Random(1), runJobsInline: true);
         LinkNeighbour nb = station.Adaptation.NeighbourAt(2, 0);
@@ -111,15 +111,28 @@ public class CutOpeningStationTests
         station.TakeLeadFigure(2, -2880, 1);
         int longer = nb.LeadSamples;
 
-        station.LeadForAskedReport(2, 1 + Station.LeadTrialFirstSeconds - 1).Should().Be(longer, "not yet");
-        station.LeadForAskedReport(2, 1 + Station.LeadTrialFirstSeconds + 1).Should().Be(BurstRenderer.DefaultLeadSamples, "five minutes on, a report goes at the lead-in from before");
-        station.NoteQueryForLeadTrial(2, 400);
-        nb.LeadSamples.Should().Be(longer, "the neighbour asked again: the report did not arrive, and the lead-in stays");
-        station.LeadForAskedReport(2, 400 + (2 * Station.LeadTrialFirstSeconds) - 1).Should().Be(longer, "the next trial waits twice as long");
-        station.LeadForAskedReport(2, 400 + (2 * Station.LeadTrialFirstSeconds) + 1).Should().Be(BurstRenderer.DefaultLeadSamples);
-        station.NoteDataForLeadTrial(2);
-        nb.LeadSamples.Should().Be(BurstRenderer.DefaultLeadSamples, "the neighbour carried on with its data: it had its answer, and the shorter lead-in is kept");
-        station.LeadForAskedReport(2, 5000).Should().Be(BurstRenderer.DefaultLeadSamples);
+        station.LeadTrialDue(2, 1 + Station.LeadTrialFirstSeconds - 1).Should().BeFalse("not yet");
+        station.LeadTrialDue(2, 1 + Station.LeadTrialFirstSeconds + 1).Should().BeTrue("five minutes on, a query goes at the lead-in from before");
+        station.StartLeadTrialForTest(2);
+        station.LeadTrialUnanswered(2, 400);
+        nb.LeadSamples.Should().Be(longer, "the query went unanswered: the lead-in stays");
+        station.LeadTrialDue(2, 400 + (2 * Station.LeadTrialFirstSeconds) - 1).Should().BeFalse("the next trial waits twice as long");
+        station.LeadTrialDue(2, 400 + (2 * Station.LeadTrialFirstSeconds) + 1).Should().BeTrue();
+        station.StartLeadTrialForTest(2);
+        station.LeadTrialAnswered(2);
+        nb.LeadSamples.Should().Be(BurstRenderer.DefaultLeadSamples, "the query was answered: the shorter lead-in works, and is kept");
+        station.LeadTrialDue(2, 50000).Should().BeFalse();
         station.LeadTrials.Should().Be(2);
+    }
+
+    [Fact]
+    public void A_Lengthening_Of_Less_Than_A_Symbol_Is_Not_Put_On_Trial()
+    {
+        var station = new Station(new Random(1), runJobsInline: true);
+        LinkNeighbour nb = station.Adaptation.NeighbourAt(2, 0);
+        nb.LeadBurstsSent = Station.LeadWindow;
+        station.TakeLeadFigure(2, -576, 1);
+        nb.LeadSamples.Should().Be(BurstRenderer.DefaultLeadSamples + 576 + Station.LeadMarginSamples);
+        station.LeadTrialDue(2, 100000).Should().BeFalse("a full-band query that had lost 32 ms of its lead-in would be read all the same, and prove nothing");
     }
 }

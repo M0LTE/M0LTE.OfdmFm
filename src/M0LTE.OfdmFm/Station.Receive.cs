@@ -1113,11 +1113,6 @@ public sealed partial class Station
             NoteBurstNumberForLead(header.Sender, header.BurstNumber);
         }
 
-        if (header.Kind == BurstKind.Data && _number != 0 && header.Destination == _number)
-        {
-            NoteDataForLeadTrial(header.Sender);
-        }
-
         BurstRecord record = _freeRecords.Count > 0 ? _freeRecords.Pop() : new BurstRecord();
         record.Sequence = _burstSequence++;
         record.Start = c.Index;

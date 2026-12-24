@@ -29,8 +29,8 @@ internal static class OpeningStart
     /// </summary>
     internal const double OwnDeviations = 2.0;
 
-    /// <summary>The share under which a symbol counts as not there at all: a quarter. A key-up leaves nothing of the symbols before the one it cuts; a fade leaves them weak.</summary>
-    internal const double AbsentLevel = 0.25;
+    /// <summary>The share under which a symbol counts as not there at all: a tenth. A key-up leaves nothing of the symbols before the one it cuts; a fade leaves them weak. At a quarter, the null of a deep slow fade (a reflection at 0.9, 3 Hz), which is sharp and is followed by a broad level top, passed for a key-up on one burst in twenty.</summary>
+    internal const double AbsentLevel = 0.1;
 
     /// <summary>How far from the others' level a symbol after the cut may stand, either way, and the burst still be at one steady level: 0.15. Flutter moves it more than that from one symbol to the next.</summary>
     internal const double LevelBand = 0.15;

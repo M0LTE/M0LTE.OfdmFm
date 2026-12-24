@@ -115,7 +115,6 @@ public sealed partial class Station
     /// </summary>
     private void NoteQueryForLead(int sender, long start, long end)
     {
-        NoteQueryForLeadTrial(sender, ClockSeconds(end));
         long asked = _askHeardAt[sender];
         long sent = _sentToAt[sender];
         _askHeardAt[sender] = end;
@@ -224,6 +223,8 @@ public sealed partial class Station
         {
             nb.LeadBurstsSent++;
         }
+
+        ConsiderLeadTrial(dest, ClockSeconds(SampleCount));
     }
 
     /// <summary>
@@ -423,32 +424,48 @@ public sealed partial class Station
     internal const double LeadTrialLongestSeconds = 86400.0;
 
     /// <summary>
-    /// The lead-in for a report <paramref name="dest"/> asked for: the one kept for it, or, now and then after the far end's figures lengthened it by a symbol or more, the one it had
-    /// before. A lengthening rests on what the far end measured, and nothing a receiver without a carrier edge sees says a lead-in is longer than it need be; so the shorter one is
-    /// tried, on a burst that can afford to fail: a report that is lost is asked for again within seconds. If the neighbour's next burst to this station is data, it had its answer,
-    /// the shorter lead-in works and is kept. If it asks again, the trial failed and the next waits twice as long.
+    /// A data burst has gone to <paramref name="dest"/>. If the far end's figures lengthened the lead-in for it by a symbol or more and a trial is due, a query is owed that will go at
+    /// the lead-in from before (<see cref="LeadForQuery"/>). A lengthening rests on what the far end measured, and nothing a receiver without a carrier edge sees says a lead-in is
+    /// longer than it need be; so the shorter one is tried now and then, on the burst that can best afford to fail: a query is a header and no more, and one that goes unanswered is
+    /// asked again two seconds later at the lead-in in use. Answered, the shorter lead-in works and is kept. Unanswered, the lead-in stays and the next trial waits twice as long.
     /// </summary>
-    internal int LeadForAskedReport(int dest, double now)
+    private void ConsiderLeadTrial(int dest, double now)
     {
-        if (!_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null)
+        if (!LeadTrialDue(dest, now) || _queryAttempt[dest] != 0 || QueriesSuspended)
         {
-            return BurstRenderer.DefaultLeadSamples;
+            return;
         }
 
-        if (nb.LeadShort == 0 || nb.LeadSamples - nb.LeadShort < LeadStepSamples || now < nb.LeadTrialAt)
+        _leadTrialQuery[dest] = true;
+        OweQuery(dest, SampleCount, 1);
+    }
+
+    /// <summary>Whether the shorter lead-in for <paramref name="dest"/> is due a trial.</summary>
+    internal bool LeadTrialDue(int dest, double now) =>
+        dest is >= 1 and <= 63 && _link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null && !nb.LeadTrialPending
+        && nb.LeadShort != 0 && nb.LeadSamples - nb.LeadShort >= LeadStepSamples && now >= nb.LeadTrialAt;
+
+    private readonly bool[] _leadTrialQuery = new bool[64];
+
+    /// <summary>The lead-in for a query to <paramref name="dest"/>: the one kept for it, or the shorter one when this query is the trial of it.</summary>
+    private int LeadForQuery(int dest, int attempt)
+    {
+        if (!_leadTrialQuery[dest] || attempt != 1 || !_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null || nb.LeadShort == 0)
         {
-            return nb.LeadSamples;
+            _leadTrialQuery[dest] = false;
+            return LeadFor(dest);
         }
 
+        _leadTrialQuery[dest] = false;
         nb.LeadTrialPending = true;
         LeadTrials++;
         return nb.LeadShort;
     }
 
-    /// <summary>A data burst for this station was read from <paramref name="sender"/>. If a report went to it at the shorter lead-in on trial, it had its answer: the shorter lead-in is kept.</summary>
-    internal void NoteDataForLeadTrial(int sender)
+    /// <summary>The query sent to <paramref name="who"/> at the shorter lead-in was answered: the shorter lead-in works, and is kept.</summary>
+    internal void LeadTrialAnswered(int who)
     {
-        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
+        if (who is < 1 or > 63 || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
         {
             return;
         }
@@ -459,14 +476,14 @@ public sealed partial class Station
         nb.LeadBeforeCut = 0;
         if (lead != 0 && lead < nb.LeadSamples)
         {
-            SetLead(sender, nb, lead, null, margin: false, trial: true);
+            SetLead(who, nb, lead, null, margin: false, trial: true);
         }
     }
 
-    /// <summary>A query came from <paramref name="sender"/> while a report at the shorter lead-in was on trial: it did not arrive. The lead-in stays, and the next trial waits twice as long.</summary>
-    internal void NoteQueryForLeadTrial(int sender, double now)
+    /// <summary>The query sent to <paramref name="who"/> at the shorter lead-in went unanswered: the lead-in stays, and the next trial waits twice as long.</summary>
+    internal void LeadTrialUnanswered(int who, double now)
     {
-        if (!_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
+        if (who is < 1 or > 63 || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
         {
             return;
         }
@@ -476,7 +493,14 @@ public sealed partial class Station
         nb.LeadTrialAt = now + nb.LeadTrialWait;
     }
 
-    /// <summary>Reports sent at the shorter lead-in on trial since the station started. For tests.</summary>
+    /// <summary>For a test: marks the trial of the shorter lead-in for <paramref name="dest"/> as sent, as a query at it does.</summary>
+    internal void StartLeadTrialForTest(int dest)
+    {
+        _leadTrialQuery[dest] = true;
+        LeadForQuery(dest, 1);
+    }
+
+    /// <summary>Queries sent at the shorter lead-in on trial since the station started. For tests.</summary>
     internal int LeadTrials { get; private set; }
 
     private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin, bool trial = false)

@@ -13,6 +13,7 @@ namespace M0LTE.OfdmFm.Tests;
 // the new (WireFormatLab.Clean_Burst_Quality_With_Either_Header).
 // Brought together with the receive window (#152) the same day, two more differ from the figures recorded with either alone: 49 dB (was 48) in the three-station story and 73 dB (was 75) for the
 // identification heard at 14.34 s, and the one heard at 7.07 s is back at 74 dB.
+// 24 December 2026, M0LTE.OfdmFm#153: receive audio now ends at 8 kHz by default. S1 sends its second datagram 50 ms later, S2 hears it and the answer 60 ms later, and a few signal figures read 1 dB higher. The lines are otherwise unchanged.
 public class StationTraceScenarioTests
 {
     private static LinkAddress Name(string text) => LinkAddress.FromAscii(text);
@@ -30,8 +31,8 @@ public class StationTraceScenarioTests
             "   8.01  Channel clear: waiting to send 1 datagram to S2",
             "   9.63  Channel busy: waiting to send 1 datagram to S2",
             "   9.63  Channel clear: waiting to send 1 datagram to S2",
-            "   9.80  Told by S2: we can send at 70.4 kbit/s",
-            "  10.05  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air",
+            "   9.85  Told by S2: we can send at 70.4 kbit/s",
+            "  10.10  Sent 1 datagram to S2 at 70.4 kbit/s, 0.35 s on air",
             "  21.23  Heard S2: 1 datagram, signal 52 dB",
             "  21.23  Path from S2 is good for 70.4 kbit/s",
             "  22.65  Told S2 it can send at 70.4 kbit/s",
@@ -39,12 +40,12 @@ public class StationTraceScenarioTests
 
         // S2 has not sent to S1's address until 20 s, so it knows S1 by its key until then.
         s2.Lines.Should().Equal(
-            "   7.95  Heard address f3b8bcd6: 1 datagram, signal 75 dB",
+            "   7.95  Heard address f3b8bcd6: 1 datagram, signal 76 dB",
             "   7.95  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "   9.41  Told address f3b8bcd6 it can send at 70.4 kbit/s",
-            "  10.41  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
+            "  10.47  Heard address f3b8bcd6: 1 datagram, signal 52 dB",
             "  20.80  Sent 1 datagram to S1 at 54.9 kbit/s, 0.35 s on air, report asked for",
-            "  23.02  Told by S1: we can send at 70.4 kbit/s",
+            "  23.08  Told by S1: we can send at 70.4 kbit/s",
             "  41.17  Heard S1: 1 datagram, signal 52 dB");
     }
 
@@ -59,7 +60,7 @@ public class StationTraceScenarioTests
             "  14.11  Path from address fa3a87b8 is good for 70.4 kbit/s",
             "  22.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.29 s on air",
             "  27.00  Found S2",
-            "  27.00  Heard S2: no datagrams, signal 48 dB",
+            "  27.00  Heard S2: no datagrams, signal 49 dB",
             "  27.00  Path from S2 is good for 70.4 kbit/s",
             "  27.00  Told by S2: we can send at 70.4 kbit/s",
             "  40.80  Sent 1 datagram to everyone at 0.25 kbit/s, 2.11 s on air");
@@ -75,11 +76,11 @@ public class StationTraceScenarioTests
             "  25.15  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
             "  25.15  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.59  Told address f3b8bcd6 that S2 is here",
-            "  42.96  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  42.96  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB");
 
         // S3 overhears all of it: it is asked for (not yet a station that has sent from the address, so nothing is owed), it talks to S2, and it hears the answer S2 gives S1.
         s3.Lines.Should().Equal(
-            "   8.12  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 72 dB",
+            "   8.12  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 73 dB",
             "   8.12  Path from address fefb9a0f is good for 70.4 kbit/s",
             "  13.75  Told S2 it can send at 70.4 kbit/s",
             "  13.75  Sent 1 datagram to S2 at 54.9 kbit/s, 0.35 s on air, report asked for",

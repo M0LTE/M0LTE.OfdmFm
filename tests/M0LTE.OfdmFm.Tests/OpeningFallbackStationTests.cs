@@ -46,4 +46,38 @@ public class OpeningFallbackStationTests
 
         StandardFormats.Describe(queries[5]).Opening.Should().Be(FormatOpening.UpTo3000Hz, "the last opens one step narrower");
     }
+
+    [Fact]
+    public void A_First_Query_After_A_Quiet_Spell_Does_Not_Cost_A_Working_Link_Its_Opening()
+    {
+        // A uneven link: B's transmitter passes nothing above 3 kHz, A's is wide. A knows B on 3 kHz formats and B asks A for full-band ones.
+        var rig = new SimRig(2);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+        b.TransmitLowPassHz = 3000;
+        for (int i = 0; i < 12; i++)
+        {
+            rig.RunTo(6 + (6 * i));
+            rig.Send(1, 2, 100 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig.Run(3);
+            rig.Send(2, 1, 200 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+        }
+
+        rig.Run(6);
+        StandardFormats.Describe(a.Transmitted[^1].Event.Format!.Value).Opening.Should().Be(FormatOpening.Full, "A's data to B opens on the full band and arrives");
+
+        // Six quiet minutes: A's report from B ages, and A falls back towards its own estimate, which is of the narrow direction. Then one answer is lost.
+        rig.Run(360);
+        int before = a.ModemSent.Count;
+        rig.Channel.Link(b, a).Gain = 0;
+        rig.Send(1, 2, 300, reportWanted: true).Should().Be(SendResult.Accepted);
+        RunUntil(rig, () => rig.Stations[0].QueriesSent > 0 && a.ModemSent.Skip(before).Any(m => m.Kind == ModemSentKind.Report), 60);
+        rig.Channel.Link(b, a).Gain = 1;
+        rig.Run(3);
+
+        int query = a.ModemSent.Skip(before).First(m => m.Kind == ModemSentKind.Report).Format;
+        StandardFormats.Describe(query).Opening.Should().Be(FormatOpening.UpTo3000Hz, "this is the case meant: a first query a step narrower than B asked for");
+        rig.Stations[1].Adaptation.TryGetNeighbour(1, out LinkNeighbour? view).Should().BeTrue();
+        view!.OpeningBar.Should().Be(0, "one lost answer says nothing about an opening that was arriving");
+    }
 }

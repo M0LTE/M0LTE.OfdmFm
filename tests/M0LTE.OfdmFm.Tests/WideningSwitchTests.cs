@@ -3,7 +3,7 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The widening rule of design section 4 in the simulator, over seeds 1 to 8: a receiver whose path is cut and is then made flat widens the learned band by one and
+/// The widening rule of design section 4 in the simulator, over seeds 1 to 8: a receiver whose path ends in a brick wall and is then made flat widens the learned band by one and
 /// does not flap; a receiver whose passband ends in a brick wall stays where it is; and a wide path is untouched. Gated: minutes of simulated traffic per seed.
 /// </summary>
 public class WideningSwitchTests
@@ -11,9 +11,6 @@ public class WideningSwitchTests
     private const double SwitchAt = 90.0;
     private const double Until = 240.0;
     private const double SendFrom = 6.0;
-
-    /// <summary>A receiver's passband that learns 2 kHz: a fourth-order low-pass at 1.5 kHz.</summary>
-    private const double FilteredLowPassHz = 1500.0;
 
     /// <summary>A receiver that is level to 2 kHz and 10 dB down at 8 kHz: the flat path the switched receiver becomes.</summary>
     private static readonly AudioCurve Flat = new((200, 0), (2000, 0), (4000, -3), (8000, -10), (10000, -14));
@@ -23,7 +20,7 @@ public class WideningSwitchTests
 
     private enum Case
     {
-        /// <summary>A filtered receiver swapped for a flat one at 90 s.</summary>
+        /// <summary>A receiver with the cliff, swapped for a flat one at 90 s.</summary>
         Switched,
 
         /// <summary>One that keeps its cliff all run.</summary>
@@ -40,7 +37,9 @@ public class WideningSwitchTests
         var rig = new SimRig(2, seed: seed);
         if (kind == Case.Switched)
         {
-            rig.Nodes[1].SetReceiveLowPass(FilteredLowPassHz);
+            // 23 December 2026, M0LTE.OfdmFm#152: was a fourth-order low-pass at 1.5 kHz, learned as 2 kHz. Since the receive window fix such a gentle cut really does carry 3 kHz on this path, so there was
+            // nothing to widen from. The cliff's ringing still makes a 2 kHz path.
+            rig.Nodes[1].SetReceiveCurve(Cliff);
         }
         else if (kind == Case.Cliff)
         {
@@ -54,7 +53,6 @@ public class WideningSwitchTests
         {
             if (t == (int)SwitchAt && kind == Case.Switched)
             {
-                rig.Nodes[1].SetReceiveLowPass(null);
                 rig.Nodes[1].SetReceiveCurve(Flat);
             }
 

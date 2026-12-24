@@ -41,7 +41,8 @@ internal sealed class ProbeChannel
             "flat" or "wall" or "slope" => null,
             _ => throw new ArgumentException("no such path", nameof(path)),
         };
-        Delay = _fir is null ? 0 : 64;
+        // the filter's delay is where its impulse response is largest: a few samples for the minimum-phase curves
+        Delay = _fir is null ? 0 : Array.IndexOf(_fir, _fir.MaxBy(Math.Abs));
 
         // The response on each tone: an impulse through the transmitter's filter and the receiver's, transformed at the tone's frequency about the delay.
         var h = new float[16384];
@@ -227,22 +228,13 @@ internal sealed class ProbeChannel
         return s;
     }
 
-    // The 129 taps of the test suite's curve filter, held to the curve's target at 1 kHz (0 dB for both curves used here) instead of at zero: a curve with a deep low cut otherwise has its whole passband pulled down.
+    // the taps of the test suite's curve filter: its response to an impulse
     private static double[] CurveTaps(AudioCurve curve)
     {
         var h = new float[CurveFilter.Taps];
         h[0] = 1;
         curve.Build().Process(h);
-        double re = 0;
-        double im = 0;
-        for (int i = 0; i < h.Length; i++)
-        {
-            re += h[i] * Math.Cos(2 * Math.PI * 1000.0 * i / 48000);
-            im -= h[i] * Math.Sin(2 * Math.PI * 1000.0 * i / 48000);
-        }
-
-        double scale = 1.0 / Math.Sqrt((re * re) + (im * im));
-        return h.Select(v => v * scale).ToArray();
+        return Array.ConvertAll(h, v => (double)v);
     }
 
     public static double Hz(int tone) => (BurstRenderer.FirstBin + tone) * 48000.0 / Fft;

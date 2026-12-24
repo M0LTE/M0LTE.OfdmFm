@@ -310,7 +310,7 @@ public class ChannelAccessTests
         ChannelAccess.DetectionLatency.Should().Be(4224 + 21120 + 20097);
         ChannelAccess.DetectorStepAllowance.Should().Be(20097);
         StreamingBurstDetector.Hop.Should().BeLessThan(ChannelAccess.DetectorStepAllowance);
-        new AccessRig(1).Access.NoticeSamples.Should().Be(43329);
+        new AccessRig(1).Access.NoticeSamples.Should().Be(45441);
         new AccessRig(1, true).Access.NoticeSamples.Should().Be(4800);
     }
 

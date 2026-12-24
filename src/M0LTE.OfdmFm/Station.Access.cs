@@ -71,7 +71,7 @@ public sealed partial class Station
     /// <summary>The station's own time to notice a carrier, in samples: one slot of the random wait.</summary>
     internal int NoticeSamples => _access.NoticeSamples;
 
-    /// <summary>The longest burst detection takes to notice a burst's start, in samples, from the detector's sizes (0.903 s).</summary>
+    /// <summary>The longest burst detection takes to notice a burst's start, in samples, from the detector's sizes (0.947 s).</summary>
     internal static int DetectionLatencySamples => ChannelAccess.DetectionLatency;
 
     /// <summary>The rule for ordinary traffic's random wait. The station's is slotted; a test can set the design's original single delay to compare.</summary>

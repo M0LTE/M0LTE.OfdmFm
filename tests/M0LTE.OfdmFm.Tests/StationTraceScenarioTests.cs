@@ -72,7 +72,7 @@ public class StationTraceScenarioTests
             "  14.11  Path from S3 is good for 70.4 kbit/s",
             "  14.11  Told by S3: we can send at 70.4 kbit/s",
             "  15.55  Told S3 it can send at 70.4 kbit/s",
-            "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 73 dB",
             "  25.09  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.54  Told address f3b8bcd6 that S2 is here",
             "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
@@ -281,7 +281,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   7.14  Sent 1 datagram to S2 at 0.25 kbit/s, 2.07 s on air, report asked for");
         s1.Lines.Should().Contain("  14.34  Heard S2: identified as M0S2, signal 73 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
-        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
+        s2.Lines.Should().Contain("   7.07  Heard address f3b8bcd6: identified as M0S1, signal 70 dB");
         s2.Lines.Should().Contain("  13.08  Sent identification as M0S2, 1.19 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 

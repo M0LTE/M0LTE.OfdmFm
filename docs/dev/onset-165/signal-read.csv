@@ -1,0 +1,13 @@
+table,kind,noiseRms,bursts,meanDb,minDb,maxDb
+before,identification,0,128,76.7,67.1,86.2
+before,identification,0.001,128,76.2,67.1,83.7
+before,identification,0.01,128,67.1,64.4,68.0
+before,data,0,128,77.4,67.8,84.2
+before,data,0.001,128,76.9,67.7,82.5
+before,data,0.01,128,67.3,64.6,68.0
+after,identification,0,128,78.7,65.2,91.1
+after,identification,0.001,128,78.0,65.2,86.0
+after,identification,0.01,128,67.3,63.3,68.1
+after,data,0,128,78.3,64.6,90.4
+after,data,0.001,128,77.6,64.5,85.9
+after,data,0.01,128,67.3,62.7,68.1

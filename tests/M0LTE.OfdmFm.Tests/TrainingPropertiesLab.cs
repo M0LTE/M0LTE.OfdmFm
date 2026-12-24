@@ -139,7 +139,7 @@ public class TrainingPropertiesLab
         Directory.CreateDirectory(dir);
         (string Name, byte[][] Table)[] tables = [("prototype", Read(old!)), ("chosen", Library())];
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new CapTableLabTests.LabRows(lab.Value!);
+        var rows = new CapTableLabTests.LabRows();
         double[] drives = [0, 2, 3, 6, 9];
         double[] deviations = [2.5, 5, 5.85, 6.5];
 

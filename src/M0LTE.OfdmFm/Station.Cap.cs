@@ -4,12 +4,9 @@ namespace M0LTE.OfdmFm;
 // holds every burst to them. The band limits are worked out from the occupied-bandwidth table in OccupiedBandwidth from the station's
 // assumed peak deviation; until calibration exists the trace says the cap is unverified.
 //
-// The limits are held for each of the sixteen top edges of the standard formats. The table is measured for the eight tops of the first list only: each
-// of the other eight has the limit of the next wider measured top until it is measured (OccupiedBandwidth.MeasuredRow, provisional).
-//
-// The limits are for payloads that start at the first tone. A raised low edge is up to 0.25 kHz wider, so the station holds such a burst lower where that
-// matters (OwnDriveLimit), below drive 0 if it must. The announcement does not say so: a receiver judges the burst at its top's limit and reads the path as
-// that much worse, the safe side.
+// The limits are held for each of the sixteen top edges of the standard formats, for payloads that start at the first tone. A raised low edge can be a little wider and
+// has figures of its own, so the station holds such a burst lower where that matters (OwnDriveLimit), below drive 0 if it must. The announcement does not say so: a
+// receiver judges the burst at its top's limit and reads the path as that much worse, the safe side.
 //
 // The station announces its limits in a Transmit item in every identification burst and, beside the capability word, in the extension block
 // of a burst to one station. A receiver keeps what a neighbour announces, leaves out a band the neighbour does not use, and judges every other
@@ -47,7 +44,7 @@ public sealed partial class Station
     /// opening band fit: a band that does not fit even at drive 0 is not chosen, and a band that does is used with the format's own drive clamped to what
     /// fits. The limits are announced to neighbours in the Transmit item, so a
     /// station that knows them judges formats at the drive they leave and leaves out a band they do not use. The figure is unverified until the transmitter's deviation is calibrated: the table is
-    /// built for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
+    /// read for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
     /// </para>
     /// When no band fits at drive 0, which a deviation above the assumed one can bring about, the station still sends its most robust format, below drive 0 by as much as the cap needs.
     /// It may be changed at any time: a burst built and not yet on the air is built again when the new cap allows it less, and <see cref="TransmitRequest"/> and <see cref="Dropped"/> may be raised before the setter returns. Audio thread, serialised with
@@ -177,7 +174,7 @@ public sealed partial class Station
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        double to = OwnDriveLimit(format) ?? (_occupiedBandwidthKhz is double most ? OccupiedBandwidth.DriveWithin(format, 0.0, most, PeakDeviationKhz) : 0.0);
+        double to = _occupiedBandwidthKhz is double most ? OccupiedBandwidth.SendDrive(format, _ownTransmitLimits, most, PeakDeviationKhz) : OwnDriveLimit(format) ?? 0.0;
         _renderer.MaxDriveDb = to;
         if (to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
         {
@@ -284,7 +281,7 @@ public sealed partial class Station
 
         if (verified && WantsFlow())
         {
-            Flow(TraceText.CapMeasured(cap, peak));
+            Flow(peak >= OccupiedBandwidth.HighestDeviationKhz - 1e-9 ? TraceText.CapNotHeld(cap, peak) : TraceText.CapMeasured(cap, peak));
         }
     }
 

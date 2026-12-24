@@ -36,7 +36,7 @@ public class CapRfEvidenceTests
     {
         foreach (var (band, drive, whole, _, _, _) in Measured)
         {
-            double table = OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], OccupiedBandwidth.RmsDeviationKhz(drive, PeakDeviationKhz));
+            double table = OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], drive, PeakDeviationKhz);
             table.Should().BeGreaterThanOrEqualTo(whole - 0.15, "band {0} at {1} dB: the whole-burst row covers the radio's {2:F2} kHz", band, drive, whole);
         }
     }
@@ -46,7 +46,7 @@ public class CapRfEvidenceTests
     {
         foreach (var (band, drive, _, opening, _, _) in Measured)
         {
-            double row = OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(FirstList.TopOfBand[band]), OccupiedBandwidth.RmsDeviationKhz(drive, PeakDeviationKhz));
+            double row = OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(FirstList.TopOfBand[band]), drive, PeakDeviationKhz);
             row.Should().BeGreaterThanOrEqualTo(opening, "band {0} at {1} dB: the opening-band row covers the radio's {2:F2} kHz", band, drive, opening);
         }
     }
@@ -56,7 +56,7 @@ public class CapRfEvidenceTests
     {
         foreach (var (band, drive, whole, _, first50, last50) in Measured)
         {
-            double row = OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(FirstList.TopOfBand[band]), OccupiedBandwidth.RmsDeviationKhz(drive, PeakDeviationKhz));
+            double row = OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(FirstList.TopOfBand[band]), drive, PeakDeviationKhz);
             row.Should().BeGreaterThanOrEqualTo(first50 - 1.5, "band {0} at {1} dB: the 50 ms onset is within 1.5 kHz of the opening-band row", band, drive);
             last50.Should().BeLessThanOrEqualTo(whole, "band {0} at {1} dB: the end is no wider than the whole burst", band, drive);
         }
@@ -69,7 +69,7 @@ public class CapRfEvidenceTests
         // under it in the 4 and 5 kHz bands, whose openings are on the full 8 kHz band. That is why the cap uses the opening band's row.
         foreach (var (band, drive, _, opening, _, _) in Measured)
         {
-            double payload = OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], OccupiedBandwidth.RmsDeviationKhz(drive, PeakDeviationKhz));
+            double payload = OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], drive, PeakDeviationKhz);
             if (band is 2 or 3)
             {
                 opening.Should().BeGreaterThan(payload, "band {0}: the full-band opening is wider than the payload row", band);

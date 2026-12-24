@@ -12,10 +12,17 @@ internal static class UnlikeRadioTable
     public static void Gate() =>
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of four minutes of steady traffic between two unlike radios, for each case");
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed)
+    /// <summary>
+    /// Station numbers for the two ends, for a figure that is judged on its mean. A number is in every header a station sends and the header seeds the payload's scrambler, so each pair gives every burst of a run
+    /// another waveform with nothing else changed; which bursts are lost at the edge of what a path carries moves with it by more than most changes do (24 December 2026, M0LTE.OfdmFm#158: over eight waveforms
+    /// the count delivered in one case had a standard deviation of 7 to 13 of 312). A fixed rule, eight apart, not a choice among results.
+    /// </summary>
+    private static readonly int[][] NumberPairs = [[1, 2], [9, 10], [17, 18], [25, 26]];
+
+    public static UnlikeRun Run(UnlikeCase kind, int seed, int[]? numbers = null)
     {
-        var run = UnlikeRadioCase.Run(kind, seed);
-        Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}");
+        var run = UnlikeRadioCase.Run(kind, seed, numbers: numbers);
+        Hostile.Say($"# {UnlikeRadioCase.Name(kind)}, seed {seed}{(numbers is null ? string.Empty : $", stations {numbers[0]} and {numbers[1]}")}");
         Row(run.OneToTwo, "1->2");
         Row(run.TwoToOne, "2->1");
         Hostile.Say(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#   lead-in 1->2 {run.LeadOneMs:F0} ms, 2->1 {run.LeadTwoMs:F0} ms"));
@@ -43,6 +50,21 @@ internal static class UnlikeRadioTable
         for (int seed = 1; seed <= 8; seed++)
         {
             runs.Add(Run(kind, seed));
+        }
+
+        return runs;
+    }
+
+    /// <summary>The runs of one case over the eight seeds with each pair of station numbers: 32 runs, for figures judged on their mean.</summary>
+    public static List<UnlikeRun> Over_Seeds_And_Headers(UnlikeCase kind)
+    {
+        var runs = new List<UnlikeRun>();
+        foreach (int[] numbers in NumberPairs)
+        {
+            for (int seed = 1; seed <= 8; seed++)
+            {
+                runs.Add(Run(kind, seed, numbers));
+            }
         }
 
         return runs;

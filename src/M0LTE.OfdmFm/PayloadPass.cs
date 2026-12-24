@@ -9,7 +9,7 @@ namespace M0LTE.OfdmFm;
 /// works in, so two passes can be alive at once; begin with the header and feed the symbols in order. TrackedReceiver keeps
 /// a pool of passes on the receiver and reuses them across bursts.
 /// </summary>
-internal sealed class PayloadPass
+internal sealed partial class PayloadPass
 {
     private readonly PayloadReceiver? _owner;
     private readonly Interleaver _interleaver = new();
@@ -48,6 +48,7 @@ internal sealed class PayloadPass
     private readonly double[] _ladderWRe = new double[Carriers];
     private readonly double[] _ladderWIm = new double[Carriers];
     private readonly double[] _taus = new double[MaxSymbols];
+    private readonly double[] _applied = new double[MaxSymbols];
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
@@ -129,6 +130,23 @@ internal sealed class PayloadPass
     /// <summary>The blocks the last decode left unsatisfied.</summary>
     internal int LastUnsatisfiedBlocks { get; private set; }
 
+    /// <summary>
+    /// How much of the payload the soft values of the last receive hold, as a multiple of what it carries: each coded bit counts one less the entropy its soft value leaves, over the
+    /// payload's bits. A code cannot be read below one, and these need some more. A symbol read at the wrong delay still looks sure of itself, so this says when a burst was too weak to be worth another try, not when it was nearly read.
+    /// </summary>
+    internal double InformationHeld(in BurstHeader header)
+    {
+        FormatSpec spec = StandardFormats.Describe(header.Format);
+        double held = 0;
+        foreach (float value in _llr.AsSpan(0, _payloadSymbols * spec.Carriers * spec.ConstellationBits))
+        {
+            double wrong = 1 / (1 + Math.Exp(Math.Abs((double)value)));
+            held += 1 + (wrong > 1e-12 ? (wrong * Math.Log2(wrong)) + ((1 - wrong) * Math.Log2(1 - wrong)) : 0);
+        }
+
+        return held / StandardFormats.InfoBits(header.Format, _payloadSymbols);
+    }
+
     /// <summary>Path measurements run since this pass was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _measureCalls;
 
@@ -189,13 +207,16 @@ internal sealed class PayloadPass
     /// <summary>Whether the last call computed anything (it was accepted).</summary>
     internal bool HasResult => _valid;
 
+    /// <summary>What follows the next burst's timing, when its payload is BPSK or QPSK. Set before the burst is begun.</summary>
+    internal PayloadFollower Follower { get; set; }
+
     /// <summary>Symbols the opening has (training and header) for the last burst: the first payload symbol's index in <see cref="Delays"/> and <see cref="Miss"/>.</summary>
     internal int KnownSymbols => _valid ? _known : 0;
 
-    /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds.</summary>
+    /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: what was left in the symbol as it was given, and was taken out.</summary>
     internal ReadOnlySpan<double> Delays => _valid ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
-    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once the symbols have been fed and followed (before <see cref="Finish"/>, and after it).</summary>
+    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once the symbols have been fed and followed (before <see cref="Finish"/>, and after it). On a payload the clock filter follows, <see cref="SmoothClock"/> (which Finish runs) reads them again from the whole burst.</summary>
     internal ReadOnlySpan<double> FollowedDelays => _followed ? _taus.AsSpan(0, _known + _payloadSymbols) : default;
 
     /// <summary>The delays found so far, in symbol order, while the symbols are being fed: the opening's once its last symbol is fed, then each payload symbol's after it is fed.</summary>
@@ -236,6 +257,7 @@ internal sealed class PayloadPass
         _fed = 0;
         _followedSymbols = 0;
         _openingFollowed = false;
+        _clockSmoothed = false;
         _total = 0;
         OpeningLayout layout = _owner?.Layout ?? OpeningLayout.Current;
         if (!Readable(header, layout))
@@ -279,6 +301,7 @@ internal sealed class PayloadPass
         _loading.AsSpan().Clear();
         _loading.AsSpan(spec.FirstCarrier, spec.Carriers).Fill((byte)spec.ConstellationBits);
         _transform.BeginSymbols(n);
+        _applied.AsSpan(0, n).Clear();
         MarkStage(0);
         _begun = true;
         return true;
@@ -286,9 +309,10 @@ internal sealed class PayloadPass
 
     /// <summary>
     /// The first half of a receive for a whole capture: begin with the header, feed every symbol and follow its delay.
-    /// False when the call was refused as <see cref="PayloadReceiver"/> refuses it.
+    /// False when the call was refused as <see cref="PayloadReceiver"/> refuses it. <paramref name="applied"/> is the delay
+    /// already taken out of each symbol by resampling the capture (see <see cref="FeedSymbol"/>); empty for none.
     /// </summary>
-    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
+    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom, ReadOnlySpan<double> applied = default)
     {
         if (!Begin(header, headerBits, payloadRoom))
         {
@@ -299,6 +323,11 @@ internal sealed class PayloadPass
         {
             _begun = false;
             return false;
+        }
+
+        if (!applied.IsEmpty)
+        {
+            applied.Slice(0, _total).CopyTo(_applied);
         }
 
         // Transform every symbol, on the helper pool when free, then the opening's channel and noise and the follow steps.
@@ -328,8 +357,10 @@ internal sealed class PayloadPass
     /// <summary>
     /// Feeds the next symbol in order: its transform, and its delay step. The opening's channel and noise and its own delay
     /// steps run once the opening's last symbol is fed. The symbol's 2112 samples start with its cyclic prefix.
+    /// <paramref name="applied"/> is the delay already taken out of this symbol by resampling the capture (seconds, at the
+    /// symbol's middle; none on a first pass): the clock filter counts the far clock's delay as that plus what it finds left.
     /// </summary>
-    internal void FeedSymbol(ReadOnlySpan<float> symbol)
+    internal void FeedSymbol(ReadOnlySpan<float> symbol, double applied = 0)
     {
         if (!_begun)
         {
@@ -347,6 +378,7 @@ internal sealed class PayloadPass
         }
 
         int k = _fed;
+        _applied[k] = applied;
         StartStage();
         _transform.TransformSymbol(symbol, 0, k);
         _fed = k + 1;
@@ -386,8 +418,9 @@ internal sealed class PayloadPass
     /// <summary>
     /// Feeds <paramref name="count"/> consecutive symbols in order, their samples contiguous in <paramref name="symbols"/>:
     /// the transforms on the helper pool when helpers are free, then each symbol's delay step as <see cref="FeedSymbol"/> runs it.
+    /// <paramref name="applied"/> holds the delay already taken out of each of them, as <see cref="FeedSymbol"/> takes it; empty for none.
     /// </summary>
-    internal void FeedSymbols(ReadOnlySpan<float> symbols, int count)
+    internal void FeedSymbols(ReadOnlySpan<float> symbols, int count, ReadOnlySpan<double> applied = default)
     {
         if (!_begun)
         {
@@ -405,6 +438,11 @@ internal sealed class PayloadPass
         }
 
         int first = _fed;
+        if (!applied.IsEmpty)
+        {
+            applied.Slice(0, count).CopyTo(_applied.AsSpan(first));
+        }
+
         StartStage();
         _transform.TransformRowsParallel(symbols, 0, first, count);
         _fed = first + count;
@@ -479,6 +517,8 @@ internal sealed class PayloadPass
         {
             throw new InvalidOperationException("Finish's header differs from the one Begin started the pass with.");
         }
+
+        SmoothClock();
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int nb = HeaderReader.OpeningCarriers(spec.Opening);
@@ -754,9 +794,10 @@ internal sealed class PayloadPass
     }
 
     // The prototype's follow(): each symbol's own delay found from the symbol and taken out, written to the corrected symbols, the delays
-    // (seconds) and the misses.
+    // (seconds) and the misses. BPSK and QPSK payloads are followed by the clock filter instead (PayloadPass.Clock.cs).
     private void FollowBegin(FormatSpec spec)
     {
+        _clockFollowed = spec.ConstellationBits <= ClockFollowedBits && Follower != PayloadFollower.Old;
         int used = spec.Carriers;
         Constellation constellation = Constellation.For(spec.ConstellationBits);
         double scale = constellation.HalfDistance;
@@ -817,6 +858,12 @@ internal sealed class PayloadPass
 
     private void FollowSymbol(ReadOnlySpan<double> rawRe, ReadOnlySpan<double> rawIm, int k)
     {
+        if (_clockFollowed)
+        {
+            FollowClock(rawRe, rawIm, k);
+            return;
+        }
+
         int first = _followFirst;
         int end = _followEnd;
         double scale = _followScale;

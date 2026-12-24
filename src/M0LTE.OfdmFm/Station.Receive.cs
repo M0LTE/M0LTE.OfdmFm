@@ -1041,6 +1041,9 @@ public sealed partial class Station
             // A report for this station or a burst addressed to it answers the wait for a report and clears any query owed; other bursts from it extend the wait.
             NoteTurnReply(header.Sender, header.Kind, header.Destination, c.Index, header.Failed);
             NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
+
+            // Which openings get through from a station is learned from every header read from it (M0LTE.OfdmFm#152).
+            _link.HeardOpening(header.Sender, c.Opening, ClockSeconds(SampleCount));
         }
 
         foreach (Extent e in _extents)
@@ -2526,6 +2529,10 @@ public sealed partial class Station
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
             NoteQueryForLead(h.Sender, r.Start, r.End);
+
+            // It asks because it heard no answer, and a query that opens a step narrower than it was told to use is its last before giving up. If this station asked it for an opening that has
+            // not been arriving, the answer recommends a narrower one.
+            NoteAnswersNotHeard(h.Sender, now, r.Opening);
             OweQueryAnswer(h.Sender, r.End);
         }
         else

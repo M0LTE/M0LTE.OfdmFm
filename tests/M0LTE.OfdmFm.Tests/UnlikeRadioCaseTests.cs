@@ -68,7 +68,8 @@ public class UnlikeRadioReceiverCutTests
             // 23 December 2026, M0LTE.OfdmFm#151: a receiver cut has the sound card's noise after it (UnlikeRadioCase). The same day, with the window fix (#152) and no such noise, the cut cost nothing:
             // the top format, 8 kHz band. With it the tones above the cut are weaker than those below: every seed learns 5 kHz and settles on format 95 by its fifth burst, losing nothing.
             run.OneToTwo.SettledFrom.Should().BeInRange(0, 4, "the direction into the cut receiver settles once the band is learned");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(95), "at the top of the 5 kHz band");
+            // 24 December 2026, M0LTE.OfdmFm#158: was format 95, the top of the 5 kHz band (43.3 kbit/s). A wider band may now be used when it opens the same way, with every carrier above the learned top counted as nothing: format 61, 6.5 kHz wide, holds on the carriers under 5 kHz and carries 44.4 kbit/s. Still nothing lost on any seed.
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(61), "faster than the top of the 5 kHz band, on the carriers it has");
             run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
             run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
             run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
@@ -89,7 +90,8 @@ public class UnlikeRadioReceiverCutTests
             {
                 // 23 December 2026, M0LTE.OfdmFm#151: with the sound card's noise after each cut, both directions learn 5 kHz and settle on format 95 by the sixth burst, losing nothing (as one end above).
                 d.SettledFrom.Should().BeInRange(0, 5, "each direction settles once the band is learned");
-                d.SettledRate.Should().Be(StandardFormats.Rate(95), "at the top of the 5 kHz band");
+                // 24 December 2026, M0LTE.OfdmFm#158: was format 95; format 61 for the reason given above.
+                d.SettledRate.Should().Be(StandardFormats.Rate(61), "faster than the top of the 5 kHz band, on the carriers it has");
                 d.StayedSettled.Should().BeTrue("the settled run is heard");
                 d.Lost.Should().Be(0, "nothing is lost");
                 d.BandTopHz.Should().Be(5000, "the cut is learned");
@@ -204,7 +206,8 @@ public class UnlikeRadioKeyUpTests
             // before any station can have found the burst. When a query falls moves with when bursts are noticed. The key-up direction delivers 251.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the cut receiver loses nothing but what a query is keyed over");
             run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
-            run.OneToTwo.SettledFormat.Should().Be(95, "the top of the 5 kHz band");
+            // 24 December 2026, M0LTE.OfdmFm#158: was format 95; format 61 for the reason given at the receiver cut above.
+            run.OneToTwo.SettledFormat.Should().Be(61, "faster than the top of the 5 kHz band, on the carriers it has");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
             run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });

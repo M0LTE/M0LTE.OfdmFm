@@ -1668,6 +1668,13 @@ public sealed partial class Station
             else if (!QueriesSuspended)
             {
                 // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
+                if (attempt >= QueriesBeforeNarrowing)
+                {
+                    // A slow-keying neighbour's lead-in, which grows on lost answers, has had its chance: if this station asked the neighbour for an
+                    // opening that has not been arriving, the last query recommends a narrower one.
+                    NoteAnswersNotHeard(dest, ClockSeconds(due), null);
+                }
+
                 OweQuery(dest, due, attempt + 1);
                 SilenceCounted?.Invoke(dest, attempt + 1);
                 if (WantsFlow())

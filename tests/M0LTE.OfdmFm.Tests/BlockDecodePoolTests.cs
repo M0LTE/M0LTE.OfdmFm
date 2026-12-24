@@ -155,6 +155,9 @@ public class BlockDecodePoolTests
         internal readonly int[] Ran = new int[24];
         internal bool FaultInHelperTask;
 
+        // A helper holds its fault until the caller has run a task: left to chance, helpers could claim every task before the caller claimed one. There are more tasks than helpers, so one is always left for it.
+        internal readonly ManualResetEventSlim CallerRan = new();
+
         internal override void Run(int index, PoolScratch scratch, bool helper)
         {
             double sum = 0;
@@ -165,10 +168,15 @@ public class BlockDecodePoolTests
 
             if (FaultInHelperTask && helper && !double.IsNaN(sum))
             {
+                CallerRan.Wait();
                 throw new InvalidOperationException("pooled task fault injected by a test");
             }
 
             Ran[index] = 1;
+            if (!helper)
+            {
+                CallerRan.Set();
+            }
         }
     }
 
@@ -184,6 +192,7 @@ public class BlockDecodePoolTests
             for (int attempt = 0; attempt < 30 && caught is null; attempt++)
             {
                 Array.Clear(job.Ran);
+                job.CallerRan.Reset();
                 job.Failed = 0;
                 job.Fault = null;
                 try

@@ -107,7 +107,17 @@ internal sealed partial class PayloadPass
         double temper = lab.Temper && fit > typical ? typical / fit : 1;
         if (lab.TrustTemper)
         {
-            temper = Math.Min(temper, _bank[_best].Trust);
+            // From the track the symbol likes best: one that has lost the symbol says nothing about how far its tones agree.
+            int liked = 0;
+            for (int m = 1; m < _tracks; m++)
+            {
+                if (_bank[m].Like > _bank[liked].Like)
+                {
+                    liked = m;
+                }
+            }
+
+            temper = Math.Min(temper, _bank[liked].Trust);
         }
 
         for (int m = 0; m < _tracks; m++)
@@ -220,8 +230,7 @@ internal sealed partial class PayloadPass
         }
 
         double here = t.Like - (t.Moved * t.Moved / (2 * t.P00));
-        double trust = lab.TrustTemper ? t.Trust : 1;
-        if ((top + 3 - here) * trust < lab.JumpPenalty)
+        if (top + 3 - here < lab.JumpPenalty)
         {
             return;
         }
@@ -233,7 +242,7 @@ internal sealed partial class PayloadPass
         t.P00 += reach * reach / 3;
         t.P11 += lab.JumpRate * lab.JumpRate;
         MeasureTrack(t, rawRe, rawIm, row, k, false, expected, at, power, axes, lab);
-        if ((t.Like - (t.Moved * t.Moved / (2 * t.P00)) - here) * trust > lab.JumpPenalty && t.Fit <= lab.JumpFit * _openingTypical)
+        if ((t.Like - (t.Moved * t.Moved / (2 * t.P00)) - here) * (lab.TrustTemper ? t.Trust : 1) > lab.JumpPenalty && t.Fit <= lab.JumpFit * _openingTypical)
         {
             t.Jumps++;
             t.Evidence -= lab.JumpPenalty;

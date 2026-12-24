@@ -121,6 +121,16 @@ public class TraceTextTests
     public void Dropped_a_datagram_that_no_longer_fits() => TraceText.DroppedNoLongerFits("G4ABC-1", 0.25).Should().Be("Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s");
 
     [Fact]
+    public void Dropped_a_datagram_whose_format_no_longer_fits_the_cap() => TraceText.DroppedOutsideCap("G4ABC-1", 3, 11).Should().Be("Dropped a datagram for G4ABC-1: format 3 no longer fits the 11 kHz cap");
+
+    [Fact]
+    public void Refused_a_format_outside_the_cap()
+    {
+        TraceText.FormatOutsideCap(3, 0, 11, 7).Should().Be("Format 3 (8 kHz) does not fit the 11 kHz cap: name one of 3 kHz or less, or none.");
+        TraceText.FormatOutsideCap(3, 0, 8.5, null).Should().Be("Format 3 (8 kHz) does not fit the 8.5 kHz cap: name none.");
+    }
+
+    [Fact]
     public void Sent_to_a_station_with_a_report_asked_for() => TraceText.Sent(3, "GB7RDG-1", 70.4, 0.35, true).Should().Be("Sent 3 datagrams to GB7RDG-1 at 70.4 kbit/s, 0.35 s on air, report asked for");
 
     [Fact]
@@ -146,6 +156,9 @@ public class TraceTextTests
 
     [Fact]
     public void A_query_was_answered() => TraceText.QueryAnswered("GB7RDG-1").Should().Be("Heard from GB7RDG-1: the query was answered");
+
+    [Fact]
+    public void An_opening_asked_for_is_not_arriving() => TraceText.OpeningBarred("GB7RDG-1", true, 5.34).Should().Be("Nothing heard lately from GB7RDG-1 with the full-band opening: recommending 5.34 kbit/s with a narrower one");
 
     [Fact]
     public void Queries_given_up() => TraceText.QueryGaveUp("GB7RDG-1", 6).Should().Be("No answer from GB7RDG-1 to 6 queries: sending its traffic again");
@@ -331,7 +344,7 @@ public class TraceTextTests
     public void A_station_was_forgotten_with_no_address_of_the_host_in_it() => TraceText.ForgotStation(9, "not heard for 10 minutes").Should().Be("Forgot station 9: not heard for 10 minutes");
 
     [Fact]
-    public void A_built_burst_was_discarded() => TraceText.BuiltDiscarded("burst").Should().Be("Built burst discarded: it carries the old station number, building it again");
+    public void A_built_burst_was_discarded() => TraceText.BuiltDiscarded("burst", TraceWords.DiscardNumber).Should().Be("Built burst discarded: it carries the old station number, building it again");
 
     [Fact]
     public void The_host_was_told_a_burst_was_not_decoded() => TraceText.HostToldNotDecoded("G4ABC-1", 2).Should().Be("Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams");
@@ -357,14 +370,14 @@ public class TraceTextTests
         [
             TraceText.HeardForUs("a", 1, 3), TraceText.HeardForEveryone("a", 1, 3), TraceText.HeardForEveryoneAsking("a", 1, "b", 3), TraceText.HeardForOther("a", 1, "b", 3), TraceText.HeardNotDecoded("a"), TraceText.HeardUnreadable("a"),
             TraceText.HeardIdentified("a", "M0LTE", 3), TraceText.LandedOn("a"), TraceText.PathGood("a", 1, 2), TraceText.ToldBy("a", 1, true), TraceText.Told("a", 1, true), TraceText.ToldHere("a", "b"),
-            TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.Sent(1, "a", 1, 1, true),
-            TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.QueryGaveUp("a", 6), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
+            TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.DroppedOutsideCap("a", 1, 2), TraceText.Sent(1, "a", 1, 1, true),
+            TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.OpeningBarred("a", true, 1), TraceText.QueryGaveUp("a", 6), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
             TraceText.ChannelBusyWaiting("a"), TraceText.ChannelClearWaiting("a"), TraceText.CallsignSet("a"), TraceText.TookNumber(1), TraceText.SentIdentification("a", 1), TraceText.NumberChangedInUse(1, 2), TraceText.NumberChangedTold(1, 2),
             TraceText.NumberClash(1), TraceText.NumberClashListening(1), TraceText.NumberChangedHands(1), TraceText.ToldToMove(1), TraceText.HeardMoveNotice(1), TraceText.DroppedBurst("a"), TraceText.LostBurst("a"),
             TraceText.Measured("a", 1, 2, 3, 4, 5, 6, false, null, null), TraceText.ChannelBusy("a"), TraceText.ChannelClear(), TraceText.CarrierFromRadio(true), TraceText.AskedToSend("a", "b"), TraceText.DrewWaitSlots(1, 1, 2, 1),
             TraceText.CanSendAt(1), TraceText.ClearToSend("a", 1), TraceText.HeldBack("a", "b"), TraceText.Queued(1, "a", 1), TraceText.Chose(1, "a", 1, "b"), TraceText.OwingReport("a", "b"),
             TraceText.ReportCovered("a"), TraceText.AnnouncementCovered("a", "b"), TraceText.AnswerWait("a", 1), TraceText.AnswerInTime("a"), TraceText.IdentificationDue(TraceWords.DueFirst), TraceText.HeaderNotUsed("a"), TraceText.QueueFull("a", 1),
-            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a"), TraceText.HostToldNotDecoded("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
+            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a", "b"), TraceText.SoundingDoesNotFit("a", 1, 2), TraceText.HostToldNotDecoded("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
         ];
         foreach (string line in all)
         {

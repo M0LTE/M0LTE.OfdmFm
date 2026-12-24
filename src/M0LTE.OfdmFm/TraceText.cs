@@ -40,6 +40,7 @@ internal static class TraceWords
     internal const string CauseJudging = "a signal is being checked";
     internal const string CauseReply = "another station has the reply turn";
     internal const string CauseNumber = "the station number changed, so it is built again";
+    internal const string CauseCap = "the cap now allows it less, so it is built again";
     internal const string CauseIdentifying = "another station is identifying";
     internal const string CauseRefused = "the audio layer would not key it";
 
@@ -66,6 +67,10 @@ internal static class TraceWords
     internal const string DiscardIdentification = "identification";
     internal const string DiscardNotice = "notice";
 
+    // Why it is.
+    internal const string DiscardNumber = "it carries the old station number";
+    internal const string DiscardCap = "the cap now allows it less";
+
     // Why an identification is due.
     internal const string DueFirst = "none sent yet";
     internal const string DueInterval = "15 minutes since the last";
@@ -80,11 +85,11 @@ internal static class TraceWords
     [
         ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseNamed), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
-        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
+        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseCap), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked), ("Owing", OweQueryAnswer),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
         ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
-        ("Built", DiscardBurst), ("Built", DiscardReport), ("Built", DiscardAnnouncement), ("Built", DiscardIdentification), ("Built", DiscardNotice),
+        ("Built", DiscardBurst), ("Built", DiscardReport), ("Built", DiscardAnnouncement), ("Built", DiscardIdentification), ("Built", DiscardNotice), ("Discarded", DiscardNumber), ("Discarded", DiscardCap),
         ("Due", DueFirst), ("Due", DueInterval),
         ("Carrier", CarrierPresent), ("Carrier", CarrierGone), ("Carrier", CarrierNone),
     ];
@@ -208,6 +213,9 @@ internal static class TraceText
     /// <summary>A datagram no longer fitted one burst after the rate fell.</summary>
     internal static string DroppedNoLongerFits(string dest, double kbit) => $"Dropped a datagram for {dest}: no longer fits one burst at {Rate(kbit)} kbit/s";
 
+    /// <summary>A datagram named a format that fitted the cap when it was queued and does not now (Flow).</summary>
+    internal static string DroppedOutsideCap(string dest, int format, double capKhz) => $"Dropped a datagram for {dest}: format {format.ToString(Inv)} no longer fits the {KhzText(capKhz)} kHz cap";
+
     /// <summary>A burst went on air. <paramref name="dest"/> is an address, "everyone", or what <see cref="EveryoneFor"/> gives.</summary>
     internal static string Sent(int count, string dest, double kbit, double airtimeSeconds, bool reportAsked) =>
         $"Sent {Datagrams(count)} to {dest} at {Rate(kbit)} kbit/s, {Seconds(airtimeSeconds)} s on air{(reportAsked ? ", report asked for" : "")}";
@@ -328,6 +336,7 @@ internal static class TraceText
         AccessCause.Judging => TraceWords.CauseJudging,
         AccessCause.ReplyTurn => TraceWords.CauseReply,
         AccessCause.NumberChanged => TraceWords.CauseNumber,
+        AccessCause.CapTightened => TraceWords.CauseCap,
         AccessCause.Refused => TraceWords.CauseRefused,
         AccessCause.Identifying => TraceWords.CauseIdentifying,
         _ => "unknown",
@@ -433,6 +442,10 @@ internal static class TraceText
     /// <summary>A query was answered.</summary>
     internal static string QueryAnswered(string who) => $"Heard from {who}: the query was answered";
 
+    /// <summary>An opening this station asked a neighbour for has not arrived for a while (it may never have, or everything may have stopped), so it recommends formats that open narrower.</summary>
+    internal static string OpeningBarred(string who, bool fullBand, double kbit) =>
+        $"Nothing heard lately from {who} with the {(fullBand ? "full-band" : "3 kHz")} opening: recommending {Rate(kbit)} kbit/s with a narrower one";
+
     /// <summary>The last query went unanswered: stop asking and send the station's traffic again.</summary>
     internal static string QueryGaveUp(string who, int queries) => $"No answer from {who} to {queries.ToString(Inv)} queries: sending its traffic again";
 
@@ -461,13 +474,23 @@ internal static class TraceText
     internal static string CapUnverified(double khz, double peakDeviationKhz) =>
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is unverified: assuming {KhzText(peakDeviationKhz)} kHz peak deviation at full scale until the transmitter is calibrated";
 
-    /// <summary>The cap's figure is now measured at full scale (Flow).</summary>
+    /// <summary>A sounding was due and even the shortest is too wide for the cap (Flow).</summary>
+    internal static string SoundingDoesNotFit(string station, double khz, double peakDeviationKhz) =>
+        $"No sounding to {station}: it does not fit the {KhzText(khz)} kHz cap at {KhzText(peakDeviationKhz)} kHz deviation";
+
+    /// <summary>A calibration arrived and the cap uses it (Flow).</summary>
     internal static string CapMeasured(double khz, double peakDeviationKhz) =>
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is verified: {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
 
     /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
     internal static string DriveClamped(double formatDb, double toDb, int top, double capKhz) =>
         $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(top)} kHz band";
+
+    /// <summary>Not a trace line: the message of the exception a host gets for naming a format the cap does not use. <paramref name="widest"/> is the widest top the cap uses, or null when it uses none.</summary>
+    [TracePiece]
+    internal static string FormatOutsideCap(int format, int top, double capKhz, int? widest) =>
+        $"Format {format.ToString(Inv)} ({BandText(top)} kHz) does not fit the {KhzText(capKhz)} kHz cap: "
+        + (widest is int fits ? $"name one of {BandText(fits)} kHz or less, or none." : "name none.");
 
     private static string KhzText(double khz) => Fixed(khz, "0.##");
 
@@ -488,7 +511,7 @@ internal static class TraceText
     internal static string ForgotStation(int number, string why) => $"Forgot station {number.ToString(Inv)}: {why}";
 
     /// <summary>A burst that was built carries the old number and will be built again.</summary>
-    internal static string BuiltDiscarded(string what) => $"Built {what} discarded: it carries the old station number, building it again";
+    internal static string BuiltDiscarded(string what, string why) => $"Built {what} discarded: {why}, building it again";
 
     /// <summary>The host was told a burst was not decoded.</summary>
     internal static string HostToldNotDecoded(string dest, int count) => $"Told the host that its burst to {dest} was not decoded: {Datagrams(count)}";

@@ -297,7 +297,8 @@ public class CapTableLabTests
         }
 
         /// <summary>The figure the cap would use: the larger of the top's row and its opening's row.</summary>
-        public double Cap(int top, double driveDb) => Math.Max(At(top, driveDb), At(top <= 6 ? 0 : top <= 12 ? 7 : 13, driveDb));
+        public double Cap(int top, double driveDb, double deviationKhz = 5.85) =>
+            Math.Max(At(top, driveDb, deviationKhz), At(top <= 6 ? 0 : top <= 12 ? 7 : 13, driveDb, deviationKhz));
     }
 
     // Rows are appended a top at a time, so a run that stops part way carries on from the tops already written.

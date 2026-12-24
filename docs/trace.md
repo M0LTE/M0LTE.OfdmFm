@@ -111,6 +111,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Refused a datagram for G4ABC-1: no callsign set` | The host sent before giving the station its callsign. |
 | Flow | `Dropped 2 datagrams for G4ABC-1: cancelled by the host` | The host cancelled queued datagrams. |
 | Flow | `Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s` | The rate fell after the datagram was accepted and one burst no longer carries it. |
+| Flow | `Dropped a datagram for G4ABC-1: format 3 no longer fits the 11 kHz cap` | The host named the format for this datagram, and the cap was lowered, or a higher deviation measured, while it waited. A format that does not fit when the datagram is sent is refused then, with an exception. |
 | Detail | `Queued a 30 byte datagram for G4ABC-1: 2 waiting` | The host handed over a datagram. The number is how many are waiting for that address. |
 | Detail | `Chose 54.9 kbit/s for G4ABC-1 [format 29]: report said 70.4 kbit/s, 11.5 s ago` | The rate chosen for a burst, and why (the reasons are listed under Reasons and kinds). ", asking for a report" is added when the burst asks for one. |
 | Detail | `Queue for G4ABC-1 is full: 30.2 s on air waiting` | The queue reached its limit. |
@@ -125,6 +126,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Waiting up to 2 s for a query's answer from GB7RDG-1` | The query ended. The wait doubles each time, from 2 s up to a minute. |
 | Flow | `No answer from GB7RDG-1 to the query: asking again, 2` | The query went unanswered within its wait. The next one waits twice as long. |
 | Flow | `Heard from GB7RDG-1: the query was answered` | A report was heard from the station after a query (a lone report, or a data burst whose prelude gave a recommendation), so the path is there. |
+| Flow | `Nothing heard lately from GB7RDG-1 with the full-band opening: recommending 5.34 kbit/s with a narrower one` | Five queries in a row went unanswered, or a query came from the station that opens narrower than it was asked to, and nothing has been heard from it in the last 30 s with the opening this station asked it to use. The opening may never have arrived, or the station may have been out of reach altogether. An opening that has worked before is left alone only until the station is heard again; one that has not, for ten minutes at first. The recommendation is the fastest format that opens narrower. Also said of the 3 kHz opening. |
 | Flow | `No answer from GB7RDG-1 to 6 queries: sending its traffic again` | The query whose wait reached a minute went unanswered too. The station stops asking, and the datagrams held for that station go again. |
 | Detail | `Waiting up to 6.96 s for an answer from GB7RDG-1` | A burst that asked for a report ended. The wait is 3 s plus twice the burst's time on air without its lead-in, so it is shorter than "Sent" suggests. |
 | Detail | `Heard from GB7RDG-1 within the wait: no query needed` | The wait ran out and something had been heard from the station in time. |
@@ -152,9 +154,9 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Channel clear` | The channel turned clear with nothing waiting. |
 | Detail | `Nothing came of the signal checked` | The channel turned clear after being busy only while candidates were checked, and none was a burst: noise, or a burst whose header would not read. Said in place of "Channel clear", after the Flow line if datagrams are waiting. |
 | Detail | `Carrier from the radio: present` | The host's carrier indication changed. The three states are listed under Reasons and kinds. |
-| Detail | `Hiss floor -33 dBFS at the top of the band` | The station has established a hiss floor from the top of the audio band and now hears carriers from the hiss going quiet. Said once, and again if the floor becomes usable again after it was not. |
-| Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor (a squelched or quiet receiver): the station hears carriers by burst detection alone, as it did before. |
-| Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound. The station stopped holding the channel for it and will not trust the sense again until the band has come back up. |
+| Detail | `Hiss floor -33 dBFS at the top of the band` | The station has established a hiss floor from the top of the audio band and now hears carriers from the hiss going quiet. Said when the floor is first trusted, again when it has moved 3 dB or more (the receive level changed), and again if it becomes usable after it was not. |
+| Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor (a squelched or quiet receiver), or the floor was given up because the receiver stopped giving the hiss it was read from: the station hears carriers by burst detection alone until it has one. |
+| Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound. The station stopped holding the channel for it and gave the hiss floor up; it trusts the sense again after a second of the hiss back at the old level, or once it has read a floor afresh. |
 | Detail | `Channel in the last minute: 12% busy, 4% us, 6% others, 2% unreadable; ten minutes: 8% busy, 3% us, 4% others, 1% unreadable` | The fixed interval for reporting how busy the channel has been. The shares are of the last minute and the last ten minutes, split into this station's own transmissions, other stations' bursts that were found and read, and the rest. |
 
 ### When to transmit
@@ -191,7 +193,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Told the station using number 23 to move` | The notice went on air. |
 | Flow | `Heard a notice that the station using number 23 must move` | A notice from any station was decoded. |
 | Detail | `Not sending a notice for number 23: another station sent it first` | A notice that was owed was cancelled because one was heard. |
-| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved with something built and not yet on air. What it says is listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
+| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved, or its cap or deviation changed so that the cap allows less, with something built and not yet on air. What was built and why it is built again are listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
 
 ## Reasons and kinds
 
@@ -203,7 +205,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 - **Owing**: Why a report is owed.
 - **Header**: Why a header was read and not used.
 - **Forgot**: Why a station was forgotten when none of the host's addresses lived there.
-- **Built**: What was built and is built again after the station moved.
+- **Built**: What was built and is built again.
+- **Discarded**: Why it is built again.
 - **Due**: Why an identification is due.
 - **Carrier**: The host's carrier indication.
 
@@ -229,6 +232,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Cause | `a signal is being checked` |
 | Cause | `another station has the reply turn` |
 | Cause | `the station number changed, so it is built again` |
+| Cause | `the cap now allows it less, so it is built again` |
 | Cause | `the audio layer would not key it` |
 | Cause | `another station is identifying` |
 | Owing | `its burst was not decoded` |
@@ -246,6 +250,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Built | `announcement` |
 | Built | `identification` |
 | Built | `notice` |
+| Discarded | `it carries the old station number` |
+| Discarded | `the cap now allows it less` |
 | Due | `none sent yet` |
 | Due | `15 minutes since the last` |
 | Carrier | `present` |
@@ -267,7 +273,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 |---|---|---|
 | Flow | `Occupied bandwidth capped at 11 kHz` | The host set the occupied-bandwidth cap. |
 | Flow | `Occupied bandwidth cap removed` | The host took the cap away. |
-| Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from the assumed deviation, not a measured one. Said once for each setting of the cap. |
+| Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from an assumed deviation, not a fresh measurement: 5.85 kHz, or the last figure measured if that was higher and has grown old. Said once for each setting of the cap, and again when a figure grows old. |
+| Flow | `No sounding to GB7RDG-1: it does not fit the 8.5 kHz cap at 12 kHz deviation` | A sounding was due and even one step of its tone is too wide. It is looked at again in a day, or when the cap or the deviation changes. |
 | Flow | `Occupied bandwidth cap of 11 kHz is verified: 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and verified, and announced. Said once for each calibrated figure. |
 | Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |
 

@@ -183,6 +183,10 @@ public class CarrierSenseTests
         long endAt = (10 * Second) + audio.Length;
         bool stayedQuiet = true;
         double worst = double.NegativeInfinity;
+
+        // From 20 ms after the edge. It was 10 ms, which the band's fall to 20 dB under the floor and the 5 ms confirmation only just met while the floor sat above the hiss's mean; the floor is now the mean
+        // (M0LTE.OfdmFm#169, 23 December 2026), the fall to 20 dB under it takes a little longer, and at 10 ms the band is down but not yet confirmed.
+        channel.Run((10 * Second) + 960);
         while (channel.Clock < endAt - 2400)
         {
             channel.Run(channel.Clock + 480);
@@ -238,7 +242,7 @@ public class CarrierSenseTests
 
         channel.Interfere(a, tone, 10 * Second);
         channel.Run(14 * Second);
-        List<(long Start, long End)> spells = Spells(b, channel.Clock);
+        List<(long Start, long End)> spells = CarrierSpells(b, channel.Clock);
         spells.Should().ContainSingle();
         spells[0].Start.Should().BeLessThanOrEqualTo((10 * Second) + 2400);
         spells[0].End.Should().BeGreaterThanOrEqualTo((12 * Second) - 2400);
@@ -255,7 +259,7 @@ public class CarrierSenseTests
         b.BusyChanges.Clear();
         channel.Interfere(a, morse, 16 * Second);
         channel.Run(22 * Second);
-        spells = Spells(b, channel.Clock);
+        spells = CarrierSpells(b, channel.Clock);
         spells.Should().ContainSingle();
         spells[0].Start.Should().BeLessThanOrEqualTo((16 * Second) + 2400);
         spells[0].End.Should().BeGreaterThanOrEqualTo((20 * Second) - 2400);
@@ -423,7 +427,7 @@ public class CarrierSenseTests
         channel.Interfere(a, new float[70 * Second], 10 * Second);
         channel.Run(85 * Second);
 
-        List<(long Start, long End)> spells = Spells(b, channel.Clock);
+        List<(long Start, long End)> spells = CarrierSpells(b, channel.Clock);
         spells.Should().ContainSingle("one stuck carrier");
         spells[0].Start.Should().BeLessThanOrEqualTo((10 * Second) + 2400);
         (spells[0].End - spells[0].Start).Should().BeInRange(Station.CarrierSenseBound - 2400, Station.CarrierSenseBound + 2400, "the quieting lasted to its 60 s bound");
@@ -523,4 +527,9 @@ public class CarrierSenseTests
         double.IsFinite(s.CarrierSenseBandDb).Should().BeTrue();
         s.CarrierSenseQuiet.Should().BeTrue("the receiver's hiss went quiet: a carrier");
     }
+
+    // 2026-12-23 (#165): the spells a carrier holds. A candidate the finder raises on noise holds the channel for one frame or less (under 0.1 s,
+    // most often 77 ms) and is let go; over 48 seeds of each of the two tests here, both before and after the training table changed, every spell
+    // besides the carrier's own was one of those, and which seed has one is chance.
+    private static List<(long Start, long End)> CarrierSpells(SimNode node, long clock) => [.. Spells(node, clock).Where(s => s.End - s.Start >= Second / 10)];
 }

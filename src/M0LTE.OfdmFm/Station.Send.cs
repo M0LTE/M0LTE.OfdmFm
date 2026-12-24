@@ -355,8 +355,8 @@ public sealed partial class Station
     /// <param name="tag">The host's tag, returned in <see cref="Transmitted"/> and <see cref="Dropped"/> and used by <see cref="Cancel(HostTag)"/>. Several datagrams may share one.</param>
     /// <param name="reportWanted">Ask the station the address lives at to answer with a report on the path: set in the prelude of the burst this datagram goes in. For a host with no acknowledgements of its own. No effect while the address is not located.</param>
     /// <param name="priority">Expedited for an acknowledgement or response.</param>
-    /// <param name="format">The standard format this datagram's burst is sent at, whatever the rules would choose, or null for the rules. A burst carries only datagrams that name the same format, or only ones that name none when the burst is not named; a datagram that names another format waits for a burst of its own. A named burst is measured and reported like any other, so the rules see what the path did with it.</param>
-    /// <exception cref="ArgumentException">The datagram is empty or over 65535 bytes, <paramref name="to"/> is empty, or <paramref name="from"/> is empty or everyone.</exception>
+    /// <param name="format">The standard format this datagram's burst is sent at, whatever the rules would choose, or null for the rules. A burst carries only datagrams that name the same format, or only ones that name none when the burst is not named; a datagram that names another format waits for a burst of its own. A named burst is measured and reported like any other, so the rules see what the path did with it. It must fit <see cref="OccupiedBandwidthKhz"/>; one that stops fitting while its datagram waits is dropped with <see cref="DropReason.NoLongerFits"/>. What fits can change between two calls: a neighbour's calibration may show the transmitter deviates more than assumed, and this then throws for a format it accepted a moment earlier.</param>
+    /// <exception cref="ArgumentException">The datagram is empty or over 65535 bytes, <paramref name="to"/> is empty, <paramref name="from"/> is empty or everyone, or <paramref name="format"/> does not fit the occupied-bandwidth cap (the message says what does).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a standard format number, 0 to 2047.</exception>
     /// <exception cref="InvalidOperationException">Called from inside an event handler or a timer action.</exception>
     public SendResult Send(ReadOnlyMemory<byte> datagram, LinkAddress to, LinkAddress from, byte protocol, HostTag tag, bool reportWanted = false, SendPriority priority = SendPriority.Ordinary, int? format = null)
@@ -365,7 +365,12 @@ public sealed partial class Station
         if (format is int named)
         {
             StandardFormats.Describe(named);
+            if (OutsideCap(named))
+            {
+                throw new ArgumentException(OutsideCapText(named), nameof(format));
+            }
         }
+
         if (datagram.IsEmpty || datagram.Length > 65535)
         {
             throw new ArgumentException("A datagram is 1 to 65535 bytes.", nameof(datagram));
@@ -1111,8 +1116,9 @@ public sealed partial class Station
             }
 
             int headFormat = head.Format ?? choice.Format;
+            bool outsideCap = head.Format is int named && OutsideCap(named);
             int largest = PayloadCodec.Capacity(headFormat, StandardFormats.MaxSymbols);
-            if (head.Length + LengthBytes + overhead + aloneBlock > largest && extraItems > 0)
+            if (!outsideCap && head.Length + LengthBytes + overhead + aloneBlock > largest && extraItems > 0)
             {
                 // Host data is not dropped for a Transmit item or a calibration item: leave both out of this burst.
                 // The Calibration item goes on its own burst after its wait, and the Transmit item on a later one.
@@ -1124,7 +1130,7 @@ public sealed partial class Station
                 aloneBlock = PayloadCodec.AddressBlockSize(1, withFor);
             }
 
-            if (head.Length + LengthBytes + overhead + aloneBlock <= largest)
+            if (!outsideCap && head.Length + LengthBytes + overhead + aloneBlock <= largest)
             {
                 break;
             }
@@ -1134,7 +1140,9 @@ public sealed partial class Station
             Dropped?.Invoke(new DroppedEvent(head.Tag, DropReason.NoLongerFits));
             if (WantsFlow())
             {
-                Flow(TraceText.DroppedNoLongerFits(DestText(q.Address), StandardFormats.Rate(headFormat)));
+                Flow(outsideCap
+                    ? TraceText.DroppedOutsideCap(DestText(q.Address), headFormat, _occupiedBandwidthKhz ?? 0.0)
+                    : TraceText.DroppedNoLongerFits(DestText(q.Address), StandardFormats.Rate(headFormat)));
             }
 
             Release(head);
@@ -1330,7 +1338,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
+        ClampRenderer(format, out _burstHeldTo);
         _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
         Array.Clear(_pack, 0, _burst.Items.Count);
         if (dest != 0)
@@ -1385,7 +1393,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
+        ClampRenderer(format, out _burstHeldTo);
         _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
 
         _burst.Built = true;
@@ -1668,6 +1676,13 @@ public sealed partial class Station
             else if (!QueriesSuspended)
             {
                 // Nothing came back: ask with a query. The next wait doubles; nothing long goes to that station until it answers.
+                if (attempt >= QueriesBeforeNarrowing)
+                {
+                    // A slow-keying neighbour's lead-in, which grows on lost answers, has had its chance: if this station asked the neighbour for an
+                    // opening that has not been arriving, the last query recommends a narrower one.
+                    NoteAnswersNotHeard(dest, ClockSeconds(due), null);
+                }
+
                 OweQuery(dest, due, attempt + 1);
                 SilenceCounted?.Invoke(dest, attempt + 1);
                 if (WantsFlow())

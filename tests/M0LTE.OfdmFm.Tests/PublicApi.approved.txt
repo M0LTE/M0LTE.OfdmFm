@@ -9,9 +9,9 @@ namespace M0LTE.OfdmFm
     public static class BurstFinder
     {
         public const double DefaultFactor = 7D;
-        public const double DefaultLeast = 0.1D;
+        public const double DefaultLeast = 0.18D;
         public static System.Collections.Generic.List<M0LTE.OfdmFm.BurstCandidate> Find(System.ReadOnlySpan<float> capture, M0LTE.OfdmFm.FormatOpening opening) { }
-        public static System.Collections.Generic.List<M0LTE.OfdmFm.BurstCandidate> Find(System.ReadOnlySpan<float> capture, M0LTE.OfdmFm.FormatOpening opening, out double threshold, double? fixedThreshold = default, double factor = 7, double least = 0.1) { }
+        public static System.Collections.Generic.List<M0LTE.OfdmFm.BurstCandidate> Find(System.ReadOnlySpan<float> capture, M0LTE.OfdmFm.FormatOpening opening, out double threshold, double? fixedThreshold = default, double factor = 7, double least = 0.18) { }
         public static int ReferenceLength(M0LTE.OfdmFm.FormatOpening opening) { }
         public static int TrainingSymbolCount(M0LTE.OfdmFm.FormatOpening opening) { }
     }

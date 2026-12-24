@@ -55,7 +55,9 @@ public class ReceiveInstrumentationTests
         const int symbols = 52;
         int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
         TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, room)], symbols: symbols);
-        float[] capture = TrackedReceiverBenchmark.Impair(burst, 250, 40, 48);
+        // 2026-12-24 (#165, #158): a clock of 250 ppm drifting at 40 ppm/s with the signal 25 dB over the noise, the first of a sweep in a fixed order
+        // that first passes in a fine round with today's training symbols and header. CaseSweepLab has the sweep.
+        float[] capture = TrackedReceiverBenchmark.Impair(burst, 250, 40, 25);
         int start = TrackedReceiverBenchmark.Pad + burst.Lead;
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(burst.Header, headerBits);

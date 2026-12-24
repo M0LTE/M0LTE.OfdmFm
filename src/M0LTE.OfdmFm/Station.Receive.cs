@@ -46,7 +46,7 @@ public sealed partial class Station
 
     /// <summary>
     /// The unit of how long the station remembers its bursts and its own transmissions for late candidates, and how long the carrier sense's floor waits for one: 32768 samples (0.68 s), the detector frame
-    /// up to 0.8.2. A candidate now comes out within a reference, a symbol and a frame step of the start it names (12672, 2112 and 3713 samples), well inside it.
+    /// up to 0.8.2. A candidate now comes out within a reference, a symbol and a frame step of the start it names (12672, 2112, and 2689 with the band-pass's 512), well inside it.
     /// </summary>
     private const int CandidateReach = 32768;
     private const int HeaderBitCount = BurstHeaderCodec.HeaderBits;
@@ -612,6 +612,8 @@ public sealed partial class Station
         int done = 0;
         while (done < count)
         {
+            KeepWithinCap();
+
             // Before the next samples: take in finished jobs and start the next header read, so that a pause is in before a frame that needs it.
             Pump();
             int n = Math.Min(count - done, _detector.SamplesToNextFrame);
@@ -788,7 +790,7 @@ public sealed partial class Station
             }
 
             bool warm = _detector.EstimateWarm(d.Opening);
-            bool strong = d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening);
+            bool strong = d.Peak >= ClearOfNoiseFactor * _detector.ThresholdOf(d.Opening);
             if (strong)
             {
                 CarrierSenseBurstOrCandidate(d.Index);
@@ -1059,6 +1061,9 @@ public sealed partial class Station
             // A report for this station or a burst addressed to it answers the wait for a report and clears any query owed; other bursts from it extend the wait.
             NoteTurnReply(header.Sender, header.Kind, header.Destination, c.Index, header.Failed);
             NoteHeardFrom(header.Sender, header.Kind, header.Destination, length);
+
+            // Which openings get through from a station is learned from every header read from it (M0LTE.OfdmFm#152).
+            _link.HeardOpening(header.Sender, c.Opening, ClockSeconds(SampleCount));
         }
 
         foreach (Extent e in _extents)
@@ -2552,6 +2557,10 @@ public sealed partial class Station
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.
             NoteQueryForLead(h.Sender, r.Start, r.End);
+
+            // It asks because it heard no answer, and a query that opens a step narrower than it was told to use is its last before giving up. If this station asked it for an opening that has
+            // not been arriving, the answer recommends a narrower one.
+            NoteAnswersNotHeard(h.Sender, now, r.Opening);
             OweQueryAnswer(h.Sender, r.End);
         }
         else

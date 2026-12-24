@@ -74,6 +74,9 @@ public sealed partial class Station
         /// <summary>When the due time was set, so that a just-heard station is not pruned before its link record is written.</summary>
         public long MarkedAt = long.MinValue / 2;
 
+        /// <summary>A sounding was due and none fits the cap.</summary>
+        public bool HeldBack;
+
         /// <summary>A sounding has gone to them since the station got its identity.</summary>
         public bool Sounded;
 
@@ -140,15 +143,8 @@ public sealed partial class Station
     /// <summary>True when the station knows its own receiver's audio level per kHz, so a sounding's figures are absolute.</summary>
     internal bool ReceiveAnchored => _receiveUnitsPerKhz is not null;
 
-    /// <summary>The station's own peak deviation at full scale in kHz, when a neighbour has measured it and it is not older than the design's 24 hours.</summary>
-    internal double? OwnDeviationKhz
-    {
-        get
-        {
-            PruneOwnDeviations(SampleCount);
-            return _ownDeviationKhz;
-        }
-    }
+    /// <summary>The station's own peak deviation at full scale in kHz, when a neighbour has measured it and it is not older than the design's 24 hours. It ages between bursts, never while one is being built (<see cref="KeepWithinCap"/>).</summary>
+    internal double? OwnDeviationKhz => _ownDeviationKhz;
 
     /// <summary>How many soundings have gone on air.</summary>
     internal long SoundingsSent => _soundingsSent;
@@ -328,6 +324,7 @@ public sealed partial class Station
         }
 
         AfterCalibration();
+        DiscardBuiltBursts(cappedOnly: true);
     }
 
     /// <summary>Drops measured figures older than the design's 24 hours, and recomputes the highest that is left.</summary>
@@ -474,7 +471,13 @@ public sealed partial class Station
         if (_link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null && nb.TransmitLimits.Known)
         {
             byte limit = nb.TransmitLimits.MaxDrive(StandardFormats.Describe(format).Top);
-            if (limit != TransmitLimits.NotUsed && limit < driveDb)
+            if (limit == TransmitLimits.NotUsed)
+            {
+                // Sent below drive 0 by an amount that is not announced: its level says nothing about their deviation.
+                return;
+            }
+
+            if (limit < driveDb)
             {
                 driveDb = limit;
             }
@@ -756,6 +759,12 @@ public sealed partial class Station
             return;
         }
 
+        if (SoundingStepsWithinCap() == 0)
+        {
+            HoldSoundingBack(target);
+            return;
+        }
+
         _soundingTarget = target;
         if (request is null)
         {
@@ -768,7 +777,7 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>The request has been granted and the channel is clear, with nothing queued: build the first sounding, five steps to -6 dBFS. The full seven wait for the cap join.</summary>
+    /// <summary>The request has been granted and the channel is clear, with nothing queued: build the first sounding, five steps to -6 dBFS or fewer under a tight cap. The full seven wait for the cap join.</summary>
     private bool PrepareSounding(ChannelAccess.Request request)
     {
         if (_soundingBuilt)
@@ -782,14 +791,21 @@ public sealed partial class Station
             return false;
         }
 
-        // Five steps, to -6 dBFS: the sixth and seventh wait for the cap join, which is what says full scale fits.
-        int steps = Sounding.FirstSoundingSteps;
+        // Five steps, to -6 dBFS, or as many as the cap has room for: the sixth and seventh wait for the cap join, which is what says full scale fits.
+        int steps = SoundingStepsWithinCap();
+        if (steps == 0)
+        {
+            HoldSoundingBack(_soundingTarget);
+            return false;
+        }
+
         LastSoundingSteps = steps;
         BurstHeader header = BurstHeader.SoundingBurst(_number, _soundingTarget, steps);
         _renderer ??= NewRenderer();
         _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SoundingSamples(steps);
         float[] audio = RentAudio(total);
+        ClampRenderer(StandardFormats.FirstContact, out _soundingHeldTo);
         _renderer.RenderSounding(header, audio);
         _soundingAudio = audio;
         _soundingBuilt = true;
@@ -852,8 +868,8 @@ public sealed partial class Station
         _ => SoundingIntervalSamples,
     };
 
-    /// <summary>Takes back a sounding that was built and not put on air (the station's number changed): it is built again when the rules grant it.</summary>
-    private void DiscardSounding()
+    /// <summary>Takes back a sounding that was built and not put on air (the station's number or its limits changed): it is built again when the rules grant it.</summary>
+    private void DiscardSounding(AccessCause cause)
     {
         if (!_soundingBuilt || _soundingRequest is not { State: not ChannelAccess.RequestState.Started } request)
         {
@@ -867,13 +883,70 @@ public sealed partial class Station
 
         _soundingAudio = null;
         _soundingBuilt = false;
-        _access.TakeBack(request);
+        _access.TakeBack(request, cause);
         if (_soundings.TryGetValue(_soundingTarget, out NeighbourSounding? n))
         {
             n.DueAt = Math.Min(n.DueAt, SampleCount);
         }
 
         EnsureSoundingRequest();
+    }
+
+    /// <summary>
+    /// The ladder steps a sounding may carry under the cap: the most, up to five, whose tone and multitone fit it on their own at the deviation the cap assumes, or 0 when none does. The
+    /// opening is held to the cap apart, so the whole sounding then fits too. Five with no cap.
+    /// </summary>
+    private int SoundingStepsWithinCap()
+    {
+        if (_occupiedBandwidthKhz is not double cap || TransmitLimitsIgnored)
+        {
+            return Sounding.FirstSoundingSteps;
+        }
+
+        int steps = Sounding.FirstSoundingSteps;
+        while (steps > 0 && OccupiedBandwidth.SoundingToneKhz(steps, PeakDeviationKhz) > cap)
+        {
+            steps--;
+        }
+
+        return steps;
+    }
+
+    /// <summary>No sounding fits the cap: say so, and look again in a day or when the cap or the deviation changes (<see cref="ReviewHeldSoundings"/>).</summary>
+    private void HoldSoundingBack(int target)
+    {
+        if (_soundings.TryGetValue(target, out NeighbourSounding? n))
+        {
+            n.HeldBack = true;
+            n.DueAt = SampleCount + _soundingInterval;
+        }
+
+        if (WantsFlow() && _occupiedBandwidthKhz is double cap)
+        {
+            Flow(TraceText.SoundingDoesNotFit(StationName(target), cap, PeakDeviationKhz));
+        }
+
+        ScheduleSoundingCheck();
+    }
+
+    /// <summary>The cap or the deviation it assumes changed: the soundings held back may fit now.</summary>
+    private void ReviewHeldSoundings()
+    {
+        bool any = false;
+        foreach (NeighbourSounding n in _soundings.Values)
+        {
+            if (n.HeldBack)
+            {
+                n.HeldBack = false;
+                n.DueAt = SampleCount;
+                any = true;
+            }
+        }
+
+        if (any)
+        {
+            ScheduleSoundingCheck();
+        }
     }
 
     /// <summary>A station forgotten, or a number with a new id: its sounding state goes with it.</summary>
@@ -1012,7 +1085,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(choice.Format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = 0;
-        ClampRenderer(choice.Format);
+        ClampRenderer(choice.Format, out _calibrationHeldTo);
         _renderer.RenderData(BurstHeader.Data(_number, _calibrationDest, choice.Format, symbols, number), _payload.AsSpan(0, length), audio);
         _calibrationAudio = audio;
         _calibrationBuilt = true;
@@ -1041,7 +1114,7 @@ public sealed partial class Station
         ScheduleCalibrationTimer();
     }
 
-    private void DiscardCalibration()
+    private void DiscardCalibration(AccessCause cause)
     {
         if (!_calibrationBuilt || _calibrationRequest is not { State: not ChannelAccess.RequestState.Started } request)
         {
@@ -1055,7 +1128,7 @@ public sealed partial class Station
 
         _calibrationAudio = null;
         _calibrationBuilt = false;
-        _access.TakeBack(request);
+        _access.TakeBack(request, cause);
         EnsureCalibrationRequest();
     }
 }

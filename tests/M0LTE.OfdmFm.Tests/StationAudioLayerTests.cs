@@ -56,7 +56,9 @@ public class StationAudioLayerTests
     [Fact]
     public void Without_The_Call_A_Refused_Burst_Leaves_The_Station_Waiting_For_Ever_And_It_Never_Transmits_Again()
     {
-        var rig = new SimRig(2, seed: 2);
+        // No noise: the station waits for ever only while it hears nothing. Anything heard and judged, a candidate the noise threw included, makes the channel clear anew and the kept burst is offered again. The
+        // simulator's noise used to throw none and now throws a few a minute, as a real receiver's does (2026-12-23, M0LTE.OfdmFm#158).
+        var rig = new SimRig(2, seed: 2, noise: 0);
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
         a.RefuseRequest = n => n == 1;

@@ -268,19 +268,27 @@ internal static class OccupiedBandwidth
 
     /// <summary>
     /// The highest drive a capped station may render <paramref name="format"/> at: its own drive held to its top's limit in <paramref name="limits"/>, and
-    /// for a raised low edge down from there in whole decibels, below 0 if it must, until its own figure fits the cap. Null when the payload starts at the first
-    /// tone and the top is not used.
+    /// for a raised low edge down from there in whole decibels, below 0 if it must, until its own figure fits the cap. The most robust format goes down the same way
+    /// when no top fits at 0, which a calibrated deviation can bring about: it is what a station falls back to, and sends its reports and identifications at. Null for
+    /// any other format whose top is not used: the station neither chooses it nor sends it for a host that names it.
     /// </summary>
     public static double? DriveLimit(int format, in TransmitLimits limits, double capKhz, double peakDeviationKhz)
     {
         FormatSpec spec = StandardFormats.Describe(format);
         double? limit = limits.DriveFor(format);
-        if (spec.Low == 0)
+        if (limit is null ? format != StandardFormats.MostRobust : spec.Low == 0)
         {
             return limit;
         }
 
-        double drive = limit ?? 0.0;
+        return DriveWithin(format, limit ?? 0.0, capKhz, peakDeviationKhz);
+    }
+
+    /// <summary>The highest drive a whole number of decibels below <paramref name="driveDb"/>, or that drive itself, at which <paramref name="format"/>'s own figure fits the cap.</summary>
+    public static double DriveWithin(int format, double driveDb, double capKhz, double peakDeviationKhz)
+    {
+        FormatSpec spec = StandardFormats.Describe(format);
+        double drive = driveDb;
         while (BurstKhzAt(spec.Top, drive, peakDeviationKhz, spec.Low) > capKhz)
         {
             drive--;
@@ -319,6 +327,66 @@ internal static class OccupiedBandwidth
 
         double f = (x - Rms[i]) / (Rms[i + 1] - Rms[i]);
         return points[i] + (f * (points[i + 1] - points[i])) + TotalGuardKhz;
+    }
+
+    /// <summary>
+    /// The 99 percent occupied bandwidth of a sounding's tone and multitone, without its opening, with <see cref="GuardKhz"/>, kHz. Every part repeats each millisecond, so its
+    /// spectrum is lines 1 kHz apart, worked out exactly from one period; the parts are weighted by how long they last.
+    /// </summary>
+    public static double SoundingToneKhz(int steps, double peakDeviationKhz)
+    {
+        const int Points = 256;
+        Span<double> power = stackalloc double[(Points / 2) + 1];
+        power.Clear();
+        for (int step = 0; step < steps; step++)
+        {
+            AddLines([1], Sounding.DbToAmplitude(Sounding.LadderDbfs[step]), Sounding.StepSamples, power);
+        }
+
+        AddLines([1, 3, 8], Sounding.DbToAmplitude(Sounding.MultiToneDbfs) / Sounding.Multi.Length, Sounding.MultiToneSamples, power);
+        double total = 0;
+        foreach (double p in power)
+        {
+            total += p;
+        }
+
+        int k = 0;
+        for (double inside = power[0]; inside < 0.99 * total; inside += power[k])
+        {
+            k++;
+        }
+
+        return (2.0 * k) + GuardKhz;
+
+        // The power in each line of a carrier modulated by equal tones at these kilohertz, both sides of the carrier together, times how long it lasts.
+        void AddLines(ReadOnlySpan<int> khz, double amplitude, int samples, Span<double> lines)
+        {
+            Span<double> phase = stackalloc double[Points];
+            for (int i = 0; i < Points; i++)
+            {
+                double at = 0;
+                foreach (int f in khz)
+                {
+                    at -= amplitude * peakDeviationKhz / f * Math.Cos(2 * Math.PI * f * i / Points);
+                }
+
+                phase[i] = at;
+            }
+
+            for (int line = -(Points / 2) + 1; line < Points / 2; line++)
+            {
+                double re = 0;
+                double im = 0;
+                for (int i = 0; i < Points; i++)
+                {
+                    double at = phase[i] - (2 * Math.PI * line * i / Points);
+                    re += Math.Cos(at);
+                    im += Math.Sin(at);
+                }
+
+                lines[Math.Abs(line)] += ((re * re) + (im * im)) * samples;
+            }
+        }
     }
 
     /// <summary>

@@ -129,10 +129,10 @@ public static partial class StandardFormats
     /// The bits an opening's header symbols must be able to carry, by <see cref="HeaderCarried"/>, for the header to be read nine times in ten: measured on the real header reader, burst start known,
     /// for each opening at 0, 3 and 6 dB of drive, in white noise and in noise that rises with frequency as FM's does (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Each is the
     /// largest of the six, which is white noise at 6 dB of drive for the two wider openings and rising noise at 6 dB for the narrowest: the sum is not the same in every shape of noise (the full
-    /// band's is 118 in rising noise), so on a path whose noise rises steeply the full-band opening is held to about 3 dB more than it needs. Indexed by <see cref="FormatOpening"/>. These are
-    /// for the 51-bit header; by rate, 55 bits needs 185, 125 and 113.
+    /// band's is 119 in rising noise), so on a path whose noise rises steeply the full-band opening is held to about 3 dB more than it needs. Indexed by <see cref="FormatOpening"/>. Measured for
+    /// the 55-bit header and the 1.5 kHz opening's four header symbols, with the training symbols of #165.
     /// </summary>
-    private static readonly double[] HeaderNeedBits = [177.0, 120.0, 108.0];
+    private static readonly double[] HeaderNeedBits = [180.0, 121.0, 120.0];
 
     /// <summary>What the header of a burst that opens as <paramref name="opening"/> needs its opening to carry (see <see cref="HeaderCarried"/>).</summary>
     internal static double HeaderNeed(FormatOpening opening) => HeaderNeedBits[(int)opening];

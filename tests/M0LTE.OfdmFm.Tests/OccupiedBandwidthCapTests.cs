@@ -356,6 +356,12 @@ public class OccupiedBandwidthCapTests
                 {
                     FormatSpec spec = StandardFormats.Describe(n);
                     double? drive = OccupiedBandwidth.DriveLimit(n, limits, cap, peak);
+                    if (!limits.TopUsable(spec.Top) && n != StandardFormats.MostRobust)
+                    {
+                        drive.Should().BeNull("format {0}'s top is not used", n);
+                        continue;
+                    }
+
                     if (spec.Low == 0 && (n != StandardFormats.MostRobust || limits.TopUsable(spec.Top)))
                     {
                         drive.Should().Be(limits.DriveFor(n), "format {0} starts at the first tone: its top's limit is its own", n);
@@ -385,7 +391,6 @@ public class OccupiedBandwidthCapTests
     [InlineData(null, 13, 0, -1.0)] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
     [InlineData(11.0, 7, 0, 1.0)] // the 3 kHz top is allowed 2 dB from the first tone
     [InlineData(11.0, 7, 31, 0.0)]
-    [InlineData(11.0, 0, 0, -4.0)] // a top the cap does not use at all
     [InlineData(16.0, 7, 0, 6.0)]
     public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double driveDb)
     {
@@ -403,6 +408,76 @@ public class OccupiedBandwidthCapTests
             rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap, "format {0} under {1} kHz", format, cap);
             rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
         }
+    }
+
+    [Fact]
+    public void A_format_the_host_names_outside_the_cap_is_refused_and_nothing_is_queued()
+    {
+        foreach (double cap in new[] { OccupiedBandwidth.MinimumCapKhz, 9.0, 11.0, 12.5, 14.0, 16.0, 20.0 })
+        {
+            var rig = new SimRig(2, occupiedBandwidthKhz: cap);
+            Station station = rig.Stations[0];
+            for (int top = 0; top < StandardFormats.Tops; top++)
+            {
+                int format = StandardFormats.Number(1, top, 0);
+                Func<SendResult> send = () => station.Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(top), format: format);
+                if (station.OwnTransmitLimits.TopUsable(top))
+                {
+                    send.Should().NotThrow().Which.Should().Be(SendResult.Accepted);
+                    station.Cancel(new HostTag(top)).Should().Be(1);
+                    continue;
+                }
+
+                string message = send.Should().Throw<ArgumentException>().WithParameterName("format").Which.Message;
+                message.Should().StartWith($"Format {format} (").And.Contain("does not fit the").And.NotContain("\n");
+                station.Cancel(new HostTag(top)).Should().Be(0, "nothing was queued");
+            }
+
+            // A narrower top is never refused when a wider one is allowed, so "or less" in the message is true.
+            Enumerable.Range(0, StandardFormats.Tops).Select(station.OwnTransmitLimits.TopUsable).Should().BeInAscendingOrder();
+        }
+    }
+
+    [Fact]
+    public void With_no_cap_a_host_may_name_any_format()
+    {
+        var rig = new SimRig(2);
+        rig.Stations[0].Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 0).Should().Be(SendResult.Accepted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_named_format_that_stops_fitting_while_it_waits_is_dropped_and_the_rest_still_go(bool byCalibration)
+    {
+        // The 3 kHz top fits 11 kHz at the assumed deviation, and neither 9 kHz nor a measured 10 kHz of deviation.
+        var rig = new SimRig(2, occupiedBandwidthKhz: 11);
+        Station station = rig.Stations[0];
+        rig.Nodes[0].CapMeterPeakDeviationKhz = byCalibration ? 10.0 : PeakDeviationKhz;
+        var dropped = new List<DroppedEvent>();
+        var lines = new List<string>();
+        station.Dropped += dropped.Add;
+        station.TraceLevel = TraceLevel.Flow;
+        station.Trace += e => lines.Add(e.Text);
+        int named = StandardFormats.Number(0, 7, 0);
+        station.Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: named).Should().Be(SendResult.Accepted);
+        station.Send(SimRig.Datagram(2, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: StandardFormats.MostRobust).Should().Be(SendResult.Accepted);
+        double cap = 11;
+        if (byCalibration)
+        {
+            station.TellOwnDeviationForTest(63, 10.0);
+        }
+        else
+        {
+            station.OccupiedBandwidthKhz = cap = 9;
+        }
+
+        station.OwnTransmitLimits.TopUsable(7).Should().BeFalse();
+        rig.Run(60);
+        dropped.Should().ContainSingle().Which.Should().Be(new DroppedEvent(new HostTag(1), DropReason.NoLongerFits));
+        lines.Should().ContainSingle(l => l.StartsWith("Dropped a datagram for ", StringComparison.Ordinal) && l.EndsWith($"format {named} no longer fits the {cap} kHz cap", StringComparison.Ordinal));
+        rig.Nodes[0].Transmitted.Should().ContainSingle().Which.Event.Tag.Should().Be(new HostTag(2));
+        rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap);
     }
 
     // M0LTE.OfdmFm#176. The cap is checked against the assumed deviation when it is set; a calibration that arrives later can leave less than that allowed for, or no top at

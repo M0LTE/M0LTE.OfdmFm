@@ -152,8 +152,8 @@ public sealed partial class Station
 
     /// <summary>
     /// Holds the renderer to the drive the cap leaves <paramref name="format"/>'s band before the burst is rendered, and says in the detail trace when
-    /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one (the most robust format, its last resort, is held inside the cap), and a host
-    /// that names a format does so as a bench override. A raised low edge is held inside the cap at any top.
+    /// that is below the format's own drive. Nothing is rendered outside the cap: the station's format choice never picks a band the cap does not use, <see cref="Send"/> refuses one a host names, and
+    /// the most robust format, the last resort, goes as far below drive 0 as the cap needs.
     /// </summary>
     /// <param name="format">The burst's format.</param>
     /// <param name="heldTo">What it is held to, kept with the burst so that it is built again if that tightens before it goes on the air.</param>
@@ -168,9 +168,9 @@ public sealed partial class Station
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        double? drive = OwnDriveLimit(format);
-        _renderer.MaxDriveDb = drive ?? 0.0;
-        if (drive is double to && to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
+        double to = OwnDriveLimit(format) ?? (_occupiedBandwidthKhz is double most ? OccupiedBandwidth.DriveWithin(format, 0.0, most, PeakDeviationKhz) : 0.0);
+        _renderer.MaxDriveDb = to;
+        if (to + 1e-9 < spec.DriveDb && WantsDetail() && _occupiedBandwidthKhz is double cap)
         {
             Detail(TraceText.DriveClamped(spec.DriveDb, to, spec.Top, cap));
         }
@@ -179,6 +179,22 @@ public sealed partial class Station
     /// <summary>The highest drive this station's cap leaves <paramref name="format"/>, its low edge counted, or null when its top is not used. Only with a cap set.</summary>
     private double? OwnDriveLimit(int format) =>
         _occupiedBandwidthKhz is double cap ? OccupiedBandwidth.DriveLimit(format, _ownTransmitLimits, cap, PeakDeviationKhz) : _ownTransmitLimits.DriveFor(format);
+
+    /// <summary>True when the cap leaves a format named by the host nothing to be sent at. The most robust format always goes: the station itself falls back to it.</summary>
+    private bool OutsideCap(int format) =>
+        _occupiedBandwidthKhz is not null && !TransmitLimitsIgnored && OwnDriveLimit(format) is null;
+
+    /// <summary>Why a format named by the host is refused, and what to name instead.</summary>
+    private string OutsideCapText(int format)
+    {
+        int widest = 0;
+        while (widest < StandardFormats.Tops && !_ownTransmitLimits.TopUsable(widest))
+        {
+            widest++;
+        }
+
+        return TraceText.FormatOutsideCap(format, StandardFormats.Describe(format).Top, _occupiedBandwidthKhz ?? 0.0, widest < StandardFormats.Tops ? widest : null);
+    }
 
     /// <summary>The first time a burst is built under a cap with no calibration: say that the cap is in force and that its figure is assumed.</summary>
     private void NoteCapOnce()

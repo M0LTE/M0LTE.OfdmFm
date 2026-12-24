@@ -59,6 +59,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.RefusedNoCallsign), TraceLevel.Flow, TraceText.RefusedNoCallsign("G4ABC-1")),
             (nameof(TraceText.DroppedCancelled), TraceLevel.Flow, TraceText.DroppedCancelled("G4ABC-1", 2)),
             (nameof(TraceText.DroppedNoLongerFits), TraceLevel.Flow, TraceText.DroppedNoLongerFits("G4ABC-1", 0.25)),
+            (nameof(TraceText.DroppedOutsideCap), TraceLevel.Flow, TraceText.DroppedOutsideCap("G4ABC-1", 3, 11)),
             (nameof(TraceText.Queued), TraceLevel.Detail, TraceText.Queued(30, "G4ABC-1", 2)),
             (nameof(TraceText.Chose), TraceLevel.Detail, TraceText.Chose(54.9, "G4ABC-1", 29, "report said 70.4 kbit/s, 11.5 s ago")),
             (nameof(TraceText.QueueFull), TraceLevel.Detail, TraceText.QueueFull("G4ABC-1", 30.2)),

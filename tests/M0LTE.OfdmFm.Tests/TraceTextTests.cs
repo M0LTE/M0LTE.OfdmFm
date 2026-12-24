@@ -121,6 +121,16 @@ public class TraceTextTests
     public void Dropped_a_datagram_that_no_longer_fits() => TraceText.DroppedNoLongerFits("G4ABC-1", 0.25).Should().Be("Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s");
 
     [Fact]
+    public void Dropped_a_datagram_whose_format_no_longer_fits_the_cap() => TraceText.DroppedOutsideCap("G4ABC-1", 3, 11).Should().Be("Dropped a datagram for G4ABC-1: format 3 no longer fits the 11 kHz cap");
+
+    [Fact]
+    public void Refused_a_format_outside_the_cap()
+    {
+        TraceText.FormatOutsideCap(3, 0, 11, 7).Should().Be("Format 3 (8 kHz) does not fit the 11 kHz cap: name one of 3 kHz or less, or none.");
+        TraceText.FormatOutsideCap(3, 0, 8.5, null).Should().Be("Format 3 (8 kHz) does not fit the 8.5 kHz cap: name none.");
+    }
+
+    [Fact]
     public void Sent_to_a_station_with_a_report_asked_for() => TraceText.Sent(3, "GB7RDG-1", 70.4, 0.35, true).Should().Be("Sent 3 datagrams to GB7RDG-1 at 70.4 kbit/s, 0.35 s on air, report asked for");
 
     [Fact]
@@ -357,7 +367,7 @@ public class TraceTextTests
         [
             TraceText.HeardForUs("a", 1, 3), TraceText.HeardForEveryone("a", 1, 3), TraceText.HeardForEveryoneAsking("a", 1, "b", 3), TraceText.HeardForOther("a", 1, "b", 3), TraceText.HeardNotDecoded("a"), TraceText.HeardUnreadable("a"),
             TraceText.HeardIdentified("a", "M0LTE", 3), TraceText.LandedOn("a"), TraceText.PathGood("a", 1, 2), TraceText.ToldBy("a", 1, true), TraceText.Told("a", 1, true), TraceText.ToldHere("a", "b"),
-            TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.Sent(1, "a", 1, 1, true),
+            TraceText.RefusedTooLarge("a", 1, 2, 3), TraceText.RefusedFull("a", 1), TraceText.RefusedNoCallsign("a"), TraceText.DroppedCancelled("a", 1), TraceText.DroppedNoLongerFits("a", 1), TraceText.DroppedOutsideCap("a", 1, 2), TraceText.Sent(1, "a", 1, 1, true),
             TraceText.OwingQuery("a", 1), TraceText.QuerySent("a"), TraceText.QueryWait("a", 1), TraceText.QueryUnanswered("a", 1), TraceText.QueryAnswered("a"), TraceText.QueryGaveUp("a", 6), TraceText.Found("a"), TraceText.FoundAgain("a"), TraceText.FoundMoved("a", 1, 2), TraceText.LostUnheard("a"), TraceText.LostChangedHands("a", 1), TraceText.LostClash("a", 1),
             TraceText.ChannelBusyWaiting("a"), TraceText.ChannelClearWaiting("a"), TraceText.CallsignSet("a"), TraceText.TookNumber(1), TraceText.SentIdentification("a", 1), TraceText.NumberChangedInUse(1, 2), TraceText.NumberChangedTold(1, 2),
             TraceText.NumberClash(1), TraceText.NumberClashListening(1), TraceText.NumberChangedHands(1), TraceText.ToldToMove(1), TraceText.HeardMoveNotice(1), TraceText.DroppedBurst("a"), TraceText.LostBurst("a"),

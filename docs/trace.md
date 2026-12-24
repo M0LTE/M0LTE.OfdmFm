@@ -111,6 +111,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Refused a datagram for G4ABC-1: no callsign set` | The host sent before giving the station its callsign. |
 | Flow | `Dropped 2 datagrams for G4ABC-1: cancelled by the host` | The host cancelled queued datagrams. |
 | Flow | `Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s` | The rate fell after the datagram was accepted and one burst no longer carries it. |
+| Flow | `Dropped a datagram for G4ABC-1: format 3 no longer fits the 11 kHz cap` | The host named the format for this datagram, and the cap was lowered, or a higher deviation measured, while it waited. A format that does not fit when the datagram is sent is refused then, with an exception. |
 | Detail | `Queued a 30 byte datagram for G4ABC-1: 2 waiting` | The host handed over a datagram. The number is how many are waiting for that address. |
 | Detail | `Chose 54.9 kbit/s for G4ABC-1 [format 29]: report said 70.4 kbit/s, 11.5 s ago` | The rate chosen for a burst, and why (the reasons are listed under Reasons and kinds). ", asking for a report" is added when the burst asks for one. |
 | Detail | `Queue for G4ABC-1 is full: 30.2 s on air waiting` | The queue reached its limit. |

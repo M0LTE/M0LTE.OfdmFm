@@ -213,6 +213,9 @@ internal static class TraceText
     /// <summary>A datagram no longer fitted one burst after the rate fell.</summary>
     internal static string DroppedNoLongerFits(string dest, double kbit) => $"Dropped a datagram for {dest}: no longer fits one burst at {Rate(kbit)} kbit/s";
 
+    /// <summary>A datagram named a format that fitted the cap when it was queued and does not now (Flow).</summary>
+    internal static string DroppedOutsideCap(string dest, int format, double capKhz) => $"Dropped a datagram for {dest}: format {format.ToString(Inv)} no longer fits the {KhzText(capKhz)} kHz cap";
+
     /// <summary>A burst went on air. <paramref name="dest"/> is an address, "everyone", or what <see cref="EveryoneFor"/> gives.</summary>
     internal static string Sent(int count, string dest, double kbit, double airtimeSeconds, bool reportAsked) =>
         $"Sent {Datagrams(count)} to {dest} at {Rate(kbit)} kbit/s, {Seconds(airtimeSeconds)} s on air{(reportAsked ? ", report asked for" : "")}";
@@ -478,6 +481,11 @@ internal static class TraceText
     /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
     internal static string DriveClamped(double formatDb, double toDb, int top, double capKhz) =>
         $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(top)} kHz band";
+
+    /// <summary>The message of the exception a host gets for naming a format the cap does not use. <paramref name="widest"/> is the widest top the cap uses, or null when it uses none.</summary>
+    internal static string FormatOutsideCap(int format, int top, double capKhz, int? widest) =>
+        $"Format {format.ToString(Inv)} ({BandText(top)} kHz) does not fit the {KhzText(capKhz)} kHz cap: "
+        + (widest is int fits ? $"name one of {BandText(fits)} kHz or less, or none." : "name none.");
 
     private static string KhzText(double khz) => Fixed(khz, "0.##");
 

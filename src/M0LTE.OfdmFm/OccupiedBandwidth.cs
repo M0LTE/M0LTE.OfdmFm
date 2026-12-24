@@ -270,18 +270,25 @@ internal static class OccupiedBandwidth
     /// The highest drive a capped station may render <paramref name="format"/> at: its own drive held to its top's limit in <paramref name="limits"/>, and
     /// for a raised low edge down from there in whole decibels, below 0 if it must, until its own figure fits the cap. The most robust format goes down the same way
     /// when no top fits at 0, which a calibrated deviation can bring about: it is what a station falls back to, and sends its reports and identifications at. Null for
-    /// any other format that starts at the first tone when its top is not used.
+    /// any other format whose top is not used: the station neither chooses it nor sends it for a host that names it.
     /// </summary>
     public static double? DriveLimit(int format, in TransmitLimits limits, double capKhz, double peakDeviationKhz)
     {
         FormatSpec spec = StandardFormats.Describe(format);
         double? limit = limits.DriveFor(format);
-        if (spec.Low == 0 && (limit is not null || format != StandardFormats.MostRobust))
+        if (limit is null ? format != StandardFormats.MostRobust : spec.Low == 0)
         {
             return limit;
         }
 
-        double drive = limit ?? 0.0;
+        return DriveWithin(format, limit ?? 0.0, capKhz, peakDeviationKhz);
+    }
+
+    /// <summary>The highest drive a whole number of decibels below <paramref name="driveDb"/>, or that drive itself, at which <paramref name="format"/>'s own figure fits the cap.</summary>
+    public static double DriveWithin(int format, double driveDb, double capKhz, double peakDeviationKhz)
+    {
+        FormatSpec spec = StandardFormats.Describe(format);
+        double drive = driveDb;
         while (BurstKhzAt(spec.Top, drive, peakDeviationKhz, spec.Low) > capKhz)
         {
             drive--;

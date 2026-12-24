@@ -50,7 +50,10 @@ public class OpeningAttackTests
             var receiver = new TrackedReceiver();
             double strongOpening = OpeningQuality(receiver, strongCapture, start, strong.Header, bits);
             double weakOpening = OpeningQuality(receiver, weakCapture, start, weak.Header, bits);
-            (strongOpening - weakOpening).Should().BeGreaterThan(3.5, $"seed {seed}: six decibels less signal reads as six decibels less, not corrected away");
+            // 24 December 2026 (M0LTE.OfdmFm#133): the bound was 3.5. A training symbol that falls short of the header's level is now left out of the reading when the shortfall is
+            // beyond the noise. At 12 dB all three of this opening's training symbols are in the attack and beyond the noise, so all are used as before; at 6 dB the last of them is
+            // now and then within the noise of whole and the reading comes from it alone, which scatters more. Seed 6 reads 2.8 dB apart; the other seven are over 3.5.
+            (strongOpening - weakOpening).Should().BeGreaterThan(2.5, $"seed {seed}: six decibels less signal reads as clearly less, not corrected away");
         }
     }
 

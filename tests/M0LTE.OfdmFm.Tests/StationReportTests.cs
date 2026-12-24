@@ -627,40 +627,56 @@ public class StationReportTests
     {
         // Both stations send an expedited datagram at the same sample with carrier sense off, so the two bursts collide. Their answer waits end together, so their first queries collide too.
         // Without a spread the two stations would keep asking at the same sample for ever and neither queue would move; the spread sends the retries at different moments and one gets through.
-        var rig = new SimRig(2);
-        SimNode a = rig.Nodes[0];
-        SimNode b = rig.Nodes[1];
-
-        // Settle both ways first, so the bursts and the queries are short and a spread of a few tenths of a second is enough to separate them.
-        rig.RunTo(6);
-        for (int i = 0; i < 4; i++)
+        // The second station's own first wait is drawn, so not every seed collides twice; whichever happens, both queues must move again.
+        int inStep = 0;
+        for (int seed = 1; seed <= 8; seed++)
         {
-            rig.Send(1, 2, 10 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+            var rig = new SimRig(2, seed: seed);
+            SimNode a = rig.Nodes[0];
+            SimNode b = rig.Nodes[1];
+
+            // Settle both ways first, so the bursts and the queries are short and a spread of a few tenths of a second is enough to separate them.
+            rig.RunTo(6);
+            for (int i = 0; i < 4; i++)
+            {
+                rig.Send(1, 2, 10 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+                rig.Run(5);
+                rig.Send(2, 1, 20 + i, reportWanted: true).Should().Be(SendResult.Accepted);
+                rig.Run(5);
+            }
+
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.Station.CarrierSenseEnabled = false;
+            }
+
+            rig.Send(1, 2, 1, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
+            rig.Send(2, 1, 2, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
+            rig.Run(12);
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.Station.CarrierSenseEnabled = true;
+            }
+
+            long asked = rig.Stations[0].QueriesSent + rig.Stations[1].QueriesSent;
+            if (asked > 2)
+            {
+                // The first two queries collided, so at least one station asked again, and was answered.
+                inStep++;
+                (rig.Stations[0].QueriesAnswered + rig.Stations[1].QueriesAnswered).Should().BeGreaterThan(0, $"seed {seed}");
+            }
+
+            // Both queues move again. One datagram at a time: two ordinary ones queued at the same sample draw the same slot half the time and collide, which is another matter. (Until 2026-12-23 the test
+            // queued them so, at one seed, and passed on the draw.)
+            rig.Send(1, 2, 3, reportWanted: true).Should().Be(SendResult.Accepted);
+            RunUntil(rig, () => b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(3, 30))));
             rig.Run(5);
-            rig.Send(2, 1, 20 + i, reportWanted: true).Should().Be(SendResult.Accepted);
-            rig.Run(5);
+            rig.Send(2, 1, 4, reportWanted: true).Should().Be(SendResult.Accepted);
+            RunUntil(rig, () => a.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(4, 30))));
+            Console.WriteLine($"asked at once, seed {seed}: {asked} queries in twelve seconds");
         }
 
-        foreach (SimNode n in rig.Nodes)
-        {
-            n.Station.CarrierSenseEnabled = false;
-        }
-
-        rig.Send(1, 2, 1, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
-        rig.Send(2, 1, 2, reportWanted: true, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);
-        rig.Run(12);
-        foreach (SimNode n in rig.Nodes)
-        {
-            n.Station.CarrierSenseEnabled = true;
-        }
-
-        // The first datagrams were in the collided bursts. These are queued behind the queries, which are still in step.
-        rig.Send(1, 2, 3, reportWanted: true).Should().Be(SendResult.Accepted);
-        rig.Send(2, 1, 4, reportWanted: true).Should().Be(SendResult.Accepted);
-        RunUntil(rig, () => a.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(4, 30))) && b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(3, 30))), 90);
-
-        Console.WriteLine($"asked at once: queries sent {rig.Stations[0].QueriesSent} and {rig.Stations[1].QueriesSent}; the waiting datagrams arrived at {Seconds(a.Received[^1].Clock)} and {Seconds(b.Received[^1].Clock)} s");
-        (rig.Stations[0].QueriesSent + rig.Stations[1].QueriesSent).Should().BeGreaterThan(2, "the first two queries collided, so at least one station asked again");
+        inStep.Should().BeGreaterThanOrEqualTo(2, "the case the test is about must come up: both stations asked in step and one asked again");
     }
 
     [Fact]

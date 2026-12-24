@@ -183,6 +183,144 @@ public class ChannelAccessTests
     }
 
     [Fact]
+    public void A_candidate_that_comes_to_nothing_leaves_the_draw_and_the_wait_as_they_were()
+    {
+        // Several come and go while the station waits, one of them across the moment the wait would have ended.
+        long end = T + 10000;
+        for (int slots = 0; slots < ChannelAccess.SlotsWithDetectionOnly; slots++)
+        {
+            long due = end + ChannelAccess.OrdinaryClear + (slots * (long)ChannelAccess.DetectionLatency);
+            foreach (bool across in new[] { false, true })
+            {
+                var rig = new AccessRig(1);
+                rig.Clock.AdvanceTo(T);
+                rig.Access.DrawOverride = slots;
+                rig.Access.HoldUntil(end);
+                long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+                rig.Clock.AdvanceTo(end + 1000);
+                rig.Access.Draw.Should().Be(slots);
+                rig.Access.DrawOverride = 1 - slots;
+                for (int i = 0; i < 3; i++)
+                {
+                    rig.Clock.AdvanceTo(end + 5000 + (i * 6000));
+                    rig.Access.SetPending(true);
+                    rig.Access.Draw.Should().Be(slots, "nothing is known to be on the air");
+                    rig.Clock.AdvanceTo(end + 7000 + (i * 6000));
+                    rig.Access.SetPending(false);
+                }
+
+                if (across)
+                {
+                    rig.Clock.AdvanceTo(due - 3000);
+                    rig.Access.SetPending(true);
+                    rig.Clock.AdvanceTo(due + 4000);
+                    rig.GrantLog.Should().BeEmpty("nothing is sent while a candidate is judged");
+                    rig.Access.SetPending(false);
+                }
+
+                rig.Clock.AdvanceTo(due + 200000);
+                rig.GrantLog.Should().Equal([(id, across ? due + 4000 : due)]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(20000)]
+    [InlineData(-500)]
+    public void A_candidate_that_is_a_burst_makes_every_waiting_request_draw_again_even_if_the_burst_is_already_over(int endsAfterItIsRead)
+    {
+        long end = T + 10000;
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 1;
+        rig.Access.HoldUntil(end);
+        long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+        rig.Clock.AdvanceTo(end + 5000);
+        rig.Access.SetPending(true);
+        rig.Access.Draw.Should().Be(1);
+        rig.Access.DrawOverride = 0;
+        rig.Clock.AdvanceTo(end + 7000);
+        long over = end + 7000 + endsAfterItIsRead;
+        rig.Access.HoldUntil(over);
+        rig.Access.Draw.Should().Be(-1);
+        rig.Access.SetPending(false);
+        rig.Clock.AdvanceTo(over + 200000);
+
+        rig.GrantLog.Should().Equal([(id, over + ChannelAccess.OrdinaryClear)]);
+    }
+
+    [Fact]
+    public void Another_cause_that_joins_while_a_candidate_is_judged_makes_every_waiting_request_draw_again()
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 1;
+        rig.Access.Enqueue(Burst(), TransmitClass.Ordinary);
+        rig.Clock.AdvanceTo(T + 1000);
+        rig.Access.SetPending(true);
+        rig.Clock.AdvanceTo(T + 2000);
+        rig.Access.SetCarrierSense(true);
+        rig.Access.Draw.Should().Be(-1);
+        rig.Access.SetPending(false);
+        rig.Clock.AdvanceTo(T + 6000);
+        rig.Access.DrawOverride = 0;
+        rig.Access.SetCarrierSense(false);
+        rig.Clock.AdvanceTo(T + 200000);
+
+        rig.GrantLog.Should().ContainSingle().Which.At.Should().Be(T + 6000 + ChannelAccess.OrdinaryClear);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_handed_over_and_not_keyed_is_taken_back_while_a_candidate_is_judged_and_handed_over_again_when_nothing_comes_of_it(bool burst)
+    {
+        var rig = new AccessRig(1);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 1;
+        long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+        long due = T + ChannelAccess.OrdinaryClear + ChannelAccess.DetectionLatency;
+        rig.Clock.AdvanceTo(due + 100);
+        rig.GrantedAt(id).Should().Be(due);
+        rig.Access.SetPending(true);
+        rig.WithdrawLog.Should().Equal([(id, due + 100)]);
+        rig.Clock.AdvanceTo(due + 5000);
+        if (burst)
+        {
+            rig.Access.HoldUntil(due + 9000);
+        }
+
+        rig.Access.SetPending(false);
+        rig.Clock.AdvanceTo(due + 300000);
+        rig.GrantedAt(id).Should().Be(burst ? due + 9000 + ChannelAccess.OrdinaryClear + ChannelAccess.DetectionLatency : due + 5000);
+    }
+
+    [Fact]
+    public void A_station_given_the_turn_keeps_it_through_a_candidate_that_comes_to_nothing_and_loses_it_to_a_burst()
+    {
+        foreach (bool burst in new[] { false, true })
+        {
+            var rig = new AccessRig(1);
+            rig.Clock.AdvanceTo(T);
+            rig.Access.DrawOverride = 1;
+            rig.Access.HoldUntil(T + 10000);
+            rig.Clock.AdvanceTo(T + 10000);
+            rig.Access.GoStraightOn();
+            rig.Access.SetPending(true);
+            long id = rig.Access.Enqueue(Burst(), TransmitClass.Ordinary).Id;
+            rig.Clock.AdvanceTo(T + 15000);
+            if (burst)
+            {
+                rig.Access.HoldUntil(T + 14000);
+            }
+
+            rig.Access.SetPending(false);
+            rig.Clock.AdvanceTo(T + 300000);
+            rig.GrantedAt(id).Should().Be(burst ? T + 14000 + ChannelAccess.OrdinaryClear + ChannelAccess.DetectionLatency : T + 15000);
+        }
+    }
+
+    [Fact]
     public void With_a_carrier_indication_supplied_and_clear_a_candidate_waiting_to_be_judged_holds_nothing()
     {
         var rig = new AccessRig(1);

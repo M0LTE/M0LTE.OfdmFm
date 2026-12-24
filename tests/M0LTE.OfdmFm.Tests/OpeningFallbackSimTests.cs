@@ -5,7 +5,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// The stuck link of M0LTE.OfdmFm#152, point 3, in the simulator: a wall at one transmitter (the Reading curve), wide receive audio, a medium signal. Before the fallback that changes the opening,
-/// six seeds of eight delivered one datagram of 39 in the walled direction: the far end recommended a 4 kHz format from the first-contact burst alone, never found its full-band opening through
+/// every one of the eight seeds delivered one datagram of 39 in the walled direction (six of eight before the receive window of #168): the far end recommended a 4 kHz format from the first-contact burst alone, never found its full-band opening through
 /// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1. It needs the curve filter fixes of #151 and fails, not skips, without them: until #167 lands they are borrowed behind SM_CURVE_NORM_1K=1.
 /// </summary>
 public class OpeningFallbackSimTests
@@ -28,10 +28,10 @@ public class OpeningFallbackSimTests
             Hostile.Say($"wall at the transmitter, wide receive audio, level 5, seed {run.Seed}: 2->1 {run.TwoToOne}");
             walled.Offered.Should().Be(39);
 
-            // 23 December 2026: both floors come from the eight seeds on this code (least 27 in the walled direction and 23 in the other). The other direction's floor was first written as 28, a guess
-            // made before the test had run; seven of the eight seeds are under it. That direction delivered all 39 while the link was stuck, so this is a price of the fallback.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(22, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(22, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
+            // 24 December 2026: each floor is the least the eight seeds deliver, with nothing to spare, since a run repeats exactly. The other direction delivered all 39 while the link was stuck, so its
+            // floor (first written as 28, a guess made before the test had run) is a price of the fallback, not a fix. Both were set on the borrowed filter: set them again when #167 lands.
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(27, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(23, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
         }

@@ -262,6 +262,12 @@ public sealed class LinkNeighbour
     internal int OpeningBarCount { get; set; }
 
     /// <summary>
+    /// The openings barred at any time since <see cref="OpeningBarCount"/> last started again, numbered as <see cref="OpeningBar"/> is. It outlasts the bar, because an opening is normally found
+    /// again only after its bar has run out and it has been recommended once more.
+    /// </summary>
+    internal int OpeningBarReach { get; set; }
+
+    /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
     /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
     /// </summary>
@@ -471,6 +477,7 @@ public sealed class LinkNeighbour
         OpeningBar = 0;
         OpeningBarUntil = 0.0;
         OpeningBarCount = 0;
+        OpeningBarReach = 0;
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -1239,7 +1246,7 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// A header from <paramref name="sender"/> was read from a burst that opened as <paramref name="opening"/>, whatever the burst and whoever it was for: that opening gets through from them.
-    /// One that had been barred is barred no longer, and the count that lengthens the bars starts again.
+    /// One that had been barred is barred no longer, and the count that lengthens the bars starts again, whether the bar was still running or had run out.
     /// </summary>
     internal void HeardOpening(int sender, FormatOpening opening, double now)
     {
@@ -1250,9 +1257,10 @@ public sealed class LinkAdaptation
 
         LinkNeighbour nb = Neighbour(sender, now);
         nb.OpeningHeardAt[(int)opening] = now;
-        if ((int)opening < nb.OpeningBar)
+        if ((int)opening < nb.OpeningBarReach)
         {
-            nb.OpeningBar = (int)opening;
+            nb.OpeningBar = Math.Min(nb.OpeningBar, (int)opening);
+            nb.OpeningBarReach = (int)opening;
             nb.OpeningBarCount = 0;
         }
     }
@@ -1298,6 +1306,7 @@ public sealed class LinkAdaptation
         }
 
         nb.OpeningBar = bar;
+        nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
         nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
         nb.OpeningBarCount++;
         if (nb.Recommended is not null)

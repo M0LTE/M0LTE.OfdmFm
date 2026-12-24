@@ -11,8 +11,8 @@ namespace M0LTE.OfdmFm;
 /// that is not ends it, and it and every symbol before it are left out. Only a start can be cut, so a weak symbol with a whole one before it is never looked at.</para>
 /// <para>The share is worked out so that noise does not lower it: the symbol against the reference (their noise is separate, so it averages out) over the reference's own level taken between
 /// neighbouring carriers (likewise). A weak signal therefore reads 1 with a wide spread, not something less than 1. The spread is measured, not assumed: the opening's carriers are taken in
-/// <see cref="Groups"/> runs, and the share must be under <see cref="WholeLevel"/> by <see cref="Deviations"/> times what the runs' disagreement allows. A weak opening, or one with something on
-/// part of its band, disagrees with itself and is left whole. Each run's product is taken by size, so a sample clock that drifts across the opening does not read as a missing part.</para>
+/// <see cref="Groups"/> runs, and the share must be under <see cref="WholeLevel"/> by <see cref="Deviations"/> times what the runs' disagreement allows for a whole symbol in the same noise
+/// (a header symbol against the others), and by <see cref="OwnDeviations"/> times its own. A weak opening, or one with something on part of its band, disagrees with itself and is left whole. Each run's product is taken by size, so a sample clock that drifts across the opening does not read as a missing part.</para>
 /// </remarks>
 internal static class OpeningStart
 {
@@ -21,6 +21,13 @@ internal static class OpeningStart
 
     /// <summary>How many times the measured spread a symbol's share must be under <see cref="WholeLevel"/> before it is called cut: 4, about one whole symbol in four hundred with seven degrees of freedom.</summary>
     internal const double Deviations = 4.0;
+
+    /// <summary>
+    /// How many times its own spread a symbol's share must also be under <see cref="WholeLevel"/>, where the noise's spread is known from the header symbols: 2. A symbol with part of it
+    /// missing disagrees with itself from run to run, because what is missing spills between its carriers, so its own spread is wide for a reason that is no doubt about the cut; held to
+    /// four times it, a start 12 ms short went unseen on the two long openings. A symbol with another station over it also disagrees with itself, about a share near 1, and stays whole.
+    /// </summary>
+    internal const double OwnDeviations = 2.0;
 
     /// <summary>The runs of carriers the opening is taken in to measure the spread.</summary>
     internal const int Groups = 8;
@@ -62,13 +69,33 @@ internal static class OpeningStart
             }
         }
 
+        // What the noise does to a whole symbol's share: the last header symbol against the others, when there are others. With one header symbol there is nothing to compare, and the
+        // symbol's own spread is all there is.
+        double noiseSpread = double.NaN;
+        if (header >= 2)
+        {
+            Span<double> restRe = stackalloc double[Carriers];
+            Span<double> restIm = stackalloc double[Carriers];
+            Observe(yRe, yIm, knownRe, knownIm, training + header - 1, carriers, zRe, zIm);
+            for (int c = 0; c < carriers; c++)
+            {
+                restRe[c] = sumRe[c] - zRe[c];
+                restIm[c] = sumIm[c] - zIm[c];
+            }
+
+            Share(zRe, zIm, restRe, restIm, header - 1, carriers, out noiseSpread);
+        }
+
         int members = header;
         int first = training;
         for (int k = training - 1; k >= 0; k--)
         {
             Observe(yRe, yIm, knownRe, knownIm, k, carriers, zRe, zIm);
             double share = Share(zRe, zIm, sumRe, sumIm, members, carriers, out double spread);
-            if (share + (Deviations * spread) < WholeLevel)
+            bool cut = double.IsNaN(noiseSpread)
+                ? share + (Deviations * spread) < WholeLevel
+                : share + (Deviations * noiseSpread) < WholeLevel && share + (OwnDeviations * spread) < WholeLevel;
+            if (cut)
             {
                 break;
             }

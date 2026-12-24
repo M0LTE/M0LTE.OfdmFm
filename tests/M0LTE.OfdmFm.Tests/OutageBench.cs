@@ -14,8 +14,8 @@ public class OutageBench
     private const double Settle = 150;
     private const double Watch = 900;
 
-    // Name, the outages (start, length), whether 1->2 and 2->1 go, whether station 2 offers traffic, and whether a wall appears at station 1's transmitter instead.
-    private sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel);
+    // Name, the outages (start, length), whether 1->2 and 2->1 go, whether station 2 offers traffic, and the level of a path on which a wall appears at station 1's transmitter instead: the Reading curve, or a low-pass at CutHz.
+    private sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel, double CutHz = 0);
 
     private static readonly Case[] Cases =
     [
@@ -31,6 +31,12 @@ public class OutageBench
         new("mobile", [.. Enumerable.Range(0, 6).Select(i => (Settle + (i * 210.0), 70.0 + (10 * i)))], true, true, true, null),
         new("wall-5", [], false, false, true, 5.0),
         new("wall-16", [], false, false, true, 16.0),
+        new("cut2k-8", [], false, false, true, 8.0, 2000),
+        new("cut2k-12", [], false, false, true, 12.0, 2000),
+        new("cut1k5-8", [], false, false, true, 8.0, 1500),
+        new("cut1k5-16", [], false, false, true, 16.0, 1500),
+        new("cut1k-16", [], false, false, true, 16.0, 1000),
+        new("cut1k-25", [], false, false, true, 25.0, 1000),
     ];
 
     [Fact]
@@ -88,7 +94,15 @@ public class OutageBench
             rig.Channel.Link(two, one).Gain = gone && c.TwoToOne ? 0 : gain21;
             if (c.WallLevel is not null && at >= change && !walled)
             {
-                one.TransmitCurve = UnlikeRadioCase.ReadingCurve;
+                if (c.CutHz > 0)
+                {
+                    one.TransmitLowPassHz = c.CutHz;
+                }
+                else
+                {
+                    one.TransmitCurve = UnlikeRadioCase.ReadingCurve;
+                }
+
                 walled = true;
             }
 

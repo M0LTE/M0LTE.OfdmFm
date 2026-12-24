@@ -172,11 +172,15 @@ public class UnlikeRadioKeyUpTests
             // eight seeds settle at the top format with a 176 ms lead-in, and the key-up end delivers 259 of 312 over the eight seeds where it delivered 265 (29 to 34 a seed, was 29 to 38).
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
+            // 24 December 2026, M0LTE.OfdmFm#133: the far end reads the cut opening from the training that arrived, tells this end how much was missing (61 ms) in the Lead item, and
+            // recommends only formats whose opening survives the cut until a burst arrives whole. So the lead-in goes to 168 ms in one step after three bursts and nothing is lost but
+            // what was sent before the far end had heard this station at all: 1 or 2 bursts a seed over twenty-four seeds (905 of 936 delivered, where 767 were). No seed may end slow:
+            // format 146 as an end state was the fault, and is no longer allowed.
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 2, "only what is sent before the far end has heard this station is lost");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the key-up still costs the first burst");
             run.TwoToOne.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the rate settles");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) }, "the top format once the lead-in has grown, or format 146 where the link never left its longer opening");
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176, "two steps: the one that made the bursts heard and one in hand");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "the top format on every seed");
+            run.LeadTwoMs.Should().Be(168, "the 88 ms it had, the 61 ms the far end measured as missing, to the Lead item's 4 ms, and the 20 ms margin");
             run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end keeps the default: its bursts are heard");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0);
@@ -200,10 +204,11 @@ public class UnlikeRadioKeyUpTests
             run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the cut receiver loses nothing");
             run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
             run.OneToTwo.SettledFormat.Should().Be(95, "the top of the 5 kHz band");
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
-            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });
-            run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
+            // 24 December 2026, M0LTE.OfdmFm#133: as the case above. 1 to 3 bursts lost a seed over twenty-four seeds (903 of 936 delivered, where 765 were), every seed at the top format.
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 3, "the end with both faults loses only what it sends before it is heard");
+            run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first burst is still lost to the key-up");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
+            run.LeadTwoMs.Should().Be(168);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }

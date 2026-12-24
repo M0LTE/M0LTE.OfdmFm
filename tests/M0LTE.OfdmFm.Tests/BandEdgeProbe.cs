@@ -7,7 +7,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// A measurement, not a test: what the modem settles on, and what it measures at the bottom of the band, when the path from station 1 to station 2 is cut at the
 /// transmitter or at the receiver, at several signal levels. Seeds 1 to 8. Set SM_EDGE_PROBE=1; SM_EDGE_THREADS sets how many runs go side by side, SM_EDGE_SEEDS picks the seeds (1,2,3),
-/// SM_EDGE_BAND=1 ends every receiver's audio at 8 kHz with a sound card's floor after it, and SM_EDGE_OUT names a file the results are added to and runs already in it are skipped.
+/// SM_EDGE_BAND=1 ends every receiver's audio at 8 kHz with a sound card's floor after it, SM_EDGE_DRIVE=1 turns the adaptive drive on, and SM_EDGE_OUT names a file the results are added to and runs already in it are skipped.
 /// </summary>
 public class BandEdgeProbe
 {
@@ -93,7 +93,7 @@ public class BandEdgeProbe
         {
             Station.AdaptationCall? last = null;
             Station.AdaptationCall? widest = null;
-            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, noise: NoiseFor(job.Level), bandLimitedReceiveAudio: band, soundCardFloorDb: band ? SimRig.SoundCardFloorDb : null, configure: rig =>
+            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, drive: Environment.GetEnvironmentVariable("SM_EDGE_DRIVE") == "1", noise: NoiseFor(job.Level), bandLimitedReceiveAudio: band, soundCardFloorDb: band ? SimRig.SoundCardFloorDb : null, configure: rig =>
             {
                 job.Configure(rig);
                 rig.Stations[1].AdaptationCalled = c =>

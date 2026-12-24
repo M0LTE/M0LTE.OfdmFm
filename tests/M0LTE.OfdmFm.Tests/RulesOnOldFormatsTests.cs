@@ -105,7 +105,7 @@ public class RulesOnOldFormatsTests
                 int best = -1;
                 long bestRate = 0;
                 double bestMargin = 0;
-                foreach (int n in FirstList.All)
+                for (int n = 0; n < StandardFormats.Count; n++)
                 {
                     double m = StandardFormats.MarginDb(n, quality);
                     long rate = StandardFormats.RateInThousandths(n);
@@ -136,7 +136,7 @@ public class RulesOnOldFormatsTests
         StandardFormats.Describe(withHeader).Opening.Should().NotBe(FormatOpening.Full);
         StandardFormats.HeaderHolds(withHeader, wall, 0.0, StandardFormats.Describe(withHeader).DriveDb).Should().BeTrue();
         StandardFormats.Rate(withHeader).Should().BeLessThanOrEqualTo(StandardFormats.Rate(payloadOnly), "the header rule only ever takes formats away");
-        foreach (int n in FirstList.All.Take(4 * StandardFormats.Rungs))
+        for (int n = 0; n < StandardFormats.Number(0, 7, 0); n++)
         {
             StandardFormats.HeaderHolds(n, wall, 0.0, StandardFormats.Describe(n).DriveDb).Should().BeFalse("77 carriers of 333 carry at most 154 bits of a full-band header symbol, format {0}", n);
         }

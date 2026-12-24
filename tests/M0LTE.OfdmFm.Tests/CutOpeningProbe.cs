@@ -46,9 +46,10 @@ public class CutOpeningProbe
                 onlyFrom = 2;
                 break;
             case "wall5":
-                // The stuck link of M0LTE.OfdmFm#152: a wall at station 1's transmitter and a medium signal.
+            case "wall7":
+                // The stuck link of M0LTE.OfdmFm#152: a wall at station 1's transmitter and a medium signal, 5 or 7 dB a carrier at 1 kHz.
                 wall = true;
-                noise = 0.004 * Math.Pow(10, (60.36 - 5.0) / 20);
+                noise = 0.004 * Math.Pow(10, (60.36 - (name == "wall5" ? 5.0 : 7.0)) / 20);
                 break;
             case "rxopen150":
                 rxOpenMs = 150;

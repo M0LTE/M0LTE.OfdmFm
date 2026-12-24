@@ -78,6 +78,6 @@ public class OpeningFallbackStationTests
         int query = a.ModemSent.Skip(before).First(m => m.Kind == ModemSentKind.Report).Format;
         StandardFormats.Describe(query).Opening.Should().Be(FormatOpening.UpTo3000Hz, "this is the case meant: a first query a step narrower than B asked for");
         rig.Stations[1].Adaptation.TryGetNeighbour(1, out LinkNeighbour? view).Should().BeTrue();
-        view!.OpeningBar.Should().Be(0, "one lost answer says nothing about an opening that was arriving");
+        view!.OpeningsLeftOut.Should().Be(0, "one lost answer says nothing about an opening that was arriving");
     }
 }

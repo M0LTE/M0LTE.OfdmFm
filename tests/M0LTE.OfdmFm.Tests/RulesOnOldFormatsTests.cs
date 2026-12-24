@@ -394,12 +394,13 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
-    public void An_Opening_Found_Lately_Is_Not_Barred_And_One_Found_Long_Ago_Is()
+    public void An_Opening_Found_Lately_Is_Not_Doubted_And_One_Found_Long_Ago_Is()
     {
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
         station.HeardOpening(Sender, FormatOpening.Full, 10.0);
         station.AnswersNotHeard(Sender, 10.0 + LinkAdaptation.FreshSeconds).Should().BeFalse("a full-band opening was found from them within the last 30 s");
-        station.AnswersNotHeard(Sender, 10.5 + LinkAdaptation.FreshSeconds).Should().BeTrue("the last one found is older than that now: the path may have changed");
+        station.AnswersNotHeard(Sender, 10.5 + LinkAdaptation.FreshSeconds).Should().BeTrue("the last one found is older than that now: it is left out, but only until they are heard");
+        View(station).OpeningBar.Should().Be(0, "nothing is barred for a length of time");
     }
 
     [Fact]
@@ -427,9 +428,9 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
-    public void Outages_On_A_Link_That_Recovers_Each_Time_Do_Not_Lengthen_The_Bars()
+    public void Outages_On_A_Link_That_Recovers_Each_Time_Bar_Nothing()
     {
-        // Six outages of 70 s, each after twenty minutes of clean full-band traffic. The bar runs out before the opening is found again, so finding it then must start the count again too.
+        // Six outages of 70 s, each after twenty minutes of clean full-band traffic: the full band is left out while they are silent and back with the first thing heard.
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
         LinkNeighbour nb = View(station);
         double t = 1.0;
@@ -446,11 +447,157 @@ public class RulesOnOldFormatsTests
             StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full, "outage {0}: the link is back on the full band", outage);
             nb.OpeningBarCount.Should().Be(0, "outage {0}: the opening has been found since the last bar", outage);
             t += 70;
-            if (station.AnswersNotHeard(Sender, t))
-            {
-                (nb.OpeningBarUntil - t).Should().BeApproximately(LinkAdaptation.OpeningBarSeconds, 1e-6, "outage {0}: no longer than the first", outage);
-            }
+            int before = station.ReportFor(Sender)!.Value;
+            station.AnswersNotHeard(Sender, t).Should().BeTrue("outage {0}", outage);
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+            nb.OpeningBar.Should().Be(0, "outage {0}: nothing is barred for a length of time", outage);
+            t += 1;
+            station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, t);
+            station.ReportFor(Sender).Should().Be(before, "outage {0}: the first header heard, at any opening, puts the link back where it was", outage);
         }
+    }
+
+    /// <summary>A link that has worked on the full band: found at 10 s, and told a full-band format.</summary>
+    private static LinkAdaptation AWorkingFullBandLink(out LinkNeighbour nb)
+    {
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out int told);
+        for (double t = 2; t <= 10; t += 2)
+        {
+            station.HeardOpening(Sender, FormatOpening.Full, t);
+            station.HeardData(Sender, 1, told, true, Burst(_ => 45, told), t, LinkAdaptation.Footing(told));
+            told = station.ReportFor(Sender)!.Value;
+        }
+
+        nb = View(station);
+        StandardFormats.Describe(told).Opening.Should().Be(FormatOpening.Full);
+        return station;
+    }
+
+    [Fact]
+    public void A_Wall_That_Appears_On_A_Working_Link_Bars_The_Opening_When_The_Second_Ask_Goes_Unfound()
+    {
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.AnswersNotHeard(Sender, 100).Should().BeTrue();
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        nb.OpeningBar.Should().Be(0);
+
+        // the 3 kHz opening gets through: they are there, so the full band is asked for again, and is not found
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 102);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+        station.AnswersNotHeard(Sender, 170).Should().BeTrue();
+        nb.OpeningBar.Should().Be(1);
+        nb.OpeningBarUntil.Should().Be(170 + LinkAdaptation.OpeningBarSeconds);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 172);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz, "hearing the narrower one does not lift the bar");
+
+        // the bar runs out, the wall is still there: barred again at once and for twice as long, with no second chance this time
+        KeepHeard(station, 173, 171 + LinkAdaptation.OpeningBarSeconds);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+        double again = 240 + LinkAdaptation.OpeningBarSeconds;
+        station.AnswersNotHeard(Sender, again).Should().BeTrue();
+        nb.OpeningBarUntil.Should().Be(again + (2 * LinkAdaptation.OpeningBarSeconds));
+    }
+
+    [Fact]
+    public void An_Opening_Is_Not_Barred_Until_They_Have_Been_Told_Of_It_Again()
+    {
+        // They come back, and go again before anything has been sent to them: that is a second outage, not a second ask gone unfound.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.AnswersNotHeard(Sender, 100).Should().BeTrue();
+        station.ReportFor(Sender);
+        station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, 102);
+        nb.Told = nb.Recommended; // what they were last told is wide, from before, with no report sent since they were heard
+        station.AnswersNotHeard(Sender, 170).Should().BeTrue();
+        nb.OpeningBar.Should().Be(0);
+    }
+
+    [Fact]
+    public void The_Second_Ask_Waits_However_Long_It_Takes_To_Be_Told()
+    {
+        // One-sided traffic or a busy channel can hold the next report back. Nothing runs out meanwhile, and the first report that does go asks for the full band.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.AnswersNotHeard(Sender, 100).Should().BeTrue();
+        station.ReportFor(Sender);
+        for (double t = 102; t < 5000; t += 300)
+        {
+            station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, t);
+            station.HeardData(Sender, 1, StandardFormats.FirstContact, true, Profile(hz => hz <= 1500 ? 45 + LinkAdaptation.Footing(StandardFormats.FirstContact) : double.NaN), t, LinkAdaptation.Footing(StandardFormats.FirstContact));
+            nb.OpeningsLeftOut.Should().Be(0);
+        }
+
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+    }
+
+    [Fact]
+    public void A_Doubt_About_Both_Openings_Goes_With_The_First_Thing_Heard()
+    {
+        // A long outage: two rounds of queries, two openings left out. Hearing the narrower one must not leave the wider one out for good.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.AnswersNotHeard(Sender, 100).Should().BeTrue();
+        station.ReportFor(Sender);
+        station.AnswersNotHeard(Sender, 250).Should().BeTrue();
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo1500Hz);
+        nb.OpeningsLeftOut.Should().Be(2);
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 300);
+        nb.OpeningsLeftOut.Should().Be(0);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+    }
+
+    [Fact]
+    public void An_Outage_On_A_Link_Kept_To_The_3_kHz_Opening_Leaves_The_Bar_On_The_Full_Band_As_It_Was()
+    {
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        LinkNeighbour nb = View(station);
+        station.AnswersNotHeard(Sender, 5).Should().BeTrue();
+        double until = nb.OpeningBarUntil;
+        int narrow = station.ReportFor(Sender)!.Value;
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 20);
+        station.AnswersNotHeard(Sender, 120).Should().BeTrue("the 3 kHz opening, found before, is left out while they are silent");
+        nb.OpeningsLeftOut.Should().Be(2);
+        station.ReportFor(Sender);
+        station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, 130);
+        nb.OpeningsLeftOut.Should().Be(1);
+        nb.OpeningBarUntil.Should().Be(until);
+        station.ReportFor(Sender).Should().Be(narrow);
+    }
+
+    [Fact]
+    public void A_Doubt_Goes_With_The_Record_And_A_Restarted_Station_Has_None()
+    {
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.AnswersNotHeard(Sender, 100).Should().BeTrue();
+        station.ReportFor(Sender);
+        nb.OpeningsLeftOut.Should().Be(1);
+
+        // more than ten minutes unheard: the record goes, and what is heard next is first contact again, whose guess at a wider opening is barred if it is never found
+        double back = 11 + LinkAdaptation.ForgetSeconds;
+        station.HeardOpening(Sender, FormatOpening.UpTo1500Hz, back);
+        nb = View(station);
+        nb.OpeningsLeftOut.Should().Be(0);
+        nb.OpeningHeardAt[(int)FormatOpening.Full].Should().Be(double.NegativeInfinity);
+        KeepHeard(station, back, back + 1);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+        station.AnswersNotHeard(Sender, back + 60).Should().BeTrue();
+        View(station).OpeningBar.Should().Be(1, "never found in this record");
+
+        // a station that has restarted holds nothing, so its first-contact guess is treated the same way
+        LinkAdaptation restarted = ToldAFullBandFormatFromFirstContactAlone(out _);
+        restarted.AnswersNotHeard(Sender, 60).Should().BeTrue();
+        View(restarted).OpeningBar.Should().Be(1);
+    }
+
+    [Fact]
+    public void Finding_An_Opening_After_Its_Bar_Has_Run_Out_Restarts_The_Lengths()
+    {
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        LinkNeighbour nb = View(station);
+        station.AnswersNotHeard(Sender, 5.0).Should().BeTrue();
+        KeepHeard(station, 6, 5 + LinkAdaptation.OpeningBarSeconds + 1);
+        nb.OpeningBar.Should().Be(0, "it has run out");
+        nb.OpeningBarCount.Should().Be(1);
+        station.HeardOpening(Sender, FormatOpening.Full, 5 + LinkAdaptation.OpeningBarSeconds + 10);
+        nb.OpeningBarCount.Should().Be(0);
     }
 
     [Fact]

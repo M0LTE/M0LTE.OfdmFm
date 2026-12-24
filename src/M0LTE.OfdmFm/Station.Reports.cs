@@ -746,7 +746,7 @@ public sealed partial class Station
 
         if (WantsFlow() && _link.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is { Recommended: int format })
         {
-            Flow(TraceText.OpeningBarred(StationName(who), nb.OpeningBar == 1, StandardFormats.Rate(format)));
+            Flow(TraceText.OpeningBarred(StationName(who), nb.OpeningsLeftOut == 1, StandardFormats.Rate(format)));
         }
 
         RaiseLinkState(who, now);

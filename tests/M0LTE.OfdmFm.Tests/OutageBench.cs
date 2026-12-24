@@ -14,8 +14,8 @@ public class OutageBench
     private const double Settle = 150;
     private const double Watch = 900;
 
-    // Name, the outages (start, length), whether 1->2 and 2->1 go, whether station 2 offers traffic, and the level of a path on which a wall appears at station 1's transmitter instead: the Reading curve, or a low-pass at CutHz.
-    private sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel, double CutHz = 0);
+    // Name, the outages (start, length), whether 1->2 and 2->1 go, whether station 2 offers traffic, and the level of a path on which a wall appears at station 1's transmitter instead: the Reading curve, or a low-pass at CutHz; Busy puts the traffic measured on 144.800 MHz, 13 percent of the time, at both receivers.
+    private sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel, double CutHz = 0, bool Busy = false);
 
     private static readonly Case[] Cases =
     [
@@ -29,6 +29,9 @@ public class OutageBench
         new("onesided-200", [(Settle, 200)], true, true, false, null),
         new("onesided-400", [(Settle, 400)], true, true, false, null),
         new("mobile", [.. Enumerable.Range(0, 6).Select(i => (Settle + (i * 210.0), 70.0 + (10 * i)))], true, true, true, null),
+        new("flap", [(Settle, 90), (Settle + 110, 90)], true, true, true, null),
+        new("busy-both-200", [(Settle, 200)], true, true, true, null, Busy: true),
+        new("busy-onesided-200", [(Settle, 200)], true, true, false, null, Busy: true),
         new("wall-5", [], false, false, true, 5.0),
         new("wall-16", [], false, false, true, 16.0),
         new("cut2k-8", [], false, false, true, 8.0, 2000),
@@ -63,6 +66,14 @@ public class OutageBench
         using var rig = new SimRig(2, seed: seed, noise: noise);
         SimNode one = rig.Nodes[0];
         SimNode two = rig.Nodes[1];
+        if (c.Busy)
+        {
+            foreach (SimNode node in rig.Nodes)
+            {
+                node.Foreign = ForeignTrafficModel.Measured144800(0);
+            }
+        }
+
         var barred = new List<string>();
         for (int i = 0; i < 2; i++)
         {
@@ -139,12 +150,14 @@ public class OutageBench
                 }
             }
 
+            // what went at a lower rate before it was back
+            int slower = after.Count(b => (when < 0 || b.At - back < when) && b.Rate < 0.85 * before);
             double mean = after.Count == 0 ? 0 : after.Average(b => b.Rate);
             var got = receiver.Received.Select(r => r.Data).ToList();
             bool Arrived(int d) => got.Any(x => x.AsSpan().SequenceEqual(SimRig.Datagram(d, 30)));
             var since = offered.Where(o => o.From == from && o.At > back).ToList();
             var all = offered.Where(o => o.From == from && o.At > change).ToList();
-            text += string.Create(CultureInfo.InvariantCulture, $" | {from}->{3 - from} before {before:F1} back {when:F0} mean {mean:F1} last {(after.Count == 0 ? 0 : after[^1].Rate):F1} since {since.Count(o => Arrived(o.Tag))}/{since.Count} all {all.Count(o => Arrived(o.Tag))}/{all.Count}");
+            text += string.Create(CultureInfo.InvariantCulture, $" | {from}->{3 - from} before {before:F1} back {when:F0} mean {mean:F1} last {(after.Count == 0 ? 0 : after[^1].Rate):F1} since {since.Count(o => Arrived(o.Tag))}/{since.Count} all {all.Count(o => Arrived(o.Tag))}/{all.Count} slower {slower}");
         }
 
         return text + $" | barred [{string.Join(" ", barred)}]";

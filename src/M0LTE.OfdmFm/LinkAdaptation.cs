@@ -268,6 +268,17 @@ public sealed class LinkNeighbour
     internal int OpeningBarReach { get; set; }
 
     /// <summary>
+    /// Openings found from them before and in doubt since, one entry for the full band and one for the 3 kHz opening: 0 none; 1 left out, because this station's queries went unanswered, until anything
+    /// at all is heard from them; 2 they have been heard, so it is asked for again but they have not been told yet; 3 they have been told and it has not been found since. Only from 3 does more
+    /// silence bar it for a length of time. Finding the opening, or a wider one, ends the doubt. Nothing else does while the record lasts, so an opening that a wall has taken is not given this
+    /// second chance after every bar.
+    /// </summary>
+    internal readonly int[] OpeningDoubt = new int[2];
+
+    /// <summary>The openings not to be recommended to them, by a bar or by a doubt, numbered as <see cref="OpeningBar"/> is. A bar that has run out counts until <see cref="LinkAdaptation"/> next looks.</summary>
+    internal int OpeningsLeftOut => Math.Max(OpeningBar, OpeningDoubt[1] == 1 ? 2 : OpeningDoubt[0] == 1 ? 1 : 0);
+
+    /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
     /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
     /// </summary>
@@ -478,6 +489,7 @@ public sealed class LinkNeighbour
         OpeningBarUntil = 0.0;
         OpeningBarCount = 0;
         OpeningBarReach = 0;
+        Array.Clear(OpeningDoubt);
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -1256,21 +1268,59 @@ public sealed class LinkAdaptation
         }
 
         LinkNeighbour nb = Neighbour(sender, now);
+        int leftOut = OpeningsLeftOut(nb, now);
         nb.OpeningHeardAt[(int)opening] = now;
+        for (int o = 0; o < nb.OpeningDoubt.Length; o++)
+        {
+            if (o >= (int)opening)
+            {
+                nb.OpeningDoubt[o] = 0;
+            }
+            else if (nb.OpeningDoubt[o] == 1)
+            {
+                // They are there again: ask once more for the opening that worked before everything stopped.
+                nb.OpeningDoubt[o] = 2;
+            }
+        }
+
         if ((int)opening < nb.OpeningBarReach)
         {
             nb.OpeningBar = Math.Min(nb.OpeningBar, (int)opening);
             nb.OpeningBarReach = (int)opening;
             nb.OpeningBarCount = 0;
         }
+
+        if (nb.OpeningsLeftOut < leftOut)
+        {
+            RecommendAfresh(nb, now);
+        }
+    }
+
+    /// <summary>
+    /// Works the recommendation out again from the estimate as it stands, without the wait for a second burst that a step up otherwise has: what is allowed has changed, not what the path is measured to
+    /// carry, so the link goes on where it was.
+    /// </summary>
+    private void RecommendAfresh(LinkNeighbour nb, double now)
+    {
+        if (nb.Recommended is not int before)
+        {
+            return;
+        }
+
+        nb.Pending = null;
+        nb.Recommended = null;
+        nb.Recommended = Recommend(nb, now) ?? before;
     }
 
     /// <summary>
     /// Something says <paramref name="who"/>'s bursts to this station are not arriving: queries of this station's to them have gone unanswered, or a query has come from them that opens narrower
     /// than they were asked to (<paramref name="queryOpening"/>; they narrow only the last query before giving up). If the format they were last told opens wider than anything found
-    /// from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is barred, the recommendation falls to the fastest format
-    /// that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact format, which is never barred. A step within
-    /// the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3). Returns whether an opening was barred.
+    /// from them in the last <see cref="FreshSeconds"/>, the fault may be that opening, which this station asked for and has not seen: it is left out, the recommendation falls to the fastest format
+    /// that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact format, which is never left out. A step within
+    /// the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3).
+    /// <para>For how long depends on whether the opening was ever found. Never found: it is barred (<see cref="OpeningBarSeconds"/>). Found before: silence after working contact is an outage until
+    /// shown otherwise, so it is left out only until they are heard and then asked for again; if that goes unfound too, a wall may have appeared, and it is barred.</para>
+    /// Returns whether an opening was left out.
     /// </summary>
     /// <remarks>
     /// A query from them counts only when it opens exactly one step narrower than they were told: that is what their narrowed query looks like. A query at the first-contact opening from a
@@ -1300,15 +1350,36 @@ public sealed class LinkAdaptation
         }
 
         int bar = asked + 1;
-        if (bar > (int)FormatOpening.UpTo1500Hz || bar <= ActiveOpeningBar(nb, now))
+        if (bar > (int)FormatOpening.UpTo1500Hz || bar <= OpeningsLeftOut(nb, now))
         {
             return false;
         }
 
-        nb.OpeningBar = bar;
-        nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
-        nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
-        nb.OpeningBarCount++;
+        bool foundBefore = false;
+        for (int o = 0; o <= asked; o++)
+        {
+            foundBefore |= !double.IsNegativeInfinity(nb.OpeningHeardAt[o]);
+        }
+
+        if (foundBefore && queryOpening is not null)
+        {
+            // Their query is itself word from them, and one can open narrower only because what they were told has aged. For an opening found before, only this station's own silence counts.
+            return false;
+        }
+
+        if (foundBefore && nb.OpeningDoubt[asked] < 3)
+        {
+            // An opening found from them before: more likely everything stopped than this opening alone. Ask for a narrower one only until they are heard.
+            nb.OpeningDoubt[asked] = 1;
+        }
+        else
+        {
+            nb.OpeningBar = bar;
+            nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
+            nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
+            nb.OpeningBarCount++;
+        }
+
         if (nb.Recommended is not null)
         {
             nb.Pending = null;
@@ -1332,6 +1403,13 @@ public sealed class LinkAdaptation
         }
 
         return nb.OpeningBar;
+    }
+
+    /// <summary>The openings left out for a neighbour now, by a bar still running or by a doubt.</summary>
+    private static int OpeningsLeftOut(LinkNeighbour nb, double now)
+    {
+        ActiveOpeningBar(nb, now);
+        return nb.OpeningsLeftOut;
     }
 
     /// <summary>
@@ -1384,6 +1462,11 @@ public sealed class LinkAdaptation
         if (nb.Recommended is not null)
         {
             nb.Told = nb.Recommended;
+            int told = (int)StandardFormats.Describe(nb.Told.Value).Opening;
+            if (told < nb.OpeningDoubt.Length && nb.OpeningDoubt[told] == 2)
+            {
+                nb.OpeningDoubt[told] = 3;
+            }
         }
 
         return nb.Recommended;
@@ -2445,12 +2528,12 @@ public sealed class LinkAdaptation
         }
 
         // A band wider than the learned one may be used if its formats open the same way, because the profile counts every carrier above the learned top as nothing: such a format holds only on the
-        // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is barred.
+        // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is left out.
         int narrowest = WidestBandOpening(OpeningOfBand(nb.BandTop));
-        int barred = ActiveOpeningBar(nb, now);
-        if (barred != 0)
+        int leftOut = OpeningsLeftOut(nb, now);
+        if (leftOut != 0)
         {
-            narrowest = Math.Max(narrowest, WidestBandOpening((FormatOpening)barred));
+            narrowest = Math.Max(narrowest, WidestBandOpening((FormatOpening)leftOut));
         }
 
         int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, narrowest, nb.TransmitLimits, headerMustHold: true);

@@ -60,12 +60,6 @@ public sealed partial class Station
     /// <summary>Bursts measured before a Lead item is sent, and sent at one lead-in before an item is acted on: three, so that the smallest is a fair figure and is of bursts at the lead-in now in use.</summary>
     internal const int LeadWindow = 3;
 
-    /// <summary>
-    /// How many data bursts after a lengthening a figure is still taken to be about it: 16. The far end sends its next figure once it has measured <see cref="LeadWindow"/> bursts and has a
-    /// burst of its own to carry it, which is a handful of this station's bursts later; a figure that comes long after is about something new.
-    /// </summary>
-    internal const int LeadCureBursts = 16;
-
     /// <summary>The least shortening worth making, samples (10 ms): less is left alone, so the lead-in does not hunt.</summary>
     internal const int LeadHysteresisSamples = 480;
 
@@ -121,6 +115,7 @@ public sealed partial class Station
     /// </summary>
     private void NoteQueryForLead(int sender, long start, long end)
     {
+        NoteQueryForLeadTrial(sender, ClockSeconds(end));
         long asked = _askHeardAt[sender];
         long sent = _sentToAt[sender];
         _askHeardAt[sender] = end;
@@ -243,8 +238,10 @@ public sealed partial class Station
         }
 
         LinkNeighbour nb = _link.NeighbourAt(sender, ClockSeconds(SampleCount));
-        if (nb.LeadSeenCount > 0 && Math.Abs(lead - nb.LeadSeenLast) > LeadMarginSamples)
+        if (nb.LeadSeenCount > 0 && Math.Abs(lead - nb.LeadSeenLast) > LeadMarginSamples && !(lead < 0 && nb.LeadSeenLast < 0))
         {
+            // Not for two leads below nothing: a key-up that varies from one transmission to the next leaves starts short by different amounts, and the longest of them is what
+            // the lead-in has to cover.
             nb.LeadSeenMin = int.MaxValue;
             nb.LeadSeenCount = 0;
         }
@@ -357,30 +354,36 @@ public sealed partial class Station
             return;
         }
 
-        if (nb.LeadBeforeCut != 0 && nb.LeadBurstsSent > LeadCureBursts)
-        {
-            // The lengthening was long enough ago that this figure is not about it: whatever it shows is new.
-            nb.LeadBeforeCut = 0;
-        }
-
         if (seen < 0)
         {
-            if (nb.LeadCutBarred)
+            if (now < nb.LeadCutBarredUntil)
             {
                 return;
             }
 
-            if (nb.LeadBeforeCut != 0 && nb.LeadSamples < LeadMaxSamples && seen * 2 <= nb.LeadCutSeen)
+            if (nb.LeadBeforeCut != 0)
             {
-                // The lead-in was lengthened by what they said was missing, with the margin, and they still measure half as much missing or more: whatever takes the start of
-                // this station's bursts there is not its key-up, and a longer lead-in only costs airtime. It goes back, and such figures from them are not acted on again.
+                // The lead-in was lengthened on such a figure. If that was the cure, this figure shows less missing by about what was added; a lengthening that has not taken
+                // away at least half of itself was not what the start needed (a receiver that mutes the start of everything, a fade taken for a key-up), and a longer lead-in
+                // only costs airtime. It goes back, and such figures from them are left alone for ten minutes. This holds at the longest lead-in as anywhere, and however long
+                // after the lengthening the figure comes.
+                int added = nb.LeadSamples - nb.LeadBeforeCut;
+                int gained = seen - nb.LeadCutSeen;
                 int before = nb.LeadBeforeCut;
                 nb.LeadBeforeCut = 0;
-                nb.LeadCutBarred = true;
-                nb.LeadMarginOwed = false;
-                SetLead(sender, nb, before, seen, margin: false);
-                return;
+                if (gained * 2 < added)
+                {
+                    nb.LeadCutBarredUntil = now + LeadCutBarSeconds;
+                    nb.LeadMarginOwed = false;
+                    nb.LeadShort = 0;
+                    SetLead(sender, nb, before, seen, margin: false);
+                    return;
+                }
             }
+        }
+        else
+        {
+            nb.LeadBeforeCut = 0;
         }
 
         int keyUp = nb.LeadSamples - seen;
@@ -393,17 +396,90 @@ public sealed partial class Station
             {
                 nb.LeadBeforeCut = nb.LeadSamples;
                 nb.LeadCutSeen = seen;
+                if (nb.LeadShort == 0)
+                {
+                    // What the lead-in was before the far end's figures lengthened it: tried again now and then (LeadTrialDue), so that it is never left long on belief alone.
+                    nb.LeadShort = nb.LeadSamples;
+                    nb.LeadTrialWait = LeadTrialFirstSeconds;
+                }
+
+                nb.LeadTrialAt = now + nb.LeadTrialWait;
             }
-            else
+            else if (seen >= 0)
             {
-                nb.LeadBeforeCut = 0;
+                nb.LeadShort = 0;
             }
 
             SetLead(sender, nb, lead, seen, margin: false);
         }
     }
 
-    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin)
+    /// <summary>How long figures below nothing from a neighbour are left alone after a lengthening on one did not help, seconds: ten minutes, as the other bars last.</summary>
+    internal const double LeadCutBarSeconds = 600.0;
+
+    /// <summary>How long after a lengthening on the far end's figure the shorter lead-in is first tried again, seconds: five minutes. Each trial that fails doubles the wait, to a day at most.</summary>
+    internal const double LeadTrialFirstSeconds = 300.0;
+
+    internal const double LeadTrialLongestSeconds = 86400.0;
+
+    /// <summary>
+    /// The lead-in for a report <paramref name="dest"/> asked for: the one kept for it, or, now and then after the far end's figures lengthened it by a symbol or more, the one it had
+    /// before. A lengthening rests on what the far end measured, and nothing a receiver without a carrier edge sees says a lead-in is longer than it need be; so the shorter one is
+    /// tried, on a burst that can afford to fail: a report that is lost is asked for again within seconds. If the neighbour's next burst to this station is data, it had its answer,
+    /// the shorter lead-in works and is kept. If it asks again, the trial failed and the next waits twice as long.
+    /// </summary>
+    internal int LeadForAskedReport(int dest, double now)
+    {
+        if (!_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null)
+        {
+            return BurstRenderer.DefaultLeadSamples;
+        }
+
+        if (nb.LeadShort == 0 || nb.LeadSamples - nb.LeadShort < LeadStepSamples || now < nb.LeadTrialAt)
+        {
+            return nb.LeadSamples;
+        }
+
+        nb.LeadTrialPending = true;
+        LeadTrials++;
+        return nb.LeadShort;
+    }
+
+    /// <summary>A data burst for this station was read from <paramref name="sender"/>. If a report went to it at the shorter lead-in on trial, it had its answer: the shorter lead-in is kept.</summary>
+    internal void NoteDataForLeadTrial(int sender)
+    {
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
+        {
+            return;
+        }
+
+        nb.LeadTrialPending = false;
+        int lead = nb.LeadShort;
+        nb.LeadShort = 0;
+        nb.LeadBeforeCut = 0;
+        if (lead != 0 && lead < nb.LeadSamples)
+        {
+            SetLead(sender, nb, lead, null, margin: false, trial: true);
+        }
+    }
+
+    /// <summary>A query came from <paramref name="sender"/> while a report at the shorter lead-in was on trial: it did not arrive. The lead-in stays, and the next trial waits twice as long.</summary>
+    internal void NoteQueryForLeadTrial(int sender, double now)
+    {
+        if (!_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
+        {
+            return;
+        }
+
+        nb.LeadTrialPending = false;
+        nb.LeadTrialWait = Math.Min(LeadTrialLongestSeconds, nb.LeadTrialWait * 2);
+        nb.LeadTrialAt = now + nb.LeadTrialWait;
+    }
+
+    /// <summary>Reports sent at the shorter lead-in on trial since the station started. For tests.</summary>
+    internal int LeadTrials { get; private set; }
+
+    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin, bool trial = false)
     {
         if (lead > nb.LeadSamples)
         {
@@ -419,7 +495,7 @@ public sealed partial class Station
         if (WantsFlow())
         {
             string name = StationName(who);
-            Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
+            Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : trial ? TraceText.LeadTrialKept(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
         }
     }
 }

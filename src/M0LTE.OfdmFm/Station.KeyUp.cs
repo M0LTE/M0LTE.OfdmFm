@@ -136,23 +136,24 @@ public sealed partial class Station
         KeyUpFor stats = KeyUpStats(sender);
         long edge = CarrierEdgeFor(start);
         int lead = edge < 0 ? int.MinValue : (int)(start - edge);
-        if (lead == int.MinValue || Math.Abs(lead) > KeyUpWindow)
+        bool mine = _number != 0 && dest == _number;
+        bool timed = lead != int.MinValue && Math.Abs(lead) <= KeyUpWindow;
+        if (mine && cutSamples > 0)
+        {
+            // The opening itself says the lead-in was too short: the part of it that did not arrive is a lead below nothing by that much (M0LTE.OfdmFm#133). It stands in for the
+            // carrier edge when there is none, and overrides one that says otherwise: a receiver that opens late shows a carrier long before the audio it lets through, and the
+            // edge then reads as lead to spare while every start is lost.
+            NoteLeadSeen(sender, timed ? Math.Min(lead, -cutSamples) : -cutSamples);
+        }
+        else if (mine && cutSamples == 0 && !timed)
+        {
+            // A whole opening with no edge to time it against says the lead-in was long enough and no more.
+            NoteLeadWhole(sender);
+        }
+
+        if (!timed)
         {
             stats.Unmeasured++;
-            if (_number != 0 && dest == _number)
-            {
-                // With no carrier edge to time the burst against, the opening itself still says when the lead-in was too short: the part of it that did not arrive is a lead below
-                // nothing by that much (M0LTE.OfdmFm#133). A whole opening says the lead-in was long enough and no more, and starts the window for the Lead item again.
-                if (cutSamples > 0)
-                {
-                    NoteLeadSeen(sender, -cutSamples);
-                }
-                else
-                {
-                    NoteLeadWhole(sender);
-                }
-            }
-
             if (WantsDetail())
             {
                 Detail(TraceText.KeyUpLead(StationName(sender), null));
@@ -162,7 +163,7 @@ public sealed partial class Station
         }
 
         stats.Add(lead);
-        if (_number != 0 && dest == _number)
+        if (mine && cutSamples <= 0)
         {
             // Only a data burst or report to this station went at the lead-in the sender keeps for it: those are what the Lead item reports.
             NoteLeadSeen(sender, lead);

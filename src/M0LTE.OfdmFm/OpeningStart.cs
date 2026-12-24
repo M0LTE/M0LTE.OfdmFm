@@ -29,6 +29,12 @@ internal static class OpeningStart
     /// </summary>
     internal const double OwnDeviations = 2.0;
 
+    /// <summary>The share under which a symbol counts as not there at all: a quarter. A key-up leaves nothing of the symbols before the one it cuts; a fade leaves them weak.</summary>
+    internal const double AbsentLevel = 0.25;
+
+    /// <summary>How far from the others' level a symbol after the cut may stand, either way, and the burst still be at one steady level: 0.15. Flutter moves it more than that from one symbol to the next.</summary>
+    internal const double LevelBand = 0.15;
+
     /// <summary>The runs of carriers the opening is taken in to measure the spread.</summary>
     internal const int Groups = 8;
 
@@ -45,8 +51,19 @@ internal static class OpeningStart
     /// <param name="header">Header symbols in the opening.</param>
     /// <param name="carriers">Carriers the opening uses.</param>
     /// <param name="cutSamples">How much of the opening is missing, in samples: the shares not there, summed over the symbols left out. 0 when the opening is whole.</param>
-    internal static int Find(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, int training, int header, int carriers, out int cutSamples)
+    internal static int Find(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, int training, int header, int carriers, out int cutSamples) =>
+        Find(yRe, yIm, knownRe, knownIm, training, header, carriers, out cutSamples, out _);
+
+    /// <summary>
+    /// As <see cref="Find(ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{double}, int, int, int, out int)"/>, saying also whether the shortfall has the
+    /// shape a slow key-up leaves (<paramref name="keyUp"/>): nothing, then at most one symbol in part, then the burst at one steady level. A fade is not that shape. It dips and
+    /// climbs, so the symbols before the first whole one are weak, not absent, and the symbols after it are not level with each other. Only a shortfall of that shape is ever taken
+    /// for the sender's key-up; anything else is the path's own and is left in what the burst says about the path. A shortfall of less than one whole symbol has no absent symbol to
+    /// show, cannot be told from a fade, and is not called a key-up's.
+    /// </summary>
+    internal static int Find(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, int training, int header, int carriers, out int cutSamples, out bool keyUp)
     {
+        keyUp = false;
         cutSamples = 0;
         if (training < 1 || header < 1 || carriers < 2 * Groups)
         {
@@ -111,15 +128,49 @@ internal static class OpeningStart
         }
 
         double missing = 0;
+        bool absentBefore = first > 0;
         for (int k = 0; k < first; k++)
         {
             Observe(yRe, yIm, knownRe, knownIm, k, carriers, zRe, zIm);
             double share = Share(zRe, zIm, sumRe, sumIm, members, carriers, out _);
             missing += 1.0 - Math.Clamp(share, 0.0, 1.0);
+
+            // Every symbol left out but the last must be absent, and with only one left out, that one: nothing, then a step.
+            if ((k < first - 1 || first == 1) && share >= AbsentLevel)
+            {
+                absentBefore = false;
+            }
         }
 
         cutSamples = (int)Math.Round(missing * BurstRenderer.SymbolSamples);
+        keyUp = absentBefore && members >= 2 && Level(yRe, yIm, knownRe, knownIm, first, training + header, carriers, sumRe, sumIm, members);
         return first;
+    }
+
+    // Whether the symbols from the first whole one on are level with each other: each against the others, within LevelBand either way by more than twice its own spread allows.
+    private static bool Level(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> knownRe, ReadOnlySpan<double> knownIm, int from, int to, int carriers, ReadOnlySpan<double> sumRe, ReadOnlySpan<double> sumIm, int members)
+    {
+        Span<double> zRe = stackalloc double[Carriers];
+        Span<double> zIm = stackalloc double[Carriers];
+        Span<double> restRe = stackalloc double[Carriers];
+        Span<double> restIm = stackalloc double[Carriers];
+        for (int k = from; k < to; k++)
+        {
+            Observe(yRe, yIm, knownRe, knownIm, k, carriers, zRe, zIm);
+            for (int c = 0; c < carriers; c++)
+            {
+                restRe[c] = sumRe[c] - zRe[c];
+                restIm[c] = sumIm[c] - zIm[c];
+            }
+
+            double share = Share(zRe, zIm, restRe, restIm, members - 1, carriers, out double spread);
+            if (Math.Abs(share - 1.0) - (OwnDeviations * spread) > LevelBand)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // What one symbol says the channel is on each carrier: the received carrier over the known one.

@@ -24,6 +24,8 @@ public class OpeningStartLab
         Fade,
         Collision,
         Ringing,
+        Flutter,
+        Echo,
     }
 
     [Fact]
@@ -46,9 +48,12 @@ public class OpeningStartLab
             (Start.Fade, 3, "first 60 ms 3 dB down"),
             (Start.Collision, 0, "another burst over the first 60 ms, as strong"),
             (Start.Ringing, 0, "whole, through a receiver that cuts off at 2.7 kHz"),
+            (Start.Flutter, 0.5, "flutter at 3.17 Hz, reflection at 0.5"),
+            (Start.Flutter, 0.9, "flutter at 3.17 Hz, reflection at 0.9"),
+            (Start.Echo, 0.7, "an echo at 0.7 whose delay moves from 0.3 to 1.5 ms over the burst"),
         ];
 
-        Console.WriteLine("CUTLAB opening | start | level dB | called cut of bursts | mean cut ms when called | symbols left out (mean)");
+        Console.WriteLine("CUTLAB opening | start | level dB | called cut of bursts | mean cut ms when called | symbols left out (mean) | of them a key-up's shape");
         foreach (int format in Formats)
         {
             FormatOpening opening = StandardFormats.Describe(format).Opening;
@@ -57,22 +62,24 @@ public class OpeningStartLab
                 foreach (double level in levels)
                 {
                     int called = 0;
+                    int shaped = 0;
                     double cutMs = 0;
                     double left = 0;
                     var measurer = new OpeningMeasurer();
                     for (int seed = 1; seed <= bursts; seed++)
                     {
                         (float[] capture, int start, byte[] bits) = Make(format, seed, level, kind, amount);
-                        measurer.FindStart(capture, start, opening, bits, out int first, out int cut).Should().BeTrue();
+                        measurer.FindStart(capture, start, opening, bits, out int first, out int cut, out bool keyUp).Should().BeTrue();
                         if (first > 0)
                         {
                             called++;
+                            shaped += keyUp ? 1 : 0;
                             cutMs += cut / 48.0;
                             left += first;
                         }
                     }
 
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTLAB {opening} | {name} | {level:F0} | {called} of {bursts} | {(called == 0 ? 0 : cutMs / called):F1} | {(called == 0 ? 0 : left / called):F2}"));
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTLAB {opening} | {name} | {level:F0} | {called} of {bursts} | {(called == 0 ? 0 : cutMs / called):F1} | {(called == 0 ? 0 : left / called):F2} | {shaped}"));
                 }
             }
         }
@@ -125,6 +132,30 @@ public class OpeningStartLab
                 break;
             case Start.Ringing:
                 UnlikeRadioCase.ReadingCurve.Build().Process(s);
+                break;
+            case Start.Flutter:
+                // the direct path and one reflection whose phase turns at 3.17 Hz, from a phase of its own for each burst
+                double phase = rng.NextDouble() * 2 * Math.PI;
+                for (int i = 0; i < s.Length; i++)
+                {
+                    double th = phase + (2 * Math.PI * 3.17 * i / 48000.0);
+                    double re = 1 + (amount * Math.Cos(th));
+                    double im = amount * Math.Sin(th);
+                    s[i] = (float)(s[i] * Math.Sqrt((re * re) + (im * im)));
+                }
+
+                break;
+            case Start.Echo:
+                var direct = (float[])s.Clone();
+                for (int i = 0; i < s.Length; i++)
+                {
+                    int delay = (int)(48 * (0.3 + (1.2 * i / s.Length)));
+                    if (i - delay >= 0)
+                    {
+                        s[i] += (float)(amount * direct[i - delay]);
+                    }
+                }
+
                 break;
         }
 

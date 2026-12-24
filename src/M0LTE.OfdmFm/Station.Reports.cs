@@ -707,7 +707,8 @@ public sealed partial class Station
         FormatSpec spec = StandardFormats.Describe(sendFormat);
         _renderer ??= NewRenderer();
         NoteCapOnce();
-        _renderer.LeadSamples = LeadFor(dest);
+        byte? leadNotice = slot.Kind == OwedKind.Asked ? LeadNoticeDue(dest) : null;
+        _renderer.LeadSamples = slot.Kind == OwedKind.Asked && leadNotice is null ? LeadForAskedReport(dest, now) : LeadFor(dest);
         int total = _renderer.ReportSamples(spec.Opening);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
@@ -715,7 +716,7 @@ public sealed partial class Station
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
         ClampRenderer(sendFormat, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
-        if (slot.Kind == OwedKind.Asked && LeadNoticeDue(dest) is byte lead)
+        if (leadNotice is byte lead)
         {
             // The report they asked for goes as a data burst with no datagrams, so that it can carry the Lead item: the start of their bursts is not arriving and nothing of this
             // station's own is going their way to tell them (M0LTE.OfdmFm#133). The prelude carries the recommendation, as any data burst's does, so it is the report as well.

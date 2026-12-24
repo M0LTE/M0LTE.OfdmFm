@@ -124,6 +124,9 @@ public sealed partial class Station
     /// <summary>Bursts read since the station started whose opening arrived with its start cut off. For tests.</summary>
     internal int CutOpenings { get; private set; }
 
+    /// <summary>Bursts read since the station started whose opening was short at the start but not as a key-up leaves it. For tests.</summary>
+    internal int ShortStarts { get; private set; }
+
     private long _candidatesSeen;
     private long _candidatesIgnored;
     private long _candidatesDropped;
@@ -1095,7 +1098,12 @@ public sealed partial class Station
         int leadFor = header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1;
         NoteKeyUpLead(c.Index, header.Sender, leadFor, _headerCutSamples);
         bool cutSteady = true;
-        if (header.Sender != _number && header.Sender is >= 1 and <= 63)
+        if (_headerCutSamples < 0)
+        {
+            ShortStarts++;
+            _headerCutSamples = 0;
+        }
+        else if (header.Sender != _number && header.Sender is >= 1 and <= 63)
         {
             cutSteady = _link.HeardOpeningStart(header.Sender, _number != 0 && leadFor == _number, _headerCutSamples, ClockSeconds(SampleCount));
         }
@@ -1103,6 +1111,11 @@ public sealed partial class Station
         if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
             NoteBurstNumberForLead(header.Sender, header.BurstNumber);
+        }
+
+        if (header.Kind == BurstKind.Data && _number != 0 && header.Destination == _number)
+        {
+            NoteDataForLeadTrial(header.Sender);
         }
 
         BurstRecord record = _freeRecords.Count > 0 ? _freeRecords.Pop() : new BurstRecord();
@@ -2021,7 +2034,14 @@ public sealed partial class Station
             if (status == HeaderStatus.Read)
             {
                 // How much of the opening arrived, before the window is chosen: the choice prepares the measurer again for the format's drive.
-                _headerOpening.FindStart(opening, at, c.Opening, _headerReader.Bits, out firstWhole, out cutSamples);
+                _headerOpening.FindStart(opening, at, c.Opening, _headerReader.Bits, out firstWhole, out cutSamples, out bool keyUp);
+                if (firstWhole > 0 && !keyUp)
+                {
+                    // Short, but not as a key-up leaves a start: a fade, a receiver's attack, another station. It is the path's own, stays in what the burst says about the
+                    // path, and says nothing either way about the sender's lead-in.
+                    firstWhole = 0;
+                    cutSamples = -1;
+                }
             }
 
             if (status == HeaderStatus.Read && read.Kind is BurstKind.Data or BurstKind.Identification && (uint)read.Format < StandardFormats.Count && StandardFormats.Describe(read.Format).Opening == c.Opening)

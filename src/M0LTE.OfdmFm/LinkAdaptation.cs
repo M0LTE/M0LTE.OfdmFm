@@ -208,8 +208,20 @@ public sealed class LinkNeighbour
 
     internal int LeadCutSeen { get; set; }
 
-    /// <summary>A lengthening on a figure below nothing did not help and was undone: such figures from them are no longer acted on. Kept with <see cref="LeadSamples"/>.</summary>
-    internal bool LeadCutBarred { get; set; }
+    /// <summary>A lengthening on a figure below nothing did not help and was undone: such figures from them are left alone until this time, seconds. Kept with <see cref="LeadSamples"/>.</summary>
+    internal double LeadCutBarredUntil { get; set; }
+
+    /// <summary>
+    /// The lead-in before the far end's figures lengthened it, or 0: tried again now and then on a report, when the next trial is due and how long the wait has grown to, seconds, and
+    /// whether a trial is out and unanswered. Kept with <see cref="LeadSamples"/>.
+    /// </summary>
+    internal int LeadShort { get; set; }
+
+    internal double LeadTrialAt { get; set; }
+
+    internal double LeadTrialWait { get; set; }
+
+    internal bool LeadTrialPending { get; set; }
 
     /// <summary>
     /// How much of the opening of their latest burst to this station did not arrive, samples (0: all of it did). Until a burst of theirs to this station has been read, the figure is from
@@ -1318,11 +1330,12 @@ public sealed class LinkAdaptation
     {
         LinkNeighbour nb = Neighbour(sender, now);
 
-        // A key-up cuts every start by the same amount; a fade or another station takes one start and not the next. So a shortfall is taken for a key-up's, and left out of what the
-        // burst says about the path, only when the burst before of the same kind (to this station, which goes at the lead-in kept for it, or to anyone else, which goes at the
-        // default) was short by about as much. The first cut burst from a station is therefore read as it always was, low, and the second is read for what it is.
+        // A key-up cuts every start; a hit takes one start and not the next. So a shortfall with a key-up's shape (the only kind that reaches here) is left out of what the burst
+        // says about the path only when the burst before of the same kind (to this station, which goes at the lead-in kept for it, or to anyone else, which goes at the default)
+        // was cut too. By how much is not compared: a key-up varies from one transmission to the next. The first cut burst from a station is therefore read as it always was,
+        // low, and the second is read for what it is.
         int before = mine ? nb.CutBeforeOwn : nb.CutBeforeOther;
-        bool steady = cutSamples <= 0 || (before > 0 && Math.Abs(cutSamples - before) <= CutAgreeSamples);
+        bool steady = cutSamples <= 0 || before > 0;
         if (mine)
         {
             nb.CutBeforeOwn = cutSamples;
@@ -1335,9 +1348,6 @@ public sealed class LinkAdaptation
         HeardOpeningCut(nb, mine, cutSamples, steady);
         return steady;
     }
-
-    /// <summary>How far apart two bursts' shortfalls may be and still be one key-up's, samples (20 ms, the margin the lead-in is given over a key-up for the same spread).</summary>
-    internal const int CutAgreeSamples = 960;
 
     // What the recommendation goes by. Until a burst of theirs to this station has arrived whole, one short start is enough to keep the short openings back: a slow key-up is short from
     // the first burst, and a format whose opening it would take must not be the first thing recommended. Once one has arrived whole, a start that is short once is a fade or a hit and

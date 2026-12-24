@@ -44,7 +44,12 @@ public class OpeningStartTests
                 for (int seed = 1; seed <= 24; seed++)
                 {
                     (float[] capture, int start, byte[] bits) = OpeningStartLab.Make(format, seed, level, OpeningStartLab.Start.Cut, 62);
-                    measurer.FindStart(capture, start, opening, bits, out int first, out int cut).Should().BeTrue();
+                    measurer.FindStart(capture, start, opening, bits, out int first, out int cut, out bool keyUp).Should().BeTrue();
+                    if (level >= 12)
+                    {
+                        keyUp.Should().BeTrue($"{opening} at {level} dB, seed {seed}: nothing, one symbol in part, then the burst at one level");
+                    }
+
                     if (level < 12)
                     {
                         // At 6 dB the symbol that is missing altogether is always found; the one that is 0.59 there is now and then within the noise of whole, and is then kept. From 12 dB up the cut reads up to 8 ms short of the 60.7 ms that is missing after the prefix: in noise a symbol that is not there still reads a little there.
@@ -184,17 +189,38 @@ public class OpeningStartTests
     }
 
     [Fact]
-    public void A_Shortfall_Is_A_Key_Ups_Only_When_The_Burst_Before_Was_Short_By_As_Much()
+    public void A_Cut_Is_A_Key_Ups_Only_When_The_Burst_Before_Was_Cut_Too()
     {
         var link = new LinkAdaptation(1);
         link.HeardOpeningStart(2, mine: true, 0, 1).Should().BeTrue("a whole opening has nothing to leave out");
-        link.HeardOpeningStart(2, mine: true, 2976, 2).Should().BeFalse("short once: a fade or a hit, for all this burst shows");
-        link.HeardOpeningStart(2, mine: true, 2900, 3).Should().BeTrue("short again by as much: the sender's key-up");
-        link.HeardOpeningStart(2, mine: true, 2900 + LinkAdaptation.CutAgreeSamples + 1, 4).Should().BeFalse("short by something else");
+        link.HeardOpeningStart(2, mine: true, 2976, 2).Should().BeFalse("cut once: a hit, for all this burst shows");
+        link.HeardOpeningStart(2, mine: true, 5000, 3).Should().BeTrue("cut again, by whatever amount: a key-up varies from one transmission to the next");
         link.HeardOpeningStart(2, mine: false, 2976, 5).Should().BeFalse("a burst to someone else goes at another lead-in and is compared with its own kind");
         link.HeardOpeningStart(2, mine: false, 2976, 6).Should().BeTrue();
         link.HeardOpeningStart(2, mine: true, 0, 7).Should().BeTrue();
         link.HeardOpeningStart(2, mine: true, 2976, 8).Should().BeFalse("a whole burst between starts the comparison again");
+    }
+
+    [Fact]
+    public void A_Fade_A_Receivers_Attack_And_Flutter_Are_Not_A_Key_Ups_Shape()
+    {
+        foreach (int format in new[] { FirstList.Old(146), StandardFormats.FirstContact })
+        {
+            FormatOpening opening = StandardFormats.Describe(format).Opening;
+            var measurer = new OpeningMeasurer();
+            foreach ((OpeningStartLab.Start kind, double amount) in new[] { (OpeningStartLab.Start.Attack, 0.0), (OpeningStartLab.Start.Fade, 6.0), (OpeningStartLab.Start.Fade, 3.0), (OpeningStartLab.Start.Flutter, 0.5), (OpeningStartLab.Start.Flutter, 0.9), (OpeningStartLab.Start.Echo, 0.7), (OpeningStartLab.Start.Cut, 12.0), (OpeningStartLab.Start.Cut, 30.0) })
+            {
+                foreach (double level in new[] { 6.0, 20, 40 })
+                {
+                    for (int seed = 1; seed <= 24; seed++)
+                    {
+                        (float[] capture, int start, byte[] bits) = OpeningStartLab.Make(format, seed, level, kind, amount);
+                        measurer.FindStart(capture, start, opening, bits, out _, out _, out bool keyUp).Should().BeTrue();
+                        keyUp.Should().BeFalse($"{opening}, {kind} {amount}, {level} dB, seed {seed}: weak symbols and not absent ones, or a level that does not hold, or less than a symbol short");
+                    }
+                }
+            }
+        }
     }
 
     private static double MedianDb(ReadOnlySpan<double> quality, int carriers)

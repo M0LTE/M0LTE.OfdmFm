@@ -129,10 +129,15 @@ internal sealed class OpeningMeasurer
     /// The first training symbol that arrived whole of an opening whose header has been read from <paramref name="start"/> (see <see cref="OpeningStart"/>): 0 for a whole opening. The opening is
     /// compared as built, with no peak limit, since a report's drive is not known to its reader. False, with a whole opening reported, when the capture does not hold the opening from there.
     /// </summary>
-    internal bool FindStart(ReadOnlySpan<float> capture, int start, FormatOpening opening, ReadOnlySpan<byte> headerBits, out int firstWhole, out int cutSamples)
+    internal bool FindStart(ReadOnlySpan<float> capture, int start, FormatOpening opening, ReadOnlySpan<byte> headerBits, out int firstWhole, out int cutSamples) =>
+        FindStart(capture, start, opening, headerBits, out firstWhole, out cutSamples, out _);
+
+    /// <summary>The same, saying also whether the shortfall has the shape a slow key-up leaves (see <see cref="OpeningStart"/>).</summary>
+    internal bool FindStart(ReadOnlySpan<float> capture, int start, FormatOpening opening, ReadOnlySpan<byte> headerBits, out int firstWhole, out int cutSamples, out bool keyUp)
     {
         firstWhole = 0;
         cutSamples = 0;
+        keyUp = false;
         int t = Layout.TrainingSymbols(opening);
         int h = Layout.HeaderSymbols(opening);
         if (start < 0 || capture.Length - start < (t + h) * SymbolSamples)
@@ -142,7 +147,7 @@ internal sealed class OpeningMeasurer
 
         Prepare(opening, double.NaN, headerBits);
         _transform.Transform(capture, start, t + h);
-        firstWhole = OpeningStart.Find(_transform.Real, _transform.Imaginary, _knownRe, _knownIm, t, h, HeaderReader.OpeningCarriers(opening), out cutSamples);
+        firstWhole = OpeningStart.Find(_transform.Real, _transform.Imaginary, _knownRe, _knownIm, t, h, HeaderReader.OpeningCarriers(opening), out cutSamples, out keyUp);
         return true;
     }
 
@@ -196,10 +201,10 @@ internal sealed class OpeningMeasurer
         // A start that was cut off (a transmitter slow to key) is left out: the channel comes from the training symbols that arrived (M0LTE.OfdmFm#133). Averaged in, the missing
         // symbols read as a path that lost them: 8 dB where the path gives 50. With no training symbol whole there is nothing better than all of them, taken as before: a receiver
         // whose attack is longer than a short opening's training still gives a figure (packet-net/pdn-soundmodem#995), and so does a start cut that far, which then reads low.
-        int first = OpeningStart.Find(yRe, yIm, _knownRe, _knownIm, t, h, nb, out int cutSamples);
+        int first = OpeningStart.Find(yRe, yIm, _knownRe, _knownIm, t, h, nb, out int cutSamples, out bool keyUp);
         LastFirstWhole = first;
         LastCutSamples = cutSamples;
-        if (first >= t || !LeaveOutCutStart)
+        if (first >= t || !keyUp || !LeaveOutCutStart)
         {
             first = 0;
         }

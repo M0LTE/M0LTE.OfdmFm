@@ -11,8 +11,8 @@ internal sealed class SerialTrackedReference
     private const int Carriers = BurstRenderer.Carriers;
     private const int SymbolSamples = BurstRenderer.SymbolSamples;
     private const int Lead = BurstRenderer.DefaultLeadSamples;
-    private const int MaxSymbols = 9 + StandardFormats.MaxSymbols;
-    private const int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
+    private static readonly int MaxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
+    private static readonly int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
     private const double Settle = 2e-6;
     private const double Believable = 60e-6;
     private const double Converged = 0.3e-6;
@@ -57,6 +57,12 @@ internal sealed class SerialTrackedReference
     internal string FirstCheckStage => _firstCheckStage;
 
     internal int MeasureCalls => _receiver.MeasureCalls;
+
+    internal OpeningLayout Layout
+    {
+        get => _receiver.Layout;
+        set => _receiver.Layout = value;
+    }
 
     internal SerialTrackedReference()
     {
@@ -104,7 +110,7 @@ internal sealed class SerialTrackedReference
         RoundLog?.Clear();
         PassLog?.Clear();
         _firstCheckStage = "none";
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (need < 0)
         {
             return _receiver.Receive(capture, start, header, headerBits, payload);
@@ -357,7 +363,7 @@ internal sealed class SerialTrackedReference
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
         BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);

@@ -48,8 +48,8 @@ public sealed class TrackedReceiver
     private const int Carriers = BurstRenderer.Carriers;
     private const int SymbolSamples = BurstRenderer.SymbolSamples;
     private const int Lead = BurstRenderer.DefaultLeadSamples;
-    private const int MaxSymbols = 9 + StandardFormats.MaxSymbols;
-    private const int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
+    private static readonly int MaxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
+    private static readonly int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
     private const double Settle = 2e-6;
     private const double Believable = 60e-6;
     private const double Converged = 0.3e-6;
@@ -60,6 +60,13 @@ public sealed class TrackedReceiver
 
     /// <summary>The opening measurer, for <see cref="ReceiveWindow"/>.</summary>
     internal OpeningMeasurer Opening => _receiver.Opening;
+
+    /// <summary>How the openings it receives divide: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout
+    {
+        get => _receiver.Layout;
+        set => _receiver.Layout = value;
+    }
     private readonly BlockTracker _tracker = new(MaxSamples);
     private readonly DelayResampler.CoarseResampleJob _resampleJob = new();
     private readonly BurstTransformJob _referenceTransformJob = new();
@@ -71,7 +78,7 @@ public sealed class TrackedReceiver
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly byte[] _loading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _times = new double[MaxSymbols];
     private readonly double[] _curve = new double[MaxSymbols];
     private readonly double[] _symbolDelays = new double[MaxSymbols];
@@ -307,7 +314,7 @@ public sealed class TrackedReceiver
     /// where the delays reach, and the capture's first and last samples stand for what lies beyond them). Arguments and result as
     /// <see cref="PayloadReceiver.Receive"/>, for the last receive of the loop.
     /// </summary>
-    /// <exception cref="ArgumentException">The header's bits are fewer than 51, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
+    /// <exception cref="ArgumentException">The header's bits are fewer than 55, or the payload span is smaller than <see cref="PayloadReceiver.PayloadRoom"/>.</exception>
     public PayloadReceiveResult Receive(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<byte> payload)
     {
         _valid = false;
@@ -315,7 +322,7 @@ public sealed class TrackedReceiver
         PassLog?.Clear();
         _firstCheckStage = "none";
         AbortStream();
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (need < 0)
         {
             _receiver.StageContext = 0;
@@ -346,14 +353,15 @@ public sealed class TrackedReceiver
         PassLog?.Clear();
         _firstCheckStage = "none";
         AbortStream();
-        if (!PayloadReceiver.Readable(header))
+        if (!PayloadReceiver.Readable(header, Layout))
         {
             throw new InvalidOperationException("BeginStream needs a readable data header.");
         }
 
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        int headerBitCount = BurstHeaderCodec.BitCount(header);
+        if (headerBits.Length < headerBitCount)
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's bits.", nameof(headerBits));
         }
 
         int room = PayloadCodec.Capacity(header.Format, header.PayloadSymbols);
@@ -362,14 +370,14 @@ public sealed class TrackedReceiver
             throw new ArgumentException($"Need room for {room} payload bytes.", "payload");
         }
 
-        int need = PayloadReceiver.SamplesNeeded(header);
+        int need = PayloadReceiver.SamplesNeededIf(header, Layout);
         if (start < 0 || captureLength - start < need || captureLength < 1)
         {
             throw new ArgumentException("The capture does not hold the burst.", nameof(captureLength));
         }
 
         _streamHeader = header;
-        headerBits.Slice(0, BurstHeaderCodec.HeaderBits).CopyTo(_streamHeaderBits);
+        headerBits.Slice(0, headerBitCount).CopyTo(_streamHeaderBits);
         _streamStart = start;
         _streamAt = start - Lead;
         _streamCaptureLength = captureLength;
@@ -577,7 +585,7 @@ public sealed class TrackedReceiver
                     if (!waveAlong)
                     {
                         BeginStage();
-                        DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + PayloadReceiver.SamplesNeeded(_streamHeader), _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
+                        DelayResampler.ResampleCoarse(_streamCapture.AsSpan(0, _streamCaptureLength), _streamAt, Lead + PayloadReceiver.SamplesNeededIf(_streamHeader, Layout), _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), Lead, _wave, _resampleJob);
                         MarkStage(ReceiveStage.FineResample);
                     }
 
@@ -1331,7 +1339,7 @@ public sealed class TrackedReceiver
         int band = HeaderReader.OpeningCarriers(opening);
         int known = _receiver.KnownSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / band);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, headerBits[..BurstHeaderCodec.BitCount(header)], gain, _gridRe, _gridIm, _loading, _headerCoded);
         _receiver.DecidedReal.CopyTo(_gridRe.AsSpan(known * Carriers));
         _receiver.DecidedImaginary.CopyTo(_gridIm.AsSpan(known * Carriers));
         BurstGrid.TransformParallel(_gridRe, _gridIm, n, _fftRe, _fftIm, _body, _referenceTransformJob);

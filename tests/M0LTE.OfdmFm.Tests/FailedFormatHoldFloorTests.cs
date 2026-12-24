@@ -50,7 +50,7 @@ public class FailedFormatHoldFloorTests
     {
         // A cautious cold start: the first data burst goes at about 2 kbit/s and decodes, then 18.7 kbit/s fails as too ambitious. The hold is one rung under 18.7, not at 2 kbit/s.
         int r187 = FailedFormatRetryBenchReplayTests.FormatOf("18.7");
-        int slow = Enumerable.Range(0, StandardFormats.Count).Where(n => n != StandardFormats.FirstContact && StandardFormats.Rate(n) <= 2.0).OrderByDescending(StandardFormats.Rate).First();
+        int slow = FirstList.All.Where(n => n != StandardFormats.FirstContact && StandardFormats.Rate(n) <= 2.0).OrderByDescending(StandardFormats.Rate).First();
         var station = new LinkAdaptation(1);
         station.HeardData(Sender, 0, StandardFormats.FirstContact, true, Flat(21), 1.0, LinkAdaptation.Footing(StandardFormats.FirstContact));
         station.HeardDataClassified(Sender, 1, slow, true, Flat(21), 4.0, LinkAdaptation.Footing(slow), false, null, null, LossClass.Decoded);

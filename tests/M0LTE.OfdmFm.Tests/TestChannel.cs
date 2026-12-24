@@ -234,18 +234,18 @@ internal static class MixedStream
         var b = new StreamBuilder().Silence(1.2);
         var plan = new List<(TestBurst Burst, double Ppm, double Gain, double Gap)>
         {
-            (TestBurst.Data(2, 1, 12, [TestBurst.Datagram(1, 40)], new PayloadPrelude(true, 100, false, 0x1234), 3), 150, 1.0, 1.1),
-            (TestBurst.Data(3, 0, 76, [TestBurst.Datagram(2, 30)], null, 4), -90, 0.6, 1.3),
-            (TestBurst.Data(2, 3, (4 * 32) + 8, [TestBurst.Datagram(3, 64)], null, 5), 0, 1.0, 1.0),
-            (TestBurst.Report(3, 1, 150, false, FormatOpening.Full), 40, 1.0, 1.2),
-            (TestBurst.Data(2, 1, (6 * 32) + 10, [TestBurst.Datagram(4, 50)], null, 6), -60, 0.8, 1.4),
-            (TestBurst.Data(3, 1, (5 * 32) + 14, [TestBurst.Datagram(5, 20), TestBurst.Datagram(6, 35)], new PayloadPrelude(false, 120, false, null), 7), 120, 0.7, 1.0),
-            (TestBurst.Report(2, 1, 90, true, FormatOpening.UpTo3000Hz), 0, 1.0, 1.5),
-            (TestBurst.Data(2, 0, (7 * 32) + 20, [TestBurst.Datagram(7, 25)], null, 8), 30, 0.9, 1.1),
+            (TestBurst.Data(2, 1, 12, [TestBurst.Datagram(1, 40)], new PayloadPrelude(true, FirstList.Old(100), false, 0x1234), 3), 150, 1.0, 1.1),
+            (TestBurst.Data(3, 0, FirstList.Old(76), [TestBurst.Datagram(2, 30)], null, 4), -90, 0.6, 1.3),
+            (TestBurst.Data(2, 3, FirstList.Of(4, 8), [TestBurst.Datagram(3, 64)], null, 5), 0, 1.0, 1.0),
+            (TestBurst.Report(3, 1, FirstList.Old(150), false, FormatOpening.Full), 40, 1.0, 1.2),
+            (TestBurst.Data(2, 1, FirstList.Of(6, 10), [TestBurst.Datagram(4, 50)], null, 6), -60, 0.8, 1.4),
+            (TestBurst.Data(3, 1, FirstList.Of(5, 14), [TestBurst.Datagram(5, 20), TestBurst.Datagram(6, 35)], new PayloadPrelude(false, FirstList.Old(120), false, null), 7), 120, 0.7, 1.0),
+            (TestBurst.Report(2, 1, FirstList.Old(90), true, FormatOpening.UpTo3000Hz), 0, 1.0, 1.5),
+            (TestBurst.Data(2, 0, FirstList.Of(7, 20), [TestBurst.Datagram(7, 25)], null, 8), 30, 0.9, 1.1),
             (TestBurst.Data(3, 2, 12, [TestBurst.Datagram(8, 80)], null, 9), -150, 1.0, 1.2),
-            (TestBurst.Data(2, 1, 12, [TestBurst.Datagram(9, 100), TestBurst.Datagram(10, 90)], new PayloadPrelude(true, 80, false, null), 10), 100, 0.5, 1.3),
-            (TestBurst.Report(3, 5, 77, false, FormatOpening.UpTo1500Hz), 0, 1.0, 1.0),
-            (TestBurst.Data(3, 1, (4 * 32) + 8, [TestBurst.Datagram(11, 45)], null, 11), -30, 0.8, 1.6),
+            (TestBurst.Data(2, 1, 12, [TestBurst.Datagram(9, 100), TestBurst.Datagram(10, 90)], new PayloadPrelude(true, FirstList.Old(80), false, null), 10), 100, 0.5, 1.3),
+            (TestBurst.Report(3, 5, FirstList.Old(77), false, FormatOpening.UpTo1500Hz), 0, 1.0, 1.0),
+            (TestBurst.Data(3, 1, FirstList.Of(4, 8), [TestBurst.Datagram(11, 45)], null, 11), -30, 0.8, 1.6),
         };
         foreach ((TestBurst burst, double ppm, double gain, double gap) in plan.Take(count))
         {

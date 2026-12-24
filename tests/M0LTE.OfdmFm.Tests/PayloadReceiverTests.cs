@@ -37,7 +37,7 @@ public class PayloadReceiverTests
     public void The_Outcome_Of_Every_Case_Matches_The_Prototype()
     {
         // The sudden judgement is the receiver's own since packet-net/pdn-soundmodem#898, not the prototype's (PayloadReceiver.IsSudden); on every one of these vectors the two agree, so each verdict is still the prototype's.
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         var wrong = new List<string>();
         foreach (Case c in Loaded.Value.Cases)
@@ -64,7 +64,7 @@ public class PayloadReceiverTests
     [Fact]
     public void The_Payload_Of_A_Passing_Case_Unpacks_To_The_Datagrams_Sent()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         foreach (Case c in Loaded.Value.Cases.Where(x => x.Check))
         {
@@ -89,7 +89,7 @@ public class PayloadReceiverTests
     [Fact]
     public void The_Delay_Of_Every_Symbol_Matches_The_Prototype_To_A_Picosecond()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         double largest = 0;
         foreach (Case c in Loaded.Value.Cases)
@@ -110,7 +110,7 @@ public class PayloadReceiverTests
     [Fact]
     public void The_Miss_Of_Every_Symbol_Matches_The_Prototype()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         foreach (Case c in Loaded.Value.Cases)
         {
@@ -124,7 +124,7 @@ public class PayloadReceiverTests
     public void The_Measured_Quality_Of_Every_Passing_Case_Matches_The_Prototype()
     {
         // Relative 1e-6, with an absolute floor of 1e-9 times the case's largest value for carriers near zero.
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         foreach (Case c in Loaded.Value.Cases)
         {
@@ -144,7 +144,7 @@ public class PayloadReceiverTests
     public void The_Opening_Quality_Of_Every_Case_Matches_The_Prototype()
     {
         // Relative 1e-6 (the values are never below 1e-3, so no floor is needed); NaN where the opening has no carrier.
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var quality = new double[333];
         foreach (Case c in Loaded.Value.Cases)
         {
@@ -167,7 +167,7 @@ public class PayloadReceiverTests
     [Fact]
     public void The_Decided_Symbols_Are_The_Decoders_Best_Guess_Mapped()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         var re = new double[333];
         var im = new double[333];
@@ -201,10 +201,10 @@ public class PayloadReceiverTests
     [Fact]
     public void A_Capture_Too_Short_Is_Refused_And_Leaves_No_Result()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         Case c = Loaded.Value.Cases.First(x => x.Check);
-        int need = PayloadReceiver.SamplesNeeded(c.Header);
+        int need = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout);
         need.Should().Be((c.Known + c.Header.PayloadSymbols) * 2112);
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).CheckPassed.Should().BeTrue();
         receiver.HasResult.Should().BeTrue();
@@ -223,14 +223,20 @@ public class PayloadReceiverTests
     [Fact]
     public void A_Header_That_Is_Not_A_Data_Burst_Is_Refused()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         Case c = Loaded.Value.Cases.First();
-        foreach (BurstHeader h in new[] { BurstHeader.Report(1, 2, 3, false), new BurstHeader(1, BurstKind.Data, 0, 0, 0, 0, 0), BurstHeader.Data(1, 2, c.Header.Format, 0, 0) })
+        foreach (BurstHeader h in new[] { BurstHeader.Report(1, 2, 3, false), new BurstHeader(2, BurstKind.Data, 0, 0, 0, 8, 0), BurstHeader.Data(1, 2, c.Header.Format, 0, 0) })
         {
             PayloadReceiver.SamplesNeeded(h).Should().Be(-1);
             receiver.Receive(c.Capture, c.Start, h, c.HeaderBits, payload).Accepted.Should().BeFalse();
         }
+
+        // The retired version 0 header, which the vectors carry, is read only by a receiver a test has set to.
+        PayloadReceiver.SamplesNeeded(c.Header).Should().Be(-1);
+        PayloadReceiver.PayloadRoom(c.Header).Should().Be(-1);
+        new PayloadReceiver().Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).Accepted.Should().BeFalse();
+        new TrackedReceiver().Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).Accepted.Should().BeFalse();
 
         Action small = () => receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, new byte[1]);
         small.Should().Throw<ArgumentException>();
@@ -239,7 +245,7 @@ public class PayloadReceiverTests
     [Fact]
     public void A_Second_Receive_Of_The_Same_Shape_Allocates_Nothing()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         foreach (string opening in new[] { "Full", "UpTo3000Hz", "UpTo1500Hz" })
         {
@@ -271,7 +277,7 @@ public class PayloadReceiverTests
         var renderer = new BurstRenderer(0);
         var receiver = new PayloadReceiver();
         // a full-band format, one on the 3 kHz opening and one on the 1.5 kHz opening, to one station and to everyone
-        foreach ((int format, int symbols, int destination) in new[] { (3 * 32, 8, 5), (2 * 32 + 12, 12, 0), (4 * 32 + 8, 8, 9), (5 * 32 + 14, 12, 0), (6 * 32 + 10, 8, 7), (7 * 32 + 20, 8, 0) })
+        foreach ((int format, int symbols, int destination) in new[] { (FirstList.Of(3, 0), 8, 5), (FirstList.Of(2, 12), 12, 0), (FirstList.Of(4, 8), 8, 9), (FirstList.Of(5, 14), 12, 0), (FirstList.Of(6, 10), 8, 7), (FirstList.Of(7, 20), 8, 0) })
         {
             BurstHeader header = BurstHeader.Data(3, destination, format, symbols, 6);
             int room = PayloadCodec.Capacity(format, symbols);
@@ -282,7 +288,7 @@ public class PayloadReceiverTests
             }
 
             var packed = new byte[room];
-            PayloadPrelude? prelude = destination == 0 ? null : new PayloadPrelude(true, 77, false, null);
+            PayloadPrelude? prelude = destination == 0 ? null : new PayloadPrelude(true, FirstList.Old(77), false, null);
             int packedLength = PayloadCodec.Pack(prelude, new ReadOnlyMemory<byte>[] { datagram }, packed);
             packedLength.Should().BeGreaterThan(0);
             var samples = new float[renderer.SamplesFor(format, symbols)];
@@ -308,7 +314,7 @@ public class PayloadReceiverTests
     public void A_Silent_Capture_Is_Received_As_A_Failure_Without_Errors()
     {
         var receiver = new PayloadReceiver();
-        foreach (int format in new[] { 20, 4 * 32 + 10, 6 * 32 + 10 })
+        foreach (int format in new[] { 20, FirstList.Of(4, 10), FirstList.Of(6, 10) })
         {
             BurstHeader header = BurstHeader.Data(3, 5, format, 8, 1);
             var bits = new byte[BurstHeaderCodec.HeaderBits];
@@ -483,8 +489,8 @@ public class PayloadReceiverTests
                     Start = e.GetProperty("start").GetInt32(),
                     Known = known,
                     Capture = capture,
-                    Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").GetInt32(), symbols, h.GetProperty("burst").GetInt32()),
-                    HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.HeaderBits),
+                    Header = BurstHeader.Data(h.GetProperty("sender").GetInt32(), h.GetProperty("destination").GetInt32(), h.GetProperty("format").OldFormat(), symbols, h.GetProperty("burst").GetInt32()).Version0(),
+                    HeaderBits = LinkVectorFile.Bits(e.GetProperty("header_bits").GetString()!, BurstHeaderCodec.Version0HeaderBits),
                     Converged = converged,
                     Check = check,
                     Payload = sent,

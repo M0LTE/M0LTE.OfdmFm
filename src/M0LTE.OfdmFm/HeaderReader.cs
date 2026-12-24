@@ -12,7 +12,7 @@ namespace M0LTE.OfdmFm;
 /// channel: a ladder of 97 delays from -12 to +12 microseconds in steps of a quarter of a microsecond, on top of the delay
 /// carried from the previous header symbol, is searched for the one that leaves the carriers nearest to QPSK points
 /// (weighted by signal to noise), two refinement steps follow from the phase slope across the carriers, and the
-/// accumulated delay is carried on. The soft values go to the header code, and the 51 bits it gives to the field reader
+/// accumulated delay is carried on. The soft values go to the header code, and the 55 bits it gives to the field reader
 /// and its check.</para>
 /// <para>One instance per receiver; not thread-safe. Every buffer is allocated by the constructor, so a read allocates
 /// nothing once the header code's plans for the opening are cached (the first read of an opening builds them). The state of
@@ -26,9 +26,9 @@ public sealed class HeaderReader
     private const int SmoothHalf = 5;
     private const int MedianHalf = 12;
     private const double VarianceFloor = 1e-30;
-    private const int MaxOpeningSymbols = 9;
-    private const int MaxHeaderSymbols = 3;
-    private const int MaxCodedBits = 666;
+    private static readonly int MaxOpeningSymbols = StandardFormats.MaxOpeningSymbols;
+    private static readonly int MaxHeaderSymbols = StandardFormats.MaxHeaderSymbols;
+    private static readonly int MaxCodedBits = StandardFormats.MaxHeaderCodedBits;
     private const double Sqrt2 = 1.4142135623730951;
 
     private static readonly double[] Ladder = BuildLadder();
@@ -57,8 +57,12 @@ public sealed class HeaderReader
     private readonly int[] _ladderIndex = new int[MaxHeaderSymbols];
 
     private FormatOpening _opening;
+    private int _bitCount = BurstHeaderCodec.HeaderBits;
     private bool _valid;
     private bool _converged;
+
+    /// <summary>How the openings it reads divide, and which header they carry: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout { get; init; } = OpeningLayout.Current;
 
     /// <summary>Makes a reader with every buffer it needs.</summary>
     public HeaderReader()
@@ -85,7 +89,7 @@ public sealed class HeaderReader
     /// <summary>Training symbols an opening starts with: 1, 3 or 6.</summary>
     public static int TrainingSymbolCount(FormatOpening opening) => ShapeOf(opening).Training;
 
-    /// <summary>Header symbols an opening has: 1, 2 or 3.</summary>
+    /// <summary>Header symbols an opening has: 1, 2 or 4.</summary>
     public static int HeaderSymbolCount(FormatOpening opening) => ShapeOf(opening).HeaderSymbols;
 
     /// <summary>
@@ -94,7 +98,7 @@ public sealed class HeaderReader
     /// the fields otherwise, including a header of a version this code does not know (as
     /// <see cref="BurstHeaderCodec.TryRead"/> reports it). The header's own check is the gate, as in the prototype: a
     /// header whose check passes is accepted whether or not the code converged (<see cref="Converged"/> says which), since
-    /// the 51 bits can be right while some parity is not. The intermediates stay readable either way once the opening was
+    /// the header's bits can be right while some parity is not. The intermediates stay readable either way once the opening was
     /// long enough.
     /// </summary>
     public bool TryRead(ReadOnlySpan<float> capture, int start, FormatOpening opening, out BurstHeader header)
@@ -102,7 +106,7 @@ public sealed class HeaderReader
         header = default;
         _valid = false;
         _converged = false;
-        OpeningShape s = ShapeOf(opening);
+        OpeningShape s = LayoutShape(opening);
         int symbols = s.Training + s.HeaderSymbols;
         if (start < 0 || capture.Length - start < symbols * BurstRenderer.SymbolSamples)
         {
@@ -123,8 +127,10 @@ public sealed class HeaderReader
         }
 
         _valid = true;
-        _converged = HeaderCode.TryDecode(opening, _soft.AsSpan(0, coded), _bits);
-        return BurstHeaderCodec.TryRead(_bits, out header);
+        _bitCount = Layout.Version0Headers ? BurstHeaderCodec.Version0HeaderBits : BurstHeaderCodec.HeaderBits;
+        Span<byte> bits = _bits.AsSpan(0, _bitCount);
+        _converged = HeaderCode.TryDecode(opening, _soft.AsSpan(0, coded), bits, Layout);
+        return Layout.Version0Headers ? BurstHeaderCodec.TryReadVersion0(bits, out header) : BurstHeaderCodec.TryRead(bits, out header);
     }
 
     /// <summary>The opening of the last read; meaningful when <see cref="HasResult"/>.</summary>
@@ -136,8 +142,8 @@ public sealed class HeaderReader
     /// <summary>Whether the header code converged in the last read.</summary>
     public bool Converged => _converged;
 
-    /// <summary>The 51 bits the header code gave in the last read (written whether or not it converged); empty when there is no result.</summary>
-    public ReadOnlySpan<byte> Bits => _valid ? _bits : default;
+    /// <summary>The 55 bits the header code gave in the last read (written whether or not it converged); empty when there is no result.</summary>
+    public ReadOnlySpan<byte> Bits => _valid ? _bits.AsSpan(0, _bitCount) : default;
 
     /// <summary>The opening's symbols' carriers, real parts: training symbols then header symbols, 333 carriers each (bins 9 to 341).</summary>
     internal ReadOnlySpan<double> CarriersReal => _valid ? _transform.Real : default;
@@ -159,13 +165,13 @@ public sealed class HeaderReader
     /// refinement, which is also what the next symbol starts from. A positive value means the symbol's carriers were turned
     /// forward by that much to meet the channel estimate.
     /// </summary>
-    internal ReadOnlySpan<double> Delays => _valid ? _delays.AsSpan(0, ShapeOf(_opening).HeaderSymbols) : default;
+    internal ReadOnlySpan<double> Delays => _valid ? _delays.AsSpan(0, LayoutShape(_opening).HeaderSymbols) : default;
 
     /// <summary>The ladder step each header symbol's search chose, 0 to 96 (step 48 is no change).</summary>
-    internal ReadOnlySpan<int> LadderChoices => _valid ? _ladderIndex.AsSpan(0, ShapeOf(_opening).HeaderSymbols) : default;
+    internal ReadOnlySpan<int> LadderChoices => _valid ? _ladderIndex.AsSpan(0, LayoutShape(_opening).HeaderSymbols) : default;
 
     /// <summary>The soft values handed to the header code (positive meaning 0), all header symbols, two per carrier, in-phase first.</summary>
-    internal ReadOnlySpan<float> SoftValues => _valid ? _soft.AsSpan(0, ShapeOf(_opening).HeaderSymbols * 2 * ShapeOf(_opening).Carriers) : default;
+    internal ReadOnlySpan<float> SoftValues => _valid ? _soft.AsSpan(0, LayoutShape(_opening).HeaderSymbols * 2 * ShapeOf(_opening).Carriers) : default;
 
     private static OpeningShape ShapeOf(FormatOpening opening)
     {
@@ -176,6 +182,9 @@ public sealed class HeaderReader
 
         return Shapes[(int)opening];
     }
+
+    // The opening as this reader's layout divides it.
+    private OpeningShape LayoutShape(FormatOpening opening) => ShapeOf(opening) with { Training = Layout.TrainingSymbols(opening), HeaderSymbols = Layout.HeaderSymbols(opening) };
 
     // The channel from the training symbols alone, and the noise from what they leave over.
     private void EstimateChannel(OpeningShape s)
@@ -230,8 +239,8 @@ public sealed class HeaderReader
         }
     }
 
-    private static void TrainingPoint(int row, int carrier, out double re, out double im) =>
-        TrainingSymbols.Point(TrainingSymbols.Quadrants(row)[carrier], out re, out im);
+    private void TrainingPoint(int row, int carrier, out double re, out double im) =>
+        TrainingSymbols.Point(Layout.Quadrants(row)[carrier], out re, out im);
 
     // One header symbol: the delay search, the refinement and the soft values. Returns the accumulated delay.
     private double ReadSymbol(OpeningShape s, int symbol, double tau, int softOffset, out int pick)
@@ -353,21 +362,10 @@ public sealed class HeaderReader
     private static OpeningShape[] BuildShapes()
     {
         var shapes = new OpeningShape[3];
-        double[] tops = [double.PositiveInfinity, 3000.0, 1500.0];
-        int[] training = [1, 3, 6];
-        int[] headerSymbols = [1, 2, 3];
         for (int o = 0; o < shapes.Length; o++)
         {
-            int carriers = 0;
-            for (int k = 0; k < BurstRenderer.Carriers; k++)
-            {
-                if ((BurstRenderer.FirstBin + k) * 48000.0 / BurstRenderer.FftSize <= tops[o])
-                {
-                    carriers++;
-                }
-            }
-
-            shapes[o] = new OpeningShape(training[o], headerSymbols[o], carriers);
+            var opening = (FormatOpening)o;
+            shapes[o] = new OpeningShape(StandardFormats.TrainingSymbolCount(opening), StandardFormats.HeaderSymbolCount(opening), StandardFormats.OpeningCarriers(opening));
         }
 
         return shapes;

@@ -22,7 +22,7 @@ In trial on real radios. While the version is 0.x the API will still change ([do
 
 What is here:
 
-- **The waveform.** Render and receive bursts in any of the 256 formats, pinned to a prototype by test vectors.
+- **The waveform.** Render and receive bursts in any of the 2048 formats, pinned to a prototype by test vectors.
 - **The rate rules.** What a station measures, what it recommends to a sender, and what it chooses to send at.
 - **A live station** (`Station`). It takes a continuous audio stream and a host's datagrams and does the rest: finds and decodes bursts, decides when it may transmit, picks the rate for each neighbour, tells other stations what their path supports and hears the same back, identifies itself, picks its own on-air number, and learns where the host's link addresses live. It has no threads, no clock and no I/O of its own: a host pushes audio in and is called back.
 - **The occupied-bandwidth cap** (0.4.3, packet-net/pdn-soundmodem#887). The one setting: an ITU 99 percent occupied bandwidth in kHz. The station holds every burst to it, announces its per-band limits and its calibrated deviation to neighbours, and judges every format at the drive the limit leaves. The table and the figures are in [docs/occupied-bandwidth.md](docs/occupied-bandwidth.md).
@@ -46,7 +46,7 @@ Extracted from [pdn-soundmodem](https://github.com/packet-net/pdn-soundmodem); s
 | `BurstRenderer` | Header and payload to 48 kHz audio samples. |
 | `BurstFinder`, `HeaderReader` | Finds burst starts in a capture, then reads a burst's header. |
 | `PayloadReceiver`, `TrackedReceiver` | Receive a burst's payload; the tracked one also follows a far station's sample clock through the burst. |
-| `BurstHeader`, `BurstHeaderCodec`, `StandardFormats` | The header, its 51-bit form, and the format list. |
+| `BurstHeader`, `BurstHeaderCodec`, `StandardFormats` | The header, its 55-bit form, and the format list. |
 | `PayloadCodec` | Packs datagrams into a payload and unpacks them; packs and unpacks an identification burst's payload (callsign, capability word, items). |
 | `LinkAdaptation`, `StandardFormats.Recommend` | What a station remembers about each station it hears, the format it recommends to each, and the format it chooses to send at; and which format a measured quality supports. A host drives it and passes the time in. |
 | `Station` | The live station, one per radio channel: its sample clock, `Push` and `Skip`, reception (`RunOne`, `RunPending`, `DeliverResults`; events `Received`, `PathReport`, `LinkState`), the channel (`SetExternalBusy`, event `ChannelBusy`, and the occupancy over the last minute and ten minutes: event `ChannelOccupancyReported`, `ChannelOccupancy`), the transmit request handshake with the audio layer (`TransmitStarted`, `TransmitEnded`, `TransmitRefused`), the count of bursts dropped from the decode queue (`BurstsDropped`), and the host's operations (`Send`, `Cancel`, `Snapshot`; events `Transmitted`, `Dropped`, `Congestion`), all by link address, and identification (`IdentificationDue`, `ModemSent`, `Identified`). One audio thread plus any number of worker threads; the thread rules are in the class's documentation. |

@@ -20,7 +20,7 @@ The model was checked at 5.85 kHz of full-scale peak deviation. A station with a
 Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated
 ```
 
-A band's limit is the highest whole total drive whose figure, both margins included, is no more than the cap over the payload band and over the opening band. A band that does not fit even at drive 0 is not used. The opening is on a wider band than the payload for every band but the 8 and 1.5 kHz ones, so it sets the limit in the 6.5, 5, 4, 2 and 1 kHz bands. The 4 and 5 kHz bands, and the 6.5 kHz one, are not used under an 11 kHz cap because their openings are on the 8 kHz band; a narrower opening (#991) would restore them. The limits are worked out again when a calibration arrives or ages out. With the assumed deviation:
+A band's limit is the highest whole total drive whose figure, both margins included, is no more than the cap over the payload band and over the opening band. A band that does not fit even at drive 0 is not chosen, and a host that names one of its formats is refused, with a message that says what fits. When none fits, which a deviation above the assumed one can bring about, the station still sends its most robust format, below drive 0 by as much as the cap needs. The opening is on a wider band than the payload for every band but the 8 and 1.5 kHz ones, so it sets the limit in the 6.5, 5, 4, 2 and 1 kHz bands. The 4 and 5 kHz bands, and the 6.5 kHz one, are not used under an 11 kHz cap because their openings are on the 8 kHz band; a narrower opening (#991) would restore them. The limits are worked out again when a calibration arrives or grows old. One older than 24 hours is no longer trusted, but it never lowers the deviation assumed: the cap then uses the larger of it and 5.85 kHz. Nothing is kept over a restart, after which 5.85 kHz is assumed until a neighbour measures the station again. A burst built and not yet on the air is built again when the cap or the deviation comes to allow it less. With the assumed deviation:
 
 | cap | 8 kHz | 6.5 kHz | 5 kHz | 4 kHz | 3 kHz | 2 kHz | 1.5 kHz | 1 kHz |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -42,7 +42,9 @@ The figures, in kHz with the guard, at the assumed deviation:
 | 1.5 kHz | 8.4 | 9.2 | 10.1 | 11.0 | 13.3 |
 | 1 kHz | 8.2 | 9.0 | 9.9 | 10.9 | 13.0 |
 
-Two known faults in this table and its use: the cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164). It does not hold over the first 50 ms of a burst with a narrow opening (#165).
+The cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164).
+
+How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
 
 The figures in the table above differ from what the code computes by up to 0.1 kHz in places.
 
@@ -254,6 +256,27 @@ A burst and the probe straight after it as one piece of audio, at drives 0 and +
 | lone report | 1.20 | 0.69 | 1.12 | 0.09 |
 
 A report is shorter than one averaging frame, so it and its join are each measured as one window. The one real excess is after a lone 1.5 kHz report at drive 0: up to 1.2 kHz over for one symbol, worst into a 5000 to 6500 Hz probe at 10 kHz of deviation, where it can put a 16 kHz cap over by about 0.5 kHz.
+
+### The join after a lone report
+
+A report followed straight away by a probe can read wider across the join than the report alone, when the probe is wide. So the probe after a lone report has a limit of its own. Measured with every report the cap lets a station send (each opening, every whole drive from 0 to +9 that the opening's row allows, 64 headers), the report read on its own with a resting carrier after it, and the training symbols of #165. A top is allowed when no window of one symbol, two symbols or 50 ms across the join reads over the cap, unless the report alone already reads within 0.1 kHz of it. The permitted top is made never to rise with deviation: each row is the narrowest measured at that deviation or below (`probe-join-row.csv` has both, per top in `probe-join-detail.csv`). Widest probe top, Hz:
+
+| deviation, kHz | 11 kHz cap: probe on its own | 11 kHz: after a lone report | 16 kHz cap: probe on its own | 16 kHz: after a lone report |
+|---:|---:|---:|---:|---:|
+| 2 | 8000 | 8000 | 8000 | 8000 |
+| 3 | 8000 | 8000 | 8000 | 8000 |
+| 4 | 8000 | 5000 | 8000 | 8000 |
+| 5 | 5750 | 5000 | 8000 | 8000 |
+| 5.85 | 5750 | 4000 | 8000 | 8000 |
+| 6.5 | 5000 | 3500 | 8000 | 6500 |
+| 7 | 5000 | 3500 | 8000 | 6500 |
+| 8 | 4500 | 3500 | 8000 | 5000 |
+| 9 | 4000 | 3500 | 6500 | 5000 |
+| 10 | 3500 | 3500 | 6500 | 5000 |
+
+**Using it.** Between the listed deviations, use the row for the next higher one; rounding down or to the nearest can permit too wide a probe. Above 10 kHz there is no row. It must be measured again after #163, now that the 1.5 kHz opening is six training and four header symbols and the header has grown.
+
+It is stricter than the cap's own definition, which is over the whole burst and the opening and lets short slices scatter over: this is a safe choice, and at the usual setting (11 kHz cap, 5.85 kHz of deviation) it costs a probe after a lone report 5750 -> 4000 Hz. It takes the worst of many reports, and some rows turn on very little: at that setting 4500 Hz is over by 0.02 kHz, one step of the measurement. A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
 
 ### Not covered
 

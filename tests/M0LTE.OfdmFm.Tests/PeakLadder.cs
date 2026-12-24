@@ -70,5 +70,5 @@ internal static class PeakLadder
     }
 
     public static string Rate(int band, int rung) =>
-        StandardFormats.Rate((band * StandardFormats.Rungs) + rung).ToString("F2", CultureInfo.InvariantCulture);
+        StandardFormats.Rate(FirstList.Of(band, rung)).ToString("F2", CultureInfo.InvariantCulture);
 }

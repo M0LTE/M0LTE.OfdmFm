@@ -40,7 +40,7 @@ public class BandLearningTests
     /// <summary>The payload and opening quality of a decoded 2 kHz format: the payload never reaches above its own band; the opening reaches 3 kHz.</summary>
     private static (double[] Payload, double[] Opening) TwoKilohertzBurst(Func<double, double> db)
     {
-        const int format = 5 * StandardFormats.Rungs;
+        int format = FirstList.Of(5, 0);
         double payloadFooting = LinkAdaptation.Footing(format);
         double openingFooting = LinkAdaptation.Footing(format, opening: true);
         double[] payload = Raw(hz => hz <= 2000 ? db(hz) : double.NaN, payloadFooting);
@@ -50,7 +50,7 @@ public class BandLearningTests
 
     private static LinkReport? HeardDecoded(LinkAdaptation station, double[] payload, double[] opening, double now)
     {
-        const int format = 5 * StandardFormats.Rungs;
+        int format = FirstList.Of(5, 0);
         return station.HeardDataClassified(2, 1, format, decoded: true, payload, now, LinkAdaptation.Footing(format), false, null, null, LossClass.Decoded, opening);
     }
 
@@ -109,7 +109,7 @@ public class BandLearningTests
         // from it would never widen again.
         var station = new LinkAdaptation(1);
 
-        station.HeardData(2, 1, 192, decoded: true, Profile(hz => hz <= 1500 ? 0 : double.NaN), now: 0);
+        station.HeardData(2, 1, FirstList.Old(192), decoded: true, Profile(hz => hz <= 1500 ? 0 : double.NaN), now: 0);
 
         View(station).BandTop.Should().Be(0, "the bands above were not measured");
     }
@@ -121,7 +121,7 @@ public class BandLearningTests
         // A failed burst is only as trustworthy as any other single measurement, so the second one is what moves the band.
         var station = new LinkAdaptation(1);
         double[] low = Profile(hz => hz <= 1500 ? 0 : double.NaN);
-        station.HeardData(2, 1, 192, decoded: true, low, now: 0);
+        station.HeardData(2, 1, FirstList.Old(192), decoded: true, low, now: 0);
         View(station).BandTop.Should().Be(0, "nothing above 1.5 kHz has been measured yet");
 
         double[] failed = Profile(Edge);
@@ -348,7 +348,7 @@ public class BandLearningTests
         HeardDecoded(station, payload, opening, 30);
 
         double[] low = Profile(hz => hz <= 1500 ? 0 : double.NaN);
-        station.HeardDataClassified(2, 1, 192, decoded: true, low, 40, LinkAdaptation.Footing(192), false, null, null, LossClass.Decoded, low);
+        station.HeardDataClassified(2, 1, FirstList.Old(192), decoded: true, low, 40, LinkAdaptation.Footing(FirstList.Old(192)), false, null, null, LossClass.Decoded, low);
 
         HeardDecoded(station, payload, opening, 50);
         View(station).BandTop.Should().Be(4, "the 1.5 kHz burst did not break the run of three");
@@ -364,7 +364,7 @@ public class BandLearningTests
         HeardDecoded(station, payload, opening, 20);
         HeardDecoded(station, payload, opening, 30);
 
-        station.HeardDataClassified(2, 1, 192, decoded: false, opening, 40, LinkAdaptation.Footing(192, opening: true), false, null, null, LossClass.WeakerPath, opening);
+        station.HeardDataClassified(2, 1, FirstList.Old(192), decoded: false, opening, 40, LinkAdaptation.Footing(FirstList.Old(192), opening: true), false, null, null, LossClass.WeakerPath, opening);
 
         HeardDecoded(station, payload, opening, 50);
         View(station).BandTop.Should().Be(5, "two decoded bursts then one failed one are not three running");
@@ -387,7 +387,7 @@ public class BandLearningTests
         View(station).BandTop.Should().Be(4);
 
         // A 4 kHz format's opening is the full band, so it reaches 4 kHz; the path is 10 dB down there.
-        const int fourKilohertz = 3 * StandardFormats.Rungs;
+        int fourKilohertz = FirstList.Of(3, 0);
         double[] widePayload = Raw(hz => hz <= 4000 ? (hz <= 3000 ? 0 : -10) : double.NaN, LinkAdaptation.Footing(fourKilohertz));
         double[] wideOpening = Raw(hz => hz <= 3000 ? 0 : -10, LinkAdaptation.Footing(fourKilohertz, opening: true));
         for (int i = 0; i < 6; i++)
@@ -409,7 +409,7 @@ public class BandLearningTests
 
         for (int i = 0; i < 6; i++)
         {
-            station.HeardDataClassified(2, 1, 5 * StandardFormats.Rungs, decoded: true, payload, 20 + i, LinkAdaptation.Footing(5 * StandardFormats.Rungs), false, null, null, LossClass.Decoded);
+            station.HeardDataClassified(2, 1, FirstList.Of(5, 0), decoded: true, payload, 20 + i, LinkAdaptation.Footing(FirstList.Of(5, 0)), false, null, null, LossClass.Decoded);
         }
 
         View(station).BandTop.Should().Be(5, "the payload says nothing above 2 kHz");

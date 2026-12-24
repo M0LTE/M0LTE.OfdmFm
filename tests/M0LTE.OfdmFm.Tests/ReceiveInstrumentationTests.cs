@@ -13,8 +13,8 @@ public class ReceiveInstrumentationTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[18];
         c.FineRan.Should().BeTrue();
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var plain = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
+        var plain = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         PayloadReceiveResult expected = plain.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
         byte[] expectedPayload = payload.ToArray();
         byte[] expectedCurve = System.Runtime.InteropServices.MemoryMarshal.AsBytes(plain.Curve).ToArray();
@@ -22,7 +22,7 @@ public class ReceiveInstrumentationTests
         var ticks = new long[(int)ReceiveStage.Count];
         var phases = new long[8];
         var rounds = new List<RoundOutcome>();
-        var staged = new TrackedReceiver { StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
+        var staged = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks, TrackerPhaseTicks = phases, RoundLog = rounds };
         PayloadReceiveResult actual = staged.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
 
         actual.Should().Be(expected);
@@ -55,7 +55,9 @@ public class ReceiveInstrumentationTests
         const int symbols = 52;
         int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
         TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, room)], symbols: symbols);
-        float[] capture = TrackedReceiverBenchmark.Impair(burst, 250, 40, 48);
+        // 2026-12-24 (#165, #158): a clock of 250 ppm drifting at 40 ppm/s with the signal 25 dB over the noise, the first of a sweep in a fixed order
+        // that first passes in a fine round with today's training symbols and header. CaseSweepLab has the sweep.
+        float[] capture = TrackedReceiverBenchmark.Impair(burst, 250, 40, 25);
         int start = TrackedReceiverBenchmark.Pad + burst.Lead;
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(burst.Header, headerBits);
@@ -74,10 +76,10 @@ public class ReceiveInstrumentationTests
     public void A_second_instrumented_receive_allocates_nothing()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var ticks = new long[(int)ReceiveStage.Count];
         var rounds = new List<RoundOutcome>(128);
-        var receiver = new TrackedReceiver { StageTicks = ticks, RoundLog = rounds };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout, StageTicks = ticks, RoundLog = rounds };
         for (int i = 0; i < 4; i++)
         {
             receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);

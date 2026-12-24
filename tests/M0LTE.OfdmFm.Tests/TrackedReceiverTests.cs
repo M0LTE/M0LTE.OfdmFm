@@ -59,7 +59,7 @@ public class TrackedReceiverTests
     [InlineData(true)]
     public void The_Outcome_Payload_Passes_And_Curve_Of_Every_Case_Match_The_Prototype(bool full)
     {
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         var wrong = new List<string>();
         double largest = 0;
@@ -107,7 +107,7 @@ public class TrackedReceiverTests
     [Fact]
     public void The_Last_Receives_Measurements_Are_Readable_From_The_Tracked_Receiver()
     {
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         TrackedCase c = Cases[8];
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).CheckPassed.Should().BeTrue();
@@ -125,7 +125,7 @@ public class TrackedReceiverTests
     [InlineData(true)]
     public void The_Untracked_Receive_Of_Every_Case_Matches_The_Prototype_And_Two_Cases_Need_The_Tracking(bool full)
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         var wrong = new List<string>();
         foreach (TrackedCase c in Tier(full))
@@ -143,10 +143,10 @@ public class TrackedReceiverTests
     [Fact]
     public void A_Capture_Too_Short_Is_Refused_And_Leaves_No_Result()
     {
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         TrackedCase c = Cases[8];
-        int need = PayloadReceiver.SamplesNeeded(c.Header);
+        int need = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout);
         receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload).CheckPassed.Should().BeTrue();
         receiver.HasResult.Should().BeTrue();
         PayloadReceiveResult r = receiver.Receive(c.Capture.AsSpan(0, c.Start + need - 1), c.Start, c.Header, c.HeaderBits, payload);
@@ -176,7 +176,7 @@ public class TrackedReceiverTests
                 "set SM_MASK_GATE=1 for the allocation check of a burst the fine track runs on");
         }
 
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[20000];
         TrackedCase c = Cases[fine ? 26 : 8];
         for (int i = 0; i < 5; i++)

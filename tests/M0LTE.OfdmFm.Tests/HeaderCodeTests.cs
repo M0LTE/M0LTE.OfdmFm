@@ -4,9 +4,15 @@ using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
 
-/// <summary>The burst header's code against the prototype's <c>modem.layout_code(layout, 3).encode(bits)</c> (Vectors/header_code_vectors.json).</summary>
+/// <summary>
+/// The burst header's code against the prototype's <c>modem.layout_code(layout, 3).encode(bits)</c> (Vectors/header_code_vectors.json). The prototype's
+/// header is version 0's, 51 bits; the same code carries version 1's 55 with four fewer filler bits, which <see cref="HeaderVersion1Tests"/> covers.
+/// </summary>
 public class HeaderCodeTests
 {
+    private const int V0 = BurstHeaderCodec.Version0HeaderBits;
+    private static readonly OpeningLayout Old = PrototypeOpening.Layout;
+
     private static readonly Lazy<JsonDocument> Doc = new(() =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Vectors", "header_code_vectors.json"))));
 
@@ -21,12 +27,12 @@ public class HeaderCodeTests
     public void The_Coded_Bit_Counts_And_Plan_Match_The_Prototype(FormatOpening opening)
     {
         JsonElement e = Entry(opening);
-        HeaderCode.CodedBits(opening).Should().Be(e.GetProperty("codedBits").GetInt32());
-        HeaderCode.TransmitOrder(opening).ToArray().Should().Equal(CodeVectorFile.Ints(e.GetProperty("transmitOrder")), "transmit order");
-        HeaderCode.CheckRows(opening).Should().Be(e.GetProperty("rows").GetInt32(), "check rows kept");
+        Old.HeaderCodedBits(opening).Should().Be(e.GetProperty("codedBits").GetInt32());
+        HeaderCode.TransmitOrder(opening, V0, Old).ToArray().Should().Equal(CodeVectorFile.Ints(e.GetProperty("transmitOrder")), "transmit order");
+        HeaderCode.CheckRows(opening, V0, Old).Should().Be(e.GetProperty("rows").GetInt32(), "check rows kept");
         e.GetProperty("z").GetInt32().Should().Be(9);
         e.GetProperty("fillers").GetArrayLength().Should().Be(39);
-        HeaderCode.EncoderKind(opening).Should().Be(e.GetProperty("encoderKind").GetString());
+        HeaderCode.EncoderKind(opening, V0, Old).Should().Be(e.GetProperty("encoderKind").GetString());
     }
 
     [Theory]
@@ -38,10 +44,10 @@ public class HeaderCodeTests
         int count = 0;
         foreach (JsonElement h in e.GetProperty("headers").EnumerateArray())
         {
-            byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, BurstHeaderCodec.HeaderBits);
+            byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, V0);
             byte[] expected = CodeVectorFile.Bits(h.GetProperty("coded").GetString()!, n);
             var coded = new byte[n];
-            HeaderCode.Encode(opening, header, coded);
+            HeaderCode.Encode(opening, header, coded, Old);
             coded.AsSpan().CommonPrefixLength(expected).Should().Be(n, $"{opening} header {count}: first differing coded bit");
             count++;
         }
@@ -55,12 +61,12 @@ public class HeaderCodeTests
     {
         foreach (JsonElement h in Entry(opening).GetProperty("headers").EnumerateArray())
         {
-            byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, BurstHeaderCodec.HeaderBits);
-            var word = new byte[HeaderCode.CodewordLength(opening)];
-            HeaderCode.EncodeCodeword(opening, header, word);
-            HeaderCode.SyndromeIsZero(opening, word).Should().BeTrue();
+            byte[] header = CodeVectorFile.Bits(h.GetProperty("header").GetString()!, V0);
+            var word = new byte[HeaderCode.CodewordLength(opening, V0, Old)];
+            HeaderCode.EncodeCodeword(opening, header, word, Old);
+            HeaderCode.SyndromeIsZero(opening, word, V0, Old).Should().BeTrue();
             word[^1] ^= 1;
-            HeaderCode.SyndromeIsZero(opening, word).Should().BeFalse();
+            HeaderCode.SyndromeIsZero(opening, word, V0, Old).Should().BeFalse();
         }
     }
 
@@ -70,17 +76,17 @@ public class HeaderCodeTests
     {
         var header = new byte[BurstHeaderCodec.HeaderBits];
         header[3] = 1;
-        var coded = new byte[HeaderCode.CodedBits(opening)];
-        HeaderCode.Encode(opening, header, coded);
-        AllocationMeasure.Minimum(() => HeaderCode.Encode(opening, header, coded)).Should().Be(0);
+        var coded = new byte[HeaderCode.CodedBits(opening, OpeningLayout.Current)];
+        HeaderCode.Encode(opening, header, coded, OpeningLayout.Current);
+        AllocationMeasure.Minimum(() => HeaderCode.Encode(opening, header, coded, OpeningLayout.Current)).Should().Be(0);
     }
 
     [Fact]
-    public void The_Three_Openings_Take_666_480_And_336_Coded_Bits()
+    public void The_Three_Openings_Take_666_480_And_448_Coded_Bits()
     {
-        HeaderCode.CodedBits(FormatOpening.Full).Should().Be(666);
-        HeaderCode.CodedBits(FormatOpening.UpTo3000Hz).Should().Be(480);
-        HeaderCode.CodedBits(FormatOpening.UpTo1500Hz).Should().Be(336);
+        HeaderCode.CodedBits(FormatOpening.Full, OpeningLayout.Current).Should().Be(666);
+        HeaderCode.CodedBits(FormatOpening.UpTo3000Hz, OpeningLayout.Current).Should().Be(480);
+        HeaderCode.CodedBits(FormatOpening.UpTo1500Hz, OpeningLayout.Current).Should().Be(448);
     }
 
     [Fact]
@@ -88,10 +94,12 @@ public class HeaderCodeTests
     {
         var ok = new byte[BurstHeaderCodec.HeaderBits];
         var coded = new byte[666];
-        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[50], coded))).Should().Throw<ArgumentException>();
-        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[52], coded))).Should().Throw<ArgumentException>();
-        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, ok, new byte[665]))).Should().Throw<ArgumentException>();
-        ((Action)(() => HeaderCode.Encode(FormatOpening.UpTo1500Hz, ok, coded))).Should().Throw<ArgumentException>();
-        ((Action)(() => HeaderCode.CodedBits((FormatOpening)7))).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[50], coded, OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[52], coded, OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[54], coded, OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, new byte[56], coded, OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.Full, ok, new byte[665], OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.Encode(FormatOpening.UpTo1500Hz, ok, coded, OpeningLayout.Current))).Should().Throw<ArgumentException>();
+        ((Action)(() => HeaderCode.CodedBits((FormatOpening)7, OpeningLayout.Current))).Should().Throw<ArgumentOutOfRangeException>();
     }
 }

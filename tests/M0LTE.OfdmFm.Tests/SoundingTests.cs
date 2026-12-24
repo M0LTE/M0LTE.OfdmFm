@@ -242,7 +242,7 @@ public class SoundingTests
     /// (both in full-scale units), the radio's peak deviation at full scale and the receiver's own audio level per kHz,
     /// then the receiver's filter and noise.
     /// </summary>
-    private static float[] Receive(double peakDeviationKhz, double? limiter, double unitsPerKhz, int seed, double noiseRms, int steps = 7)
+    internal static float[] Receive(double peakDeviationKhz, double? limiter, double unitsPerKhz, int seed, double noiseRms, int steps = 7)
     {
         var renderer = new BurstRenderer();
         var audio = new float[renderer.SoundingSamples(steps)];

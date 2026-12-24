@@ -5,7 +5,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// A measurement, not a test (M0LTE.OfdmFm#158): the payload receiver over every kind of clock and path its timing must hold, one row a case: steady clocks at the weakest levels, offsets, the clock of a
-/// radio just keyed up (read off a recording in this repository), bends, lost samples, moving echoes, fades, impulses, dropouts and bursts on top. Each burst is received at its true start with its true header.
+/// radio just keyed up (read off a recording in this repository), bends, lost samples, moving echoes, fades, impulses, dropouts and bursts on top. Each burst is received at its true start with its true header. Rows name formats by the first list's numbers (see <see cref="FirstList"/>), as the tables of M0LTE.OfdmFm#178 do.
 /// The rows are seeded, so a build is set beside another by running the same rows in both; the last column is one character a burst (0 not decoded, 1 decoded at the first attempt, 2 and 3 by the last resorts), so bursts only one of them decodes can be counted.
 /// <para>Set <c>TRIAL_ROWS</c> to a pattern on the row's name ("." for all) and <c>TRIAL_THREADS</c> to the seeds run side by side. <c>SM_HOSTILE_OUT</c> names a file for the rows.</para>
 /// </summary>
@@ -34,7 +34,7 @@ public class ClockTrial
         Func<double, double>? l = ppm == 0 && bendPpmPerSecond == 0 && late is null ? null : t => (ppm * 1e-6 * t) + (0.5e-6 * bendPpmPerSecond * t * t) + (late?.Invoke(t) ?? 0);
         return new Row($"{tag} {format}/{bytes} {level.ToString(CultureInfo.InvariantCulture)}", seed =>
         {
-            TimingBench.Laid laid = TimingBench.Build(new TimingBench.Case("flat-lp8"), format, bytes, level, seed, perSeed, 0, 0, false, l);
+            TimingBench.Laid laid = TimingBench.Build(new TimingBench.Case("flat-lp8"), FirstList.Old(format), bytes, level, seed, perSeed, 0, 0, false, l);
             return (laid.Audio, laid.Bursts);
         });
     }
@@ -51,9 +51,9 @@ public class ClockTrial
         for (int n = 0; n < perSeed; n++)
         {
             int k = (seed * 1000) + n;
-            var datagram = new byte[BytesFor(format, 52)];
+            var datagram = new byte[BytesFor(FirstList.Old(format), 52)];
             new Random((k * 1000) + format).NextBytes(datagram);
-            TestBurst burst = TestBurst.Data(2, 1, format, [datagram], symbols: 52);
+            TestBurst burst = TestBurst.Data(2, 1, FirstList.Old(format), [datagram], symbols: 52);
             var rng = new Random(k + 17);
             double ppm = 200 * (rng.NextDouble() - 0.5);
             double corner = (24 + (n % 16)) * Sym / 48000.0;
@@ -67,7 +67,7 @@ public class ClockTrial
                 "key" => Recorded(1),
                 _ => t => ppm * 1e-6 * t,
             };
-            (float[] c, int start) = Heard(burst, th + above, k, late, (s, st) => Hurt(what, s, st, format, rng, k));
+            (float[] c, int start) = Heard(burst, th + above, k, late, (s, st) => Hurt(what, s, st, FirstList.Old(format), rng, k));
             bursts.Add((all.Count + start, burst));
             all.AddRange(c);
         }

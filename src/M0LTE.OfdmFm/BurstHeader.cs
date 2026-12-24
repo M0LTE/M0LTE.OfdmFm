@@ -17,9 +17,9 @@ public enum BurstKind
 }
 
 /// <summary>
-/// The fields of a burst header, version 0 of <c>docs/adaptation-protocol.md</c>.
+/// The fields of a burst header, version 1 of <c>docs/adaptation-protocol.md</c>.
 /// </summary>
-/// <param name="Version">0 for this protocol. Anything else is read back with this field and the others zero (see <see cref="BurstHeaderCodec.TryRead"/>).</param>
+/// <param name="Version">1 for this protocol. Anything else is read back with this field and the others zero (see <see cref="BurstHeaderCodec.TryRead"/>). Version 0 was the 51-bit header with an 8-bit format; it is not sent or read on the air.</param>
 /// <param name="Kind">The burst type.</param>
 /// <param name="Sender">The sending station, 0 to 63.</param>
 /// <param name="Destination">The station it is for, 0 to 63; 0 means everyone.</param>
@@ -46,16 +46,19 @@ public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sende
     /// <summary>The format a report recommends; the same field as <see cref="Format"/>.</summary>
     public int RecommendedFormat => Format;
 
-    /// <summary>True for version 0, the only one this code understands.</summary>
-    public bool IsKnownVersion => Version == 0;
+    /// <summary>The version this code sends and reads.</summary>
+    public const int CurrentVersion = 1;
 
-    /// <summary>A version 0 data burst.</summary>
+    /// <summary>True for version 1, the only one this code understands.</summary>
+    public bool IsKnownVersion => Version == CurrentVersion;
+
+    /// <summary>A version 1 data burst.</summary>
     public static BurstHeader Data(int sender, int destination, int format, int payloadSymbols, int burstNumber) =>
-        new(0, BurstKind.Data, sender, destination, format, payloadSymbols, burstNumber);
+        new(CurrentVersion, BurstKind.Data, sender, destination, format, payloadSymbols, burstNumber);
 
-    /// <summary>A version 0 identification burst from <paramref name="sender"/>: addressed to everyone (destination 0), laid out as a data burst, its payload the callsign and capability word (see <see cref="PayloadCodec.PackIdentification"/>).</summary>
+    /// <summary>A version 1 identification burst from <paramref name="sender"/>: addressed to everyone (destination 0), laid out as a data burst, its payload the callsign and capability word (see <see cref="PayloadCodec.PackIdentification"/>).</summary>
     public static BurstHeader Identification(int sender, int format, int payloadSymbols, int burstNumber) =>
-        new(0, BurstKind.Identification, sender, 0, format, payloadSymbols, burstNumber);
+        new(CurrentVersion, BurstKind.Identification, sender, 0, format, payloadSymbols, burstNumber);
 
     /// <summary>A sounding from <paramref name="sender"/> to one neighbour: <paramref name="steps"/> ladder steps (1 to 7) in the burst-number field, at the first-contact format and opening.</summary>
     /// <remarks>
@@ -68,14 +71,14 @@ public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sende
         Sounding.ValidateSteps(steps);
         int toneSymbols = (Sounding.ToneSamples(steps) + BurstRenderer.SymbolSamples - 1) / BurstRenderer.SymbolSamples;
         int payloadSymbols = ((toneSymbols + 3) / 4) * 4;
-        return new BurstHeader(0, BurstKind.Sounding, sender, destination, StandardFormats.FirstContact, payloadSymbols, steps);
+        return new BurstHeader(CurrentVersion, BurstKind.Sounding, sender, destination, StandardFormats.FirstContact, payloadSymbols, steps);
     }
 
     /// <summary>A report from <paramref name="sender"/> to <paramref name="destination"/>: the recommended format, no payload, the failed flag and, when it failed, whether the failure is not held against the path.</summary>
     public static BurstHeader Report(int sender, int destination, int recommendedFormat, bool failed, bool notHeld = false) =>
-        new(0, BurstKind.Report, sender, destination, recommendedFormat, 0, failed ? (8 | (notHeld ? NotHeldBit : 0)) : 0);
+        new(CurrentVersion, BurstKind.Report, sender, destination, recommendedFormat, 0, failed ? (8 | (notHeld ? NotHeldBit : 0)) : 0);
 
-    /// <summary>A version 0 query: a report header from <paramref name="sender"/> to <paramref name="destination"/> that asks for a report, carrying the recommended format.</summary>
+    /// <summary>A version 1 query: a report header from <paramref name="sender"/> to <paramref name="destination"/> that asks for a report, carrying the recommended format.</summary>
     internal static BurstHeader Query(int sender, int destination, int recommendedFormat) =>
-        new(0, BurstKind.Report, sender, destination, recommendedFormat, 0, ReportWantedBit);
+        new(CurrentVersion, BurstKind.Report, sender, destination, recommendedFormat, 0, ReportWantedBit);
 }

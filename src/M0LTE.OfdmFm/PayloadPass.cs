@@ -22,8 +22,8 @@ internal sealed partial class PayloadPass
     private readonly RunningMedian _median8 = new(8);
     private readonly RunningMedian _median6 = new(6);
 
-    private readonly double[] _knownRe = new double[9 * Carriers];
-    private readonly double[] _knownIm = new double[9 * Carriers];
+    private readonly double[] _knownRe = new double[StandardFormats.MaxOpeningSymbols * Carriers];
+    private readonly double[] _knownIm = new double[StandardFormats.MaxOpeningSymbols * Carriers];
     private readonly double[] _corrRe = new double[MaxSymbols * Carriers];
     private readonly double[] _corrIm = new double[MaxSymbols * Carriers];
     private readonly double[] _hRe = new double[Carriers];
@@ -52,7 +52,7 @@ internal sealed partial class PayloadPass
     private readonly double[] _miss = new double[MaxSymbols];
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _scatter = new double[Carriers];
     private readonly double[] _scatterMedian = new double[Carriers];
     private readonly double[] _measured = new double[Carriers];
@@ -108,7 +108,8 @@ internal sealed partial class PayloadPass
     private FormatOpening _opening;
     private int _nb;
     private bool _openingFollowed;
-    private int _followUsed;
+    private int _followFirst;
+    private int _followEnd;
     private int _followSteadyCount;
     private int _followListed;
     private double _followScale;
@@ -258,15 +259,19 @@ internal sealed partial class PayloadPass
         _openingFollowed = false;
         _clockSmoothed = false;
         _total = 0;
-        if (!Readable(header))
+        OpeningLayout layout = _owner?.Layout ?? OpeningLayout.Current;
+        if (!Readable(header, layout))
         {
             return false;
         }
 
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        int headerBitCount = BurstHeaderCodec.BitCount(header);
+        if (headerBits.Length < headerBitCount)
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's bits.", nameof(headerBits));
         }
+
+        headerBits = headerBits[..headerBitCount];
 
         int room = PayloadCodec.Capacity(header.Format, header.PayloadSymbols);
         if (payloadRoom < room)
@@ -276,9 +281,9 @@ internal sealed partial class PayloadPass
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         FormatOpening opening = spec.Opening;
-        int training = HeaderReader.TrainingSymbolCount(opening);
+        int training = layout.TrainingSymbols(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
-        int known = training + HeaderReader.HeaderSymbolCount(opening);
+        int known = training + layout.HeaderSymbols(opening);
         int symbols = header.PayloadSymbols;
         int n = known + symbols;
         _known = known;
@@ -292,9 +297,9 @@ internal sealed partial class PayloadPass
         // The opening as known symbols, at the format's level gain, and the format's loading.
         StartStage();
         double gain = Math.Sqrt((double)spec.Carriers / nb);
-        BurstGrid.BuildOpening(opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        BurstGrid.BuildOpening(layout, opening, headerBits, gain, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         _loading.AsSpan().Clear();
-        _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
+        _loading.AsSpan(spec.FirstCarrier, spec.Carriers).Fill((byte)spec.ConstellationBits);
         _transform.BeginSymbols(n);
         _applied.AsSpan(0, n).Clear();
         MarkStage(0);
@@ -802,11 +807,15 @@ internal sealed partial class PayloadPass
         _followNiM1 = (1 << mi) - 1;
         _followNqM1 = mq == 0 ? 0 : (1 << mq) - 1;
         _followQuadrature = mq != 0;
-        _followUsed = used;
+        int first = spec.FirstCarrier;
+        int end = first + used;
+        _followFirst = first;
+        _followEnd = end;
 
-        // Only carriers whose noise rarely moves a point across a boundary are used at all.
+        // Only carriers whose noise rarely moves a point across a boundary are used at all. The payload's own tones, from its first to its last.
         int steadyCount = 0;
-        for (int c = 0; c < used; c++)
+        _isSteady.AsSpan(0, first).Clear();
+        for (int c = first; c < end; c++)
         {
             double sigma = Math.Sqrt(_var[c] / Math.Max(_h2[c], VarianceFloor) / 2);
             _sigma2[c] = sigma * sigma;
@@ -822,14 +831,14 @@ internal sealed partial class PayloadPass
         if (steadyCount < 12)
         {
             steadyCount = used;
-            for (int c = 0; c < used; c++)
+            for (int c = first; c < end; c++)
             {
                 _isSteady[c] = true;
             }
         }
 
         int listed = 0;
-        for (int c = 0; c < used; c++)
+        for (int c = first; c < end; c++)
         {
             if (_isSteady[c])
             {
@@ -837,7 +846,7 @@ internal sealed partial class PayloadPass
             }
         }
 
-        for (int c = used; c < Carriers; c++)
+        for (int c = end; c < Carriers; c++)
         {
             _isSteady[c] = false;
         }
@@ -855,7 +864,8 @@ internal sealed partial class PayloadPass
             return;
         }
 
-        int used = _followUsed;
+        int first = _followFirst;
+        int end = _followEnd;
         double scale = _followScale;
         double niM1 = _followNiM1;
         double nqM1 = _followNqM1;
@@ -888,7 +898,7 @@ internal sealed partial class PayloadPass
             double num = 0;
             double den = 0;
             int votes = 0;
-            for (int c = 0; c < used; c++)
+            for (int c = first; c < end; c++)
             {
                 double rr;
                 double ri;
@@ -1047,12 +1057,12 @@ internal sealed partial class PayloadPass
         Channel(corrRe, corrIm, _refRe, _refIm, n, nb, null, _h2Re, _h2Im);
         Noise(corrRe, corrIm, _refRe, _refIm, n, nb, _h2Re, _h2Im, null, _v2);
 
-        // The carriers beyond the format's: the channel from the opening's symbols alone, smoothed across 7, the noise a running median across 13.
+        // The carriers outside the format's (above its last tone, or below its first): the channel from the opening's symbols alone, smoothed across 7, the noise a running median across 13.
         Channel(corrRe, corrIm, _refRe, _refIm, known, nb, _smooth3[(int)opening], _hkRe, _hkIm);
         Noise(corrRe, corrIm, _refRe, _refIm, known, nb, _hkRe, _hkIm, _median6, _vk);
         for (int c = 0; c < Carriers; c++)
         {
-            if (c < spec.Carriers)
+            if (c >= spec.FirstCarrier && c < spec.FirstCarrier + spec.Carriers)
             {
                 double h2 = (_h2Re[c] * _h2Re[c]) + (_h2Im[c] * _h2Im[c]);
                 _measured[c] = h2 / Math.Max(_v2[c], VarianceFloor);

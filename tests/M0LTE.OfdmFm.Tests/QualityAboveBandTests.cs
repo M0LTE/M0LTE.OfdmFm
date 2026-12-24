@@ -10,7 +10,7 @@ namespace M0LTE.OfdmFm.Tests;
 public class QualityAboveBandTests
 {
     private const int FullBand = 12;
-    private const int ThreeKilohertz = (4 * 32) + 8;
+    private static readonly int ThreeKilohertz = FirstList.Of(4, 8);
     // White noise over the whole stream, the level the simulated links use: a path with a steady quality, which a noiseless one is not.
     private const double PathNoise = 0.004;
     private static readonly int FirstContact = StandardFormats.FirstContact;

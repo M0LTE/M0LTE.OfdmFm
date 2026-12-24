@@ -46,22 +46,22 @@ public class PipelinedReceiveTests
         payload = new byte[payloadRoom];
         rounds = new List<RoundOutcome>();
         passes = new List<PassResiduals>();
-        receiver = new SerialTrackedReference { RoundLog = rounds, PassLog = passes };
+        receiver = new SerialTrackedReference { Layout = PrototypeOpening.For(header), RoundLog = rounds, PassLog = passes };
         result = receiver.Receive(capture, start, header, headerBits, payload);
         return Snapshot(receiver, default!, result, payload, rounds, passes);
     }
 
     private static string Serial(TrackedCase c) =>
-        SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out _, out _, out _, out _, out _);
+        SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out _, out _, out _, out _, out _);
 
     private static string OneShot(TrackedCase c) => OneShot(c, c.Capture);
 
     private static string OneShot(TrackedCase c, float[] capture)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var rounds = new List<RoundOutcome>();
         var passes = new List<PassResiduals>();
-        var receiver = new TrackedReceiver { RoundLog = rounds, PassLog = passes };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds, PassLog = passes };
         PayloadReceiveResult r = receiver.Receive(capture, c.Start, c.Header, c.HeaderBits, payload);
         return Snapshot(receiver, c, r, payload, rounds, passes);
     }
@@ -70,10 +70,10 @@ public class PipelinedReceiveTests
 
     private static string Streamed(TrackedCase c, float[] capture, int seed, bool randomSchedule)
     {
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
         var rounds = new List<RoundOutcome>();
         var passes = new List<PassResiduals>();
-        var receiver = new TrackedReceiver { RoundLog = rounds, PassLog = passes };
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(c.Header), RoundLog = rounds, PassLog = passes };
         receiver.BeginStream(c.Start, capture.Length, c.Header, c.HeaderBits, payload.Length);
         var chunks = new Random((seed * 7919) + 101);
         var schedule = randomSchedule ? new Random((seed * 104729) + 17) : null;
@@ -141,8 +141,8 @@ public class PipelinedReceiveTests
     public void StepPipeline_feeds_at_most_the_capped_number_of_symbols_per_call()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         receiver.BeginStream(c.Start, c.Capture.Length, c.Header, c.HeaderBits, payload.Length);
         receiver.FeedCapture(c.Capture);
         int before = receiver.SymbolsFed;
@@ -168,8 +168,8 @@ public class PipelinedReceiveTests
         // The long dense case has 8 symbol passes and enough symbols for all eight to be alive at once behind the arriving audio.
         TrackedCase c = TrackedVectors.Cases.Value[6];
         c.SymbolPasses.Should().Be(8);
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         void Run()
         {
             receiver.BeginStream(c.Start, c.Capture.Length, c.Header, c.HeaderBits, payload.Length);
@@ -224,7 +224,7 @@ public class PipelinedReceiveTests
             capture[i] += (float)(4 * (noise.NextDouble() - 0.5));
         }
 
-        string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
+        string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
         serialResult.CheckPassed.Should().BeFalse();
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 2);
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 3);
@@ -245,7 +245,7 @@ public class PipelinedReceiveTests
             float[] capture = (float[])c.Capture.Clone();
             capture[c.Start + 100] = bad;
             capture[c.Start + (4 * BurstRenderer.SymbolSamples) + 500] = bad;
-            string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out _, out SerialTrackedReference serial, out _, out _, out _);
+            string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out _, out SerialTrackedReference serial, out _, out _, out _);
             serial.SymbolPasses.Should().Be(3 * TrackedReceiver.MaxSymbolPasses, $"{bad}: a BPSK burst nothing reads has the clock filters, the steadiest alone and the old follower tried on it (24 December 2026, M0LTE.OfdmFm#158; one attempt before)");
             OneShot(c, capture).Should().Be(expected, $"one-shot {bad}");
             for (int seed = 0; seed < 4; seed++)
@@ -259,8 +259,8 @@ public class PipelinedReceiveTests
     public void Abandoned_streams_and_exceptions_return_their_passes_and_keep_the_pool_bounded()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var payload = new byte[PayloadReceiver.PayloadRoom(c.Header)];
-        var receiver = new TrackedReceiver();
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         int half = c.Capture.Length / 2;
         int createdAfterWarm = 0;
         int poolSeen = 0;
@@ -316,7 +316,7 @@ public class PipelinedReceiveTests
     public void A_small_payload_span_is_refused_with_the_public_payload_parameter_name()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         Action small = () => receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, new byte[1]);
         small.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("payload");
     }
@@ -325,21 +325,21 @@ public class PipelinedReceiveTests
     public void A_failed_receive_leaves_the_caller_payload_span_as_it_was()
     {
         TrackedCase c = TrackedVectors.Cases.Value[22];
-        int room = PayloadReceiver.PayloadRoom(c.Header);
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
         byte[] reference = new byte[room];
         Array.Fill(reference, (byte)0xA5);
-        var serial = new SerialTrackedReference();
+        var serial = new SerialTrackedReference { Layout = PrototypeOpening.Layout };
         serial.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, reference).CheckPassed.Should().BeFalse();
         reference.Should().OnlyContain(b => b == 0xA5);
 
         byte[] oneShotPayload = new byte[room];
         Array.Fill(oneShotPayload, (byte)0xA5);
-        new TrackedReceiver().Receive(c.Capture, c.Start, c.Header, c.HeaderBits, oneShotPayload).CheckPassed.Should().BeFalse();
+        new TrackedReceiver { Layout = PrototypeOpening.Layout }.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, oneShotPayload).CheckPassed.Should().BeFalse();
         oneShotPayload.Should().Equal(reference);
 
         byte[] streamedPayload = new byte[room];
         Array.Fill(streamedPayload, (byte)0xA5);
-        var receiver = new TrackedReceiver();
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         receiver.BeginStream(c.Start, c.Capture.Length, c.Header, c.HeaderBits, room);
         receiver.FeedCapture(c.Capture);
         receiver.FinishStream(streamedPayload).CheckPassed.Should().BeFalse();

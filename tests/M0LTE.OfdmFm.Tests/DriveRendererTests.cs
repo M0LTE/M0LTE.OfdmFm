@@ -30,9 +30,9 @@ public class DriveRendererTests
     }
 
     [Theory]
-    [InlineData(124)]
-    [InlineData(190)]
-    [InlineData(90)]
+    [InlineData(188)] // was 124 in the first list
+    [InlineData(382)] // was 190 in the first list
+    [InlineData(122)] // was 90 in the first list
     [InlineData(31)]
     public void An_Offset_Of_Zero_Is_Byte_For_Byte_What_The_Station_Sent_Before(int format)
     {
@@ -45,10 +45,10 @@ public class DriveRendererTests
     }
 
     [Theory]
-    [InlineData(124, 1)]
-    [InlineData(124, 2)]
-    [InlineData(124, 3)]
-    [InlineData(190, 2)]
+    [InlineData(188, 1)] // was 124 in the first list
+    [InlineData(188, 2)] // was 124 in the first list
+    [InlineData(188, 3)] // was 124 in the first list
+    [InlineData(382, 2)] // was 190 in the first list
     [InlineData(31, 2)]
     public void A_Positive_Offset_Raises_The_Average_And_Keeps_The_Peak(int format, double offset)
     {
@@ -63,9 +63,9 @@ public class DriveRendererTests
     }
 
     [Theory]
-    [InlineData(124, 2)]
-    [InlineData(190, 2)]
-    [InlineData(90, 2)]
+    [InlineData(188, 2)] // was 124 in the first list
+    [InlineData(382, 2)] // was 190 in the first list
+    [InlineData(122, 2)] // was 90 in the first list
     [InlineData(31, 1)]
     public void A_Driven_Burst_Still_Reads_And_Receives(int format, double offset)
     {
@@ -87,8 +87,8 @@ public class DriveRendererTests
     public void The_Cap_Still_Clamps_The_Total_Drive()
     {
         // The 4 kHz band's top rungs are at the format's drive; a cap limit of 0 leaves no room.
-        float[] free = Render(124, 2);
-        float[] capped = Render(124, 2, maxDrive: 0);
+        float[] free = Render(FirstList.Old(124), 2);
+        float[] capped = Render(FirstList.Old(124), 2, maxDrive: 0);
         Rms(capped.AsSpan(BurstRenderer.DefaultLeadSamples)).Should().BeLessThan(Rms(free.AsSpan(BurstRenderer.DefaultLeadSamples)));
         capped.Should().OnlyContain(v => Math.Abs(v) <= BurstRenderer.PeakLimit + 1e-6);
     }
@@ -98,7 +98,7 @@ public class DriveRendererTests
     {
         var before = new BurstRenderer();
         var after = new BurstRenderer { DriveOffsetDb = 3 };
-        BurstHeader header = BurstHeader.Report(1, 2, 124, failed: false);
+        BurstHeader header = BurstHeader.Report(1, 2, FirstList.Old(124), failed: false);
         float[] a = new float[before.ReportSamples(FormatOpening.Full)];
         float[] b = new float[a.Length];
         before.RenderReport(header, FormatOpening.Full, 0.0, a);

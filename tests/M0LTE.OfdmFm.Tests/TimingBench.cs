@@ -173,7 +173,7 @@ public class TimingBench
         double[] bends = Numbers("TIMING_BEND", "0");
         Hostile.Say("TIMING case | noise | format | bytes | symbols | ppm | bend ppm | start error | level | bursts | decoded | rms error of the delay followed in the payload, us | mean symbol passes | receive ms a burst | decoded by seed | came to drift recovery | decoded by it");
         foreach (string cn in Env("TIMING_CASES", "flat-lp8").Split(','))
-        foreach (double format in Numbers("TIMING_FORMATS", "192"))
+        foreach (double format in Numbers("TIMING_FORMATS", "416"))
         foreach (double bytes in Numbers("TIMING_BYTES", "20"))
         foreach (double ppm in Numbers("TIMING_PPM", "0"))
         foreach (double bend in bends)
@@ -262,7 +262,7 @@ public class TimingBench
             list.Add((c.Name, string.Create(CultureInfo.InvariantCulture, $"{c.Ppm}, {c.Drift}, {c.HasStep}"), c.Capture, c.Start, c.Header, c.HeaderBits, $"{c.Check}, {c.SymbolPasses}, {c.Passes}"));
         }
 
-        foreach ((int format, int symbols, double ppm, double drift, double snr) in new[] { (27, 52, 250.0, 40.0, 48.0), (0, 52, 250.0, 40.0, 12.0), (0, 52, -300.0, 0.0, 6.0), (0, 52, 950.0, 0.0, 12.0), (0, 252, 150.0, 200.0, 6.0), (5, 52, 250.0, 40.0, 12.0), (5, 52, -300.0, -100.0, 6.0), (10, 52, 300.0, 40.0, 8.0), (14, 52, 250.0, 40.0, 14.0), (14, 52, -300.0, 0.0, 12.0), (14, 252, -300.0, 100.0, 12.0), (192, 52, 950.0, 0.0, 10.0), (192, 252, 300.0, -100.0, 3.0), (128, 52, -300.0, 300.0, 6.0) })
+        foreach ((int format, int symbols, double ppm, double drift, double snr) in new[] { (27, 52, 250.0, 40.0, 48.0), (0, 52, 250.0, 40.0, 12.0), (0, 52, -300.0, 0.0, 6.0), (0, 52, 950.0, 0.0, 12.0), (0, 252, 150.0, 200.0, 6.0), (5, 52, 250.0, 40.0, 12.0), (5, 52, -300.0, -100.0, 6.0), (10, 52, 300.0, 40.0, 8.0), (14, 52, 250.0, 40.0, 14.0), (14, 52, -300.0, 0.0, 12.0), (14, 252, -300.0, 100.0, 12.0), (416, 52, 950.0, 0.0, 10.0), (416, 252, 300.0, -100.0, 3.0), (224, 52, -300.0, 300.0, 6.0) })
         {
             int room = Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4);
             TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, room)], symbols: symbols);

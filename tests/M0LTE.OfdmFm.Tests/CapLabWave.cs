@@ -51,7 +51,7 @@ internal sealed class CapLabWave
     /// drive, rendered as floats and returned as doubles, which is what the lab measures. <paramref name="clipFilter"/> renders it as a station
     /// renders a drive offset above zero. <paramref name="headerFormat"/> only sets the header's bits.
     /// </summary>
-    public double[] Burst(int firstBin, int lastBin, int rung, double driveDb, int symbols, int tag, int burstNumber, int headerFormat, bool clipFilter = false)
+    public double[] Burst(int firstBin, int lastBin, int rung, double driveDb, int symbols, int tag, int burstNumber, int headerFormat, bool clipFilter = false, Action<double[], double[]>? grid = null)
     {
         FormatSpec step = StandardFormats.Describe(rung);
         int low = firstBin - FirstBin;
@@ -66,7 +66,7 @@ internal sealed class CapLabWave
         var loading = new byte[Carriers];
         var headerBits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(BurstHeader.Data(1, 2, headerFormat, symbols, burstNumber), headerBits);
-        BurstGrid.BuildOpening(opening, headerBits, Math.Sqrt((double)tones / bandCarriers), gridRe, gridIm, loading, new byte[666]);
+        BurstGrid.BuildOpening(OpeningLayout.Current, opening, headerBits, Math.Sqrt((double)tones / bandCarriers), gridRe, gridIm, loading, new byte[666]);
 
         int infoBits = (int)(step.InfoBitsPerCarrier * tones * symbols) / 8 * 8;
         int codedBits = symbols * tones * step.ConstellationBits;
@@ -95,6 +95,7 @@ internal sealed class CapLabWave
             Constellation.MapSymbol(tx.AsSpan(s * perSymbol, perSymbol), loading, gridRe.AsSpan(at, Carriers), gridIm.AsSpan(at, Carriers));
         }
 
+        grid?.Invoke(gridRe, gridIm);
         double[] body = new double[total * Sym];
         BurstGrid.Transform(gridRe, gridIm, total, _fftRe, _fftIm, body);
         Scale(body, BurstGrid.Level(body, driveDb));

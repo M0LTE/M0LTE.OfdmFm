@@ -195,7 +195,7 @@ public class LinkAddressRunsAndAnswersTests
             _ => null,
         };
         var b = new StreamBuilder().Silence(1.2);
-        b.Add(TestBurst.Data(7, 1, 12, [[1, 1], [2, 2]], new PayloadPrelude(false, 77, false, null), 0, 12, noFrom: true, extra: extra));
+        b.Add(TestBurst.Data(7, 1, 12, [[1, 1], [2, 2]], new PayloadPrelude(false, FirstList.Old(77), false, null), 0, 12, noFrom: true, extra: extra));
         b.Silence(2.5).Noise(0.01, 3);
         rig.Push(b.ToArray(), () => 4800);
         rig.Finish();
@@ -465,11 +465,11 @@ public class LinkAddressRunsAndAnswersTests
         var b = new StreamBuilder().Silence(1.2);
 
         // An announcement: no datagrams, one run of count 0.
-        b.Add(TestBurst.Data(7, 1, 12, [], new PayloadPrelude(false, 77, false, null), 0, 12, noFrom: true, extra: [new ExtensionItem(PayloadCodec.FromTag, Runs((announced, 0, 0)))]));
+        b.Add(TestBurst.Data(7, 1, 12, [], new PayloadPrelude(false, FirstList.Old(77), false, null), 0, 12, noFrom: true, extra: [new ExtensionItem(PayloadCodec.FromTag, Runs((announced, 0, 0)))]));
         b.Silence(1.0);
 
         // A burst with datagrams and a run of count 0 in front of, and between, the runs that hold them: the datagrams are still attributed correctly.
-        b.Add(TestBurst.Data(8, 1, 12, [[1, 1], [2, 2], [3, 3]], new PayloadPrelude(false, 77, false, null), 1, 12, noFrom: true,
+        b.Add(TestBurst.Data(8, 1, 12, [[1, 1], [2, 2], [3, 3]], new PayloadPrelude(false, FirstList.Old(77), false, null), 1, 12, noFrom: true,
             extra: [new ExtensionItem(PayloadCodec.FromTag, Runs((announced, 0, 0), (real, LinkProtocol.Ip, 2), (announced, 0, 0), (real, LinkProtocol.Arp, 1)))]));
         b.Silence(2.5).Noise(0.01, 3);
         rig.Push(b.ToArray(), () => 4800);

@@ -20,8 +20,8 @@ public class StandardFormatsRecommendTests
         {
             var c = cases[index];
             double drive = c.GetProperty("drive").GetDouble();
-            int cap = c.GetProperty("cap").GetInt32();
-            var expected = c.GetProperty("recommend").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            int cap = c.GetProperty("cap").OldFormat();
+            var expected = c.GetProperty("recommend").EnumerateArray().Select(e => e.OldFormat()).ToArray();
             expected.Length.Should().Be(2 * MarginSteps.Length);
             for (int m = 0; m < MarginSteps.Length; m++)
             {
@@ -54,7 +54,7 @@ public class StandardFormatsRecommendTests
         {
             var c = cases[index];
             double drive = c.GetProperty("drive").GetDouble();
-            var formats = c.GetProperty("formats").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            var formats = c.GetProperty("formats").EnumerateArray().Select(e => e.OldFormat()).ToArray();
             var margins = c.GetProperty("margins").EnumerateArray().Select(e => e.GetDouble()).ToArray();
             formats.Length.Should().Be(40);
             for (int i = 0; i < formats.Length; i++)
@@ -78,12 +78,12 @@ public class StandardFormatsRecommendTests
             int profile = e.GetProperty("profile").GetInt32();
             double margin = e.GetProperty("margin").GetDouble();
             int winner = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin);
-            winner.Should().Be(e.GetProperty("winner").GetInt32(), "profile {0}", profile);
+            winner.Should().Be(e.GetProperty("winner").OldFormat(), "profile {0}", profile);
             StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, winner)
-                .Should().Be(e.GetProperty("at_winner").GetInt32(), "profile {0} capped at the winner", profile);
+                .Should().Be(e.GetProperty("at_winner").OldFormat(), "profile {0} capped at the winner", profile);
             int stricter = StandardFormats.Recommend(StationVectorFile.Profile(profile), 6.0);
             StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter)
-                .Should().Be(e.GetProperty("below_winner").GetInt32(), "profile {0} capped at the stricter winner", profile);
+                .Should().Be(e.GetProperty("below_winner").OldFormat(), "profile {0} capped at the stricter winner", profile);
         }
     }
 
@@ -94,7 +94,7 @@ public class StandardFormatsRecommendTests
         expected.Length.Should().Be(256);
         for (int n = 0; n < 256; n++)
         {
-            StandardFormats.RateInThousandths(n).Should().Be(expected[n], "format {0}", n);
+            StandardFormats.RateInThousandths(FirstList.Old(n)).Should().Be(expected[n], "format {0} of the first list", n);
         }
     }
 
@@ -131,7 +131,7 @@ public class StandardFormatsRecommendTests
         whole.Should().BeGreaterThan(0.0);
         path[300] = double.NaN;
         StandardFormats.MarginDb(0, path).Should().Be(-40.0);
-        StandardFormats.MarginDb(7 * StandardFormats.Rungs, path).Should().BeGreaterThan(0.0, "the 1 kHz band does not use carrier 300");
+        StandardFormats.MarginDb(FirstList.Of(7, 0), path).Should().BeGreaterThan(0.0, "the 1 kHz band does not use carrier 300");
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class StandardFormatsRecommendTests
         a.Should().Throw<ArgumentException>();
         a = () => StandardFormats.Recommend(shortPath, 3.0);
         a.Should().Throw<ArgumentException>();
-        a = () => StandardFormats.Recommend(StationVectorFile.Profile(0), 3.0, 0.0, 256);
+        a = () => StandardFormats.Recommend(StationVectorFile.Profile(0), 3.0, 0.0, 2048);
         a.Should().Throw<ArgumentOutOfRangeException>();
     }
 
@@ -155,7 +155,7 @@ public class StandardFormatsRecommendTests
         {
             for (int i = 0; i < 5; i++)
             {
-                StandardFormats.Recommend(path, 3.0, 0.0, 100);
+                StandardFormats.Recommend(path, 3.0, 0.0, FirstList.Old(100));
             }
         }).Should().Be(0);
     }

@@ -44,13 +44,7 @@ public static class BurstFinder
     private const int Sym = BurstRenderer.SymbolSamples;
 
     /// <summary>Training symbols the opening starts with: the count the station searches with.</summary>
-    public static int TrainingSymbolCount(FormatOpening opening) => opening switch
-    {
-        FormatOpening.Full => 1,
-        FormatOpening.UpTo3000Hz => 3,
-        FormatOpening.UpTo1500Hz => 6,
-        _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-    };
+    public static int TrainingSymbolCount(FormatOpening opening) => StandardFormats.TrainingSymbolCount(opening);
 
     /// <summary>Samples of the opening's reference (training symbols with their prefixes).</summary>
     public static int ReferenceLength(FormatOpening opening) => TrainingSymbolCount(opening) * Sym;
@@ -70,22 +64,32 @@ public static class BurstFinder
         out double threshold,
         double? fixedThreshold = null,
         double factor = DefaultFactor,
+        double least = DefaultLeast) => Find(OpeningLayout.Current, capture, opening, out threshold, fixedThreshold, factor, least);
+
+    /// <summary>As the public form, for bursts whose openings have another <paramref name="layout"/>.</summary>
+    internal static List<BurstCandidate> Find(
+        OpeningLayout layout,
+        ReadOnlySpan<float> capture,
+        FormatOpening opening,
+        out double threshold,
+        double? fixedThreshold = null,
+        double factor = DefaultFactor,
         double least = DefaultLeast) =>
-        Find(capture, opening, out threshold, fixedThreshold, factor, least, wholeBand: false);
+        Find(layout, capture, opening, out threshold, fixedThreshold, factor, least, wholeBand: false);
 
     /// <summary>
     /// The prototype's search exactly, with no band-pass before it and its lowest threshold of 0.1: what <see cref="Find(ReadOnlySpan{float}, FormatOpening, out double, double?, double, double)"/> was up to 0.8.4.
     /// Kept so that the correlation, the energy and the peak rule stay pinned to the prototype's vectors; nothing in the library calls it.
     /// </summary>
-    internal static List<BurstCandidate> FindWholeBand(ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold = null) =>
-        Find(capture, opening, out threshold, fixedThreshold, DefaultFactor, PrototypeLeast, wholeBand: true);
+    internal static List<BurstCandidate> FindWholeBand(OpeningLayout layout, ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold = null) =>
+        Find(layout, capture, opening, out threshold, fixedThreshold, DefaultFactor, PrototypeLeast, wholeBand: true);
 
     /// <summary>The prototype's lowest threshold, for <see cref="FindWholeBand"/>.</summary>
     internal const double PrototypeLeast = 0.1;
 
-    private static List<BurstCandidate> Find(ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold, double factor, double least, bool wholeBand)
+    private static List<BurstCandidate> Find(OpeningLayout layout, ReadOnlySpan<float> capture, FormatOpening opening, out double threshold, double? fixedThreshold, double factor, double least, bool wholeBand)
     {
-        double[] reference = Reference(opening);
+        double[] reference = Reference(opening, layout);
         var result = new List<BurstCandidate>();
         threshold = fixedThreshold ?? 0;
         if (capture.Length < reference.Length)
@@ -141,15 +145,10 @@ public static class BurstFinder
     /// The opening's training waveform as the transmitter sends it, at unit scale: the training rows on the opening's band,
     /// each symbol an inverse transform behind its last 64 samples.
     /// </summary>
-    internal static double[] Reference(FormatOpening opening)
+    internal static double[] Reference(FormatOpening opening, OpeningLayout layout)
     {
-        int symbols = TrainingSymbolCount(opening);
-        double top = opening switch
-        {
-            FormatOpening.Full => double.PositiveInfinity,
-            FormatOpening.UpTo3000Hz => 3000.0,
-            _ => 1500.0,
-        };
+        int symbols = layout.TrainingSymbols(opening);
+        int tones = StandardFormats.OpeningCarriers(opening);
 
         var wave = new double[symbols * Sym];
         var re = new double[Fft];
@@ -160,15 +159,10 @@ public static class BurstFinder
         {
             Array.Clear(re);
             Array.Clear(im);
-            TrainingSymbols.Points(s, rowRe, rowIm);
-            for (int c = 0; c < TrainingSymbols.Carriers; c++)
+            TrainingSymbols.Points(layout.Quadrants(s), rowRe, rowIm);
+            for (int c = 0; c < tones; c++)
             {
                 int k = BurstRenderer.FirstBin + c;
-                if (((double)k * BurstRenderer.SampleRate / Fft) > top)
-                {
-                    continue;
-                }
-
                 re[k] = rowRe[c];
                 im[k] = rowIm[c];
                 re[Fft - k] = rowRe[c];

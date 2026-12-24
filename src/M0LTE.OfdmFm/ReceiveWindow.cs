@@ -52,7 +52,7 @@ public static class ReceiveWindow
     /// <param name="capture">The audio, holding the burst's opening from the earliest candidate on.</param>
     /// <param name="found">The burst's found start in the capture.</param>
     /// <param name="header">The burst's header.</param>
-    /// <param name="headerBits">The header's 51 bits.</param>
+    /// <param name="headerBits">The header's bits: 55.</param>
     public static int Choose(PayloadReceiver measurer, ReadOnlySpan<float> capture, int found, in BurstHeader header, ReadOnlySpan<byte> headerBits)
     {
         ArgumentNullException.ThrowIfNull(measurer);
@@ -77,7 +77,7 @@ public static class ReceiveWindow
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
         int tones = HeaderReader.OpeningCarriers(spec.Opening);
-        measurer.Prepare(spec.Opening, spec.DriveDb, headerBits);
+        measurer.Prepare(spec.Opening, spec.DriveDb, headerBits[..BurstHeaderCodec.BitCount(header)]);
         double best = MeanDb(measurer, capture, otherwise, quality, tones);
         if (double.IsNaN(best))
         {

@@ -63,7 +63,7 @@ public class HeaderReachProbe
                         Parallel.For(0, trials, new ParallelOptions { MaxDegreeOfParallelism = threads }, () => (new HeaderReader(), 0), (trial, _, local) =>
                         {
                             var rng = new Random(HashCode.Combine(trial, (int)opening, (int)drive, fm, (int)Math.Round(noiseAt * 100)));
-                            BurstHeader header = BurstHeader.Report(1 + rng.Next(63), 1 + rng.Next(63), rng.Next(256), rng.Next(2) == 1);
+                            BurstHeader header = BurstHeader.Report(1 + rng.Next(63), 1 + rng.Next(63), rng.Next(StandardFormats.Count), rng.Next(2) == 1);
                             float[] s = Render(header, opening, drive);
                             AddNoise(s, rng, rms, fm);
                             bool ok = local.Item1.TryRead(s, BurstRenderer.DefaultLeadSamples, opening, out BurstHeader got) && got == header;
@@ -94,11 +94,8 @@ public class HeaderReachProbe
                             double f = (0.9 - points[i - 1].Rate) / (points[i].Rate - points[i - 1].Rate);
                             double noise = points[i - 1].NoiseDb + (f * (points[i].NoiseDb - points[i - 1].NoiseDb));
                             double carried = StandardFormats.HeaderCarried(Quality(reference, fm, noise, out _), opening, lift);
-
-                            // 55 bits through the same code: 10 log10(55/51) = 0.33 dB less noise for the same read rate, by rate
-                            double carried55 = StandardFormats.HeaderCarried(Quality(reference, fm, noise - (10 * Math.Log10(55.0 / 51.0)), out _), opening, lift);
                             double mean = points[i - 1].MeanSnrDb + (f * (points[i].MeanSnrDb - points[i - 1].MeanSnrDb));
-                            at90 = string.Create(CultureInfo.InvariantCulture, $"noise {noise:F2} dB | carried {carried:F1} bits | at 55 bits by rate {carried55:F1} bits | mean carrier {mean:F2} dB");
+                            at90 = string.Create(CultureInfo.InvariantCulture, $"noise {noise:F2} dB | carried {carried:F1} bits | mean carrier {mean:F2} dB");
                             break;
                         }
                     }

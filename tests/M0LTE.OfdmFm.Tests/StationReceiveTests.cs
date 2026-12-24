@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 public class StationReceiveTests
 {
     // One format on each opening, robust enough to decode through moderate noise: full band, 3 kHz and 1.5 kHz.
-    internal static readonly int[] FormatOfOpening = [12, (4 * 32) + 8, (6 * 32) + 10];
+    internal static readonly int[] FormatOfOpening = [12, FirstList.Of(4, 8), FirstList.Of(6, 10)];
 
     private static FormatOpening OpeningOf(int format) => StandardFormats.Describe(format).Opening;
 
@@ -107,9 +107,9 @@ public class StationReceiveTests
         ReceiveRig.Neighbours(rig.Station.Adaptation).Should().Be(ReceiveRig.Neighbours(fresh)).And.NotBeEmpty();
         rig.Station.Adaptation.TryGetNeighbour(2, out LinkNeighbour? two).Should().BeTrue();
         two!.Capability.Should().Be(0x1234);
-        two.ReportFormat.Should().Be(80, "the last recommendation it gave: in the prelude of its tenth burst, after its report of 90");
+        two.ReportFormat.Should().Be(FirstList.Old(80), "the last recommendation it gave: in the prelude of its tenth burst, after its report of 90");
         rig.Station.Adaptation.TryGetNeighbour(3, out LinkNeighbour? three).Should().BeTrue();
-        three!.ReportFormat.Should().Be(120, "its report of 150 and then the recommendation in the prelude of its sixth burst");
+        three!.ReportFormat.Should().Be(FirstList.Old(120), "its report of 150 and then the recommendation in the prelude of its sixth burst");
         rig.Station.BurstsApplied.Should().Be(bursts.Count);
         rig.Station.BurstsDropped.Should().Be(0);
         rig.Station.BurstsLost.Should().Be(0);

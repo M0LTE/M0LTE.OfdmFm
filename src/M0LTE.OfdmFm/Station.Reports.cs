@@ -57,6 +57,9 @@ public sealed partial class Station
         public bool Built;
         public bool Started;
         public int Dest;
+
+        /// <summary>A probe follows it.</summary>
+        public bool Probe;
         public OwedKind Kind;
         public int Recommended;
         public long Since;
@@ -708,11 +711,14 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         NoteCapOnce();
         _renderer.LeadSamples = LeadFor(dest);
-        int total = _renderer.ReportSamples(spec.Opening);
+        bool probe = SetProbe(dest, now);
+        int total = _renderer.ReportSamples(spec.Opening, probe);
         float[] audio = RentAudio(total);
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
+        header = header with { ProbeFollows = probe };
+        _report.Probe = probe;
         ClampRenderer(sendFormat, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
@@ -796,11 +802,13 @@ public sealed partial class Station
         _renderer ??= NewRenderer();
         NoteCapOnce();
         _renderer.LeadSamples = LeadFor(a.Station);
-        int total = _renderer.SamplesFor(format, symbols);
+        bool probe = SetProbe(a.Station, now);
+        _report.Probe = probe;
+        int total = _renderer.SamplesFor(format, symbols, probe);
         float[] audio = RentAudio(total);
         ClampRenderer(format, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);
+        _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number) with { ProbeFollows = probe }, _payload.AsSpan(0, length), audio);
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = true;
@@ -823,6 +831,11 @@ public sealed partial class Station
     private void OnReportBurstStarted()
     {
         _report.Started = true;
+        if (_report.Probe)
+        {
+            _link.ProbeSent(_report.Dest, ClockSeconds(SampleCount));
+        }
+
         if (_report.CalibrationStation != 0)
         {
             _calibrationOwed.Remove(_report.CalibrationStation);

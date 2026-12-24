@@ -266,6 +266,55 @@ public sealed class TrackedReceiver
     /// <summary>The measured quality of the path on each of 333 carriers when the last check passed; see <see cref="PayloadReceiver.Quality"/>.</summary>
     public ReadOnlySpan<double> Quality => _receiver.Quality;
 
+    /// <summary>See <see cref="PayloadPass.OpeningLowQuality"/>.</summary>
+    internal ReadOnlySpan<double> OpeningLowQuality => _receiver.OpeningLowQuality;
+
+    /// <summary>
+    /// Where the tracking left the burst: the delay of the symbol after its last, seconds against where the burst was read from, and the slope of the delay over the whole burst, in parts in a million
+    /// (positive when the symbols came later and later). False when nothing was tracked. What follows a burst is found from here and not from its nominal length, which after a long payload is wrong by
+    /// tens of samples at ordinary clock offsets.
+    /// </summary>
+    internal bool TryTrackedEnd(out double delaySeconds, out double offsetPpm)
+    {
+        delaySeconds = 0;
+        offsetPpm = 0;
+        ReadOnlySpan<double> curve = Curve;
+        int n = curve.Length;
+        if (n < 2)
+        {
+            return false;
+        }
+
+        // the least-squares line, so that one symbol's own error does not set the slope
+        double mean = 0;
+        foreach (double d in curve)
+        {
+            mean += d;
+        }
+
+        mean /= n;
+        double middle = (n - 1) / 2.0;
+        double up = 0;
+        double across = 0;
+        for (int i = 0; i < n; i++)
+        {
+            up += (i - middle) * (curve[i] - mean);
+            across += (i - middle) * (i - middle);
+        }
+
+        double slope = up / across;
+        double last = 0;
+        int few = Math.Min(n, 4);
+        for (int i = n - few; i < n; i++)
+        {
+            last += curve[i] + (slope * (n - i));
+        }
+
+        delaySeconds = last / few;
+        offsetPpm = slope * BurstRenderer.SampleRate / SymbolSamples * 1e6;
+        return double.IsFinite(delaySeconds);
+    }
+
     /// <summary>Whether the last burst's quality collapsed part-way; see <see cref="PayloadReceiver.Sudden"/>.</summary>
     public bool Sudden => _receiver.Sudden;
 

@@ -12,21 +12,10 @@ public static partial class StandardFormats
 
     private static readonly Lazy<GmiTable> Gmi = new(GmiTable.Load);
 
-    // The formats the recommender chooses among, fastest first (by the rate to the thousandth), the lower number first among equals. They are the 256 of
-    // the first list (low edge 0 and its eight tops): the rules for the other edges are not built yet (M0LTE.OfdmFm#158), so no other format is ever
-    // recommended or chosen.
+    // Every format, fastest first (by the rate to the thousandth), the lower number first among equals.
     private static readonly Lazy<int[]> ByRate = new(() =>
     {
-        var order = new int[8 * Rungs];
-        int count = 0;
-        for (int i = 0; i < Count; i++)
-        {
-            if (Table[i].FirstListBand >= 0)
-            {
-                order[count++] = i;
-            }
-        }
-
+        int[] order = [.. Enumerable.Range(0, Count)];
         Array.Sort(order, (x, y) =>
         {
             int c = RateInThousandths(y).CompareTo(RateInThousandths(x));
@@ -34,6 +23,40 @@ public static partial class StandardFormats
         });
         return order;
     });
+
+    /// <summary>What one rate step is worth: each rung carries this many times the bits of the one under it, (9.3 / 0.2) to the power of 1/31, about 13 percent more.</summary>
+    internal static readonly double StepRatio = Math.Pow(9.3 / 0.2, 1.0 / (Rungs - 1));
+
+    /// <summary>Half a rate step, as a ratio: about 6.4 percent.</summary>
+    internal static readonly double HalfStepRatio = Math.Sqrt(StepRatio);
+
+    /// <summary>
+    /// How far the decoder is from what the bits table promises, for each rung, dB: the level at which half of the bursts decode, less the level at which the table says the format just holds. A margin
+    /// asked for by a station is over this, so that 3 dB is 3 dB over where the decoder fails whatever the rung. Measured by DecoderShortfallProbe in the tests, which prints this table; see
+    /// docs/dev/decoder-shortfall.md for how, and measure it again whenever the payload's receiver changes.
+    /// </summary>
+    private static readonly double[] DecoderShortfallDb =
+    [
+        // DECODER_TABLE
+        4.0, 3.7, 3.4, 2.9, 2.4, 2.4, 6.0, 5.6, 5.0, 4.6, 4.2, 3.5, 3.0, 2.6, 2.2, 1.9,
+        1.6, 2.6, 3.4, 2.9, 2.4, 1.7, 1.4, 2.0, 2.4, 2.0, 2.4, 2.6, 2.9, 2.5, 2.1, 2.1,
+    ];
+
+    /// <summary>The decoder's shortfall at a rung, dB (see the table).</summary>
+    internal static double DecoderShortfall(int rung) => DecoderShortfallDb[rung];
+
+    /// <summary>
+    /// What a recommendation may choose from and how it judges a format. The default is every format, judged as the prototype did: by the payload alone, against the bits table.
+    /// </summary>
+    /// <param name="WidestTop">The widest top edge allowed (0 is 8 kHz): the top the path is known to pass, or the widest whose opening gets through.</param>
+    /// <param name="LowestLow">The lowest low edge allowed (0 is the first tone).</param>
+    /// <param name="Limits">The sender's announced transmit limits: a top it does not use is left out, and a format is judged at the drive its limit leaves it.</param>
+    /// <param name="AsStation">
+    /// Judge as a station does for a path it has measured: the opening must carry its header too (<see cref="HeaderHolds"/>), the margin is over what the decoder needs and not what the table
+    /// promises (<see cref="DecoderShortfall"/>), and nothing slower than first contact is named.
+    /// </param>
+    /// <param name="FirstListOnly">Only the 256 formats of the first list (version 0): for the prototype's vectors, which knew no other.</param>
+    internal readonly record struct Choosing(int WidestTop = 0, int LowestLow = 0, TransmitLimits Limits = default, bool AsStation = false, bool FirstListOnly = false);
 
     /// <summary>
     /// How many decibels a measured quality could fall before format <paramref name="number"/> no longer holds (the prototype's
@@ -84,40 +107,53 @@ public static partial class StandardFormats
     }
 
     /// <summary>
-    /// The fastest standard format that a measured quality supports with at least <paramref name="marginDb"/> decibels in hand, or
-    /// the most robust one if none does (the prototype's <c>recommend</c>). Only the 256 formats of the first list are walked (low edge 0
-    /// and the tops 8, 6.5, 5, 4, 3, 2, 1.5 and 1 kHz), in number order; of those that hold, the one with the greater rate (to the thousandth
+    /// The fastest standard format that a measured quality supports with at least <paramref name="marginDb"/> decibels in hand by the bits table, or
+    /// the most robust one if none does (the prototype's <c>recommend</c>, over today's list). Of the formats that hold, the one with the greater rate (to the thousandth
     /// of a kbit/s) wins, of equal rates the one with more margin, and of equal both the lower number. <paramref name="noFasterThan"/>: a
-    /// format whose rate is not to be exceeded, in whatever band.
+    /// format whose rate is not to be exceeded, whatever its edges.
     /// </summary>
     public static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0.0, int? noFasterThan = null) =>
-        Recommend(quality, marginDb, heardDriveDb, noFasterThan, 0, TransmitLimits.Unknown);
+        Recommend(quality, marginDb, heardDriveDb, noFasterThan, default);
 
-    /// <summary>
-    /// The same, with formats narrower than <paramref name="narrowestBand"/> (a band of the first list, 0 the widest, 7 the 1 kHz band) left out, and with every
-    /// format judged at the drive the sender's announced transmit limits leave it: what a receiver recommends when it has learned that the path carries
-    /// nothing above a band, so no wider format can be heard however good the level.
-    /// </summary>
-    /// <remarks>
-    /// With <paramref name="headerMustHold"/> a format is left out unless its opening carries its header too (<see cref="HeaderHolds"/>): what a station recommends and chooses from a path it has
-    /// measured. The public <see cref="Recommend(ReadOnlySpan{double}, double, double, int?)"/> is the prototype's function and judges the payload only.
-    /// </remarks>
-    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits, bool headerMustHold = false)
+    /// <summary>The same, choosing only from what <paramref name="from"/> allows and judging as it says.</summary>
+    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, in Choosing from)
     {
         if (quality.Length != FullBandCarriers)
         {
             throw new ArgumentException("quality must hold one value for each of the 333 carriers.", nameof(quality));
         }
 
-        double ceiling = double.PositiveInfinity;
-        if (noFasterThan is int ceilingFormat)
-        {
-            ceiling = Describe(ceilingFormat).KbitPerSecond + 1e-9;
-        }
-
-        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits, headerMustHold);
+        int best = RecommendPass(quality, marginDb, heardDriveDb, CeilingOf(noFasterThan), from);
         return best < 0 ? MostRobust : best;
     }
+
+    private static double CeilingOf(int? noFasterThan) => noFasterThan is int n ? Describe(n).KbitPerSecond + 1e-9 : double.PositiveInfinity;
+
+    /// <summary>Whether a format is one <paramref name="from"/> allows, no faster than <paramref name="noFasterThan"/>, whatever the path carries. The most robust format always is.</summary>
+    internal static bool Allowed(int number, int? noFasterThan, in Choosing from) =>
+        number == MostRobust || (Allowed(Table[number], CeilingOf(noFasterThan), from) && from.Limits.EffectiveDrive(number) is not null);
+
+    private static bool Allowed(in FormatSpec s, double ceiling, in Choosing from) =>
+        s.KbitPerSecond <= ceiling && s.Top >= from.WidestTop && s.Low >= from.LowestLow
+        && (!from.FirstListOnly || s.FirstListBand >= 0) && (!from.AsStation || s.KbitPerSecond >= Table[FirstContact].KbitPerSecond);
+
+    /// <summary>Whether an allowed format still holds on a path with the margin asked for, by the same judgement a recommendation makes. The most robust format always does.</summary>
+    internal static bool Holds(int number, ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, in Choosing from)
+    {
+        if (number == MostRobust)
+        {
+            return true;
+        }
+
+        return from.Limits.EffectiveDrive(number) is double driveDb
+            && (!from.AsStation || OpensAsTheFallback(number, driveDb, from.Limits) || HeaderHolds(number, quality, heardDriveDb, driveDb))
+            && MarginDb(number, quality, heardDriveDb, driveDb) - (from.AsStation ? DecoderShortfallDb[Table[number].Rung] : 0.0) >= marginDb;
+    }
+
+    // The narrowest opening is what is left when no header holds, and first contact would be named instead. A format that opens the same way and is driven at least as hard has a header no less
+    // likely to be read, so it is judged on its payload alone.
+    private static bool OpensAsTheFallback(int number, double driveDb, in TransmitLimits limits) =>
+        Table[number].Opening == Table[FirstContact].Opening && limits.EffectiveDrive(FirstContact) is double least && driveDb >= least;
 
     /// <summary>
     /// What a header is given in hand, dB. Fixed, where the payload's margin is steered: a payload that fails raises that margin, to 12 dB at most, but a header that is missed is a burst never
@@ -170,11 +206,9 @@ public static partial class StandardFormats
         return HeaderCarried(quality, opening, lift) >= HeaderNeedBits[(int)opening];
     }
 
-    /// <summary>
-    /// One walk of the first list's formats, fastest rate first, each format judged at the drive the sender's announced limit leaves it. A band marked not used is
-    /// left out; a format whose own drive is above its band's limit is judged at the limit, which is what the sender renders it at.
-    /// </summary>
-    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits, bool headerMustHold)
+    /// <summary>One walk of the list, fastest rate first, each format judged at the drive the sender's announced limit leaves it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, in Choosing from)
     {
         // Whether a header holds depends on the opening and the drive only, and a walk meets few of each: the last few answers are kept.
         const int Kept = 12;
@@ -183,35 +217,44 @@ public static partial class StandardFormats
         Span<bool> keptHolds = stackalloc bool[Kept];
         int kept = 0;
 
-        // Same answer as walking the first list in number order and keeping the best by (rate, margin) with the lower number winning a tie, but in order of
+        // The quick test below reads the bits table at every tone of every format it looks at, so what does not depend on the format is worked out once.
+        Span<double> qualityDb = stackalloc double[FullBandCarriers];
+        for (int i = 0; i < FullBandCarriers; i++)
+        {
+            qualityDb[i] = quality[i] > 0 ? 10 * Math.Log10(quality[i]) : double.IsNaN(quality[i]) ? double.NaN : -1000.0;
+        }
+
+        // Same answer as walking the list in number order and keeping the best by (rate, margin) with the lower number winning a tie, but in order of
         // rate, fastest first: the first rate at which any format holds decides, and the slower ones are never worked out.
         int best = -1;
         double bestMargin = 0;
         long groupRate = 0;
         foreach (int n in ByRate.Value)
         {
-            long rate = RateInThousandths(n);
-            if (best >= 0 && rate < groupRate)
+            ref readonly FormatSpec spec = ref Table[n];
+            if (best >= 0 && RateInThousandths(n) < groupRate)
             {
                 break;
             }
 
-            double? driveDb = limits.EffectiveDrive(n);
-            if (Table[n].KbitPerSecond > ceiling || Table[n].FirstListBand < narrowestBand || driveDb is null)
+            if (!Allowed(spec, ceiling, from) || from.Limits.EffectiveDrive(n) is not double driveDb)
             {
                 continue;
             }
 
-            // The narrowest opening is what is left when no header holds, and first contact would be named instead. A format that opens the same way and is driven at least as hard has a header no less
-            // likely to be read, so it is judged on its payload alone.
-            bool opensAsTheFallback = Table[n].Opening == Table[FirstContact].Opening && limits.EffectiveDrive(FirstContact) is double least && driveDb.Value >= least;
-            if (headerMustHold && !opensAsTheFallback)
+            double shortfall = from.AsStation ? DecoderShortfallDb[spec.Rung] : 0.0;
+            if (!MayHold(spec, quality, qualityDb, heardDriveDb, marginDb + shortfall, driveDb))
             {
-                int opening = (int)Table[n].Opening;
+                continue;
+            }
+
+            if (from.AsStation && !OpensAsTheFallback(n, driveDb, from.Limits))
+            {
+                int opening = (int)spec.Opening;
                 int at = -1;
                 for (int i = 0; i < kept; i++)
                 {
-                    if (keptOpening[i] == opening && keptDrive[i] == driveDb.Value)
+                    if (keptOpening[i] == opening && keptDrive[i] == driveDb)
                     {
                         at = i;
                         break;
@@ -225,11 +268,11 @@ public static partial class StandardFormats
                 }
                 else
                 {
-                    holds = HeaderHolds(n, quality, heardDriveDb, driveDb.Value);
+                    holds = HeaderHolds(n, quality, heardDriveDb, driveDb);
                     if (kept < Kept)
                     {
                         keptOpening[kept] = opening;
-                        keptDrive[kept] = driveDb.Value;
+                        keptDrive[kept] = driveDb;
                         keptHolds[kept] = holds;
                         kept++;
                     }
@@ -241,17 +284,12 @@ public static partial class StandardFormats
                 }
             }
 
-            if (!MayHold(n, quality, heardDriveDb, marginDb, driveDb.Value))
-            {
-                continue;
-            }
-
-            double m = MarginDb(n, quality, heardDriveDb, driveDb.Value);
+            double m = MarginDb(n, quality, heardDriveDb, driveDb) - shortfall;
             if (m >= marginDb && (best < 0 || m > bestMargin || (m == bestMargin && n < best)))
             {
                 best = n;
                 bestMargin = m;
-                groupRate = rate;
+                groupRate = RateInThousandths(n);
             }
         }
 
@@ -262,23 +300,25 @@ public static partial class StandardFormats
     internal static long RateInThousandths(int number) => (long)Math.Round(Describe(number).KbitPerSecond * 1000.0, MidpointRounding.ToEven);
 
     /// <summary>
-    /// The fastest format whose rate is no more than <paramref name="noFasterThan"/> and whose band the station uses, or the most robust format when none
-    /// does. What a sender does with a recommendation in a band its own cap does not use: it keeps the rate it was told and finds the widest usable band that
-    /// carries it, rather than dropping to the slowest format of all.
+    /// A format brought within the tops a sender uses: the same low edge at the widest top it uses under the one asked for, and one rung slower for each top given up. Nothing tells the sender what the
+    /// far end measured, only the format it chose, so the margin that choice had is kept by stepping down rather than by keeping the rate: at the same rate on fewer tones, a format needs more signal.
+    /// The most robust format when the rungs run out, when it would be slower than that, or when the sender uses no narrower top.
     /// </summary>
-    internal static int FastestWithinBands(int noFasterThan, TransmitLimits limits)
+    internal static int WithinLimits(int number, in TransmitLimits limits)
     {
-        long ceiling = RateInThousandths(noFasterThan);
-        foreach (int n in ByRate.Value)
+        FormatSpec s = Describe(number);
+        if (limits.TopUsable(s.Top))
         {
-            if (RateInThousandths(n) > ceiling)
-            {
-                continue;
-            }
+            return number;
+        }
 
-            if (limits.TopUsable(Table[n].Top))
+        for (int top = s.Top + 1; top < Tops; top++)
+        {
+            if (limits.TopUsable(top))
             {
-                return n;
+                int rung = s.Rung - (top - s.Top);
+                int narrower = rung < 0 ? MostRobust : Number(s.Low, top, rung);
+                return Rate(narrower) >= Rate(MostRobust) ? narrower : MostRobust;
             }
         }
 
@@ -295,46 +335,34 @@ public static partial class StandardFormats
     internal static double CarriedBits(int constellationBits, double snr) => Gmi.Value.Bits(Gmi.Value.Row(constellationBits), snr);
 
     /// <summary>
-    /// False only when the margin is certain to come out under <paramref name="marginDb"/>, from one evaluation instead
-    /// of the bisection's ten. The bisection ends on the largest point of a lattice (-40 plus whole steps of 80/512 dB) at which what
-    /// the carriers carry still meets what the format asks, so when that falls with the reduction, as it does for every table row
-    /// but the one-bit row (which dips by 1e-4 between 9 and 10 dB), the margin reaches <paramref name="marginDb"/> exactly when the
-    /// first lattice point at or above it holds. The one-bit formats are always worked out in full.
+    /// False only when the margin is certain to come out under <paramref name="marginDb"/>, from one evaluation instead of the bisection's ten: what the carriers carry falls as the signal does, so a
+    /// format that does not hold with the margin taken off has less than the margin. The one-bit row of the table dips by 1e-4 between 9 and 10 dB, and this adds the carriers up in plain order from
+    /// decibels worked out beforehand, so it lets through what misses by a hair; <see cref="MarginDb(int, ReadOnlySpan{double}, double)"/> then decides.
     /// </summary>
-    private static bool MayHold(int number, ReadOnlySpan<double> quality, double heardDriveDb, double marginDb, double driveDb)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static bool MayHold(in FormatSpec s, ReadOnlySpan<double> quality, ReadOnlySpan<double> qualityDb, double heardDriveDb, double marginDb, double driveDb)
     {
-        FormatSpec s = Table[number];
-        const double Lattice = (MarginHighDb - MarginLowDb) / 512;
-        if (s.ConstellationBits == 1 || !(marginDb > MarginLowDb))
+        if (!(marginDb > MarginLowDb))
         {
             return true;
         }
 
-        double k = Math.Ceiling((marginDb - MarginLowDb) / Lattice);
-        if (k > 511)
-        {
-            return false;
-        }
-
-        while (MarginLowDb + (k * Lattice) < marginDb)
-        {
-            k++;
-        }
-
-        while (k > 1 && MarginLowDb + ((k - 1) * Lattice) >= marginDb)
-        {
-            k--;
-        }
-
-        if (k > 511)
+        if (marginDb >= MarginHighDb)
         {
             return false;
         }
 
         int used = s.Carriers;
-        double lift = (double)FullBandCarriers / used * Math.Pow(10.0, (driveDb - heardDriveDb) / 10.0);
-        Span<double> carried = stackalloc double[FullBandCarriers];
-        return CarriedSum(quality.Slice(s.FirstCarrier, used), used, lift, MarginLowDb + (k * Lattice), Gmi.Value.Row(s.ConstellationBits), carried) >= s.InfoBitsPerCarrier * used;
+        double liftDb = (10 * Math.Log10((double)FullBandCarriers / used)) + driveDb - heardDriveDb - marginDb;
+        double lift = Math.Pow(10, liftDb / 10);
+        double[] row = Gmi.Value.Row(s.ConstellationBits);
+        double sum = 0;
+        for (int i = s.FirstCarrier; i < s.FirstCarrier + used; i++)
+        {
+            sum += GmiTable.QuickBits(row, lift * quality[i], liftDb + qualityDb[i]);
+        }
+
+        return sum >= (s.InfoBitsPerCarrier * used) - (2e-4 * used);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -415,6 +443,30 @@ public static partial class StandardFormats
             }
 
             return double.IsNaN(snr) ? double.NaN : row[0] * (Math.Max(snr, 0.0) / FirstRatio);
+        }
+
+        /// <summary>As <see cref="Bits"/>, for a ratio whose decibels are already known. NaN counts as NaN, as there.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static double QuickBits(double[] row, double snr, double snrDb)
+        {
+            if (snrDb < FirstDb)
+            {
+                return row[0] * (snr / FirstRatio);
+            }
+
+            if (snrDb >= FirstDb + Points - 1)
+            {
+                return row[Points - 1];
+            }
+
+            if (double.IsNaN(snrDb))
+            {
+                return double.NaN;
+            }
+
+            int j = (int)(snrDb - FirstDb);
+            double f = snrDb - FirstDb - j;
+            return row[j] + (f * (row[j + 1] - row[j]));
         }
 
         public static GmiTable Load()

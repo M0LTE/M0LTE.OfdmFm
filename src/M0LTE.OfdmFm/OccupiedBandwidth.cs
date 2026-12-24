@@ -390,6 +390,24 @@ internal static class OccupiedBandwidth
     }
 
     /// <summary>
+    /// The widest top edge a probe may reach under a cap, or null when none fits and no probe is to be sent. A probe has the level of a full-band burst's tones on however many it is sent on.
+    /// PROVISIONAL (24 December 2026, M0LTE.OfdmFm#158): read from the payload table's row at drive 0 with 0.7 kHz over it, the most the lab found a short window of a probe over that row. To be
+    /// replaced by the probe's own table.
+    /// </summary>
+    public static int? WidestProbe(double capKhz, double peakDeviationKhz)
+    {
+        for (int top = 0; top < StandardFormats.Tops; top++)
+        {
+            if (KhzAt(top, RmsDeviationKhz(0.0, peakDeviationKhz)) + 0.7 <= capKhz)
+            {
+                return top;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The limits a cap leaves at a peak deviation: for each top edge the highest whole total drive whose occupied bandwidth, guard included,
     /// is no more than the cap, measured over the whole burst and over its opening, or <see cref="TransmitLimits.NotUsed"/> when even drive 0 does
     /// not fit. The opening is on a wider band than the payload for most tops, so it sets the limit there. The eight tops with no measured row have the

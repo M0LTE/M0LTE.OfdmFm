@@ -298,6 +298,10 @@ internal static class TraceText
 
     // ---- Detail ----
 
+    /// <summary>What a probe showed of a path: how many of its tones were found, and the widest top edge they show open.</summary>
+    internal static string ProbeMeasured(string who, int tones, double topHz) =>
+        $"Probe from {who}: {tones} of {StandardFormats.FullBandCarriers} tones found, open to {topHz.ToString("F0", Inv)} Hz";
+
     /// <summary>What one burst did to the estimate of a path, with the format numbers and the rest of the internals in brackets.</summary>
     internal static string Measured(string who, double signalDb, double estimateDb, double marginDb, double kbit, int format, int measurement, bool openingOnly, int? pending, int? cap) =>
         $"Measured {who}{(openingOnly ? " from the opening only" : "")}: signal {Db(signalDb)} dB, estimate now {DbTenth(estimateDb)} dB, margin {DbTenth(marginDb)} dB, path good for {Rate(kbit)} kbit/s"

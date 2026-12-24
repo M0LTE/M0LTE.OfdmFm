@@ -251,11 +251,13 @@ public sealed partial class Station
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
         _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
-        int total = _renderer.SamplesFor(format, symbols);
+        bool probe = SetProbe();
+        int total = _renderer.SamplesFor(format, symbols, probe);
         float[] audio = RentAudio(total);
         ClampRenderer(format, out _identHeldTo);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio);
+        _identProbe = probe;
+        _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number) with { ProbeFollows = probe }, _payload.AsSpan(0, length), audio);
         _identAudio = audio;
         _identBuilt = true;
         request.Samples = audio.AsMemory(0, total);
@@ -263,12 +265,19 @@ public sealed partial class Station
         return true;
     }
 
+    private bool _identProbe;
+
     /// <summary>The identification burst is on air: it is the last identification, and nothing has been sent since it.</summary>
     private void OnIdentificationBurstStarted(long sampleIndex)
     {
         _lastIdentStart = sampleIndex;
         _identOwed = false;
         _identificationsSent++;
+        if (_identProbe)
+        {
+            _link.ProbeSentToEveryone(ClockSeconds(sampleIndex));
+        }
+
         if (WantsFlow())
         {
             Flow(TraceText.SentIdentification(Callsign!, (_identRequest?.Samples.Length ?? 0) / (double)SampleRate));
@@ -390,10 +399,12 @@ public sealed partial class Station
         // A burst to everyone, measured like any other from that station; nothing is owed for it.
         int? word = read ? capability : null;
         NeighbourBefore before = Trace is not null ? CaptureNeighbour(sender) : default;
-        LinkReport? owed = _link.HeardData(sender, 0, h.Format, decoded, quality, now, footing, job.Sudden, null, word);
-        AdaptationCalled?.Invoke(new AdaptationCall(false, sender, 0, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, null, word, owed));
+        LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
+        LinkReport? owed = _link.HeardDataClassified(sender, 0, h.Format, decoded, quality, now, footing, job.Sudden, null, word, loss, job.HasOpeningQuality ? job.OpeningQuality : default, job.HasOpeningQuality ? job.OpeningLow : default, ProbeOf(job));
+        AdaptationCalled?.Invoke(new AdaptationCall(false, sender, 0, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, null, word, owed, loss));
         if (Trace is not null)
         {
+            TraceProbe(sender, job);
             TraceMeasured(sender, h.Format, decoded, signal, before);
         }
 

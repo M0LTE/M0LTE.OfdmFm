@@ -67,7 +67,7 @@ public sealed partial class Station
         return _number != 0
             && _number < who
             && nb.LastDecodedAt is not null
-            && nb.BandTop == 0
+            && !LinkAdaptation.HasLearnedEdge(nb)
             && nb.OpeningFailures < LinkAdaptation.DriveFailureReportsToStop
             && !_link.TuneGivenUp(who, Seconds);
     }
@@ -123,26 +123,24 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// Whether this receiver now tells the neighbour to send no trials, in the band of the burst about to go out: its failures
-    /// are at the opening, its learned band is narrower than the full band, or it has barred the next offset in that band for
+    /// Whether this receiver now tells the neighbour to send no trials, for bursts like the one about to go out: its failures
+    /// are at the opening, an edge of the path has been learned, or it has barred the next offset for bursts like it for
     /// a while. The Tune item's 4 to 7 forms carry this; without it the neighbour would keep probing a drive that cannot pay.
     /// </summary>
     private bool TrialsBarredFor(LinkNeighbour nb, int format)
     {
-        if (nb.OpeningFailures >= LinkAdaptation.DriveFailureReportsToStop || nb.BandTop != 0)
+        if (nb.OpeningFailures >= LinkAdaptation.DriveFailureReportsToStop || LinkAdaptation.HasLearnedEdge(nb))
         {
             return true;
         }
 
         if (nb.DriveAdvice is int advice)
         {
-            // The bar was recorded in the band of the neighbour's trial, which is not necessarily the band of our own
-            // outgoing burst when the two directions use different bands. The advice is about its transmitter, so ask
-            // the band it last used, and fall back to ours only before it has sent anything.
-            int band = nb.DriveFormat >= 0
-                ? StandardFormats.Describe(nb.DriveFormat).Top
-                : StandardFormats.Describe(format).Top;
-            return Seconds < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == advice + 1;
+            // The bar was recorded for the group of the neighbour's trial, which is not necessarily that of our own
+            // outgoing burst when the two directions use different formats. The advice is about its transmitter, so ask
+            // the group it last used, and fall back to ours only before it has sent anything.
+            int group = LinkAdaptation.DriveGroup(nb.DriveFormat >= 0 ? nb.DriveFormat : format);
+            return Seconds < nb.DriveBarUntil[group] && nb.DriveBarOffset[group] == advice + 1;
         }
 
         return false;
@@ -162,7 +160,7 @@ public sealed partial class Station
         return nb.TuneStarted && !nb.TuneStoppedTold && !CanTune(dest);
     }
 
-    /// <summary>The Tune item's high nibble: advice 0 to 3, plus 4 when trials are barred (opening failures, a narrow learned band or a bar), or 15 for none.</summary>
+    /// <summary>The Tune item's high nibble: advice 0 to 3, plus 4 when trials are barred (opening failures, a learned edge or a bar), or 15 for none.</summary>
     private static int TuneHigh(int? advised, bool barred) =>
         advised is int a ? a + (barred ? 4 : 0) : barred ? 4 : DriveTuningCodec.NoAdvice;
 
@@ -341,7 +339,7 @@ public sealed partial class Station
         _link.TryGetNeighbour(who, out LinkNeighbour? nb);
         return nb is null
             ? (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-            : (nb.DriveTrialsFinished, nb.DriveTrialsDiscarded, nb.DriveLastGainDb, nb.DriveLastTrialMeanDb, nb.DriveLastBeforeDb, nb.DriveLastAfterDb, nb.DriveBandGains.Sum(), nb.DriveBandMisses.Sum(), nb.DriveAdvice ?? -1, nb.DriveTrialsSeen, nb.DriveTrialsUnpaired);
+            : (nb.DriveTrialsFinished, nb.DriveTrialsDiscarded, nb.DriveLastGainDb, nb.DriveLastTrialMeanDb, nb.DriveLastBeforeDb, nb.DriveLastAfterDb, nb.DriveGains.Sum(), nb.DriveMisses.Sum(), nb.DriveAdvice ?? -1, nb.DriveTrialsSeen, nb.DriveTrialsUnpaired);
     }
 
     private readonly int[] _lastDriveOffset = new int[64];

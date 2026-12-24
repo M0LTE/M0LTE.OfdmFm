@@ -28,6 +28,9 @@ public enum BurstKind
 /// <param name="BurstNumber">0 to 15; a data burst's count, which seeds the payload scrambler. In a report: bit 3 when "failed", bit 2 when "report wanted" (a query), bit 1 when a failure is "not held" against the path, and bit 0 spare.</param>
 public readonly record struct BurstHeader(int Version, BurstKind Kind, int Sender, int Destination, int Format, int PayloadSymbols, int BurstNumber)
 {
+    /// <summary>Whether a probe follows the burst's last symbol: six known symbols on the tones the sender may use, which a receiver measures the path with (see <c>docs/adaptation-protocol.md</c>). Never set on a sounding.</summary>
+    public bool ProbeFollows { get; init; }
+
     /// <summary>The report's "failed" flag: the top bit of the burst-number field. Meaningful for a report only.</summary>
     public bool Failed => (BurstNumber & 8) != 0;
 

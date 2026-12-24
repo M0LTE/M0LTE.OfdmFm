@@ -216,6 +216,14 @@ internal sealed class PayloadPass
     /// <summary>The measured quality of the path on each of the 333 carriers (a power ratio), when the last burst's check passed; empty otherwise.</summary>
     internal ReadOnlySpan<double> Quality => _valid && _measuredValid ? _measured : default;
 
+    private readonly double[] _openingLow = new double[StandardFormats.Lows];
+
+    /// <summary>
+    /// What the opening measured on the first four tones of each low edge by themselves, a power ratio, when the last burst's check passed; empty otherwise. <see cref="Quality"/> is smoothed over
+    /// seven tones there, which is wider than the step from one low edge to the next and would read a cut edge as better than it is.
+    /// </summary>
+    internal ReadOnlySpan<double> OpeningLowQuality => _valid && _measuredValid ? _openingLow : default;
+
     /// <summary>Whether the last burst's quality collapsed part-way (see <see cref="IsSudden"/>).</summary>
     internal bool Sudden => _valid && IsSudden(_miss.AsSpan(0, _known + _payloadSymbols), _known);
 
@@ -1009,6 +1017,24 @@ internal sealed class PayloadPass
         // Every symbol is now a pilot: the channel from all of them (as it is, no smoothing), the noise as it is.
         Channel(corrRe, corrIm, _refRe, _refIm, n, nb, null, _h2Re, _h2Im);
         Noise(corrRe, corrIm, _refRe, _refIm, n, nb, _h2Re, _h2Im, null, _v2);
+
+        // The first four tones of each low edge by themselves, from the opening's symbols: the channel unsmoothed, so that a strong tone beside a cut does not lend them anything.
+        Channel(corrRe, corrIm, _refRe, _refIm, known, nb, null, _hkRe, _hkIm);
+        Noise(corrRe, corrIm, _refRe, _refIm, known, nb, _hkRe, _hkIm, null, _vk);
+        for (int low = 0; low < _openingLow.Length; low++)
+        {
+            double power = 0;
+            double noise = 0;
+            for (int c = 4 * low; c < 4 * (low + 1); c++)
+            {
+                power += (_hkRe[c] * _hkRe[c]) + (_hkIm[c] * _hkIm[c]);
+                noise += _vk[c];
+            }
+
+            // the scatter of so many symbols about their own mean is short by one symbol's share, and the mean itself holds that much noise
+            noise = Math.Max(noise * known / (known - 1), VarianceFloor);
+            _openingLow[low] = Math.Max(power - (noise / known), 0) / noise;
+        }
 
         // The carriers outside the format's (above its last tone, or below its first): the channel from the opening's symbols alone, smoothed across 7, the noise a running median across 13.
         Channel(corrRe, corrIm, _refRe, _refIm, known, nb, _smooth3[(int)opening], _hkRe, _hkIm);

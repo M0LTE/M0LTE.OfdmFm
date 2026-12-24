@@ -44,7 +44,7 @@ The figures, in kHz with the guard, at the assumed deviation:
 
 The cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164).
 
-The cap is defined over the whole burst and over its opening, not over every short slice of them (#165, decided 23 December 2026). A burst is noise-like, so a short slice of it scatters about the long figure: with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
+How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
 
 The figures in the table above differ from what the code computes by up to 0.1 kHz in places.
 

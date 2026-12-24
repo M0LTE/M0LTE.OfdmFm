@@ -213,10 +213,12 @@ public class PipelinedReceiveTests
     [Fact]
     public void Drift_recovery_attempts_2_and_3_match_the_serial_reference_under_random_schedules()
     {
-        // 2026-12-23 (#165): the one recorded case that runs a second and third attempt was made with the earlier training table, and none of the
-        // regenerated cases does, so it is kept as it was and read with that table.
-        using IDisposable earlier = EarlierTraining.Use();
-        TrackedCase c = EarlierTraining.DriftCase();
+        // 2026-12-24 (#165): a burst made here, since none of the prototype's cases reaches a third attempt with today's training symbols: format 133,
+        // a clock of 250 ppm drifting at 500 ppm/s, 13 dB under the noise; the first of a sweep in a fixed order that meets what is asserted below.
+        TestBurst burst = TestBurst.Data(1, 0, 133, [TestBurst.Datagram(7, 20)], symbols: 20);
+        var bits = new byte[BurstHeaderCodec.HeaderBits];
+        BurstHeaderCodec.Write(burst.Header, bits);
+        var c = new TrackedCase { Capture = TrackedReceiverBenchmark.Impair(burst, 250, 500, -13), Start = TrackedReceiverBenchmark.Pad + burst.Lead, Header = burst.Header, HeaderBits = bits };
         string expected = SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
         serialResult.CheckPassed.Should().BeFalse();
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 2);

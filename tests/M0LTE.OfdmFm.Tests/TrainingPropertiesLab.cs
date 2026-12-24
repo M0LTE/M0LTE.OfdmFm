@@ -141,7 +141,7 @@ public class TrainingPropertiesLab
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
         var rows = new CapTableLabTests.LabRows(lab.Value!);
         double[] drives = [0, 2, 3, 6, 9];
-        double[] deviations = [2.5, 5, 5.85];
+        double[] deviations = [2.5, 5, 5.85, 6.5];
 
         // Every top: the widest window over the training alone and over the whole opening, against the cap's figure, over four headers.
         var widths = new System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int), string>();

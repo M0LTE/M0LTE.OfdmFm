@@ -415,7 +415,6 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void A_Burst_In_The_First_Five_Seconds_Is_Found_At_The_Floor_And_The_Same_Burst_Later_Is_Not_When_The_Estimate_Stands_Above_It()
     {
-        using IDisposable earlier = EarlierTraining.Use(); // levels tuned on the table before #165; the estimator under test does not depend on which table
         // Noise confined to the band, whose correlation median is high: once 5 s of it have been taken the threshold is 0.175. The same weak
         // report is put in at 2 s and at 9 s; its peak is about 0.16.
         var noise = new Noise(21, NoiseKind.InBand, 0.01);
@@ -533,7 +532,6 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void A_Strong_Burst_Does_Not_Hide_A_Weak_One_After_It_When_The_Estimate_Is_Paused_For_It()
     {
-        using IDisposable earlier = EarlierTraining.Use(); // levels tuned on the table before #165; the estimator under test does not depend on which table
         StrongThenWeak s = StrongThenWeakScenario();
         (List<DetectedBurst> got, double before, double atWeak) = RunStrongThenWeak(s, pause: true);
         atWeak.Should().Be(before);
@@ -545,7 +543,6 @@ public class StreamingBurstDetectorTests
     [Fact]
     public void Without_The_Pause_A_Long_Strong_Burst_Lifts_The_Estimate_Over_A_Weak_Burst_After_It()
     {
-        using IDisposable earlier = EarlierTraining.Use(); // levels tuned on the table before #165; the estimator under test does not depend on which table
         // Pinned, so that the pause's reason is on record: the burst's own payload, all in the band the reference lives in, correlates higher than the
         // noise (mostly out of band) does, and 8 s of it among 30 s moves the median. The weak burst here has a peak between the two thresholds.
         StrongThenWeak s = StrongThenWeakScenario();

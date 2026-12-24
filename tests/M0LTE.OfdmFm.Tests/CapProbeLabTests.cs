@@ -40,10 +40,60 @@ public class CapProbeLabTests
         int step = Sym / 16;
         for (int start = (Math.Max(0, from) + step - 1) / step * step; start <= to && start + length <= body.Length; start += step)
         {
-            widest = Math.Max(widest, PeakHandlingLab.FmOccupiedKhz(body, deviation * 1000, start, length));
+            widest = Math.Max(widest, Window(body, deviation * 1000, start, length));
         }
 
         return widest;
+    }
+
+    [ThreadStatic]
+    private static Dictionary<int, (double[] Re, double[] Im, ComplexFft Fft)>? t_window;
+
+    // PeakHandlingLab.FmOccupiedKhz over one window, to the same figures, with the buffers and the transform kept for each thread: the join row
+    // takes millions of windows, and making them anew each time leaves one core working and the rest waiting on the collector.
+    internal static double Window(double[] body, double fullScaleDeviationHz, int start, int length)
+    {
+        int size = 4096;
+        while (size < length)
+        {
+            size <<= 1;
+        }
+
+        t_window ??= [];
+        if (!t_window.TryGetValue(size, out var kept))
+        {
+            t_window[size] = kept = (new double[size], new double[size], new ComplexFft(size));
+        }
+
+        (double[] re, double[] im, ComplexFft fft) = kept;
+        Array.Clear(re);
+        Array.Clear(im);
+        double phase = 0;
+        for (int i = 0; i < length; i++)
+        {
+            phase += 2 * Math.PI * fullScaleDeviationHz * body[start + i] / BurstRenderer.SampleRate;
+            double window = 0.5 - (0.5 * Math.Cos(2 * Math.PI * i / length));
+            re[i] = Math.Cos(phase) * window;
+            im[i] = Math.Sin(phase) * window;
+        }
+
+        fft.Forward(re, im);
+        double total = 0;
+        for (int k = 0; k < size; k++)
+        {
+            total += (re[k] * re[k]) + (im[k] * im[k]);
+        }
+
+        double accumulated = (re[0] * re[0]) + (im[0] * im[0]);
+        int half = 1;
+        while (accumulated < 0.99 * total && half < size / 2)
+        {
+            accumulated += (re[half] * re[half]) + (im[half] * im[half]);
+            accumulated += (re[size - half] * re[size - half]) + (im[size - half] * im[size - half]);
+            half++;
+        }
+
+        return 2.0 * (half - 1) * BurstRenderer.SampleRate / size / 1000.0;
     }
 
     private static double Widest(double[] body, double deviation, int length) => Widest(body, deviation, length, 0, body.Length - length);
@@ -190,9 +240,10 @@ public class CapProbeLabTests
     }
 
     /// <summary>
-    /// The join row: a lone report with the probe straight after it. The reports are those the cap lets a station send (each opening, drives 0, 3,
-    /// 6 and 9 where the opening's row fits the cap, eight headers). A probe top is allowed after a lone report when no window across the join
-    /// reads over the cap, unless it reads within 0.1 kHz of what that report reads on its own, which no choice of probe changes. Writes
+    /// The join row: a lone report with the probe straight after it. The reports are those the cap lets a station send (each opening, every whole
+    /// drive from 0 to 9 where the opening's row fits the cap, 64 headers). A probe top is allowed after a lone report when no window across the join
+    /// reads over the cap, unless it reads within 0.1 kHz of what that report reads on its own, which no choice of probe changes. The permitted
+    /// top never rises with deviation: each is the narrowest permitted at that deviation or any below it. Writes
     /// <c>probe-join-row.csv</c> and, per top, <c>probe-join-detail.csv</c>.
     /// </summary>
     [Fact]
@@ -202,19 +253,22 @@ public class CapProbeLabTests
         RenderProbe? render = Renderer();
         Assert.SkipWhen(render is null, "this build has no ProbeRenderer: use tools/occupied-bandwidth-158/probe-lab.sh");
         var options = new ParallelOptions { MaxDegreeOfParallelism = 5 };
+        double[] sample = Probe(render, 6, 120);
+        Assert.Equal(PeakHandlingLab.FmOccupiedKhz(sample, 5850, 132, 2400), Window(sample, 5850, 132, 2400));
+        Assert.Equal(PeakHandlingLab.FmOccupiedKhz(sample, 3000, 0, 2 * Sym), Window(sample, 3000, 0, 2 * Sym));
         var rows = new CapTableLabTests.LabRows(new CapLabWave());
         int[] lengths = [Sym, 2 * Sym, FiftyMs];
 
         var reports = new List<(FormatOpening Opening, int Drive, double[] Body)>();
         foreach (FormatOpening opening in new[] { FormatOpening.Full, FormatOpening.UpTo3000Hz, FormatOpening.UpTo1500Hz })
         {
-            foreach (int drive in new[] { 0, 3, 6, 9 })
+            foreach (int drive in Enumerable.Range(0, 10))
             {
-                for (int header = 0; header < 8; header++)
+                for (int header = 0; header < 64; header++)
                 {
                     var renderer = new BurstRenderer(0);
                     var audio = new float[renderer.ReportSamples(opening)];
-                    renderer.RenderReport(BurstHeader.Report(1 + (header * 7), 2 + (header * 5), StandardFormats.FirstContact + header, header % 2 == 1), opening, drive, audio);
+                    renderer.RenderReport(BurstHeader.Report(1 + ((header * 7) % 62), 1 + ((header * 13 + 1) % 62), (header * 37) % StandardFormats.Count, header % 2 == 1), opening, drive, audio);
                     reports.Add((opening, drive, audio.Select(v => (double)v).ToArray()));
                 }
             }
@@ -240,38 +294,49 @@ public class CapProbeLabTests
             probeOwn[top, d] = Math.Max(PeakHandlingLab.FmOccupiedKhz(probe, Deviations[d] * 1000), lengths.Max(length => Widest(probe, Deviations[d], length)));
             for (int r = 0; r < reports.Count; r++)
             {
+                // A report no cap here lets a station send at this deviation needs no measuring.
+                int opening = reports[r].Opening == FormatOpening.Full ? 0 : reports[r].Opening == FormatOpening.UpTo3000Hz ? 7 : 13;
+                if (rows.At(opening, reports[r].Drive, Deviations[d]) > 16 - OccupiedBandwidth.TotalGuardKhz)
+                {
+                    continue;
+                }
+
                 double[] both = [.. reports[r].Body, .. probe];
                 int join = reports[r].Body.Length;
                 across[top, d, r] = lengths.Max(length => Widest(both, Deviations[d], length, join - length + (Sym / 16), join - (Sym / 16)));
             }
         });
 
-        using var file = new CapTableLabTests.ResumableCsv("probe-join-row.csv", "capKhz,deviationKhz,aloneTopHz,afterReportTopHz", fresh: true);
+        using var file = new CapTableLabTests.ResumableCsv("probe-join-row.csv", "capKhz,deviationKhz,aloneTopHz,afterReportTopHz,aloneMeasuredTopHz,afterReportMeasuredTopHz", fresh: true);
         var lines = new List<string>();
         var rows2 = new List<string>();
         foreach (double cap in new[] { 11.0, 16.0 })
         {
+            // The narrowest permitted so far, going up the deviations (which are listed rising): the top's place among the sixteen, 16 for none.
+            int aloneSoFar = 0;
+            int afterSoFar = 0;
             for (int d = 0; d < Deviations.Length; d++)
             {
                 double limit = cap - OccupiedBandwidth.TotalGuardKhz;
                 int[] allowed = Enumerable.Range(0, reports.Count)
                     .Where(r => rows.At(reports[r].Opening == FormatOpening.Full ? 0 : reports[r].Opening == FormatOpening.UpTo3000Hz ? 7 : 13, reports[r].Drive, Deviations[d]) <= limit)
                     .ToArray();
-                string alone = "none";
-                string after = "none";
+                int aloneHere = 16;
+                int afterHere = 16;
                 for (int top = 15; top >= 0; top--)
                 {
                     // How far over the cap the join takes it, the report's own reading not counted against the probe.
                     double over = allowed.Select(r => across[top, d, r] - Math.Max(limit, own[r, d] + 0.1)).DefaultIfEmpty(0).Max();
                     double joined = allowed.Select(r => across[top, d, r] - own[r, d]).DefaultIfEmpty(0).Max();
-                    string hz = CapLabWave.TopHz[top].ToString(System.Globalization.CultureInfo.InvariantCulture);
                     bool fits = probeOwn[top, d] <= limit;
-                    alone = fits ? hz : alone;
-                    after = fits && over <= 0 ? hz : after;
+                    aloneHere = fits ? top : aloneHere;
+                    afterHere = fits && over <= 0 ? top : afterHere;
                     rows2.Add(CapTableLabTests.Csv($"{cap},{Deviations[d]},{CapLabWave.TopHz[top]},{probeOwn[top, d]:F3},{joined:F3},{over:F3},{allowed.Length}"));
                 }
 
-                lines.Add(CapTableLabTests.Csv($"{cap},{Deviations[d]},{alone},{after}"));
+                aloneSoFar = Math.Max(aloneSoFar, aloneHere);
+                afterSoFar = Math.Max(afterSoFar, afterHere);
+                lines.Add(CapTableLabTests.Csv($"{cap},{Deviations[d]},{Name(aloneSoFar)},{Name(afterSoFar)},{Name(aloneHere)},{Name(afterHere)}"));
             }
         }
 
@@ -280,4 +345,6 @@ public class CapProbeLabTests
         detail.Add(rows2);
         Hostile.Say("CAPLAB joinrow");
     }
+
+    private static string Name(int top) => top > 15 ? "none" : CapLabWave.TopHz[top].ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

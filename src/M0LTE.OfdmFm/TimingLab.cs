@@ -25,6 +25,7 @@ internal sealed class TimingLab
     internal bool FromApplied;
     internal double JumpPenalty;
     internal int JumpSteps = 8;
+    internal double JumpFit;
     internal long Jumps;
     internal bool OpeningSmooth = true;
     internal bool ZeroMean = true;
@@ -64,6 +65,7 @@ internal sealed class TimingLab
                 case "sp": lab.SlopePrior = v != 0; break;
                 case "ia": lab.FromApplied = v != 0; break;
                 case "jp": lab.JumpPenalty = v; break;
+                case "jf": lab.JumpFit = v; break;
                 case "js": lab.JumpSteps = (int)v; break;
                 case "os": lab.OpeningSmooth = v != 0; break;
                 case "zm": lab.ZeroMean = v != 0; break;

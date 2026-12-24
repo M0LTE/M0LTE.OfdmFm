@@ -1139,7 +1139,7 @@ internal sealed class PayloadPass
             }
 
             double there = LogLikelihood() - (e * e / (2 * p00)) - lab.JumpPenalty;
-            if (there > here)
+            if (there > here && (lab.JumpFit <= 0 || Misfit() <= lab.JumpFit * _openingMisfit))
             {
                 _p00 = p00;
                 _p11 = p11;
@@ -1156,6 +1156,29 @@ internal sealed class PayloadPass
         _jumpRe.AsSpan().CopyTo(_yRe);
         _jumpIm.AsSpan().CopyTo(_yIm);
         tau = tauHere;
+    }
+
+    private double _openingMisfit;
+
+    // How badly the working symbol fits points of the payload's kind at the opening's level, in units of the noise expected: one for a symbol with nothing on it but that noise.
+    private double Misfit()
+    {
+        double sum = 0;
+        double axes = _followQuadrature ? 2 : 1;
+        double power = _followScale * _followScale * axes;
+        for (int c = 0; c < _followUsed; c++)
+        {
+            double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
+            double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]);
+            sum += ((zr * zr) + (zi * zi) + power) / (2 * _sigma2[c]);
+            sum -= LogCosh(_followScale * zr / _sigma2[c]) + 0.6931471805599453;
+            if (_followQuadrature)
+            {
+                sum -= LogCosh(_followScale * zi / _sigma2[c]) + 0.6931471805599453;
+            }
+        }
+
+        return sum / _followUsed;
     }
 
     private double LogLikelihood()
@@ -1284,7 +1307,21 @@ internal sealed class PayloadPass
             bLast = b;
         }
 
-        if (lab.JumpPenalty > 0 && !isKnown)
+        if (isKnown)
+        {
+            // Against its own known points: what the opening's symbols miss by, noise and the sender's peak limit together.
+            double miss = 0;
+            for (int c = 0; c < _followUsed; c++)
+            {
+                double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]) - _knownRe[row + c];
+                double zi = (_yRe[c] * _hinvIm[c]) + (_yIm[c] * _hinvRe[c]) - _knownIm[row + c];
+                miss += ((zr * zr) + (zi * zi)) / (2 * _sigma2[c]);
+            }
+
+            _openingMisfit = k == 0 ? miss / _followUsed : Math.Max(_openingMisfit, miss / _followUsed);
+        }
+
+        if (lab.JumpPenalty > 0 && !isKnown && _followNiM1 == 1)
         {
             Jump(row, k, lab, predicted, applied, ref tau, ref d, ref info);
         }

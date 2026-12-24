@@ -259,6 +259,13 @@ public sealed class TrackedReceiver
     /// <summary>The first training symbol of the last burst's opening that arrived whole; see <see cref="PayloadReceiver.FirstWholeSymbol"/>.</summary>
     internal int FirstWholeSymbol => _receiver.FirstWholeSymbol;
 
+    /// <summary>Whether a start that did not arrive is left out of what the next receive learns; see <see cref="PayloadReceiver.LeaveOutCutStart"/>.</summary>
+    internal bool LeaveOutCutStart
+    {
+        get => _receiver.LeaveOutCutStart;
+        set => _receiver.LeaveOutCutStart = value;
+    }
+
     /// <summary>The measured quality of the path on each of 333 carriers when the last check passed; see <see cref="PayloadReceiver.Quality"/>.</summary>
     public ReadOnlySpan<double> Quality => _receiver.Quality;
 

@@ -45,6 +45,9 @@ internal sealed class OpeningMeasurer
     /// <summary>How much of the opening did not arrive in the last measurement, samples; 0 for a whole opening.</summary>
     internal int LastCutSamples { get; private set; }
 
+    /// <summary>Whether a start that did not arrive is left out of the measurement (the default); see <see cref="PayloadReceiver.LeaveOutCutStart"/>.</summary>
+    internal bool LeaveOutCutStart { get; set; } = true;
+
     /// <summary>What each tone of the opening left over in the last measurement, before the smoothing across tones: the header symbols' mean squared miss against the known symbols, in the known symbols' units. For measurements of the measurement.</summary>
     internal ReadOnlySpan<double> LastError => _qErr.AsSpan(0, HeaderReader.OpeningCarriers(_preparedOpening));
 
@@ -187,7 +190,7 @@ internal sealed class OpeningMeasurer
         int first = OpeningStart.Find(yRe, yIm, _knownRe, _knownIm, t, h, nb, out int cutSamples);
         LastFirstWhole = first;
         LastCutSamples = cutSamples;
-        if (first >= t)
+        if (first >= t || !LeaveOutCutStart)
         {
             first = 0;
         }

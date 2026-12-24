@@ -181,6 +181,9 @@ public sealed partial class Station
         /// <summary>The first training symbol of the opening that arrived whole, 0 for a whole opening, and how much of the opening was missing, samples.</summary>
         public int FirstWhole;
         public int CutSamples;
+
+        /// <summary>The shortfall agrees with the burst before from the same sender, so it is a key-up's and is left out of what the burst says about the path. True for a whole opening.</summary>
+        public bool CutSteady = true;
         public LinkAddress From;
         public bool Finished;
         public volatile BurstState State;
@@ -1068,9 +1071,10 @@ public sealed partial class Station
 
         int leadFor = header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1;
         NoteKeyUpLead(c.Index, header.Sender, leadFor, _headerCutSamples);
+        bool cutSteady = true;
         if (header.Sender != _number && header.Sender is >= 1 and <= 63)
         {
-            _link.HeardOpeningStart(header.Sender, _number != 0 && leadFor == _number, _headerCutSamples, ClockSeconds(SampleCount));
+            cutSteady = _link.HeardOpeningStart(header.Sender, _number != 0 && leadFor == _number, _headerCutSamples, ClockSeconds(SampleCount));
         }
 
         if (header.Kind is BurstKind.Data or BurstKind.Identification)
@@ -1093,9 +1097,10 @@ public sealed partial class Station
         record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.ReadBack = _headerBack;
-        record.FirstWhole = _headerFirstWhole;
+        record.CutSteady = cutSteady;
+        record.FirstWhole = cutSteady ? _headerFirstWhole : 0;
         record.CutSamples = _headerCutSamples;
-        if (record.FirstWhole > 0)
+        if (_headerFirstWhole > 0)
         {
             CutOpenings++;
             if (WantsDetail())
@@ -1844,6 +1849,7 @@ public sealed partial class Station
         {
             if (Volatile.Read(ref job.Began) == 0)
             {
+                context.Tracked.LeaveOutCutStart = r.CutSteady;
                 context.Tracked.BeginStream(ReadAt(r, job), job.Length, r.Header, r.Bits, job.Payload.Length);
                 Volatile.Write(ref job.Began, 1);
                 progressed = true;
@@ -2052,6 +2058,7 @@ public sealed partial class Station
         BlockDecodePool.NoteWorker(1);
         try
         {
+            context.Tracked.LeaveOutCutStart = r.CutSteady;
             result = context.Tracked.Receive(capture, ReadAt(r, job), r.Header, r.Bits, job.Payload);
 
             // A failed payload is measured from its opening, which also uses the pool: still counted as a worker.
@@ -2115,6 +2122,7 @@ public sealed partial class Station
         {
             job.Decoded = false;
             job.HasOpeningQuality = false;
+            context.Tracked.LeaveOutCutStart = r.CutSteady;
             job.HasQuality = context.Tracked.MeasureOpening(capture, ReadAt(r, job), r.Header, r.Bits, job.Quality);
         }
     }

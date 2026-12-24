@@ -188,6 +188,11 @@ public sealed class LinkNeighbour
     /// <summary>Whether <see cref="OpeningCut"/> is from a burst addressed to this station, which went at the lead-in they keep for it.</summary>
     internal bool OpeningCutOwn { get; set; }
 
+    /// <summary>How much of the opening was missing from their burst before this one, samples: of their bursts to this station, and of their bursts to anyone else. What the next is compared with.</summary>
+    internal int CutBeforeOwn { get; set; }
+
+    internal int CutBeforeOther { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -464,6 +469,8 @@ public sealed class LinkNeighbour
         LeadMarginOwed = false;
         OpeningCut = 0;
         OpeningCutOwn = false;
+        CutBeforeOwn = 0;
+        CutBeforeOther = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -1222,9 +1229,33 @@ public sealed class LinkAdaptation
     /// How much of the opening of a burst from <paramref name="sender"/> did not arrive, samples (0: all of it did), for every burst of theirs whose header is read. A burst addressed to this
     /// station (<paramref name="mine"/>) went at the lead-in they keep for it and always counts; any other counts only until one of those has been read.
     /// </summary>
-    internal void HeardOpeningStart(int sender, bool mine, int cutSamples, double now)
+    internal bool HeardOpeningStart(int sender, bool mine, int cutSamples, double now)
     {
         LinkNeighbour nb = Neighbour(sender, now);
+
+        // A key-up cuts every start by the same amount; a fade or another station takes one start and not the next. So a shortfall is taken for a key-up's, and left out of what the
+        // burst says about the path, only when the burst before of the same kind (to this station, which goes at the lead-in kept for it, or to anyone else, which goes at the
+        // default) was short by about as much. The first cut burst from a station is therefore read as it always was, low, and the second is read for what it is.
+        int before = mine ? nb.CutBeforeOwn : nb.CutBeforeOther;
+        bool steady = cutSamples <= 0 || (before > 0 && Math.Abs(cutSamples - before) <= CutAgreeSamples);
+        if (mine)
+        {
+            nb.CutBeforeOwn = cutSamples;
+        }
+        else
+        {
+            nb.CutBeforeOther = cutSamples;
+        }
+
+        HeardOpeningCut(nb, mine, cutSamples);
+        return steady;
+    }
+
+    /// <summary>How far apart two bursts' shortfalls may be and still be one key-up's, samples (20 ms, the margin the lead-in is given over a key-up for the same spread).</summary>
+    internal const int CutAgreeSamples = 960;
+
+    private static void HeardOpeningCut(LinkNeighbour nb, bool mine, int cutSamples)
+    {
         if (mine)
         {
             nb.OpeningCut = cutSamples;

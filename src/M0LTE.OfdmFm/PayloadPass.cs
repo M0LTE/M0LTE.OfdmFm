@@ -460,6 +460,12 @@ internal sealed class PayloadPass
         // The channel and the noise from the known symbols, header included: every one that arrived. A start that was cut off (a transmitter slow to key) is left out, so that
         // the symbols that are missing are not averaged in as if the path had lost them (M0LTE.OfdmFm#133).
         _firstWhole = OpeningStart.Find(rawRe, rawIm, _knownRe, _knownIm, _training, _known - _training, _nb, out _cutSamples);
+        if (_owner is { LeaveOutCutStart: false })
+        {
+            // The station does not take this shortfall for a key-up's: the start stays in, as the path's own.
+            _firstWhole = 0;
+        }
+
         Channel(rawRe, rawIm, _knownRe, _knownIm, _firstWhole, _known, _nb, _smooth5[(int)_opening], _hRe, _hIm);
         Noise(rawRe, rawIm, _knownRe, _knownIm, _firstWhole, _known, _nb, _hRe, _hIm, _median12, _var);
         for (int c = 0; c < Carriers; c++)

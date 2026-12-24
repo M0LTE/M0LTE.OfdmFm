@@ -4,6 +4,16 @@ The probe's table, renderer and measurer exist as components with tests; nothing
 
 The probe is six symbols of random phases at full drive. A low-peak sweep 3 dB hotter was built and measured first; its runs are kept in `sweep/` because the choice between the two, and the choice of the delay search, were made on them.
 
+## The wall and slope figures on the longer filter (24 December 2026, #151)
+
+The "Reading wall" and "Winchester slope" paths come from the test suite's curve filter. It had 129 taps of linear phase, which left out most of the wall's ringing; it now has 1025 taps of minimum phase, and the probe channel takes its delay from the filter. The tables below this section are kept as measured on the old filter. Rerun on the new one (same seeds; the flat and high-pass rows of the pooled tables are the published ones):
+
+- **Agreement with a payload, wall path, 8 kHz receiver: no longer meets the requirement at levels 20 and 28.** Mean probe less payload, and bursts within 1.5 dB: level 0 -0.60 dB, 96%; level 8 -0.19 dB, 100%; level 20 +0.56 dB, 90% (0 ppm) and +0.57 dB, 92% (100 ppm); level 28 +2.1 dB, 40%. On the old filter level 28 read -0.08 dB with all bursts within 1.5 dB. Ringing is now the limit from level 20, and it costs the payload more than the probe. The slope path meets it at levels 8 and 20 (100% and 96 to 98%) and not at 28 (+0.7 dB, 84 to 85%; was +0.06 dB, 94%).
+- **Clock offsets, worst error over the slope and wall paths at levels 8 to 35:** -3.2, -3.1, -3.3, -3.1, -3.3 dB at 0, 50, 100, 200 and 950 ppm for the method in use (was -0.2, -0.2, -0.2, -0.4, -0.3); mean absolute 0.6 dB (was 0.2). Still flat across offsets, so the offset handling is not what moved.
+- **Target (pooled, six paths):** met where it was met before. 333 and 56 tones from level 0 to 35: none under 1.5 dB, least 1.88 dB or more. 34 tones at level 4 improves from 98.83% and 21 under 1.5 dB to 99.74% and 6; at levels 0 and 8, 9 and 2 under 1.5 dB (were 10 and none).
+- **Sender's limit known:** 2 dB or more on 99.87% or better at every row from level 0 up, none under 1.5 dB (as before).
+- **Edges, slope rows of `edge.txt`:** much as before.
+
 ## The probe
 
 - **Table**: each row drawn by `x = 1664525 x + 1013904223` (mod 2^32) from a starting value, the top two bits of x giving one of the training's four phases. Starting values 179302, 148534, 145459, 136927, 44876, 131877: of 200,000, among the sixteen with the lowest worst crest factor over the sixteen widths; of 300 sets of six of those, the one with the least occupied bandwidth of a one-symbol window at 333, 120, 56 and 34 tones together, among sets with a correlation of 0.17 or less (`table-search.txt`).

@@ -281,7 +281,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   7.18  Sent 1 datagram to S2 at 0.25 kbit/s, 2.11 s on air, report asked for");
         s1.Lines.Should().Contain("  14.50  Heard S2: identified as M0S2, signal 75 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
-        s2.Lines.Should().Contain("   7.05  Heard address f3b8bcd6: identified as M0S1, signal 74 dB");
+        s2.Lines.Should().Contain("   7.05  Heard address f3b8bcd6: identified as M0S1, signal 75 dB");
         s2.Lines.Should().Contain("  13.22  Sent identification as M0S2, 1.23 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 

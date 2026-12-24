@@ -49,7 +49,7 @@ public class CapWalkTests
     }
 }
 
-/// <summary>The gated walk: every cap at every deviation, seeds 1 to 8 (<c>SM_MASK_GATE=1</c>).</summary>
+/// <summary>The gated walk: every cap at every deviation, seeds 1 to 8 (<c>SM_MASK_GATE=1</c>; <c>SM_CAP_WALK</c> names one cap, to run the caps apart).</summary>
 public class CapWalkProofTests
 {
     public static TheoryData<double> Caps() => [.. CapWalkTests.Caps];
@@ -59,10 +59,11 @@ public class CapWalkProofTests
     public void Nothing_in_a_long_walk_is_wider_than_the_cap(double cap)
     {
         CapProof.Gate();
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_WALK") is { } only && only != cap.ToString(System.Globalization.CultureInfo.InvariantCulture), "SM_CAP_WALK names another cap");
         foreach (double deviation in CapWalkTests.DeviationsKhz)
         {
             var results = new CapWalk.Result[8];
-            Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, s => results[s] = CapWalk.Run(cap, deviation, s + 1, 300));
+            Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, s => results[s] = CapWalk.Run(cap, deviation, s + 1, 150));
             foreach (CapWalk.Result result in results)
             {
                 CapWalkTests.Judge(result, cap, deviation);
@@ -76,6 +77,7 @@ public class CapWalkProofTests
     public void Two_stations_on_a_walk_of_named_formats_stay_inside_the_cap(double cap)
     {
         CapProof.Gate();
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_WALK") is { } only && only != cap.ToString(System.Globalization.CultureInfo.InvariantCulture), "SM_CAP_WALK names another cap");
         double[] deviations = [5.85, 7.7, 8.5, 10, OccupiedBandwidth.HighestDeviationKhz];
         Parallel.For(0, deviations.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {

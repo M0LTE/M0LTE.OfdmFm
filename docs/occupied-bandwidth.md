@@ -44,6 +44,23 @@ The figures, in kHz with the guard, at the assumed deviation:
 | 1.5 kHz | 8.4 | 9.2 | 10.1 | 11.0 | 13.3 |
 | 1 kHz | 8.2 | 9.0 | 9.9 | 10.9 | 13.0 |
 
+The highest total drive at other deviations, and the widest probe, by the same table. "None" means no top fits at drive 0; the first-contact format is then sent below it:
+
+| cap, kHz | deviation, kHz | tops from 3.5 kHz up | tops of 1.75 to 3 kHz | tops up to 1.5 kHz | first contact | widest probe, Hz |
+|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 3 | +3 | +9 | +9 | +9 | 8000 |
+| 11 | 5.85 | none | +2 | +2 | +2 | 5750 |
+| 11 | 7 | none | 0 | +1 | +1 | 5000 |
+| 11 | 8 | none | none | 0 | 0 | 4500 |
+| 11 | 10 | none | none | none | -2 | 3500 |
+| 11 | 12.75 | none | none | none | -4 | 2500 |
+| 16 | 3 | +9 | +9 | +9 | +9 | 8000 |
+| 16 | 5.85 | +3 | +9 | +9 | +9 | 8000 |
+| 16 | 7 | +1 | +5 | +7 | +7 | 8000 |
+| 16 | 8 | 0 | +3 | +4 | +4 | 8000 |
+| 16 | 10 | none | +1 | +1 | +1 | 6500 |
+| 16 | 12.75 | none | none | none | -1 | 5000 |
+
 A calibration can carry no more than 12.75 kHz. A station told that figure may deviate further, so its trace says the cap may not hold and to turn the audio down; until then it is held as if the figure were exact.
 
 How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
@@ -162,7 +179,7 @@ The cap accounts for the opening by taking the larger of the top's row and the r
 
 The new tops and the present bands come out alike (opening 0.36 for both). The one-trial sweep of all 17 drives (`openings.csv`) has 0.40 for the opening at 8000 Hz, -21 dB, and up to 1.09 for the first 50 ms. The onset is known, not covered by the cap (#165).
 
-A drive offset above zero is rendered with the clip filter, which scales the burst's peak to the limit, so a short burst can end above its nominal level. Compared with the larger of the payload and opening rows at the same total drive, the table does not bound it at total drive +1. The largest reading over in 16 trials a cell is 0.55 kHz (3000 Hz, low edge 305 Hz, 4 symbols); with the low edge at 211 Hz it is 0.52 (2750 Hz, 4 symbols). That is past the 0.35 allowance. It comes from short bursts: 0.55 at 4 symbols, 0.38 at 16, under the table at 64. At +2 one cell reads 0.07 over, and from +3 up every one is under. The review of this work, with the library's own renderer at offset +1, saw 0.42 (format 159, 4 symbols).
+A drive offset above zero is rendered with the clip filter, which scales the burst's peak to the limit, so a short burst can end above its nominal level. Compared with the larger of the payload and opening rows at the same total drive, the table does not bound it at total drive +1. The largest reading over in 16 trials a cell is 0.55 kHz (3000 Hz, low edge 305 Hz, 4 symbols); with the low edge at 211 Hz it is 0.52 (2750 Hz, 4 symbols). That is past the 0.35 allowance. It comes from short bursts: 0.55 at 4 symbols, 0.38 at 16, under the table at 64. At +2 one cell reads 0.07 over, and from +3 up every one is under. The review of this work, with the library's own renderer at offset +1, saw 0.42 (format 159, 4 symbols). *Corrected 24 December 2026: under a cap the renderer no longer scales such a burst past the level its drive names, so it stays under the row.*
 
 ### Not established
 
@@ -247,7 +264,7 @@ A report followed straight away by a probe can read wider across the join than t
 | 9 | 4000 | 3500 | 6500 | 5000 |
 | 10 | 3500 | 3500 | 6500 | 5000 |
 
-**Using it.** Between the listed deviations, use the row for the next higher one; rounding down or to the nearest can permit too wide a probe. Above 10 kHz there is no row. It must be measured again after #163, now that the 1.5 kHz opening is six training and four header symbols and the header has grown.
+**Not used by the cap (24 December 2026).** The report and the probe behind it are judged as one transmission, as the cap is defined, so the probe behind any burst has the limit of a probe on its own (`OccupiedBandwidth.WidestProbe`, from `Tables/link-probe-bandwidth.txt`, which covers every deviation to 12.75 kHz). The table is kept as the record of what short stretches do. It was measured with the earlier six and three opening.
 
 It is stricter than the cap's own definition, which is over the whole burst and the opening and lets short slices scatter over: this is a safe choice, and at the usual setting (11 kHz cap, 5.85 kHz of deviation) it costs a probe after a lone report 5750 -> 4000 Hz. It takes the worst of many reports, and some rows turn on very little: at that setting 4500 Hz is over by 0.02 kHz, one step of the measurement. A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
 

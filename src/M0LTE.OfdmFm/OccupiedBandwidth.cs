@@ -146,7 +146,8 @@ internal static class OccupiedBandwidth
     /// <summary>
     /// The spread between bursts at one format's edges and drive: the table is the largest of eight bursts, and another payload, rung, length or header can read a little wider. The cap
     /// proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard. That is at
-    /// <see cref="AssumedPeakDeviationKhz"/> and below; above it the spread grows as the deviation does, as the whole signal does: a random walk found 0.75 kHz at 12.75.
+    /// <see cref="AssumedPeakDeviationKhz"/> and below; above it the allowance grows as the deviation does, as the whole signal does. It is
+    /// not a bound: the openings of a few bursts in the cap walk read further over the table, by 0.6 kHz at 3 kHz of deviation and 1.1 at 12.75, and are covered by the bench guard.
     /// </summary>
     public const double FormatSpreadKhz = 0.35;
 

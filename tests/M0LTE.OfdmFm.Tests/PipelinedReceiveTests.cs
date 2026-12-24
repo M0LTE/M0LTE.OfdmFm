@@ -214,7 +214,7 @@ public class PipelinedReceiveTests
     public void Drift_recovery_attempts_2_and_3_match_the_serial_reference_under_random_schedules()
     {
         // 2026-12-24 (#165): a burst made here, since none of the prototype's cases reaches a third attempt with today's training symbols: format 133,
-        // a clock of 250 ppm drifting at 500 ppm/s, 13 dB under the noise; the first of a sweep in a fixed order that meets what is asserted below.
+        // a clock of 250 ppm drifting at 500 ppm/s, 13 dB under the noise; the first of a sweep in a fixed order that meets what is asserted below (CaseSweepLab has the sweep).
         TestBurst burst = TestBurst.Data(1, 0, 133, [TestBurst.Datagram(7, 20)], symbols: 20);
         var bits = new byte[BurstHeaderCodec.HeaderBits];
         BurstHeaderCodec.Write(burst.Header, bits);

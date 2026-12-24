@@ -45,7 +45,7 @@ Every seed is in `tools/carrier-sense-169/`: `main`, `branch`, `with-174` (the d
 | weak bare carrier, 12 dB for 20 s, deepening at once to 28 dB for 5 s | 31.1 -> 0.6 | 1.34 -> -0.15 | - | 1.3 (0.1) -> 1.6 (0.1) | 98.6 (98.8) -> 0.0 (0.1) | 8.28 / 60.55 -> 11.19 / 66.23 | 16 / 184 -> 0 / 168 |
 | weak bare carrier, 12 dB for 20 s, deepening at once to 28 dB for 5 s, nothing sent | 0.0 | 1.36 -> -0.14 | - | 0.1 (0.1) -> 0.2 (0.1) | 0.0 (0.0) | - / - | 0 / 0 |
 | bare carrier comes up at 0.25 dB/s to 40 dB, 20 s at full depth | 69.8 -> 12.5 | 0.90 -> -10.52 | - | 1.3 (0.1) | 98.5 (98.7) -> 34.0 (36.7) | 7.98 / 60.55 -> 10.49 / 85.38 | 100 / 172 -> 83 / 156 |
-| bare carrier comes up at 0.25 dB/s to 40 dB, 20 s at full depth, nothing sent | 0.0 -> 12.1 | 0.95 -> -11.58 | - | 0.1 (0.1) -> 0.7 (2.0) | 48.8 (49.6) -> 40.3 (42.4) | - / - | 0 / 0 |
+| bare carrier comes up at 0.25 dB/s to 40 dB, 20 s at full depth, nothing sent | 0.0 -> 12.3 | 0.95 -> -11.58 | - | 0.1 (0.1) -> 0.8 (2.4) | 48.8 (49.6) -> 40.3 (42.4) | - / - | 0 / 0 |
 | bare carrier comes up at 0.5 dB/s to 40 dB, 20 s at full depth | 39.5 -> 8.6 | 0.89 -> -0.15 | - | 1.8 (0.1) -> 1.6 (0.1) | 99.8 (99.8) -> 0.9 (2.6) | 8.07 / 60.55 -> 14.61 / 77.51 | 8 / 184 -> 7 / 163 |
 | bare carrier comes up at 0.5 dB/s to 40 dB, 20 s at full depth, nothing sent | 0.0 -> 0.9 | 0.93 -> -0.15 | - | 0.1 (0.1) | 6.6 (8.2) -> 1.8 (3.6) | - / - | 0 / 0 |
 | bare carrier comes up at 1 dB/s to 40 dB, 20 s at full depth | 26.5 -> 4.9 | 1.21 -> -0.24 | - | 1.9 (0.1) -> 2.1 (0.1) | 49.1 (49.1) -> 0.0 (0.0) | 12.88 / 95.56 -> 12.72 / 61.94 | 16 / 168 -> 0 / 168 |
@@ -104,11 +104,11 @@ Every seed is in `tools/carrier-sense-169/`: `main`, `branch`, `with-174` (the d
 | weak carrier, 12 dB for 20 s, deepening to 21 dB for 20 s, nothing sent | 0.0 | 1.17 -> -0.17 | - | 0.1 (0.1) -> 0.2 (0.1) | 0.0 (0.0) -> 0.1 (0.1) | - / - | 0 / 0 |
 | weak carrier, 12 dB for 20 s, deepening to 24 dB for 20 s | 25.2 -> 2.8 | 1.13 -> -0.16 | - | 2.2 (0.1) -> 0.9 (0.1) | 49.1 (49.1) -> 0.0 (0.0) | 11.88 / 60.55 -> 17.40 / 61.94 | 8 / 132 -> 0 / 72 |
 | weak carrier, 12 dB for 20 s, deepening to 24 dB for 20 s, nothing sent | 0.0 | 1.17 -> -0.17 | - | 0.1 (0.1) -> 0.2 (0.1) | 0.0 (0.0) | - / - | 0 / 0 |
-| weak carrier, 12 dB for 100 s, deepening to 28 dB for 20 s | 79.0 -> 2.6 | 1.04 -> -12.08 | - | 3.9 (0.1) -> 4.1 (0.1) | 99.0 (99.4) -> 66.5 (99.4) | 9.98 / 60.55 -> 11.43 / 67.32 | 29 / 270 -> 18 / 266 |
-| weak carrier, 12 dB for 100 s, deepening to 28 dB for 20 s, nothing sent | 0.0 | 1.17 -> -12.08 | - | 0.1 (0.1) | 0.0 (0.0) -> 93.6 (100.0) | - / - | 0 / 0 |
-| weak carrier, 12 dB for 100 s, deepening to 40 dB for 5 s | 77.9 -> 2.4 | 1.06 -> -12.08 | - | 2.2 (0.1) -> 7.5 (2.0) | 99.8 (100.0) -> 0.1 (0.1) | 12.23 / 60.55 -> 11.80 / 60.55 | 0 / 211 -> 0 / 213 |
-| weak carrier, 12 dB for 100 s, deepening to 40 dB for 5 s, nothing sent | 0.0 | 1.17 -> -12.08 | - | 0.1 (0.1) -> 4.8 (2.0) | 0.0 (0.0) -> 0.1 (0.1) | - / - | 0 / 0 |
-| level steps -12 dB at 40 s, then 9 dB carriers, 6 s on, 6 s off | 55.3 -> 0.4 | 13.00 -> -0.09 | never -> 7.8 | 24.7 (7.8) -> 1.3 (0.1) | - (-) | 17.56 / 73.85 -> 9.78 / 62.39 | 0 / 133 -> 0 / 129 |
+| weak carrier, 12 dB for 100 s, deepening to 28 dB for 20 s | 79.0 -> 2.0 | 1.04 -> -12.08 | - | 3.9 (0.1) -> 4.6 (0.1) | 99.0 (99.4) -> 0.0 (0.0) | 9.98 / 60.55 -> 12.93 / 67.32 | 29 / 270 -> 0 / 264 |
+| weak carrier, 12 dB for 100 s, deepening to 28 dB for 20 s, nothing sent | 0.0 | 1.17 -> -12.08 | - | 0.1 (0.1) -> 0.2 (0.1) | 0.0 (0.0) | - / - | 0 / 0 |
+| weak carrier, 12 dB for 100 s, deepening to 40 dB for 5 s | 77.9 -> 2.4 | 1.06 -> -12.08 | - | 2.2 (0.1) -> 2.4 (0.1) | 99.8 (100.0) -> 0.0 (0.0) | 12.23 / 60.55 -> 11.80 / 60.55 | 0 / 211 -> 0 / 213 |
+| weak carrier, 12 dB for 100 s, deepening to 40 dB for 5 s, nothing sent | 0.0 | 1.17 -> -12.08 | - | 0.1 (0.1) -> 0.2 (0.1) | 0.0 (0.0) | - / - | 0 / 0 |
+| level steps -12 dB at 40 s, then 9 dB carriers, 6 s on, 6 s off | 55.3 -> 0.0 | 13.00 -> -0.09 | never -> 7.8 | 24.7 (7.8) -> 1.3 (0.1) | - (-) | 17.56 / 73.85 -> 9.87 / 62.39 | 0 / 133 -> 0 / 129 |
 | level steps -12 dB at 40 s, then 9 dB carriers, 6 s on, 6 s off, nothing sent | 0.0 | 13.04 -> -0.09 | never -> 6.5 | 22.5 (7.8) -> 0.1 (0.1) | - (-) | - / - | 0 / 0 |
 | bare carrier 10 s on, 5 s off, 0.3 s of zeros in each second | 4.4 -> 1.2 | 1.04 -> -0.10 | - | 27.7 (0.3) -> 2.7 (0.3) | 6.0 (12.8) -> 0.5 (1.0) | 8.20 / 31.87 -> 9.66 / 65.10 | 5 / 56 -> 0 / 113 |
 | bare carrier 10 s on, 5 s off, 0.3 s of zeros in each second, nothing sent | 0.0 | 1.08 -> -0.11 | - | 28.0 (0.3) -> 0.9 (0.3) | 0.0 (0.0) -> 0.4 (0.7) | - / - | 0 / 0 |
@@ -118,13 +118,20 @@ Every seed is in `tools/carrier-sense-169/`: `main`, `branch`, `with-174` (the d
 | squelch closes at 60 s and gives no tail of hiss, AFSK packets, nothing sent | 0.0 | 0.96 -> -0.09 | - | 28.4 (6.5) -> 31.4 (2.0) | 25.6 (29.3) -> 0.4 (0.5) | - / - | 0 / 0 |
 | squelch closes at 60 s, sound card offset of two steps, AFSK packets | 3.7 -> 0.0 | 0.91 -> -0.09 | - | 19.5 (6.4) -> 3.6 (0.3) | 32.2 (34.7) -> 0.5 (0.6) | 8.40 / 62.85 -> 9.51 / 59.25 | 24 / 165 -> 0 / 163 |
 | squelch closes at 60 s, sound card offset of two steps, AFSK packets, nothing sent | 0.0 | 0.96 -> -0.09 | - | 79.2 (6.4) -> 2.5 (0.3) | 0.1 (0.1) -> 0.4 (0.5) | - / - | 0 / 0 |
-| level steps +6 dB during a 10 s carrier | 0.0 | 1.03 -> -0.10 | never -> 11.0 | 2.0 (2.0) -> 2.2 (2.6) | 0.0 (0.0) | 8.07 / 60.55 | 0 / 184 |
-| level steps +6 dB during a 10 s carrier, nothing sent | 0.0 | 1.06 -> -0.10 | never -> 10.4 | 0.9 (2.0) -> 1.0 (2.0) | 0.0 (0.0) | - / - | 0 / 0 |
-| level up 22 dB for 8 s at 60 s and back | 0.0 | 1.56 -> -0.10 | never -> 1.1 | 1.1 (0.1) -> 1.6 (1.1) | - (-) | 8.07 / 60.55 | 0 / 184 |
+| level steps +6 dB during a 10 s carrier | 0.0 | 1.03 -> -0.11 | never -> 24.7 | 2.0 (2.0) -> 8.8 (15.6) | 0.0 (0.0) | 8.07 / 60.55 -> 8.41 / 60.69 | 0 / 184 |
+| level steps +6 dB during a 10 s carrier, nothing sent | 0.0 | 1.06 -> -0.11 | never -> 23.4 | 0.9 (2.0) -> 7.1 (15.0) | 0.0 (0.0) | - / - | 0 / 0 |
+| level up 22 dB for 8 s at 60 s and back | 0.0 -> 2.3 | 1.56 -> -0.08 | never -> 64.1 | 1.1 (0.1) -> 29.7 (60.0) | - (-) | 8.07 / 60.55 -> 13.88 / 75.98 | 0 / 184 -> 0 / 168 |
 | a steady 12 kHz tone, 15 dB over the band's hiss, 60 to 90 s | 36.1 -> 0.0 | 14.34 -> -0.10 | - | 1.1 (0.1) | - (-) | 7.98 / 60.55 -> 8.07 / 60.55 | 0 / 172 -> 0 / 184 |
 | a steady 12 kHz tone, 22 dB over the band's hiss, 60 to 90 s | 0.0 | 1.46 -> -0.10 | - | 1.1 (0.1) | - (-) | 8.07 / 60.55 | 0 / 184 |
 | receiver 12 dB hot, level steps -18 dB at 60 s | 50.0 -> 0.0 | 19.19 -> -0.10 | never -> 6.6 | 29.3 (60.0) -> 1.1 (0.1) | - (-) | 12.01 / 68.58 -> 8.07 / 60.55 | 0 / 154 -> 0 / 184 |
 | receiver 12 dB hot, level steps -22 dB at 60 s | 50.1 -> 2.3 | 23.19 -> -0.08 | never -> 64.1 | 29.3 (60.0) -> 29.7 (60.0) | - (-) | 11.70 / 67.97 -> 12.45 / 67.97 | 0 / 155 -> 0 / 168 |
+| level up 20 dB at 40 s, then 22 dB carriers, 6 s on, 6 s off | 0.0 | -19.00 -> -0.10 | never -> 3.4 | 1.1 (0.1) | 98.8 (99.1) -> 0.2 (0.2) | 8.07 / 60.55 -> 9.55 / 61.16 | 65 / 184 -> 0 / 124 |
+| level up 20 dB at 40 s, then 22 dB carriers, 6 s on, 6 s off, nothing sent | 0.0 | -18.95 -> -0.10 | never -> 3.4 | 0.1 (0.1) | 99.9 (100.0) -> 0.2 (0.2) | - / - | 0 / 0 |
+| receiver 15 dB hot, started under a 22 dB carrier of 30 s, then 6 s on, 6 s off | 0.0 | -20.70 -> -0.11 | - | 1.0 (0.1) -> 1.2 (0.1) | 98.7 (99.0) -> 12.2 (12.9) | 8.07 / 60.55 -> 9.25 / 62.59 | 108 / 184 -> 32 / 132 |
+| receiver 15 dB hot, started under a 22 dB carrier of 30 s, then 6 s on, 6 s off, nothing sent | 0.0 | -20.67 -> -0.11 | - | 0.1 (0.1) | 99.9 (100.0) -> 13.5 (14.1) | - / - | 0 / 0 |
+| wide data shaped as the hiss is, carriers 8 s on, 8 s off, 0.2 s bare first | 0.1 -> 5.5 | 1.29 -> 4.24 | - | 1.4 (0.1) -> 1.1 (0.1) | 11.6 (17.6) -> 61.6 (96.3) | 9.30 / 66.21 -> 8.34 / 66.21 | 30 / 155 -> 64 / 167 |
+| wide data shaped as the hiss is, carriers 8 s on, 8 s off, 0.2 s bare first, nothing sent | 0.0 | 1.33 -> -0.11 | - | 0.1 (0.1) | 0.0 (0.0) | - / - | 0 / 0 |
+| receiver 12 dB hot, level steps -12 dB at 40 s and again at 200 s | 89.2 -> 1.5 | 13.04 -> -0.08 | never -> 64.5 | 1.1 (0.1) -> 20.0 (60.0) | - (-) | 7.05 / 60.55 -> 12.67 / 62.53 | 0 / 270 -> 0 / 272 |
 | cold start in AFSK packets for 2 min, 1.5 s on, 0.5 s off | 100.0 -> 53.7 | - -> -0.10 | - | 1.5 (0.1) -> 1.6 (0.1) | 96.3 (98.5) | 7.74 / 60.55 -> 7.91 / 60.55 | 42 / 171 -> 42 / 184 |
 | cold start in AFSK packets for 2 min, 1.5 s on, 0.5 s off, nothing sent | 49.2 | 1.25 -> -0.10 | - | 0.3 (0.1) | 96.8 (99.2) | - / - | 0 / 0 |
 
@@ -134,21 +141,25 @@ Every seed is in `tools/carrier-sense-169/`: `main`, `branch`, `with-174` (the d
 - **A carrier already on when the station unkeys** is heard. Transmissions over a bare carrier in 3 s spells: 15 of 145 to none of 135, with the wait on plain hiss unchanged.
 - **A squelch that closes to silence** is a clear channel, and a signal that opens it is heard, however long it was shut.
 - **Overs longer than a minute**: the sense lets go at 60 s, so the last third of a 90 s over is missed, as on main, and the next over is heard after a 3 s gap.
-- **A weak carrier that deepens within a minute** is heard from the moment it deepens, and does not flap at a depth between the two levels.
-- **Zeros inside a carrier** do not clear the channel, for up to two seconds of them.
-- **Louder hiss back after a carrier**, or an old level back after a jump of 18 dB or more, ends the hold in one to two seconds.
+- **A weak carrier that deepens within ten minutes** is heard from the moment it deepens, and does not flap at a depth between the two levels.
+- **Zeros inside a carrier** do not clear the channel for two seconds. A longer stretch does, until the audio is back.
+- **Data that fills the audio band as the hiss does** is held for as long as any burst lasts, if its carrier is bare for a moment first (what is left is below).
+- **A carrier that quiets the band to a level the receiver was at before** is heard, on a level turned up 20 dB and on a hot receiver started under a carrier.
+- **An old level back after the 60 s bound** is the floor again after a second.
 
 ## What is still missed, or held too long
 
-- **A weak carrier of more than a minute that then deepens to less than about 32 dB.** The level the floor came down from is kept for a minute only: after 100 s at 12 dB, a 28 dB carrier is missed 94% of the time listening (main 0%) and 67% sending (main 99%). Keeping the level for longer would make a second step down of the receive level read as a carrier for 60 s.
+- **One hold of up to 60 s** if the level goes up 22 dB for a moment and comes back, or is turned down twice by 12 dB within ten minutes (both new here), or falls by 18 dB or more (as on main). In the plain 18 dB case the bench's hiss ends up below the lowest usable floor, and the longest wait went from 69 to 121 s, where the hold met a 60 s back-off.
+- **The level turned up under a carrier** holds the channel for fifteen seconds after the carrier goes (main two seconds). That is the price of holding data that looks like hiss.
+- **Data shaped exactly as the hiss is, when the station sends:** 64 of 167 transmissions over it (main 30 of 155), and none missed while only listening. A station that unkeys into the middle of such a burst has not seen the bare carrier before it, reads the data as the receive level turned up after two seconds, and then misses the bursts that follow until the hiss is read again. It would take a slower rise of the floor to avoid, which costs every receiver whose level really goes up.
+- **A hot receiver started under a carrier** misses that carrier, whose noise is all it has to go by, and hears the next.
 - **A carrier that comes up at 0.25 dB a second** is missed 34% of the time sending and 40% listening (main 98% and 49%). The floor can be led down at up to about 0.3 dB a second, because that slow a change is within what steady hiss may do in five seconds.
-- **A level that falls by 18 dB or more** may hold the channel once for up to 60 s. In the 18 dB case the bench's hiss ends up below the lowest usable floor, and the longest wait went from 69 to 121 s, where the hold met a 60 s back-off.
 - **A squelch that closes with no tail of hiss** holds the channel two seconds more after each carrier: busy with nothing on 34% of the time in that case (main 31%, in spells of up to 6.5 s). With a one second hold it is 18%, but a two second dropout in a carrier then clears the channel for its second half.
 - **9600 baud packets with no bare carrier in front** (73% missed) and **speech** (8%), whose own audio fills the band the hiss was in; a receiver squelched from the start, which has no hiss to read (48%); and a station started on a busy channel, until its first clear seconds (96%). Main is the same or worse in all four.
 
 ## With the burst detector change (#174)
 
-Every case was run again with that branch (96a06fb) merged, on this change before its last commit, which moved no figure here. The floor behaves the same: no case has more than 1.2 points more time without a floor, and settling is the same to 0.2 s. Busy with nothing on falls (AFSK packets 3.4% to 1.4%). Four cases get worse, because false candidates used to hold the channel by chance where the carrier sense hears nothing:
+Every case was run again with that branch (96a06fb) merged, on this change as it was at 505bde4. The floor behaves the same: no case has more than 1.2 points more time without a floor, and settling is the same to 0.2 s. Busy with nothing on falls (AFSK packets 3.4% to 1.4%). Four cases get worse, because false candidates used to hold the channel by chance where the carrier sense hears nothing:
 
 | Case | Missed, this change | Missed, with #174 |
 |---|---|---|

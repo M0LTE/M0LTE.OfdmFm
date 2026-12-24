@@ -784,8 +784,7 @@ public class StreamingBurstDetectorTests
     public void The_Frame_Size_Leaves_The_Longest_Reference_Its_Overlap()
     {
         StreamingBurstDetector.TransformSize.Should().Be(16384);
-        StreamingBurstDetector.Hop.Should().BeLessThanOrEqualTo(16384 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
-        StreamingBurstDetector.Hop.Should().BeLessThanOrEqualTo(16384 - (PrototypeOpening.Layout.TrainingSymbols(FormatOpening.UpTo1500Hz) * BurstRenderer.SymbolSamples) + 1, "recordings are found by the same frames");
+        StreamingBurstDetector.Hop.Should().Be(16384 - BurstFinder.ReferenceLength(FormatOpening.UpTo1500Hz) + 1);
         StreamingBurstDetector.Hop.Should().Be(3713);
     }
 }

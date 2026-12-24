@@ -74,7 +74,7 @@ public class WideningSwitchTests
     {
         if (rig.Stations[receiver].Adaptation.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
         {
-            return StandardFormats.TopHz(nb.TopEdge);
+            return StandardFormats.TopHz(Math.Max(nb.TopEdge, nb.ProbeTop)); // the learned edge, or what the last probe saw: either way the widest top recommended
         }
 
         return 0;
@@ -105,7 +105,7 @@ public class WideningSwitchTests
     }
 
     [Fact]
-    public void A_Receiver_Switched_From_A_Filtered_Curve_To_A_Flat_One_Widens_By_One_And_Stays()
+    public void A_Receiver_Switched_From_A_Filtered_Curve_To_A_Flat_One_Widens_To_What_Its_Openings_Reach_And_Stays()
     {
         Hostile.Gate();
         for (int seed = 1; seed <= 8; seed++)
@@ -114,21 +114,22 @@ public class WideningSwitchTests
             Say(run);
             for (int t = 40; t < (int)SwitchAt; t++)
             {
-                run.Band[t].Should().Be(2000, $"seed {seed}: the filtered path is learned as 2 kHz by 40 s");
+                run.Band[t].Should().BeInRange(2250, 2750, $"seed {seed}: the filtered path is held to where it ends by 40 s");
             }
 
-            int widenedAt = Array.FindIndex(run.Band, (int)SwitchAt, b => b == 3000);
-            widenedAt.Should().BeGreaterThanOrEqualTo(0, $"seed {seed}: the flat path widens the band to 3 kHz");
+            // 24 December 2026, M0LTE.OfdmFm#158: was 2 kHz and then one band up, 3 kHz, and no further. The openings of the formats in use reach 3 kHz, and the better path they lead to brings a probe.
+            int widenedAt = Array.FindIndex(run.Band, (int)SwitchAt, b => b >= 3000);
+            widenedAt.Should().BeGreaterThanOrEqualTo(0, $"seed {seed}: the flat path widens to 3 kHz at least");
             widenedAt.Should().BeLessThan((int)SwitchAt + 60, $"seed {seed}: three decoded bursts after the switch are enough");
-            for (int t = widenedAt; t < run.Band.Length; t++)
+            for (int t = widenedAt + 1; t < run.Band.Length; t++)
             {
-                run.Band[t].Should().Be(3000, $"seed {seed}: once widened to 3 kHz it does not go back");
+                run.Band[t].Should().BeGreaterThanOrEqualTo(run.Band[t - 1], $"seed {seed}: once widened it does not go back");
             }
         }
     }
 
     [Fact]
-    public void A_Receiver_With_A_Brick_Wall_At_2_6_kHz_Stays_At_2_kHz()
+    public void A_Receiver_With_A_Brick_Wall_At_2_6_kHz_Stays_Under_It()
     {
         Hostile.Gate();
         for (int seed = 1; seed <= 8; seed++)
@@ -137,9 +138,10 @@ public class WideningSwitchTests
             Say(run);
             // 16 December 2026, M0LTE.OfdmFm#106: this used to pin 2000 on every seed, but on main too the first band learned is 3000 on some seeds (22 percent of 240 seeds on main, 20 percent on the branch);
             // neither ever widens from 2000 to 3000. So the pin is that the band is 2000 or 3000 and never rises after it was first learned.
+            // 24 December 2026, M0LTE.OfdmFm#158: with a 2.25 kHz top to learn, the pin is anything from there to 3 kHz.
             for (int t = 40; t < run.Band.Length; t++)
             {
-                run.Band[t].Should().BeOneOf(new[] { 2000.0, 3000.0 }, $"seed {seed}: the cliff leaves 2 or 3 kHz");
+                run.Band[t].Should().BeInRange(2250, 3000, $"seed {seed}: the cliff at 2.6 kHz");
                 run.Band[t].Should().BeLessThanOrEqualTo(run.Band[40], $"seed {seed}: the band never rises after it was first learned");
             }
         }

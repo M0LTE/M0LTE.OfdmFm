@@ -35,6 +35,7 @@ public class HostileIdentificationTests
         }
 
         r.StartsSeconds[0][0].Should().BeLessThan(10, "due at once, as A's first transmission is about to go");
+        // 24 December 2026, M0LTE.OfdmFm#158: was 62.0. The transmission C waits for ends with a first-contact probe, which is up to half a second longer on the air.
         r.StartsSeconds[2][0].Should().BeInRange(59.0, 62.5, "C identifies right before its one transmission, 60 s in");
     }
 

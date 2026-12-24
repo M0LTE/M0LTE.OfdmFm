@@ -419,7 +419,7 @@ internal static class UnlikeRadioCase
                 high = 0;
             }
 
-            bandTop = StandardFormats.TopHz(view.TopEdge);
+            bandTop = StandardFormats.TopHz(Math.Max(view.TopEdge, view.ProbeTop)); // learned, or all that a probe has seen
             lowEdge = view.LowEdge == 0 ? 0 : StandardFormats.Describe(StandardFormats.Number(view.LowEdge, 0, 0)).LowHz;
         }
 

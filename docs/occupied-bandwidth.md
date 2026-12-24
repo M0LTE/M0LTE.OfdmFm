@@ -257,22 +257,22 @@ A report is shorter than one averaging frame, so it and its join are each measur
 
 ### The join after a lone report
 
-A report followed straight away by a probe can read wider across the join than the report alone, when the probe is wide. So the probe after a lone report has a limit of its own. Measured with every report the cap lets a station send (each opening, drives 0 to +9 as the opening's row allows, eight headers), the report read on its own with a resting carrier after it, and the training symbols of #165. A top is allowed when no window of one symbol, two symbols or 50 ms across the join reads over the cap, unless the report alone already reads within 0.1 kHz of it (`probe-join-row.csv`). Widest probe top, Hz:
+A report followed straight away by a probe can read wider across the join than the report alone, when the probe is wide. So the probe after a lone report has a limit of its own. Measured with every report the cap lets a station send (each opening, every whole drive from 0 to +9 that the opening's row allows, 64 headers), the report read on its own with a resting carrier after it, and the training symbols of #165. A top is allowed when no window of one symbol, two symbols or 50 ms across the join reads over the cap, unless the report alone already reads within 0.1 kHz of it. The permitted top is made never to rise with deviation: each row is the narrowest measured at that deviation or below (`probe-join-row.csv` has both, per top in `probe-join-detail.csv`). Widest probe top, Hz:
 
 | deviation, kHz | 11 kHz cap: probe on its own | 11 kHz: after a lone report | 16 kHz cap: probe on its own | 16 kHz: after a lone report |
 |---:|---:|---:|---:|---:|
 | 2 | 8000 | 8000 | 8000 | 8000 |
 | 3 | 8000 | 8000 | 8000 | 8000 |
-| 4 | 8000 | 8000 | 8000 | 8000 |
+| 4 | 8000 | 5000 | 8000 | 8000 |
 | 5 | 5750 | 5000 | 8000 | 8000 |
-| 5.85 | 5750 | 5750 | 8000 | 8000 |
-| 6.5 | 5000 | 4500 | 8000 | 8000 |
-| 7 | 5000 | 4000 | 8000 | 8000 |
-| 8 | 4500 | 4500 | 8000 | 6500 |
-| 9 | 4000 | 4000 | 6500 | 6500 |
+| 5.85 | 5750 | 4000 | 8000 | 8000 |
+| 6.5 | 5000 | 3500 | 8000 | 6500 |
+| 7 | 5000 | 3500 | 8000 | 6500 |
+| 8 | 4500 | 3500 | 8000 | 5000 |
+| 9 | 4000 | 3500 | 6500 | 5000 |
 | 10 | 3500 | 3500 | 6500 | 5000 |
 
-A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
+It is a strict rule on the worst of many reports, and some rows turn on very little: at 11 kHz and 5.85, 4500 Hz is over by 0.02 kHz, one step of the measurement. A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
 
 ### Not covered
 

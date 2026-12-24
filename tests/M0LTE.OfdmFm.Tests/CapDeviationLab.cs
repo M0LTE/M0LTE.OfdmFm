@@ -30,18 +30,17 @@ public class CapDeviationLabTests
         return Array.ConvertAll(audio, v => (double)v);
     }
 
-    /// <summary>Every top, low edge and drive from 0 to 9 at every deviation of the table: the mean of eight bursts of 64 symbols, and the largest.</summary>
+    /// <summary>Every top, low edge and drive from 0 to 9 at every deviation of the table: the largest of eight bursts of 64 symbols.</summary>
     [Fact]
     public void Measure_the_rows_at_every_deviation()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_LAB") != "1", "set SM_CAP_LAB=1 to measure the occupied-bandwidth tables");
         double[] deviations = OccupiedBandwidth.DeviationsKhz.ToArray();
         string columns = string.Join(",", deviations.Select(d => CapTableLabTests.Csv($"{d}")));
-        using var means = new CapTableLabTests.ResumableCsv("deviation-rows.csv", "topHz,lowEdge,driveDb," + columns);
-        using var most = new CapTableLabTests.ResumableCsv("deviation-rows-max.csv", "topHz,lowEdge,driveDb," + columns);
+        using var file = new CapTableLabTests.ResumableCsv("deviation-rows.csv", "topHz,lowEdge,driveDb," + columns);
         for (int top = 0; top < StandardFormats.Tops; top++)
         {
-            if (means.Has(top))
+            if (file.Has(top))
             {
                 continue;
             }
@@ -59,11 +58,9 @@ public class CapDeviationLabTests
                 }
             });
 
-            IEnumerable<string> Lines(Func<IEnumerable<double>, double> of) => Enumerable.Range(0, StandardFormats.Lows * Drives).Select(row =>
+            file.Add(Enumerable.Range(0, StandardFormats.Lows * Drives).Select(row =>
                 CapTableLabTests.Csv($"{CapLabWave.TopHz[top]},{row / Drives},{row % Drives},")
-                + string.Join(",", Enumerable.Range(0, deviations.Length).Select(d => CapTableLabTests.Csv($"{of(Enumerable.Range(0, Rungs.Length).Select(t => khz[row, d, t])):F3}"))));
-            most.Add(Lines(v => v.Max()));
-            means.Add(Lines(v => v.Average()));
+                + string.Join(",", Enumerable.Range(0, deviations.Length).Select(d => CapTableLabTests.Csv($"{Enumerable.Range(0, Rungs.Length).Max(t => khz[row, d, t]):F3}")))));
         }
     }
 

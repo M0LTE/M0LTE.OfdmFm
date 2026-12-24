@@ -144,7 +144,7 @@ internal static class OccupiedBandwidth
     public const double GuardKhz = 0.7;
 
     /// <summary>
-    /// The spread between bursts at one format's edges and drive: the table is the mean of eight bursts, and another payload, rung, length or header can read a little wider. The cap
+    /// The spread between bursts at one format's edges and drive: the table is the largest of eight bursts, and another payload, rung, length or header can read a little wider. The cap
     /// proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard.
     /// </summary>
     public const double FormatSpreadKhz = 0.35;
@@ -164,7 +164,7 @@ internal static class OccupiedBandwidth
     // The deviations the table has a column for, kHz.
     private static readonly double[] Deviations = [1, 2, 3, 4, 5, 5.85, 6.5, 7, 7.5, 8, 8.5, 9, 10, 11, 12, HighestDeviationKhz];
 
-    // kHz without the guard, [low edge, top edge, drive, deviation]: the mean of eight bursts of 64 symbols (CapDeviationLabTests).
+    // kHz without the guard, [low edge, top edge, drive, deviation]: the largest of eight bursts of 64 symbols (CapDeviationLabTests).
     private static readonly Lazy<float[]> Bursts = new(() => Load("link-bandwidth.txt", StandardFormats.Lows * StandardFormats.Tops * Drives), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // kHz without the guard, [top edge, deviation]: the probe's own, the widest of its whole and of every one symbol, two symbol and 50 ms window (CapProbeLabTests).

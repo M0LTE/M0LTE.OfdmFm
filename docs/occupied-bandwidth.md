@@ -10,7 +10,9 @@ It is not a channel spacing and not a mask. A spacing is not a limit until someo
 
 ## The table
 
-The library holds the 99 percent occupied bandwidth of a burst against its standard band and its root mean square deviation, measured from an FM model over the whole burst with the opening included, plus a 0.7 kHz guard for how far the model read under a bench measurement and 0.35 kHz for the spread between formats at one band and drive. The proof found up to 0.33 kHz of that spread in the simulator, with the measured audio responses of a pair of radios. The points are in `OccupiedBandwidth.cs` and the measurement that produced them is `CapTableLabTests` (`SM_CAP_LAB=1`).
+The library holds the 99 percent occupied bandwidth of a burst for each of the four low edges, sixteen top edges and ten whole drives from 0 to +9 dB, at sixteen peak deviations of the transmitter from 1 to 12.75 kHz: the largest of eight bursts of 64 symbols, measured with an FM model over the whole burst, opening included. To each figure it adds 0.7 kHz for how far the model read under a bench measurement and 0.35 kHz for other bursts at the same drive. The figures are `Tables/link-bandwidth.txt`, made by `CapDeviationLabTests` (`SM_CAP_LAB=1`) and `tools/occupied-bandwidth-158/make-table.py` from [`deviation-rows.csv`](occupied-bandwidth-158/deviation-rows.csv). Below drive 0 nothing is cut at full scale, so a burst is as wide as one at drive 0 from a transmitter with that much less deviation.
+
+**Why by deviation and not only by level (#164, corrected 24 December 2026).** The first table was measured at 5.85 kHz of deviation and read at any other by the burst's root mean square deviation. That leaves out that a burst is cut at full scale. A transmitter with more deviation gets to the same level with less drive, so its peaks are cut less and its signal is wider: up to 7 kHz the error was inside the guard, at 8 kHz it put bursts at 16.5 kHz under a 16 kHz cap, and at 10 kHz at 20.
 
 The table is a whole-burst figure. The cap is defined over the whole burst and over its opening, not over every short slice of them: a burst is noise-like, and a short slice of it scatters above the long figure (#165). The opening is the widest part of a burst: the renderer sends it on a wider band than the payload, all 333 carriers up to 8 kHz for the formats above 3 kHz, up to 3 kHz for the 3 and 2 kHz bands and up to 1.5 kHz for the 1 and 1.5 kHz bands. An RF check of a measured narrow FM data port, whose transmitter is linear to full scale, found that the payload row is not an upper bound on the opening: the first 88 ms of a 4 or 5 kHz burst measured 12.6 to 15.3 and 12.8 to 17.2 kHz against payload rows of 9.9 to 12.5 and 10.7 to 15.9, while the 8 kHz band's row at the same drive covered it within 0.2 to 0.95 kHz. The 2 kHz band opens on 3 kHz and measured 0 to 0.2 kHz over its payload row; the 1.5 kHz identification holds. The cap therefore uses the higher of the payload band's figure and the opening band's figure.
 
@@ -42,11 +44,9 @@ The figures, in kHz with the guard, at the assumed deviation:
 | 1.5 kHz | 8.4 | 9.2 | 10.1 | 11.0 | 13.3 |
 | 1 kHz | 8.2 | 9.0 | 9.9 | 10.9 | 13.0 |
 
-The cap is exceeded by a transmitter calibrated above about 7 kHz of deviation (#164).
+A calibration can carry no more than 12.75 kHz. A station told that figure may deviate further, so its trace says the cap may not hold and to turn the audio down; until then it is held as if the figure were exact.
 
 How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
-
-The figures in the table above differ from what the code computes by up to 0.1 kHz in places.
 
 ## The Transmit item
 
@@ -86,7 +86,7 @@ Every seed of every case is in [`occupied-bandwidth-cap-by-seed.md`](occupied-ba
 
 ## Sixteen tops, the low edges and the probe (#158)
 
-Measured for the wider format number (`docs/dev/on-air-change-158.md`). Nothing below changes the cap yet: `OccupiedBandwidth.cs` still holds the eight-band table. All of it is the FM model in the simulator; none of the new shapes has been on a radio.
+Measured for the wider format number (`docs/dev/on-air-change-158.md`). This is the measurement record of 23 December 2026, at 5.85 kHz of deviation; the table in use is the later one by deviation (above), which agrees with it to 0.1 kHz there and has rows for the four low edges and the sixteen tops. All of it is the FM model in the simulator; none of the new shapes has been on a radio.
 
 ### Method
 
@@ -163,33 +163,6 @@ The cap accounts for the opening by taking the larger of the top's row and the r
 The new tops and the present bands come out alike (opening 0.36 for both). The one-trial sweep of all 17 drives (`openings.csv`) has 0.40 for the opening at 8000 Hz, -21 dB, and up to 1.09 for the first 50 ms. The onset is known, not covered by the cap (#165).
 
 A drive offset above zero is rendered with the clip filter, which scales the burst's peak to the limit, so a short burst can end above its nominal level. Compared with the larger of the payload and opening rows at the same total drive, the table does not bound it at total drive +1. The largest reading over in 16 trials a cell is 0.55 kHz (3000 Hz, low edge 305 Hz, 4 symbols); with the low edge at 211 Hz it is 0.52 (2750 Hz, 4 symbols). That is past the 0.35 allowance. It comes from short bursts: 0.55 at 4 symbols, 0.38 at 16, under the table at 64. At +2 one cell reads 0.07 over, and from +3 up every one is under. The review of this work, with the library's own renderer at offset +1, saw 0.42 (format 159, 4 symbols).
-
-### The proposed table
-
-In the form `OccupiedBandwidth.cs` holds it, over the same `Rms` points; `RmsAtDrive` is unchanged. The eight present rows are kept exactly as they are. This table inherits #164.
-
-```csharp
-    [0.047, 0.691, 1.336, 2.484, 4.336, 6.902, 9.750, 12.352, 13.125, 13.852, 14.566, 15.293, 16.113, 17.016, 17.906, 18.762, 19.582], // 8000 Hz (as now)
-    [0.434, 0.844, 1.605, 2.848, 4.688, 6.973, 9.211, 11.098, 11.695, 12.328, 13.066, 13.969, 14.930, 15.879, 16.770, 17.555, 18.246], // 6500 Hz (as now)
-    [0.480, 0.938, 1.734, 3.023, 4.840, 6.879, 8.754, 10.418, 10.957, 11.660, 12.527, 13.477, 14.438, 15.398, 16.207, 16.898, 17.496], // 5750 Hz
-    [0.562, 1.055, 1.910, 3.223, 4.898, 6.668, 8.191, 9.645, 10.266, 11.109, 12.012, 12.996, 13.922, 14.801, 15.586, 16.219, 16.793], // 5000 Hz (as now)
-    [0.598, 1.148, 2.039, 3.340, 4.910, 6.445, 7.770, 9.188, 9.902, 10.770, 11.695, 12.691, 13.594, 14.414, 15.141, 15.773, 16.277], // 4500 Hz
-    [0.680, 1.266, 2.180, 3.445, 4.840, 6.141, 7.289, 8.824, 9.609, 10.500, 11.449, 12.363, 13.254, 14.074, 14.777, 15.352, 15.844], // 4000 Hz (as now)
-    [0.762, 1.371, 2.309, 3.504, 4.711, 5.777, 6.797, 8.566, 9.375, 10.219, 11.145, 12.059, 12.949, 13.723, 14.391, 14.918, 15.363], // 3500 Hz
-    [0.867, 1.535, 2.438, 3.480, 4.453, 5.309, 6.305, 8.203, 8.977, 9.844, 10.734, 11.648, 12.504, 13.242, 13.898, 14.391, 14.812], // 3000 Hz (as now)
-    [0.926, 1.570, 2.461, 3.445, 4.301, 5.074, 6.176, 8.039, 8.824, 9.668, 10.582, 11.496, 12.375, 13.078, 13.699, 14.191, 14.613], // 2750 Hz
-    [0.984, 1.641, 2.496, 3.387, 4.137, 4.840, 6.059, 7.957, 8.742, 9.609, 10.512, 11.414, 12.246, 12.938, 13.523, 13.992, 14.355], // 2500 Hz
-    [1.031, 1.734, 2.520, 3.281, 3.938, 4.652, 5.953, 7.840, 8.648, 9.516, 10.406, 11.285, 12.105, 12.797, 13.359, 13.805, 14.145], // 2250 Hz
-    [1.125, 1.746, 2.449, 3.117, 3.680, 4.465, 5.777, 7.629, 8.402, 9.270, 10.184, 11.109, 11.918, 12.621, 13.137, 13.547, 13.863], // 2000 Hz (as now)
-    [1.195, 1.781, 2.391, 2.930, 3.410, 4.348, 5.648, 7.523, 8.320, 9.199, 10.113, 11.016, 11.777, 12.410, 12.938, 13.324, 13.629], // 1750 Hz
-    [1.266, 1.781, 2.273, 2.695, 3.199, 4.160, 5.473, 7.371, 8.168, 9.059, 9.973, 10.852, 11.602, 12.211, 12.680, 13.031, 13.301], // 1500 Hz (as now)
-    [1.301, 1.734, 2.098, 2.438, 3.070, 4.008, 5.332, 7.254, 8.051, 8.953, 9.902, 10.770, 11.508, 12.070, 12.469, 12.797, 13.031], // 1250 Hz
-    [1.277, 1.605, 1.875, 2.320, 2.953, 3.879, 5.227, 7.160, 7.992, 8.871, 9.832, 10.699, 11.402, 11.918, 12.281, 12.562, 12.785], // 1000 Hz (as now)
-```
-
-`OpeningBand` becomes `top <= 6 ? 0 : top <= 12 ? 7 : 13`, with tops numbered 0 (8000 Hz) to 15 (1000 Hz).
-
-`MinimumCapKhz` must use row 13 (1500 Hz). It is `KhzAt(6, ...)` today, and row 6 of sixteen is 3500 Hz, which would raise the minimum cap from 8.4 to 9.6 kHz without saying so. The other places that count or index bands: `TransmitLimits` (eight nibbles in 32 bits, four bytes, loops of eight, the shift in `MaxDrive`), the loop and bytes in `LimitsFor`, the band arrays of eight and the `< 8` check in `LinkAdaptation`, the adjacent-band step in its narrow-band learning, the band name in `TraceText`, and the row numbers in `CapRfEvidenceTests` (2, 3, 5, 6 become 3, 5, 11, 13) and `OccupiedBandwidthCapTests`.
 
 ### Not established
 
@@ -280,4 +253,4 @@ It is stricter than the cap's own definition, which is over the whole burst and 
 
 ### Not covered
 
-One flat transmitter model, no filtering, nothing on a radio. The 1.05 kHz guard is the payload table's; nothing has measured how far the model reads under a radio on this probe. The deviations above about 7 kHz also meet #164 on the payload side.
+One flat transmitter model, no filtering, nothing on a radio. The 1.05 kHz guard is the payload table's; nothing has measured how far the model reads under a radio on this probe. 

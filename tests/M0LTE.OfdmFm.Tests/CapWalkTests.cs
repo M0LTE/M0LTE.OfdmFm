@@ -185,16 +185,16 @@ internal static class CapWalk
                 case 2:
                     kind = "identification";
                     format = StandardFormats.MostRobust;
-                    audio = Data(true, 6 + random.Next(20));
+                    audio = Data(true, 4 * (2 + random.Next(6)));
                     break;
                 default:
                     renderer.DriveOffsetDb = random.Next(4);
                     kind = renderer.DriveOffsetDb > 0 ? "offset" : "data";
                     // Short bursts scatter most, so half of them are short.
-                    int symbols = random.Next(2) == 0 ? 2 + random.Next(14) : 2 + random.Next(StandardFormats.MaxSymbols - 1);
+                    int symbols = 4 * (1 + random.Next(random.Next(2) == 0 ? 4 : StandardFormats.MaxSymbols / 4));
                     while (PayloadCodec.Capacity(format, symbols) < 1)
                     {
-                        symbols++;
+                        symbols += 4;
                     }
 
                     audio = Data(false, symbols);

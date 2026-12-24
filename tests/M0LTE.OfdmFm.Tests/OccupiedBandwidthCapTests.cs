@@ -48,7 +48,7 @@ public class OccupiedBandwidthCapTests
         (OccupiedBandwidth.KhzAt(7, 5, 8.0) - OccupiedBandwidth.TotalGuardKhz).Should().BeApproximately(16.45, 0.2, "the review's own measurement");
     }
 
-    /// <summary>The library's tables are the lab's files, rounded, and nothing else.</summary>
+    /// <summary>The library's tables are the lab's files, rounded; a wider top takes a narrower one's figure where that is the larger.</summary>
     [Fact]
     public void The_tables_are_the_labs_measurements()
     {
@@ -63,13 +63,29 @@ public class OccupiedBandwidthCapTests
 
         string[][] bursts = Rows("deviation-rows.csv");
         bursts.Should().HaveCount(StandardFormats.Lows * StandardFormats.Tops * 10);
+        var khz = new double[StandardFormats.Lows, StandardFormats.Tops, 10, deviations.Length];
         foreach (string[] row in bursts)
         {
             int top = Array.IndexOf(CapLabWave.TopHz, int.Parse(row[0], System.Globalization.CultureInfo.InvariantCulture));
             for (int d = 0; d < deviations.Length; d++)
             {
-                double khz = double.Parse(row[3 + d], System.Globalization.CultureInfo.InvariantCulture);
-                OccupiedBandwidth.KhzAt(top, row[2][0] - '0', deviations[d], row[1][0] - '0').Should().BeApproximately(khz + OccupiedBandwidth.TotalGuardKhz, 0.0051);
+                khz[row[1][0] - '0', top, row[2][0] - '0', d] = double.Parse(row[3 + d], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        for (int low = 0; low < StandardFormats.Lows; low++)
+        {
+            for (int drive = 0; drive <= TransmitLimits.Highest; drive++)
+            {
+                for (int d = 0; d < deviations.Length; d++)
+                {
+                    double most = 0;
+                    for (int top = StandardFormats.Tops - 1; top >= 0; top--)
+                    {
+                        most = Math.Max(most, khz[low, top, drive, d]);
+                        OccupiedBandwidth.KhzAt(top, drive, deviations[d], low).Should().BeApproximately(most + OccupiedBandwidth.TotalGuardKhz, 0.0051);
+                    }
+                }
             }
         }
 
@@ -228,9 +244,9 @@ public class OccupiedBandwidthCapTests
     [Fact]
     public void The_minimum_cap_is_still_the_first_contact_formats_at_drive_0()
     {
-        // 7.33 kHz at drive 0 plus the 1.05 kHz of guards.
+        // 7.38 kHz at drive 0 plus the 1.05 kHz of guards.
         StandardFormats.Describe(StandardFormats.FirstContact).Top.Should().Be(13);
-        OccupiedBandwidth.MinimumCapKhz.Should().BeApproximately(8.38, 0.005);
+        OccupiedBandwidth.MinimumCapKhz.Should().BeApproximately(8.43, 0.005);
         Station.MinimumOccupiedBandwidthKhz.Should().Be(OccupiedBandwidth.MinimumCapKhz);
     }
 
@@ -443,11 +459,11 @@ public class OccupiedBandwidthCapTests
 
     // A host can name any format, so a capped station can be asked for a raised low edge today although the rules never choose one.
     [Theory]
-    [InlineData(null, 13, 0, -1.0)] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
-    [InlineData(11.0, 7, 0, 1.0)] // the 3 kHz top is allowed 2 dB from the first tone
-    [InlineData(11.0, 7, 31, 0.0)]
-    [InlineData(16.0, 7, 0, 6.0)]
-    public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double driveDb)
+    [InlineData(null, 13, 0, new[] { -1.0, -1.0, -1.0 })] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
+    [InlineData(11.0, 7, 0, new[] { 2.0, 2.0, 1.0 })] // the 3 kHz top is allowed 2 dB from the first tone
+    [InlineData(11.0, 7, 31, new[] { 0.0, 0.0, 0.0 })]
+    [InlineData(16.0, 7, 0, new[] { 6.0, 6.0, 6.0 })]
+    public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double[] driveDb)
     {
         double cap = capKhz ?? OccupiedBandwidth.MinimumCapKhz;
         for (int low = 1; low < StandardFormats.Lows; low++)
@@ -459,7 +475,7 @@ public class OccupiedBandwidthCapTests
             rig.Run(30);
 
             rig.Nodes[0].Transmitted.Should().ContainSingle(t => t.Event.Format == format, "the burst went at the format the host named");
-            OccupiedBandwidth.DriveLimit(format, rig.Stations[0].OwnTransmitLimits, cap, PeakDeviationKhz).Should().Be(driveDb);
+            OccupiedBandwidth.DriveLimit(format, rig.Stations[0].OwnTransmitLimits, cap, PeakDeviationKhz).Should().Be(driveDb[low - 1]);
             rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap, "format {0} under {1} kHz", format, cap);
             rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
         }

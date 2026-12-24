@@ -50,7 +50,7 @@ public sealed partial class Station
     /// built for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
     /// </para>
     /// When no band fits at drive 0, which a deviation above the assumed one can bring about, the station still sends its most robust format, below drive 0 by as much as the cap needs.
-    /// It may be changed at any time: a burst built and not yet on the air is built again when the new cap allows it less. Audio thread, serialised with
+    /// It may be changed at any time: a burst built and not yet on the air is built again when the new cap allows it less, and <see cref="TransmitRequest"/> and <see cref="Dropped"/> may be raised before the setter returns. Audio thread, serialised with
     /// <see cref="Push"/>; throws from an event handler or a timer action.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not a finite number of kilohertz, below what the narrowest burst occupies, or negative.</exception>
@@ -86,13 +86,22 @@ public sealed partial class Station
             _ownTransmitLimits = limits;
             _link.OwnTransmitLimits = limits;
             _capLineSaid = false;
-            if (WantsFlow())
+            _advancing = true;
+            try
             {
-                Flow(value is double set ? TraceText.CapSet(set) : TraceText.CapRemoved());
-            }
+                if (WantsFlow())
+                {
+                    Flow(value is double set ? TraceText.CapSet(set) : TraceText.CapRemoved());
+                }
 
-            DiscardBuiltBursts(cappedOnly: true);
-            ReviewHeldSoundings();
+                // This can take a burst back and build it again at once, which raises events: a handler may not call the station.
+                DiscardBuiltBursts(cappedOnly: true);
+                ReviewHeldSoundings();
+            }
+            finally
+            {
+                _advancing = false;
+            }
         }
     }
 

@@ -35,6 +35,43 @@ public class CapOrderingTests
         return data;
     }
 
+    [Fact]
+    public void A_handler_may_not_send_from_an_event_that_setting_the_cap_raises()
+    {
+        // A burst at a named format is with the audio layer when the cap is lowered under that format: it is taken back, and building again drops its datagram, all inside the setter.
+        var rig = new SimRig(2, block: 480, occupiedBandwidthKhz: 11);
+        Station station = rig.Stations[0];
+        rig.Nodes[0].StartLatencySamples = Second / 4;
+        bool setting = false;
+        var dropped = new List<HostTag>();
+        var refusals = new List<Exception?>();
+        station.Dropped += e =>
+        {
+            if (setting)
+            {
+                dropped.Add(e.Tag);
+                refusals.Add(Record.Exception(() => rig.Send(1, 2, 3)));
+            }
+        };
+        bool requested = false;
+        station.TransmitRequest += _ => requested = true;
+        rig.RunTo(6);
+        station.Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: StandardFormats.Number(0, 7, 0)).Should().Be(SendResult.Accepted);
+        for (int k = 0; k < 2000 && !requested; k++)
+        {
+            rig.Run(0.01);
+        }
+
+        requested.Should().BeTrue();
+        rig.Nodes[0].Transmissions.Should().BeEmpty("the burst is built and not on the air");
+        setting = true;
+        station.OccupiedBandwidthKhz = 9;
+        setting = false;
+        dropped.Should().Equal([new HostTag(1)], "the drop is raised inside the setter");
+        refusals.Should().ContainSingle().Which.Should().BeOfType<InvalidOperationException>("a handler may not call the station");
+        rig.Send(1, 2, 2).Should().Be(SendResult.Accepted, "the station takes calls again once the setter has returned");
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void A_built_burst_is_built_again_when_and_only_when_it_may_be_too_wide(string what, bool withAudioLayer, Change change, bool rebuilt)

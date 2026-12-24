@@ -23,6 +23,33 @@ public class OpeningLayoutTests
         ((Action)(() => _ = new OpeningLayout([1, 3, 6], [1, 2, 4]))).Should().Throw<ArgumentException>("a layout may not change an opening's length");
     }
 
+    [Theory]
+    [InlineData(FormatOpening.Full)]
+    [InlineData(FormatOpening.UpTo3000Hz)]
+    [InlineData(FormatOpening.UpTo1500Hz)]
+    public void An_Opening_Is_Measured_Whatever_Its_Number_Of_Header_Symbols(FormatOpening opening)
+    {
+        // What a failed payload is judged by, and what the receive window is chosen by: once for each header symbol, then again from the kept delays.
+        BurstHeader sent = BurstHeader.Report(5, 6, StandardFormats.FirstContact, false);
+        foreach (OpeningLayout layout in new[] { OpeningLayout.Current, PrototypeOpening.Layout })
+        {
+            var renderer = new BurstRenderer { Layout = layout };
+            var audio = new float[renderer.ReportSamples(opening)];
+            BurstHeader header = layout.Version0Headers ? sent.Version0() : sent;
+            renderer.RenderReport(header, opening, 0, audio);
+            var reader = new HeaderReader { Layout = layout };
+            reader.TryRead(audio, renderer.LeadSamples, opening, out _).Should().BeTrue();
+            var measurer = new OpeningMeasurer { Layout = layout };
+            var quality = new double[StandardFormats.FullBandCarriers];
+            measurer.Prepare(opening, 0, reader.Bits);
+            for (int early = 0; early <= 20; early += 20)
+            {
+                measurer.MeasurePrepared(audio, renderer.LeadSamples - early, quality).Should().BeTrue();
+                quality.Take(StandardFormats.OpeningCarriers(opening)).Min().Should().BeGreaterThan(1000, "a clean opening reads over 30 dB on every tone");
+            }
+        }
+    }
+
     [Fact]
     public void The_Library_Holds_One_Layout_And_A_Station_Uses_It()
     {

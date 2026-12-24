@@ -36,7 +36,7 @@ internal sealed class OpeningMeasurer
 
     // The delay found for each header symbol by the first measurement after Prepare. It is the delay of a header symbol against the training, which moving the window does not change
     // (the channel estimate carries the window's shift for both), so the measurements of the same burst at other starts use it and skip the 321-step search, which is most of the cost.
-    private readonly double[] _preparedDelays = new double[3];
+    private readonly double[] _preparedDelays = new double[StandardFormats.MaxHeaderSymbols];
     private bool _delaysFound;
 
     /// <summary>What each tone of the opening left over in the last measurement, before the smoothing across tones: the header symbols' mean squared miss against the known symbols, in the known symbols' units. For measurements of the measurement.</summary>

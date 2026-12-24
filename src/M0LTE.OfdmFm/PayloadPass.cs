@@ -88,6 +88,9 @@ internal sealed class PayloadPass
     private bool _followed;
     private bool _measuredValid;
     private int _known;
+    private int _training;
+    private int _firstWhole;
+    private int _cutSamples;
     private int _payloadSymbols;
     private int _guarded;
     private long _stageMark;
@@ -216,6 +219,12 @@ internal sealed class PayloadPass
     /// <summary>The measured quality of the path on each of the 333 carriers (a power ratio), when the last burst's check passed; empty otherwise.</summary>
     internal ReadOnlySpan<double> Quality => _valid && _measuredValid ? _measured : default;
 
+    /// <summary>The first training symbol of the burst's opening that arrived whole (see <see cref="OpeningStart"/>): 0 for a whole opening, the opening's training symbols when none did. Set once the opening's symbols are fed.</summary>
+    internal int FirstWholeSymbol => _begun && _openingFollowed ? _firstWhole : 0;
+
+    /// <summary>How much of the burst's opening did not arrive, samples; 0 for a whole opening.</summary>
+    internal int CutSamples => _begun && _openingFollowed ? _cutSamples : 0;
+
     /// <summary>Whether the last burst's quality collapsed part-way (see <see cref="IsSudden"/>).</summary>
     internal bool Sudden => _valid && IsSudden(_miss.AsSpan(0, _known + _payloadSymbols), _known);
 
@@ -265,6 +274,9 @@ internal sealed class PayloadPass
         int symbols = header.PayloadSymbols;
         int n = known + symbols;
         _known = known;
+        _training = training;
+        _firstWhole = 0;
+        _cutSamples = 0;
         _payloadSymbols = symbols;
         _startedHeader = header;
         _spec = spec;
@@ -450,9 +462,17 @@ internal sealed class PayloadPass
         ReadOnlySpan<double> rawRe = _transform.Real;
         ReadOnlySpan<double> rawIm = _transform.Imaginary;
 
-        // The channel and the noise from the known symbols (every one of them, header included).
-        Channel(rawRe, rawIm, _knownRe, _knownIm, _known, _nb, _smooth5[(int)_opening], _hRe, _hIm);
-        Noise(rawRe, rawIm, _knownRe, _knownIm, _known, _nb, _hRe, _hIm, _median12, _var);
+        // The channel and the noise from the known symbols, header included: every one that arrived. A start that was cut off (a transmitter slow to key) is left out, so that
+        // the symbols that are missing are not averaged in as if the path had lost them (M0LTE.OfdmFm#133).
+        _firstWhole = OpeningStart.Find(rawRe, rawIm, _knownRe, _knownIm, _training, _known - _training, _nb, out _cutSamples);
+        if (_owner is { LeaveOutCutStart: false })
+        {
+            // The station does not take this shortfall for a key-up's: the start stays in, as the path's own.
+            _firstWhole = 0;
+        }
+
+        Channel(rawRe, rawIm, _knownRe, _knownIm, _firstWhole, _known, _nb, _smooth5[(int)_opening], _hRe, _hIm);
+        Noise(rawRe, rawIm, _knownRe, _knownIm, _firstWhole, _known, _nb, _hRe, _hIm, _median12, _var);
         for (int c = 0; c < Carriers; c++)
         {
             _var[c] = Math.Max(_var[c], VarianceFloor);
@@ -682,15 +702,15 @@ internal sealed class PayloadPass
     }
 
     // The prototype's channel(): per carrier on the band, the sum over the rows of y times the conjugate of the reference over the sum of the
-    // reference's power, smoothed (no smoother: as it is, which a half-window of 1 is); one beyond the band.
-    private void Channel(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> refRe, ReadOnlySpan<double> refIm, int rows, int nb, QuadraticSmoother? smoother, Span<double> hRe, Span<double> hIm)
+    // reference's power, smoothed (no smoother: as it is, which a half-window of 1 is); one beyond the band. The rows are from the first that arrived whole.
+    private void Channel(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> refRe, ReadOnlySpan<double> refIm, int from, int rows, int nb, QuadraticSmoother? smoother, Span<double> hRe, Span<double> hIm)
     {
         for (int c = 0; c < nb; c++)
         {
             double sr = 0;
             double si = 0;
             double p = 0;
-            for (int k = 0; k < rows; k++)
+            for (int k = from; k < rows; k++)
             {
                 int at = (k * Carriers) + c;
                 sr += (yRe[at] * refRe[at]) + (yIm[at] * refIm[at]);
@@ -722,12 +742,12 @@ internal sealed class PayloadPass
 
     // The prototype's noise(): the mean over the rows of the squared difference between y and the channel times the reference, per carrier
     // on the band, then a running median when there is one; one beyond the band.
-    private void Noise(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> refRe, ReadOnlySpan<double> refIm, int rows, int nb, ReadOnlySpan<double> hRe, ReadOnlySpan<double> hIm, RunningMedian? median, Span<double> v)
+    private void Noise(ReadOnlySpan<double> yRe, ReadOnlySpan<double> yIm, ReadOnlySpan<double> refRe, ReadOnlySpan<double> refIm, int from, int rows, int nb, ReadOnlySpan<double> hRe, ReadOnlySpan<double> hIm, RunningMedian? median, Span<double> v)
     {
         for (int c = 0; c < nb; c++)
         {
             double sum = 0;
-            for (int k = 0; k < rows; k++)
+            for (int k = from; k < rows; k++)
             {
                 int at = (k * Carriers) + c;
                 double dr = yRe[at] - ((hRe[c] * refRe[at]) - (hIm[c] * refIm[at]));
@@ -735,7 +755,7 @@ internal sealed class PayloadPass
                 sum += (dr * dr) + (di * di);
             }
 
-            _vb[c] = sum / rows;
+            _vb[c] = sum / (rows - from);
         }
 
         if (median is null)
@@ -826,8 +846,19 @@ internal sealed class PayloadPass
         int listed = _followListed;
         int steadyCount = _followSteadyCount;
         bool isKnown = k < _known;
-        double tau = k > 0 ? _taus[k - 1] + _drift : 0.0;
+        int first = _firstWhole;
         int row = k * Carriers;
+        if (k < first)
+        {
+            // A symbol of a start that was cut off: there is nothing in it to follow, and the first whole symbol starts the delay afresh.
+            rawRe.Slice(row, Carriers).CopyTo(_corrRe.AsSpan(row, Carriers));
+            rawIm.Slice(row, Carriers).CopyTo(_corrIm.AsSpan(row, Carriers));
+            _miss[k] = 0;
+            _taus[k] = 0;
+            return;
+        }
+
+        double tau = k > first ? _taus[k - 1] + _drift : 0.0;
         for (int c = 0; c < Carriers; c++)
         {
             _yRe[c] = rawRe[row + c];
@@ -936,10 +967,10 @@ internal sealed class PayloadPass
         }
 
         _miss[k] = missSum / Math.Max(1, steadyCount);
-        if (k > 0)
+        if (k > first)
         {
             double move = tau - _taus[k - 1];
-            _drift = k == 1 ? move : (0.8 * _drift) + (0.2 * move);
+            _drift = k == first + 1 ? move : (0.8 * _drift) + (0.2 * move);
         }
 
         _taus[k] = tau;
@@ -1006,13 +1037,13 @@ internal sealed class PayloadPass
         ReadOnlySpan<double> corrRe = _corrRe.AsSpan(0, n * Carriers);
         ReadOnlySpan<double> corrIm = _corrIm.AsSpan(0, n * Carriers);
 
-        // Every symbol is now a pilot: the channel from all of them (as it is, no smoothing), the noise as it is.
-        Channel(corrRe, corrIm, _refRe, _refIm, n, nb, null, _h2Re, _h2Im);
-        Noise(corrRe, corrIm, _refRe, _refIm, n, nb, _h2Re, _h2Im, null, _v2);
+        // Every symbol that arrived is now a pilot: the channel from all of them (as it is, no smoothing), the noise as it is. A start that was cut off is left out, as it was for the read.
+        Channel(corrRe, corrIm, _refRe, _refIm, _firstWhole, n, nb, null, _h2Re, _h2Im);
+        Noise(corrRe, corrIm, _refRe, _refIm, _firstWhole, n, nb, _h2Re, _h2Im, null, _v2);
 
         // The carriers outside the format's (above its last tone, or below its first): the channel from the opening's symbols alone, smoothed across 7, the noise a running median across 13.
-        Channel(corrRe, corrIm, _refRe, _refIm, known, nb, _smooth3[(int)opening], _hkRe, _hkIm);
-        Noise(corrRe, corrIm, _refRe, _refIm, known, nb, _hkRe, _hkIm, _median6, _vk);
+        Channel(corrRe, corrIm, _refRe, _refIm, _firstWhole, known, nb, _smooth3[(int)opening], _hkRe, _hkIm);
+        Noise(corrRe, corrIm, _refRe, _refIm, _firstWhole, known, nb, _hkRe, _hkIm, _median6, _vk);
         for (int c = 0; c < Carriers; c++)
         {
             if (c >= spec.FirstCarrier && c < spec.FirstCarrier + spec.Carriers)

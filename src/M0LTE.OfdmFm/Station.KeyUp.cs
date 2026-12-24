@@ -129,8 +129,9 @@ public sealed partial class Station
 
     /// <summary>
     /// Times a decoded burst against the carrier edge it began in and records it for its sender. Called once for each burst whose header is read, from the audio thread.
+    /// <paramref name="cutSamples"/> is how much of the burst's opening did not arrive (<see cref="OpeningStart"/>), which stands in for the edge when there is none.
     /// </summary>
-    private void NoteKeyUpLead(long start, int sender, int dest)
+    private void NoteKeyUpLead(long start, int sender, int dest, int cutSamples)
     {
         KeyUpFor stats = KeyUpStats(sender);
         long edge = CarrierEdgeFor(start);
@@ -138,6 +139,20 @@ public sealed partial class Station
         if (lead == int.MinValue || Math.Abs(lead) > KeyUpWindow)
         {
             stats.Unmeasured++;
+            if (_number != 0 && dest == _number)
+            {
+                // With no carrier edge to time the burst against, the opening itself still says when the lead-in was too short: the part of it that did not arrive is a lead below
+                // nothing by that much (M0LTE.OfdmFm#133). A whole opening says the lead-in was long enough and no more, and starts the window for the Lead item again.
+                if (cutSamples > 0)
+                {
+                    NoteLeadSeen(sender, -cutSamples);
+                }
+                else
+                {
+                    NoteLeadWhole(sender);
+                }
+            }
+
             if (WantsDetail())
             {
                 Detail(TraceText.KeyUpLead(StationName(sender), null));

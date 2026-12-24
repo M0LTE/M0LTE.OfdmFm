@@ -32,6 +32,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.PathGood), TraceLevel.Flow, TraceText.PathGood("GB7RDG-1", 70.4, 54.9)),
             (nameof(TraceText.Measured), TraceLevel.Detail, TraceText.Measured("GB7RDG-1", 31.2, 29.84, 3.0, 70.4, 31, 5, false, null, null)),
             (nameof(TraceText.Classified), TraceLevel.Detail, TraceText.Classified("GB7RDG-1", LossClass.Flutter, 3.5)),
+            (nameof(TraceText.CutStart), TraceLevel.Detail, TraceText.CutStart("GB7RDG-1", 62)),
             (nameof(TraceText.KeyUpLead), TraceLevel.Detail, TraceText.KeyUpLead("GB7RDG-1", 88)),
             (nameof(TraceText.KeyUpLead), TraceLevel.Detail, TraceText.KeyUpLead("GB7RDG-1", null)),
             (nameof(TraceText.LeadLengthened), TraceLevel.Flow, TraceText.LeadLengthened("GB7RDG-1", 132)),

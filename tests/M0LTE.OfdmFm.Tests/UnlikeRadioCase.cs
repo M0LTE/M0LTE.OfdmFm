@@ -108,7 +108,22 @@ internal sealed record UnlikeDirection(
 
 /// <summary>One case over one seed.</summary>
 /// <remarks>LeadOneMs and LeadTwoMs: the lead-in station 1 uses for station 2, and station 2 for station 1, at the end of the run, ms.</remarks>
-internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0, double LeadOneMs = 0, double LeadTwoMs = 0);
+internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneToTwo, UnlikeDirection TwoToOne, IReadOnlyList<string> Trace, double PeakOccupiedKhzOne = 0, double PeakOccupiedKhzTwo = 0, double PeakOccupiedWindowKhzOne = 0, double PeakOccupiedWindowKhzTwo = 0, double LeadOneMs = 0, double LeadTwoMs = 0)
+{
+    /// <summary>Bursts each station read whose opening arrived with its start cut off.</summary>
+    public int CutOpeningsOne { get; init; }
+
+    public int CutOpeningsTwo { get; init; }
+
+    /// <summary>Over both stations: lead-ins lengthened and shortened, Lead items sent, and how many of those went in a burst of their own.</summary>
+    public int Lengthened { get; init; }
+
+    public int Shortened { get; init; }
+
+    public int Notices { get; init; }
+
+    public int LeadItems { get; init; }
+}
 
 /// <summary>
 /// The cases of packet-net/pdn-soundmodem#978 as they are run, not as they should be. Two stations, one sample clock, a host that offers one 30 byte datagram
@@ -221,7 +236,7 @@ internal static class UnlikeRadioCase
     // A gentle receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151). A steep edge costs its ringing either way.
     private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, int[]? numbers = null)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, int[]? numbers = null, int onlyFrom = 0)
     {
         var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb, numbers: numbers);
         Configure(rig, kind);
@@ -278,6 +293,12 @@ internal static class UnlikeRadioCase
             rig.RunTo(at);
             int from = ((int)(at / 3) & 1) == 0 ? 1 : 2;
             int to = from == 1 ? 2 : 1;
+            if (onlyFrom != 0 && from != onlyFrom)
+            {
+                // Traffic one way only: the other station has nothing of its own to send, so nothing rides on its bursts.
+                continue;
+            }
+
             tag++;
             int datagram = (from * 1000) + tag;
             SendResult result = rig.Send(from, to, datagram);
@@ -313,7 +334,15 @@ internal static class UnlikeRadioCase
             rig.Nodes[0].PeakOccupiedWindowKhz,
             rig.Nodes[1].PeakOccupiedWindowKhz,
             rig.Stations[0].LeadFor(numbers?[1] ?? 2) / 48.0,
-            rig.Stations[1].LeadFor(numbers?[0] ?? 1) / 48.0);
+            rig.Stations[1].LeadFor(numbers?[0] ?? 1) / 48.0)
+        {
+            CutOpeningsOne = rig.Stations[0].CutOpenings,
+            CutOpeningsTwo = rig.Stations[1].CutOpenings,
+            Lengthened = rig.Stations.Sum(x => x.LeadsLengthened),
+            Shortened = rig.Stations.Sum(x => x.LeadsShortened),
+            Notices = rig.Stations.Sum(x => x.LeadNoticesSent),
+            LeadItems = rig.Stations.Sum(x => x.LeadItemsSent),
+        };
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)

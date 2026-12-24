@@ -11,7 +11,7 @@ internal sealed class SerialTrackedReference
     private const int Carriers = BurstRenderer.Carriers;
     private const int SymbolSamples = BurstRenderer.SymbolSamples;
     private const int Lead = BurstRenderer.DefaultLeadSamples;
-    private const int MaxSymbols = 9 + StandardFormats.MaxSymbols;
+    private static readonly int MaxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
     private const int MaxSamples = Lead + (MaxSymbols * SymbolSamples);
     private const double Settle = 2e-6;
     private const double Believable = 60e-6;

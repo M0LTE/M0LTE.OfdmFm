@@ -130,9 +130,9 @@ public class ReceiverStagesBenchmark
         if (StandardFormats.Describe(header.Format).ConstellationBits > 2)
         {
             FormatSpec spec = StandardFormats.Describe(header.Format);
-            var gridRe = new double[(9 + StandardFormats.MaxSymbols) * BurstRenderer.Carriers];
+            var gridRe = new double[(StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols) * BurstRenderer.Carriers];
             var gridIm = new double[gridRe.Length];
-            var body = new double[(9 + StandardFormats.MaxSymbols) * Symbol];
+            var body = new double[(StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols) * Symbol];
             var fftRe = new double[BurstRenderer.FftSize];
             var fftIm = new double[BurstRenderer.FftSize];
             var loading = new byte[BurstRenderer.Carriers];

@@ -59,8 +59,10 @@ public class OpeningFallbackSimTests
             walled.Offered.Should().Be(149);
 
             // without the fallback the walled direction is dead until the record is forgotten ten minutes later: 40 to 70 delivered
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(126, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
-            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(141, "seed {0}: and so does the other", i + 1);
+            // 24 December 2026, later: 117, was 126. An ask that goes unfound now counts only once they have been heard again, so that a second outage cannot bar a good link (the gap test below); a real
+            // wall takes one more round of queries to show itself, about 78 s.
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(117, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
+            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(143, "seed {0}: and so does the other", i + 1);
             walled.Formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", i + 1));
         }
     }
@@ -76,6 +78,39 @@ public class OpeningFallbackSimTests
             {
                 way.Back.Should().BeInRange(0, 20, "seed {0}: back at its old rate with its first bursts", i + 1);
                 way.Slower.Should().Be(0, "seed {0}: nothing goes at a lower rate first", i + 1);
+                way.Delivered.Should().Be(way.Offered, "seed {0}", i + 1);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_Wall_That_Appears_Under_One_Way_Traffic_Does_Not_Kill_It()
+    {
+        // The receiver has nothing to send, so it never queries: only the sender's narrowed queries say that something is wrong. Ignored, not one datagram arrived in the quarter of an hour.
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of a quarter of an hour");
+        ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant");
+        OutageBench.Way[][] seeds = Seeds("wall-5-onesided");
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            // 24 December 2026: the least the eight seeds deliver
+            seeds[i][0].Offered.Should().Be(149);
+            seeds[i][0].Delivered.Should().BeGreaterThanOrEqualTo(114, "seed {0}", i + 1);
+        }
+    }
+
+    [Fact]
+    public void An_Outage_That_Returns_For_Ten_Seconds_And_Goes_Again_Does_Not_Hold_A_Good_Link_Slow()
+    {
+        // Gone 200 s, back 10 s, gone 90 s. The wide opening is asked for again in the ten seconds, and the ask may be lost: counted as unfound, it held one direction slow for ten minutes on six seeds.
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of a quarter of an hour");
+        OutageBench.Way[][] seeds = Seeds("gap10");
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            foreach (OutageBench.Way way in seeds[i])
+            {
+                // about a minute, as without the fallback: the query cycle, not the opening, sets it
+                way.Back.Should().BeInRange(0, 62, "seed {0}", i + 1);
+                way.Slower.Should().BeLessThanOrEqualTo(2, "seed {0}", i + 1);
                 way.Delivered.Should().Be(way.Offered, "seed {0}", i + 1);
             }
         }

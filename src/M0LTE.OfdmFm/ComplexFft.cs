@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace M0LTE.OfdmFm;
@@ -90,60 +91,93 @@ internal sealed class ComplexFft
         }
 
         int width = Vector<double>.Count;
-        for (int half = 2; half < n; half <<= 1)
+        int half = 2;
+        for (; half < width && half < n; half <<= 1)
         {
             ReadOnlySpan<double> wRe = _wRe.AsSpan(half - 2, half);
             ReadOnlySpan<double> wIm = _wIm.AsSpan(half - 2, half);
             for (int i = 0; i < n; i += 2 * half)
             {
-                Span<double> aRe = re.AsSpan(i, half);
-                Span<double> aIm = im.AsSpan(i, half);
-                Span<double> bRe = re.AsSpan(i + half, half);
-                Span<double> bIm = im.AsSpan(i + half, half);
-                if (half >= width)
-                {
-                    // Every stage from here on is a whole number of vectors: both are powers of two.
-                    Butterflies(MemoryMarshal.Cast<double, Vector<double>>(aRe), MemoryMarshal.Cast<double, Vector<double>>(aIm), MemoryMarshal.Cast<double, Vector<double>>(bRe),
-                        MemoryMarshal.Cast<double, Vector<double>>(bIm), MemoryMarshal.Cast<double, Vector<double>>(wRe), MemoryMarshal.Cast<double, Vector<double>>(wIm));
-                    continue;
-                }
-
                 for (int k = 0; k < half; k++)
                 {
-                    double vr = (bRe[k] * wRe[k]) - (bIm[k] * wIm[k]);
-                    double vi = (bRe[k] * wIm[k]) + (bIm[k] * wRe[k]);
-                    bRe[k] = aRe[k] - vr;
-                    bIm[k] = aIm[k] - vi;
-                    aRe[k] += vr;
-                    aIm[k] += vi;
+                    int a = i + k;
+                    int b = a + half;
+                    double vr = (re[b] * wRe[k]) - (im[b] * wIm[k]);
+                    double vi = (re[b] * wIm[k]) + (im[b] * wRe[k]);
+                    re[b] = re[a] - vr;
+                    im[b] = im[a] - vi;
+                    re[a] += vr;
+                    im[a] += vi;
                 }
+            }
+        }
+
+        // Every stage from here on is a whole number of vectors: both are powers of two.
+        Span<Vector<double>> r = MemoryMarshal.Cast<double, Vector<double>>(re.AsSpan(0, n));
+        Span<Vector<double>> m = MemoryMarshal.Cast<double, Vector<double>>(im.AsSpan(0, n));
+        if (half < n && (BitOperations.Log2((uint)(n / half)) & 1) == 1)
+        {
+            OneStage(r, m, half / width, Twiddles(_wRe, half), Twiddles(_wIm, half));
+            half <<= 1;
+        }
+
+        for (; half < n; half <<= 2)
+        {
+            TwoStages(r, m, half / width, Twiddles(_wRe, half), Twiddles(_wIm, half), Twiddles(_wRe, 2 * half), Twiddles(_wIm, 2 * half));
+        }
+    }
+
+    private static ReadOnlySpan<Vector<double>> Twiddles(double[] table, int half) => MemoryMarshal.Cast<double, Vector<double>>(table.AsSpan(half - 2, half));
+
+    private static void OneStage(Span<Vector<double>> re, Span<Vector<double>> im, int half, ReadOnlySpan<Vector<double>> wRe, ReadOnlySpan<Vector<double>> wIm)
+    {
+        for (int i = 0; i < re.Length; i += 2 * half)
+        {
+            Span<Vector<double>> ar = re.Slice(i, half), ai = im.Slice(i, half), br = re.Slice(i + half, half), bi = im.Slice(i + half, half);
+            for (int k = 0; k < ar.Length; k++)
+            {
+                (Vector<double> vr, Vector<double> vi) = Turned(br[k], bi[k], wRe[k], wIm[k]);
+                br[k] = ar[k] - vr;
+                bi[k] = ai[k] - vi;
+                ar[k] += vr;
+                ai[k] += vi;
             }
         }
     }
 
-    private static void Butterflies(Span<Vector<double>> aRe, Span<Vector<double>> aIm, Span<Vector<double>> bRe, Span<Vector<double>> bIm, ReadOnlySpan<Vector<double>> wRe, ReadOnlySpan<Vector<double>> wIm)
+    /// <summary>Two stages in one pass over the data, which is most of what they cost: the butterflies of the first over a and b and over c and d, then those of the second over a and c and over b and d.</summary>
+    private static void TwoStages(Span<Vector<double>> re, Span<Vector<double>> im, int half, ReadOnlySpan<Vector<double>> w1Re, ReadOnlySpan<Vector<double>> w1Im, ReadOnlySpan<Vector<double>> w2Re, ReadOnlySpan<Vector<double>> w2Im)
     {
-        aIm = aIm[..aRe.Length];
-        bRe = bRe[..aRe.Length];
-        bIm = bIm[..aRe.Length];
-        wRe = wRe[..aRe.Length];
-        wIm = wIm[..aRe.Length];
-        for (int k = 0; k < aRe.Length; k++)
+        w1Re = w1Re[..half];
+        w1Im = w1Im[..half];
+        ReadOnlySpan<Vector<double>> w2ReLow = w2Re[..half], w2ImLow = w2Im[..half], w2ReHigh = w2Re.Slice(half, half), w2ImHigh = w2Im.Slice(half, half);
+        for (int i = 0; i < re.Length; i += 4 * half)
         {
-            Vector<double> br = bRe[k];
-            Vector<double> bi = bIm[k];
-            Vector<double> wr = wRe[k];
-            Vector<double> wi = wIm[k];
-            Vector<double> vr = (br * wr) - (bi * wi);
-            Vector<double> vi = (br * wi) + (bi * wr);
-            Vector<double> ar = aRe[k];
-            Vector<double> ai = aIm[k];
-            bRe[k] = ar - vr;
-            bIm[k] = ai - vi;
-            aRe[k] = ar + vr;
-            aIm[k] = ai + vi;
+            Span<Vector<double>> ar = re.Slice(i, half), ai = im.Slice(i, half), br = re.Slice(i + half, half), bi = im.Slice(i + half, half);
+            Span<Vector<double>> cr = re.Slice(i + (2 * half), half), ci = im.Slice(i + (2 * half), half), dr = re.Slice(i + (3 * half), half), di = im.Slice(i + (3 * half), half);
+            for (int k = 0; k < w1Re.Length; k++)
+            {
+                (Vector<double> vr, Vector<double> vi) = Turned(br[k], bi[k], w1Re[k], w1Im[k]);
+                (Vector<double> ur, Vector<double> ui) = Turned(dr[k], di[k], w1Re[k], w1Im[k]);
+                Vector<double> a1r = ar[k] + vr, a1i = ai[k] + vi, b1r = ar[k] - vr, b1i = ai[k] - vi;
+                Vector<double> c1r = cr[k] + ur, c1i = ci[k] + ui, d1r = cr[k] - ur, d1i = ci[k] - ui;
+
+                (vr, vi) = Turned(c1r, c1i, w2ReLow[k], w2ImLow[k]);
+                (ur, ui) = Turned(d1r, d1i, w2ReHigh[k], w2ImHigh[k]);
+                ar[k] = a1r + vr;
+                ai[k] = a1i + vi;
+                cr[k] = a1r - vr;
+                ci[k] = a1i - vi;
+                br[k] = b1r + ur;
+                bi[k] = b1i + ui;
+                dr[k] = b1r - ur;
+                di[k] = b1i - ui;
+            }
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (Vector<double> Re, Vector<double> Im) Turned(Vector<double> re, Vector<double> im, Vector<double> wRe, Vector<double> wIm) => ((re * wRe) - (im * wIm), (re * wIm) + (im * wRe));
 
     /// <summary>
     /// In-place inverse transform, without the 1/N scale: the forward transform with the two parts swapped, which gives the

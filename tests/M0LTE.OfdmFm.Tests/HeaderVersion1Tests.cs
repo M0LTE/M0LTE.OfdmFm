@@ -226,7 +226,7 @@ public class HeaderVersion1Tests
         var renderer = new BurstRenderer(0);
         var reader = new HeaderReader();
         var old = new HeaderReader { Layout = PrototypeOpening.Layout };
-        var samples = new float[20_000];
+        var samples = new float[22_000];
         var rng = new Random(11);
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
         {
@@ -249,7 +249,7 @@ public class HeaderVersion1Tests
     public void A_Version_0_Header_Is_Rendered_Only_When_A_Test_Asks_For_It()
     {
         var renderer = new BurstRenderer(0);
-        var samples = new float[20_000];
+        var samples = new float[22_000];
         BurstHeader old = BurstHeader.Report(1, 2, 416, false).Version0();
         ((Action)(() => renderer.RenderReport(old, FormatOpening.Full, 0, samples))).Should().Throw<ArgumentException>();
         renderer.Layout = PrototypeOpening.Layout;

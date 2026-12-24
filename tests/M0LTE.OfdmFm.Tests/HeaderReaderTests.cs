@@ -173,7 +173,7 @@ public class HeaderReaderTests
     {
         var renderer = new BurstRenderer(0);
         var reader = new HeaderReader();
-        var samples = new float[20_000];
+        var samples = new float[22_000];
         foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
         {
             BurstHeader sent = BurstHeader.Report(9, 33, FirstList.Old(77), failed: true);

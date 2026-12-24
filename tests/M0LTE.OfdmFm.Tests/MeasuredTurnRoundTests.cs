@@ -239,7 +239,7 @@ public class MeasuredTurnRoundTests
         {
             (double first, double learned, double firstLink, double learnedLink, double legacy) = FastPeerReport(format, decodeFactor);
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNFIG format={format} first_upper={first:F3} learned_upper={learned:F3} first_link={firstLink:F3} learned_link={learnedLink:F3} legacy_upper={legacy:F3}"));
-            learned.Should().BeGreaterThanOrEqualTo(3.905 - 1e-9, "the measured figure is never below the fixed upper constant");
+            learned.Should().BeGreaterThanOrEqualTo(3.993 - 1e-9, "the measured figure is never below the fixed upper constant");
             learned.Should().BeGreaterThanOrEqualTo(first - 1e-9, "the measured figure is never below the 1.2 constant for the burst sent");
             first.Should().BeApproximately(legacy, 1e-9, "before anything is measured the figure is the 0.7.x constant for the burst sent, at every format");
         }
@@ -328,7 +328,7 @@ public class MeasuredTurnRoundTests
         List<TransmittedEvent> sent = RetryScenario(lostFirst: true, retryAfter: 5.0, peerDelay: 0.3);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
         (sent[1].TimeOutSeconds - sent[0].TimeOutSeconds).Should().BeGreaterThan(4.5, "the retry left after the lost cycle");
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.40 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.993 + (1.40 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
         sent[2].ReplyWaitTypicalSeconds.Should().BeApproximately(1.607 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNLOST retry_gap={sent[1].TimeOutSeconds - sent[0].TimeOutSeconds:F3} next_upper={sent[2].ReplyWaitUpperSeconds:F3}"));
     }
@@ -339,7 +339,7 @@ public class MeasuredTurnRoundTests
     {
         List<TransmittedEvent> sent = RetryScenario(lostFirst: false, retryAfter: 3.0, peerDelay: 8.0);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.993 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
     }
 
     private static List<TransmittedEvent> RetryScenario(bool lostFirst, double retryAfter, double peerDelay)
@@ -464,8 +464,8 @@ public class MeasuredTurnRoundTests
         PeerReply firstLong = replies.Last(r => r.AirtimeSeconds > 5);
         PeerReply lastShort = replies.Last(r => r.AirtimeSeconds is > 1.0 and < 3.0);
         firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 1.0, "the second burst is the long one");
-        lastShort.UpperSeconds.Should().BeGreaterThan(3.905 + (1.40 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
-        firstLong.UpperSeconds.Should().BeGreaterThan(3.905 + (1.40 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
+        lastShort.UpperSeconds.Should().BeGreaterThan(3.993 + (1.40 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
+        firstLong.UpperSeconds.Should().BeGreaterThan(3.993 + (1.40 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
         double decodeDifference = 0.21 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
         (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.1, "the long burst's figure carries the long burst's decode over the learned excess");
         (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.1, "the median of the turns moves a little when the long burst's own turn joins it");

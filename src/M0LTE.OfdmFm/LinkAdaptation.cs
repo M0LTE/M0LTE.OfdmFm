@@ -32,9 +32,6 @@ internal enum LossClass
 
     /// <summary>The opening was as good as ever and the payload failed at a format not shown to work: the format was too ambitious.</summary>
     TooAmbitious,
-
-    /// <summary>The burst's start did not arrive (the sender's transmitter was slow to key) and none of its training was left to measure: nothing is held against the path.</summary>
-    CutStart,
 }
 
 /// <summary>The format for the next burst to a neighbour, and whether to set "report wanted" in it.</summary>
@@ -1019,7 +1016,7 @@ public sealed class LinkAdaptation
         bool classified = loss != LossClass.Unknown;
         nb.Classified = classified;
         bool hit = classified
-            ? loss is LossClass.IsolatedSymbols or LossClass.Sudden or LossClass.HitAtStart or LossClass.CutStart
+            ? loss is LossClass.IsolatedSymbols or LossClass.Sudden or LossClass.HitAtStart
             : sudden;
         bool measure = !sudden && (decoded || (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : true));
         bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);

@@ -39,7 +39,7 @@ internal sealed class OpeningMeasurer
     private readonly double[] _preparedDelays = new double[3];
     private bool _delaysFound;
 
-    /// <summary>The first training symbol that arrived whole in the last measurement (see <see cref="OpeningStart"/>): 0 for a whole opening, the opening's training symbols when none did, and then nothing was measured.</summary>
+    /// <summary>The first training symbol that arrived whole in the last measurement (see <see cref="OpeningStart"/>): 0 for a whole opening, the opening's training symbols when none did, and then all of them were used as they came.</summary>
     internal int LastFirstWhole { get; private set; }
 
     /// <summary>How much of the opening did not arrive in the last measurement, samples; 0 for a whole opening.</summary>
@@ -181,14 +181,15 @@ internal sealed class OpeningMeasurer
         ReadOnlySpan<double> yRe = _transform.Real;
         ReadOnlySpan<double> yIm = _transform.Imaginary;
 
-        // A start that was cut off (a transmitter slow to key) is left out: the channel comes from the training symbols that arrived, and with none of them there is nothing to
-        // measure the header against (M0LTE.OfdmFm#133). Averaged in, the missing symbols read as a path that lost them: 8 dB where the path gives 50.
+        // A start that was cut off (a transmitter slow to key) is left out: the channel comes from the training symbols that arrived (M0LTE.OfdmFm#133). Averaged in, the missing
+        // symbols read as a path that lost them: 8 dB where the path gives 50. With no training symbol whole there is nothing better than all of them, taken as before: a receiver
+        // whose attack is longer than a short opening's training still gives a figure (packet-net/pdn-soundmodem#995), and so does a start cut that far, which then reads low.
         int first = OpeningStart.Find(yRe, yIm, _knownRe, _knownIm, t, h, nb, out int cutSamples);
         LastFirstWhole = first;
         LastCutSamples = cutSamples;
         if (first >= t)
         {
-            return false;
+            first = 0;
         }
 
         int whole = t - first;

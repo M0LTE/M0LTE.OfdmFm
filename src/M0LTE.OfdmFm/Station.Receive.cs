@@ -2348,12 +2348,6 @@ public sealed partial class Station
 
         double footing = ReceivedFooting(sender, h.Format, opening: !decoded, usedDriveOffsetDb);
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
-        if (!decoded && !job.HasQuality && r.FirstWhole >= HeaderReader.TrainingSymbolCount(r.Opening))
-        {
-            // None of the training arrived, so the opening could not be measured and the payload was read against the header alone: the failure says nothing about the path.
-            loss = LossClass.CutStart;
-        }
-
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
         LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));

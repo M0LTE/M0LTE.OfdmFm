@@ -305,7 +305,6 @@ internal static class TraceText
             LossClass.Sudden => $"Put the failed burst from {who} down to sudden: nothing is held against the path",
             LossClass.HitAtStart => $"Put the failed burst from {who} down to a hit at the start: nothing is held against the path",
             LossClass.TooAmbitious => $"Put the failed burst from {who} down to too ambitious: the estimate moves and the margin rises",
-            LossClass.CutStart => $"Put the failed burst from {who} down to its start not arriving: nothing is held against the path",
             LossClass.Decoded => $"Put the burst from {who} down as decoded",
             _ => $"Put the failed burst from {who} down as not classified",
         };

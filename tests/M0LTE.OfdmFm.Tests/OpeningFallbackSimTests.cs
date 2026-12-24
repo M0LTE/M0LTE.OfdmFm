@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// The stuck link of M0LTE.OfdmFm#152, point 3, in the simulator: a wall at one transmitter (the Reading curve), wide receive audio, a medium signal. Before the fallback that changes the opening,
 /// every one of the eight seeds delivered one datagram of 39 in the walled direction (six of eight before the receive window of #168): the far end recommended a 4 kHz format from the first-contact burst alone, never found its full-band opening through
-/// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1. It needs the curve filter fixes of #151 and fails, not skips, without them: until #167 lands they are borrowed behind SM_CURVE_NORM_1K=1.
+/// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1. It fails, not skips, if the curve filter ever loses its passband again (#151).
 /// </summary>
 public class OpeningFallbackSimTests
 {
@@ -17,7 +17,7 @@ public class OpeningFallbackSimTests
     public void A_Wall_That_Hides_The_Full_Band_Opening_No_Longer_Sticks_The_Link_On_Any_Seed()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of four minutes of steady traffic");
-        ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant: until #167 lands, set SM_CURVE_NORM_1K=1");
+        ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant");
         var runs = new UnlikeRun[8];
         Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
             runs[i] = UnlikeRadioCase.Run(UnlikeCase.Control, i + 1, noise: Level5, configure: rig => rig.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve));

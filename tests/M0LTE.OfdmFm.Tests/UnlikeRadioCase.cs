@@ -123,6 +123,11 @@ internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneT
     public int Notices { get; init; }
 
     public int LeadItems { get; init; }
+
+    /// <summary>Over both stations: openings read that were short at the start but not as a key-up leaves them, and reports sent at a shorter lead-in on trial.</summary>
+    public int ShortStarts { get; init; }
+
+    public int Trials { get; init; }
 }
 
 /// <summary>
@@ -342,6 +347,8 @@ internal static class UnlikeRadioCase
             Shortened = rig.Stations.Sum(x => x.LeadsShortened),
             Notices = rig.Stations.Sum(x => x.LeadNoticesSent),
             LeadItems = rig.Stations.Sum(x => x.LeadItemsSent),
+            ShortStarts = rig.Stations.Sum(x => x.ShortStarts),
+            Trials = rig.Stations.Sum(x => x.LeadTrials),
         };
     }
 

@@ -344,6 +344,12 @@ internal sealed class SimLink
     /// <summary>Whether this transmitter's carrier counts for the receiver's carrier indication.</summary>
     public bool CarrierHeard { get; set; } = true;
 
+    /// <summary>
+    /// A moving echo on this one direction of the path: a second copy of the signal at this relative amplitude whose delay sweeps between 0.3 and 1.5 ms and back every four seconds
+    /// (a reflection off something that moves). Zero (the default): none. It fades some tones and not others, and which ones changes as the delay moves.
+    /// </summary>
+    public double EchoStrength { get; set; }
+
     /// <summary>A reflection that fades the signal on this one direction of the path for an episode (see <see cref="FlutterModel"/>). Null (the default): none.</summary>
     public FlutterModel? Flutter { get; set; }
 
@@ -1476,6 +1482,20 @@ internal sealed class SimChannel
                     heard[i] = (float)(heard[i] * g);
                     flutterMin = Math.Min(flutterMin, g);
                     flutterSum += g;
+                }
+            }
+
+            if (link.EchoStrength > 0)
+            {
+                var direct = (float[])heard.Clone();
+                for (int i = 0; i < heard.Length; i++)
+                {
+                    double turn = ((at + i) % 192000) / 192000.0;
+                    int delay = (int)(48 * (0.3 + (1.2 * (turn < 0.5 ? 2 * turn : 2 - (2 * turn)))));
+                    if (i - delay >= 0)
+                    {
+                        heard[i] += (float)(link.EchoStrength * direct[i - delay]);
+                    }
                 }
             }
 

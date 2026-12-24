@@ -29,6 +29,73 @@ public class CutOpeningProbe
 
         UnlikeCase kind = UnlikeCase.Control;
         bool wall = false;
+        double seconds = double.TryParse(Environment.GetEnvironmentVariable("SM_CUT_SECONDS"), NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) ? sec : UnlikeRadioCase.TrafficSeconds;
+        Action<SimRig>? path = null;
+        if (name.StartsWith("fl_", StringComparison.Ordinal) || name.StartsWith("ep_", StringComparison.Ordinal) || name.StartsWith("echo_", StringComparison.Ordinal) || name.StartsWith("spread_", StringComparison.Ordinal))
+        {
+            // In a file name: fl_0p5_3p17_0 for fl:0.5:3.17:0.
+            string[] parts = name.Split('_');
+            name = parts[0] + ":" + string.Join(":", parts.Skip(1).Select(x => x.Replace('p', '.')));
+        }
+
+        if (name.StartsWith("fl:", StringComparison.Ordinal) || name.StartsWith("ep:", StringComparison.Ordinal))
+        {
+            // fl:0.5:3.17:0 is flutter for the whole run, a reflection at 0.5 turning at 3.17 Hz, not swept (1 for swept); ep:0.5:3.17:0 the same for two minutes from 30 s in.
+            string[] p = name.Split(':');
+            double strength = double.Parse(p[1], CultureInfo.InvariantCulture);
+            double hz = double.Parse(p[2], CultureInfo.InvariantCulture);
+            bool swept = p[3] == "1";
+            bool episode = p[0] == "ep";
+            path = rig =>
+            {
+                var phases = new Random(9000 + seed);
+                rig.Channel.Link(rig.Nodes[0], rig.Nodes[1]).Flutter = new FlutterModel(strength, hz, swept, episode ? 30 : 0, episode ? 120 : seconds + 60, phases.NextDouble() * 2 * Math.PI);
+                rig.Channel.Link(rig.Nodes[1], rig.Nodes[0]).Flutter = new FlutterModel(strength, hz, swept, episode ? 30 : 0, episode ? 120 : seconds + 60, phases.NextDouble() * 2 * Math.PI);
+            };
+            name = "control";
+        }
+        else if (name.StartsWith("echo:", StringComparison.Ordinal))
+        {
+            double strength = double.Parse(name.AsSpan(5), CultureInfo.InvariantCulture);
+            path = rig =>
+            {
+                rig.Channel.Link(rig.Nodes[0], rig.Nodes[1]).EchoStrength = strength;
+                rig.Channel.Link(rig.Nodes[1], rig.Nodes[0]).EchoStrength = strength;
+            };
+            name = "control";
+        }
+        else if (name.StartsWith("spread:", StringComparison.Ordinal))
+        {
+            // spread:80:200 is a key-up that takes between 80 and 200 ms, a different time each transmission.
+            string[] p = name.Split(':');
+            int low = int.Parse(p[1], CultureInfo.InvariantCulture);
+            int high = int.Parse(p[2], CultureInfo.InvariantCulture);
+            path = rig =>
+            {
+                var times = new Random(7000 + seed);
+                rig.Nodes[1].KeyUpSamples = low * 48;
+                rig.Channel.TransmissionStarted += (node, _) =>
+                {
+                    if (node == rig.Nodes[1])
+                    {
+                        node.KeyUpSamples = times.Next(low, high + 1) * 48;
+                    }
+                };
+            };
+            name = "control";
+        }
+        else if (name == "rxopen150ci")
+        {
+            // The far receiver opens 150 ms after a carrier arrives, and has a carrier indication 10 ms after the carrier.
+            path = rig =>
+            {
+                rig.Nodes[0].CarrierDelaySamples = UnlikeRadioCase.CarrierIndicationSamples;
+                rig.Nodes[1].CarrierDelaySamples = UnlikeRadioCase.CarrierIndicationSamples;
+            };
+            name = "rxopen150";
+        }
+
+        string shown = Environment.GetEnvironmentVariable("SM_CUT_CASE") ?? "k150";
         int keyUpMs = 0;
         int onlyFrom = 0;
         int rxOpenMs = 0;
@@ -62,8 +129,9 @@ public class CutOpeningProbe
                 break;
         }
 
-        UnlikeRun run = UnlikeRadioCase.Run(kind, seed, noise: noise, onlyFrom: onlyFrom, configure: rig =>
+        UnlikeRun run = UnlikeRadioCase.Run(kind, seed, noise: noise, onlyFrom: onlyFrom, trafficSeconds: seconds, configure: rig =>
         {
+            path?.Invoke(rig);
             if (keyUpMs > 0)
             {
                 rig.Nodes[1].KeyUpSamples = keyUpMs * 48;
@@ -82,9 +150,9 @@ public class CutOpeningProbe
             }
         });
 
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTX {name} seed {seed} lengthened {run.Lengthened} shortened {run.Shortened} notices {run.Notices} items {run.LeadItems}"));
-        Console.WriteLine(Line(name, seed, "2->1", run.TwoToOne, run.LeadTwoMs, run.CutOpeningsOne));
-        Console.WriteLine(Line(name, seed, "1->2", run.OneToTwo, run.LeadOneMs, run.CutOpeningsTwo));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTX {shown} seed {seed} lengthened {run.Lengthened} shortened {run.Shortened} notices {run.Notices} items {run.LeadItems} short {run.ShortStarts} trials {run.Trials}"));
+        Console.WriteLine(Line(shown, seed, "2->1", run.TwoToOne, run.LeadTwoMs, run.CutOpeningsOne));
+        Console.WriteLine(Line(shown, seed, "1->2", run.OneToTwo, run.LeadOneMs, run.CutOpeningsTwo));
     }
 
     /// <summary>

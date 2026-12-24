@@ -40,9 +40,9 @@ public class CapOrderingTests
     public void A_built_burst_is_built_again_when_and_only_when_it_may_be_too_wide(string what, bool withAudioLayer, Change change, bool rebuilt)
     {
         // The cap and the deviation figure before (none: the assumed 5.85 kHz), chosen so that the first-contact format's drive really differs either side of each change.
-        (double? cap, double? figure) = change switch
+        (double? Cap, double? Figure) start = change switch
         {
-            Change.CapSet => (null, (double?)null),
+            Change.CapSet => (null, null),
             Change.CapLowered or Change.CapRemoved => (16.0, null),
             Change.CapRaised => (11.0, null),
             Change.FirstFigure => (9.0, null),
@@ -56,8 +56,8 @@ public class CapOrderingTests
         station.TraceLevel = TraceLevel.Detail;
         station.Trace += e => lines.Add(e.Text);
         station.IdentificationSuspended = what != "identification";
-        station.OccupiedBandwidthKhz = cap;
-        if (figure is double khz)
+        station.OccupiedBandwidthKhz = start.Cap;
+        if (start.Figure is double khz)
         {
             station.TellOwnDeviationForTest(63, khz);
         }

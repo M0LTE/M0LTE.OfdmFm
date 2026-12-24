@@ -25,21 +25,23 @@ public class CapWalkTests
     [InlineData(25, 12.75)]
     public void Nothing_in_a_short_walk_is_wider_than_the_cap(double cap, double deviation) => Judge(CapWalk.Run(cap, deviation, 1, 40), cap, deviation);
 
-    // The four rows of M0LTE.OfdmFm#164 that read over a 16 kHz cap with the guard, or over it outright, at the formats and drives the old limits allowed.
+    // M0LTE.OfdmFm#164: the drives the first table allowed under a 16 kHz cap at these deviations, which put the bursts over it, and what the table allows now.
     [Theory]
-    [InlineData(7.5, 7)]
-    [InlineData(8.0, 7)]
-    [InlineData(8.0, 11)]
-    [InlineData(8.0, 13)]
-    [InlineData(8.0, 15)]
-    [InlineData(10.0, 0)]
-    public void The_bursts_that_were_over_a_16_kHz_cap_are_inside_it(double deviation, int top)
+    [InlineData(7.5, 7, 6)]
+    [InlineData(8.0, 7, 5)]
+    [InlineData(8.0, 11, 5)]
+    [InlineData(8.0, 13, 9)]
+    [InlineData(8.0, 15, 9)]
+    [InlineData(10.0, 7, 3)]
+    [InlineData(10.0, 13, 6)]
+    public void The_bursts_that_were_over_a_16_kHz_cap_are_inside_it(double deviation, int top, int driveBefore)
     {
-        TransmitLimits limits = OccupiedBandwidth.LimitsFor(16.0, deviation);
         int format = StandardFormats.Number(0, top, 31);
-        double drive = limits.TopUsable(top) ? limits.MaxDrive(top) : OccupiedBandwidth.SendDrive(format, limits, 16.0, deviation);
-        double[] body = CapDeviationLabTests.Burst(format, drive, 64, 1, 0);
-        CapWalk.Width(body, deviation, CapWalk.OpeningSamples(format)).Should().BeLessThanOrEqualTo(16.0 - OccupiedBandwidth.GuardKhz, "the bench guard is still in hand at {0} dB", drive);
+        double Khz(double drive) => CapWalk.Width(CapDeviationLabTests.Burst(format, drive, 64, 1, 0), deviation, CapWalk.OpeningSamples(format));
+        Khz(driveBefore).Should().BeGreaterThan(16.0);
+        double now = OccupiedBandwidth.LimitsFor(16.0, deviation).MaxDrive(top);
+        now.Should().BeLessThan(driveBefore);
+        Khz(now).Should().BeLessThanOrEqualTo(16.0 - OccupiedBandwidth.GuardKhz, "the bench guard is still in hand at {0} dB", now);
     }
 
     internal static void Judge(CapWalk.Result result, double cap, double deviation)

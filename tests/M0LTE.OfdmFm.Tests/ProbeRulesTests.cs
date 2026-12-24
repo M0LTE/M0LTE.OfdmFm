@@ -206,6 +206,57 @@ public class ProbeRulesTests
         StandardFormats.Describe(View(station).Recommended!.Value).TopHz.Should().Be(3000);
     }
 
+    [Fact]
+    public void Everything_A_Probe_Set_Goes_With_The_Record_After_Ten_Minutes_Unheard()
+    {
+        double Wall(double hz) => hz <= 2510 ? 20 : -30;
+        var station = new LinkAdaptation(1);
+        FirstContact(station, Wall, 0);
+        FirstContact(station, Wall, 301);
+        station.ProbeSent(Sender, 301);
+        station.HeardReport(Sender, 100, false, 302);
+        View(station).TopEdge.Should().NotBe(0);
+        View(station).ProbeTop.Should().NotBe(0);
+
+        // the next burst comes from a path that is open now, with no probe: it is judged as a first contact of a neighbour nothing is known of
+        FirstContact(station, _ => 20, 302 + LinkAdaptation.ForgetSeconds + 1, probe: _ => 10);
+        LinkNeighbour nb = View(station);
+        nb.TopEdge.Should().Be(0);
+        nb.ProbeTop.Should().Be(0);
+        nb.Measures.Should().Be(1);
+        double.IsNaN(nb.EstimateDb[200]).Should().BeTrue();
+        station.ProbeDue(Sender, 303 + LinkAdaptation.ForgetSeconds + 1, gaveUp: false).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_Burst_With_A_Probe_Allocates_Nothing_Once_The_Station_Is_Known()
+    {
+        var station = new LinkAdaptation(1);
+        int format = StandardFormats.FirstContact;
+        double footing = LinkAdaptation.Footing(format);
+        double[] payload = Path(hz => hz <= 1501 ? 15 : double.NaN, footing);
+        double[] opening = Path(hz => hz <= 1501 ? 15 : double.NaN, footing);
+        double[] low = [30, 30, 30, 30];
+        double[] probe = Probe(_ => 15);
+        double t = 0;
+        void Round()
+        {
+            t += 5;
+            station.HeardDataClassified(Sender, 1, format, true, payload, t, footing, false, null, null, LossClass.Decoded, opening, low, new ProbeReading(probe, Bound));
+            station.HeardDataClassified(Sender, 1, format, false, payload, t + 1, footing, false, null, null, LossClass.WeakerPath, default, default, new ProbeReading(probe, Bound));
+            station.HeardProbe(Sender, new ProbeReading(probe, Bound), t + 2);
+            station.ProbeDue(Sender, t + 3, false);
+            station.ProbeSent(Sender, t + 3);
+        }
+
+        for (int i = 0; i < 6; i++)
+        {
+            Round();
+        }
+
+        AllocationMeasure.Minimum(Round).Should().Be(0);
+    }
+
     // ---- when one is due ----
 
     [Fact]

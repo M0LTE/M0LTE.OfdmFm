@@ -4,7 +4,7 @@ An adaptive OFDM modem for the audio path of an FM radio, for .NET.
 
 **To run it on your own radios, start with the user guide: <https://m0lte.github.io/M0LTE.OfdmFm/>.** This README is for people building the modem into their own software.
 
-Every burst names its own format in its header, so a receiver needs no setting to decode it. There are 256 standard formats, up to about 70 kbit/s on a 25 kHz FM channel, with first contact at 0.25, and stations tell each other over the air what rate the path supports. The protocol is in [docs/adaptation-protocol.md](docs/adaptation-protocol.md).
+Every burst names its own format in its header, so a receiver needs no setting to decode it. There are 2048 standard formats, up to about 70 kbit/s on a 25 kHz FM channel, with first contact at 0.25, and stations tell each other over the air what rate the path supports. The protocol is in [docs/adaptation-protocol.md](docs/adaptation-protocol.md).
 
 The design of the live station, and what has been built of it so far, is in [docs/station-design.md](docs/station-design.md).
 

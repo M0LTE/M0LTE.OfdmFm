@@ -38,7 +38,7 @@ internal sealed class SimNode
 
     /// <summary>
     /// The top of this receiver's audio: a 4th order Butterworth low-pass after everything the air and the path add, on every receiver unless set to null (wide audio). The simulator's FM-shaped noise rises to 24 kHz,
-    /// which no radio's audio does: 94 percent of its power is above 8 kHz, and at a weak signal that alone decides whether anything is heard (M0LTE.OfdmFm#153). Not applied to a receiver with an <see cref="OpenReceiver"/>.
+    /// which no radio's audio does: 94 percent of its power is above 8 kHz, and at a weak signal that alone decides whether anything is heard (M0LTE.OfdmFm#153). Not applied to a receiver with a measured <see cref="ReceiveCurve"/> or an <see cref="OpenReceiver"/>, which already say where the radio's audio ends.
     /// </summary>
     public double? ReceiveAudioTopHz { get; set; } = DefaultAudioTopHz;
 
@@ -980,8 +980,7 @@ internal sealed class SimChannel
             n.ReceiveFilter = new Filter(hz);
         }
 
-        // an open receiver's hiss is already the radio's audio band (OpenReceiverModel.HissBandHz), so it is not cut a second time
-        if (n.ReceiveAudioFilter is null && n.OpenReceiver is null && n.ReceiveAudioTopHz is { } top)
+        if (n.ReceiveAudioFilter is null && n.ReceiveAudioTopHz is { } top)
         {
             n.ReceiveAudioFilter = new Filter(top);
         }
@@ -1107,7 +1106,11 @@ internal sealed class SimChannel
         n.ReceiveHighPass?.Process(block);
         n.ReceiveFilter?.Process(block);
         n.ReceiveCurveFilter?.Process(block);
-        n.ReceiveAudioFilter?.Process(block);
+        // a measured receive curve or an open receiver's hiss already is the radio's audio band, so it is not cut a second time
+        if (n.ReceiveCurveFilter is null && n.OpenReceiver is null)
+        {
+            n.ReceiveAudioFilter?.Process(block);
+        }
         if (n.ReceiveGain != 1.0)
         {
             for (int i = 0; i < block.Length; i++)

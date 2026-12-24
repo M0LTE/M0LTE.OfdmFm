@@ -267,6 +267,9 @@ public sealed class LinkNeighbour
     /// </summary>
     internal int OpeningBarReach { get; set; }
 
+    /// <summary>Whether anything has been heard from them since the opening was last barred: once it has, the bar is cut to a short one.</summary>
+    internal bool OpeningBarHeard { get; set; }
+
     /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
     /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
@@ -478,6 +481,7 @@ public sealed class LinkNeighbour
         OpeningBarUntil = 0.0;
         OpeningBarCount = 0;
         OpeningBarReach = 0;
+        OpeningBarHeard = false;
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -1263,6 +1267,13 @@ public sealed class LinkAdaptation
             nb.OpeningBarReach = (int)opening;
             nb.OpeningBarCount = 0;
         }
+
+        if (nb.OpeningBar != 0 && !nb.OpeningBarHeard)
+        {
+            // They are there: try the barred opening again after half a minute, then a minute, and so on, each try that fails doubling the next wait.
+            nb.OpeningBarHeard = true;
+            nb.OpeningBarUntil = Math.Min(nb.OpeningBarUntil, now + (FreshSeconds * Math.Pow(2, nb.OpeningBarCount - 1)));
+        }
     }
 
     /// <summary>
@@ -1309,6 +1320,7 @@ public sealed class LinkAdaptation
         nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
         nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
         nb.OpeningBarCount++;
+        nb.OpeningBarHeard = false;
         if (nb.Recommended is not null)
         {
             nb.Pending = null;

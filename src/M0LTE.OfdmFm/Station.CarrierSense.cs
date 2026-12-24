@@ -27,12 +27,12 @@ public sealed partial class Station
     private const double QuietEntryCeilingShare = 0.158;
 
     /// <summary>
-    /// Audio whose samples all lie within this of each other (8e-5, two to three steps of a 16-bit sound card) for <see cref="ConfirmSamples"/> is silence: no receiver is on the other end of the lead, which is a closed
+    /// Audio whose samples all lie within this of each other (4e-5, one step of a 16-bit sound card) for <see cref="ConfirmSamples"/> is silence: no receiver is on the other end of the lead, which is a closed
     /// squelch (or a muted source, or a radio still deaf after transmitting), not a carrier. It is the spread and not the distance from zero, so a card's offset does not matter. A carrier leaves the receiver's own noise in
-    /// the audio, but at a low receive level the odd 5 ms of it can be this still, so silence never ends a quieting by itself: see <see cref="SilenceHoldSamples"/>. A closed squelch behind a sound card whose own noise is above
+    /// the audio, but with the receive level 12 dB down the bench radio is this still for up to 9 ms as a carrier arrives (30 ms and more at two steps), so silence never ends a quieting by itself: see <see cref="SilenceHoldSamples"/>. A closed squelch behind a sound card whose own noise is above
     /// the line is not recognised: it reads as a carrier, as before.
     /// </summary>
-    private const double SilenceSpread = 8e-5;
+    private const double SilenceSpread = 4e-5;
 
     /// <summary>
     /// How long silence straight after a quieting, with no hiss between, keeps the channel: 2 s. A squelch gives a tail of hiss as a carrier drops and then closes; a host whose sound system fills a dropout with zeros goes

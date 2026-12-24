@@ -425,6 +425,47 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
+    public void A_recorded_carrier_is_heard_as_soon_with_the_receive_level_12_dB_lower()
+    {
+        // The bench radio's audio is almost still for 30 ms as a carrier arrives. A quarter of the level on a 16-bit card, that is within a step or two of silence, and must still be heard as a carrier.
+        static List<long> Starts(int divide)
+        {
+            string at = Path.Combine(AppContext.BaseDirectory, "Recordings");
+            float[] audio = [.. BenchRecording.ReadWav(Path.Combine(at, "noise-1.wav")), .. BenchRecording.ReadWav(Path.Combine(at, "bursts-and-noise.wav"))];
+            var station = new Station(new Random(1), runJobsInline: true);
+            var starts = new List<long>();
+            bool quiet = false;
+            var block = new float[96];
+            for (int i = 0; i + block.Length <= audio.Length; i += block.Length)
+            {
+                for (int k = 0; k < block.Length; k++)
+                {
+                    block[k] = (float)(Math.Round(audio[i + k] * 32768.0 / divide) / 32768.0);
+                }
+
+                station.Push(block);
+                if (station.CarrierSenseQuiet && !quiet)
+                {
+                    starts.Add(station.SampleCount);
+                }
+
+                quiet = station.CarrierSenseQuiet;
+            }
+
+            return starts;
+        }
+
+        List<long> full = Starts(1);
+        List<long> low = Starts(4);
+        full.Should().NotBeEmpty();
+        low.Should().HaveCount(full.Count);
+        for (int k = 0; k < full.Count; k++)
+        {
+            (low[k] - full[k]).Should().BeInRange(-480, 720, $"carrier {k + 1}, at {full[k] / (double)Second:0.00} s: heard within 15 ms of when it is at the bench's level");
+        }
+    }
+
+    [Fact]
     public void A_radio_deaf_after_transmitting_does_not_read_as_a_carrier()
     {
         FloorRun run = Rig(17);

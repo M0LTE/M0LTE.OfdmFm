@@ -37,29 +37,16 @@ public class ReceiveWindowBench
 
     private sealed record Variant(string Name, Action<float[], int, int>? Tx, Action<float[]>? Rx, int Delay);
 
-    /// <summary>The wall: the Reading curve's filter, scaled so that it meets its target (0 dB) at 1 kHz whatever the window left at zero.</summary>
-    private static void Wall(float[] a)
-    {
-        UnlikeRadioCase.ReadingCurve.Build().Process(a);
-        float scale = (float)(1.0 / WallGainAt1k.Value);
-        for (int i = 0; i < a.Length; i++)
-        {
-            a[i] *= scale;
-        }
-    }
+    /// <summary>The wall: the Reading curve's filter, held to its target at 1 kHz by its design.</summary>
+    private static void Wall(float[] a) => UnlikeRadioCase.ReadingCurve.Build().Process(a);
 
-    private static readonly Lazy<double> WallGainAt1k = new(() =>
+    // the wall's delay: where its impulse response is largest
+    private static readonly Lazy<int> WallDelay = new(() =>
     {
-        var h = new float[1024];
+        var h = new float[CurveFilter.Taps];
         h[0] = 1;
-        UnlikeRadioCase.ReadingCurve.Build().Process(h);
-        Complex sum = Complex.Zero;
-        for (int n = 0; n < h.Length; n++)
-        {
-            sum += h[n] * Complex.FromPolarCoordinates(1, -2 * Math.PI * 1000.0 * n / 48000);
-        }
-
-        return sum.Magnitude;
+        Wall(h);
+        return Array.IndexOf(h, h.MaxBy(Math.Abs));
     });
 
     private static Complex[] Response(Action<float[]> filter, int delay)
@@ -140,19 +127,19 @@ public class ReceiveWindowBench
             new("rx-hp300", null, hp300, 0),
             new("tx-hp400", T(hp400), null, 0),
             new("rx-hp400", null, hp400, 0),
-            new("tx-wall", T(wall), null, 64),
-            new("rx-wall", null, wall, 64),
+            new("tx-wall", T(wall), null, WallDelay.Value),
+            new("rx-wall", null, wall, WallDelay.Value),
             new("rx-hp250", null, a => new HighPass(250).Process(a), 0),
             new("rx-hp500", null, a => new HighPass(500).Process(a), 0),
             new("rx-lp4k", null, lp4k, 0),
             new("tx-hp300-rx-lp8k", T(hp300), a => new Filter(8000).Process(a), 0),
             new("tx-hp400-rx-lp8k", T(hp400), a => new Filter(8000).Process(a), 0),
-            new("tx-wall-rx-lp8k", T(wall), a => new Filter(8000).Process(a), 64),
+            new("tx-wall-rx-lp8k", T(wall), a => new Filter(8000).Process(a), WallDelay.Value),
             new("rx-hp300-lp4k", null, hp300lp4k, 0),
             new("tx-hp300-rx-lp4k", T(hp300), lp4k, 0),
             new("tx-hp300-circular", C(Response(hp300, 0)), null, 0),
             new("tx-hp400-circular", C(Response(hp400, 0)), null, 0),
-            new("tx-wall-circular", C(Response(wall, 64)), null, 0),
+            new("tx-wall-circular", C(Response(wall, WallDelay.Value)), null, 0),
         ];
     }
 

@@ -715,7 +715,6 @@ public sealed partial class Station
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
-        ClampRenderer(sendFormat, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
         if (leadNotice is byte lead)
         {
@@ -736,6 +735,7 @@ public sealed partial class Station
         }
         else
         {
+            ClampRenderer(sendFormat, out _reportHeldTo);
             _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         }
 

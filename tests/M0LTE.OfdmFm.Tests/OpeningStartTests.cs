@@ -46,7 +46,8 @@ public class OpeningStartTests
                     (float[] capture, int start, byte[] bits) = OpeningStartLab.Make(format, seed, level, OpeningStartLab.Start.Cut, 62);
                     measurer.FindStart(capture, start, opening, bits, out int first, out int cut).Should().BeTrue();
                     first.Should().Be(2, $"{opening} at {level} dB, seed {seed}: the third training symbol is the first whole one");
-                    (cut / 48.0).Should().BeInRange(54, 66, $"{opening} at {level} dB, seed {seed}: 62 ms is missing, less the symbol's 1.3 ms of prefix, which is not looked at");
+                    // In noise a symbol that is not there still reads a little there (its share is taken by size), so a weak burst's cut reads short, by up to 10 ms at 6 dB. The sender's 20 ms margin covers it.
+                    (cut / 48.0).Should().BeInRange(level >= 12 ? 56 : 50, 63, $"{opening} at {level} dB, seed {seed}: 62 ms is missing, less the symbol's 1.3 ms of prefix, which is not looked at");
                 }
             }
         }
@@ -138,10 +139,14 @@ public class OpeningStartTests
         StandardFormats.Describe(nb!.Recommended!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz, "a start cut by 62 ms leaves a full-band opening nothing, and the opening up to 3 kHz one whole training symbol");
         StandardFormats.Rate(nb.Recommended.Value).Should().BeGreaterThan(20, "the fastest format that opens that way, which the path carries");
 
-        now += 6;
-        link.HeardOpeningStart(2, mine: true, 0, now);
-        link.HeardData(2, 1, 31, true, good, now);
-        nb.Recommended.Should().Be(31, "once a burst arrives whole the full band is recommended again");
+        for (int i = 0; i < 2; i++)
+        {
+            now += 6;
+            link.HeardOpeningStart(2, mine: true, 0, now);
+            link.HeardData(2, 1, 159, true, good, now);
+        }
+
+        nb.Recommended.Should().Be(31, "once bursts arrive whole the full band is recommended again, after the usual two bursts for a step up");
     }
 
     [Fact]

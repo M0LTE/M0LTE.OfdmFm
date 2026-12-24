@@ -252,12 +252,12 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against: whatever was missing from its earlier bursts is no longer, so
-    /// the figures kept for the next Lead item are dropped. A start cut by a slow key-up is cut every time; one whole opening between two cut ones means something else took them.
+    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against. If the figures kept for the next Lead item say the start of its
+    /// bursts was missing, this one says otherwise, and they are dropped: a start cut by a slow key-up is cut every time, so one whole opening after a cut one means something else took it.
     /// </summary>
     private void NoteLeadWhole(int sender)
     {
-        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || nb.LeadSeenCount == 0 || nb.LeadSeenLast >= 0)
         {
             return;
         }

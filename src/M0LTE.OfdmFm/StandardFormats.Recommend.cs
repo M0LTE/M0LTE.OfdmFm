@@ -194,7 +194,10 @@ public static partial class StandardFormats
                 continue;
             }
 
-            if (headerMustHold)
+            // The narrowest opening is what is left when no header holds, and first contact would be named instead. A format that opens the same way and is driven at least as hard has a header no less
+            // likely to be read, so it is judged on its payload alone.
+            bool opensAsTheFallback = Table[n].Opening == Table[FirstContact].Opening && limits.EffectiveDrive(FirstContact) is double least && driveDb.Value >= least;
+            if (headerMustHold && !opensAsTheFallback)
             {
                 int opening = (int)Table[n].Opening;
                 int at = -1;

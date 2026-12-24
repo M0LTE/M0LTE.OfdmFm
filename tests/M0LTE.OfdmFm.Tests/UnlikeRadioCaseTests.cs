@@ -210,7 +210,9 @@ public class UnlikeRadioKeyUpTests
             run.OneToTwo.SettledFormat.Should().Be(61, "faster than the top of the 5 kHz band, on the carriers it has");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
-            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });
+            // 24 December 2026, with M0LTE.OfdmFm#166 (the fallback) and #158 (the search) together: seed 8 ends at format 159, the top with a 3 kHz opening. Two queries cross at 104 s, so the lead-in is learned a round of
+            // queries later than before, and by then the other end has given up the full-band opening, which stays barred for ten minutes, longer than the run. The other seven end at the top format.
+            run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146), StandardFormats.Rate(159) });
             run.LeadTwoMs.Should().Be(run.TwoToOne.SettledFormat == 146 ? BurstRenderer.DefaultLeadSamples / 48.0 : 176);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }

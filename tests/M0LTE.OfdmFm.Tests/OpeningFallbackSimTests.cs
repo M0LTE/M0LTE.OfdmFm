@@ -61,8 +61,10 @@ public class OpeningFallbackSimTests
             // without the fallback the walled direction is dead until the record is forgotten ten minutes later: 40 to 70 delivered
             // 24 December 2026, later: 117, was 126. An ask that goes unfound now counts only once they have been heard again, so that a second outage cannot bar a good link (the gap test below); a real
             // wall takes one more round of queries to show itself, about 78 s.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(117, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
-            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(143, "seed {0}: and so does the other", i + 1);
+            // 24 December 2026, with the burst search through each opening's band (M0LTE.OfdmFm#174): 148, was 117. The bursts are found again through the wall, so the walled direction hardly stops (1191 of 1192 over the
+            // eight seeds, was 1010). The other direction, which now shares the channel with it all the way, delivers 141 to 147 (143 to 148 before; 1153 of 1200 over the eight, was 1169).
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(148, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
+            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(141, "seed {0}: and so does the other", i + 1);
             walled.Formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", i + 1));
         }
     }

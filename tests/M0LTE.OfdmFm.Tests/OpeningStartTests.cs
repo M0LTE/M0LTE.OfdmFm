@@ -168,6 +168,20 @@ public class OpeningStartTests
         nb.OpeningCut.Should().Be(0, "a burst to everyone goes at the default lead-in and says nothing about that one");
     }
 
+    [Fact]
+    public void A_Shortfall_Is_A_Key_Ups_Only_When_The_Burst_Before_Was_Short_By_As_Much()
+    {
+        var link = new LinkAdaptation(1);
+        link.HeardOpeningStart(2, mine: true, 0, 1).Should().BeTrue("a whole opening has nothing to leave out");
+        link.HeardOpeningStart(2, mine: true, 2976, 2).Should().BeFalse("short once: a fade or a hit, for all this burst shows");
+        link.HeardOpeningStart(2, mine: true, 2900, 3).Should().BeTrue("short again by as much: the sender's key-up");
+        link.HeardOpeningStart(2, mine: true, 2900 + LinkAdaptation.CutAgreeSamples + 1, 4).Should().BeFalse("short by something else");
+        link.HeardOpeningStart(2, mine: false, 2976, 5).Should().BeFalse("a burst to someone else goes at another lead-in and is compared with its own kind");
+        link.HeardOpeningStart(2, mine: false, 2976, 6).Should().BeTrue();
+        link.HeardOpeningStart(2, mine: true, 0, 7).Should().BeTrue();
+        link.HeardOpeningStart(2, mine: true, 2976, 8).Should().BeFalse("a whole burst between starts the comparison again");
+    }
+
     private static double MedianDb(ReadOnlySpan<double> quality, int carriers)
     {
         var values = new List<double>();

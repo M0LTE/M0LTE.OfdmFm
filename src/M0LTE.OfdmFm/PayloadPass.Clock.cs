@@ -45,7 +45,7 @@ internal sealed partial class PayloadPass
     /// <summary>
     /// What is known of the far clock's rate before the burst: within about 150 parts in a million of ours (6.6 microseconds a
     /// symbol, squared). Two sound cards' crystals differ by less than that; a clock further off is still followed, because a
-    /// few readable symbols outweigh this at once. Measured both ways on weak first-contact bursts (M0LTE.OfdmFm#173): twice as
+    /// few readable symbols outweigh this at once. Measured both ways on weak first-contact bursts (M0LTE.OfdmFm#178): twice as
     /// wide lost about one burst in twenty at the edge of reach with no offset, and gained less than that at 300 ppm.
     /// </summary>
     private const double FirstRateVariance = 6.6e-6 * 6.6e-6;

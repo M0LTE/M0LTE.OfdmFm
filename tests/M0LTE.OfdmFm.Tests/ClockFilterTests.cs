@@ -83,7 +83,6 @@ public class ClockFilterTests
             worst = Math.Max(worst, rms);
         }
 
-        Console.WriteLine($"MEASURED weak {format} {bytes} {snrDb} {ppm}: {decoded} of 8, worst rms {worst * 1e6:F1} us");
         decoded.Should().Be(8);
     }
 
@@ -126,7 +125,6 @@ public class ClockFilterTests
             (float[] capture, int start) = Heard(burst, snrDb, seed, late);
             bool decoded = SuddenBench.Receive(receiver, burst, capture, start).Decoded;
             double rms = Math.Sqrt(Errors(receiver, late).Average(e => e * e));
-            Console.WriteLine($"MEASURED follows {format} seed {seed}: decoded {decoded}, passes {receiver.SymbolPasses}, rms {rms * 1e6:F1} us");
             decoded.Should().BeTrue($"seed {seed}");
             receiver.RoundLog!.Should().NotContain(r => r.Attempt >= 2, $"seed {seed}");
             rms.Should().BeLessThan(within, $"seed {seed}");
@@ -147,7 +145,6 @@ public class ClockFilterTests
             (float[] capture, int start) = Heard(burst, 12, seed, Late);
             SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
             double worst = Errors(receiver, Late).Max(Math.Abs);
-            Console.WriteLine($"MEASURED far {ppm} seed {seed}: passes {receiver.SymbolPasses}, worst {worst * 1e6:F1} us");
             receiver.RoundLog!.Should().NotContain(r => r.Attempt >= 2);
             worst.Should().BeLessThan(20e-6, $"seed {seed}");
         }
@@ -172,7 +169,6 @@ public class ClockFilterTests
 
             SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
             double worst = Errors(receiver, Late).Max(Math.Abs);
-            Console.WriteLine($"MEASURED gap seed {seed}: worst {worst * 1e6:F1} us");
             worst.Should().BeLessThan(40e-6, $"seed {seed}");
         }
     }
@@ -220,7 +216,6 @@ public class ClockFilterTests
             SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
             receiver.SymbolDelays.Length.Should().Be(receiver.Curve.Length);
             double worst = Errors(receiver, Late).Max(Math.Abs);
-            Console.WriteLine($"MEASURED position {format} seed {seed}: worst {worst * 1e6:F2} us, passes {receiver.Passes}");
             worst.Should().BeLessThan(20e-6, $"seed {seed}");
         }
     }

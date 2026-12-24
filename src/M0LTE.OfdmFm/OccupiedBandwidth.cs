@@ -410,7 +410,7 @@ internal static class OccupiedBandwidth
         // The power inside falls steadily as the index rises from 0 to one more than the pairs, where well over 1 percent is outside.
         double low = 0;
         double high = Math.Min(fullScale, pairs + 1.0);
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 24; i++)
         {
             double middle = (low + high) / 2;
             (low, high) = Inside(middle) ? (middle, high) : (low, middle);

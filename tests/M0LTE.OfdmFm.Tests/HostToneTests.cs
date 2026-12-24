@@ -70,6 +70,34 @@ public class HostToneTests
         }
     }
 
+    [Fact]
+    public void An_answer_is_kept_until_the_cap_or_the_deviation_changes()
+    {
+        var station = new Station(new Random(1)) { OccupiedBandwidthKhz = 11 };
+        void Asked(int workedOut, double cap, double deviation)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                station.LoudestToneDbfs(1500).Should().Be(OccupiedBandwidth.LoudestToneDbfs(1500, cap, deviation));
+                station.LoudestToneDbfs(800).Should().Be(OccupiedBandwidth.LoudestToneDbfs(800, cap, deviation));
+            }
+
+            station.ToneLevelsWorkedOut.Should().Be(workedOut, "two tones, asked three times each, at each cap and deviation");
+        }
+
+        Asked(2, 11, OccupiedBandwidth.AssumedPeakDeviationKhz);
+        station.TellOwnDeviationForTest(63, 10);
+        Asked(4, 11, 10);
+        station.OccupiedBandwidthKhz = 9;
+        Asked(6, 9, 10);
+        station.OccupiedBandwidthKhz = 9;
+        Asked(6, 9, 10);
+        for (int hz = 1000; hz < 1100; hz++)
+        {
+            station.LoudestToneDbfs(hz).Should().Be(OccupiedBandwidth.LoudestToneDbfs(hz, 9, 10));
+        }
+    }
+
     // A tone, bare or keyed as M0LTE at 20 words a minute with 5 ms raised-cosine edges, as the host program keys it.
     private static double[] Tone(double hz, double dbfs, bool keyed)
     {

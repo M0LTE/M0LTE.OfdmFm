@@ -23,6 +23,8 @@ public sealed partial class Station
     private double? _capPeakDeviationKhz;
     private bool _capVerified;
     private double _lastDeviationKhz;
+    private readonly Dictionary<double, double> _toneLevels = [];
+    private (double CapKhz, double DeviationKhz) _toneLevelsFor;
     private HeldTo _burstHeldTo;
     private HeldTo _reportHeldTo;
     private HeldTo _identHeldTo;
@@ -129,8 +131,31 @@ public sealed partial class Station
             throw new ArgumentOutOfRangeException(nameof(toneHz), toneHz, "A tone is 100 to 8000 Hz.");
         }
 
-        return _occupiedBandwidthKhz is double cap ? OccupiedBandwidth.LoudestToneDbfs(toneHz, cap, PeakDeviationKhz) : 0.0;
+        if (_occupiedBandwidthKhz is not double cap)
+        {
+            return 0.0;
+        }
+
+        // Working one out takes milliseconds, and hosts ask on the audio thread: each is kept until the cap or the deviation is another.
+        (double, double) heldTo = (cap, PeakDeviationKhz);
+        if (_toneLevelsFor != heldTo || _toneLevels.Count >= 16)
+        {
+            _toneLevels.Clear();
+            _toneLevelsFor = heldTo;
+        }
+
+        if (!_toneLevels.TryGetValue(toneHz, out double level))
+        {
+            level = OccupiedBandwidth.LoudestToneDbfs(toneHz, cap, PeakDeviationKhz);
+            _toneLevels.Add(toneHz, level);
+            ToneLevelsWorkedOut++;
+        }
+
+        return level;
     }
+
+    /// <summary>How many times <see cref="LoudestToneDbfs"/> had to work its answer out, for tests.</summary>
+    internal int ToneLevelsWorkedOut { get; private set; }
 
     /// <summary>The limits the station's own cap leaves, for tests and the trace.</summary>
     internal TransmitLimits OwnTransmitLimits => _ownTransmitLimits;

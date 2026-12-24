@@ -11,7 +11,9 @@ namespace M0LTE.OfdmFm;
 /// <remarks>
 /// <para>Each pass resamples the capture along the delay curve found so far (none at first), receives it, and takes each symbol's
 /// delay from the receiver. The loop stops when no symbol moved by more than 2 microseconds after at least three passes, or at
-/// the eighth; until then a three-point median of the symbols' delays is added to the curve. When the payload's constellation is
+/// the eighth; until then a three-point median of the symbols' delays is added to the curve (on BPSK and QPSK payloads, whose clock
+/// filters have weighed each delay against its neighbours already, the delay itself). A BPSK or QPSK burst that does not decode is
+/// tried again with the steadiest filter alone and then with the prototype's follower; the payload's check decides, and what is reported comes from one attempt whole. When the payload's constellation is
 /// denser than QPSK a fine track follows: the burst is rebuilt from the decided symbols, the resampled capture is measured
 /// against it in blocks a few milliseconds apart, and the capture is received again along the refined curve, up to three times; a
 /// correction spanning more than 60 microseconds is not believed (the round is dropped and the loop ends), one under 0.3
@@ -31,7 +33,7 @@ public sealed class TrackedReceiver
     /// <summary>The most passes of the per-symbol loop.</summary>
     internal const int MaxSymbolPasses = 8;
 
-    /// <summary>The most passes of the relaxed second attempt, run only when the first does not settle (see <see cref="Receive"/>).</summary>
+    /// <summary>The most passes of the relaxed second attempt of the prototype's follower, run only when its first does not settle (see <see cref="Receive"/>).</summary>
     internal const int RecoveryPasses = 24;
 
     /// <summary>The share of the residual each pass of the relaxed second attempt takes.</summary>
@@ -106,10 +108,20 @@ public sealed class TrackedReceiver
     private int _streamSymbols;
     private int _streamSymbolsFed;
     private bool _streamClockFollowed;
+
+    // What follows the timing in this attempt, and what the first attempt at a BPSK or QPSK burst made of it, held while the last resorts have their try.
+    private PayloadFollower _follower;
+    private PayloadPass? _clockPass;
+    private PayloadReceiveResult _clockResult;
+    private int _clockPasses;
+    private readonly double[] _clockCurve = new double[MaxSymbols];
+    private readonly double[] _clockDelays = new double[MaxSymbols];
     private int _streamPayloadWritten;
     private PayloadPass? _heldResultPass;
 
+    // Where the symbol loop has got to: 1 the first attempt, 3 and 5 waiting to begin the second and the third, 6 done; LastResort and the three after it, waiting to begin the steady filter's attempt and the old follower's three.
     private int _loopStage;
+    private const int LastResort = 7;
     private bool _attemptActive;
     private bool _attemptDone;
     private int _attempt;
@@ -384,6 +396,7 @@ public sealed class TrackedReceiver
                 _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
             }
 
+            _follower = _streamClockFollowed ? PayloadFollower.Bank : PayloadFollower.Old;
             StartAttempt(1, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: false);
         }
         catch
@@ -471,6 +484,29 @@ public sealed class TrackedReceiver
 
                 _loopStage = 4;
                 StartAttempt(2, RecoveryRelaxation, Believable, RecoveryPasses, recovery: true);
+            }
+            else if (_loopStage == LastResort)
+            {
+                if (!_allFed)
+                {
+                    return false;
+                }
+
+                _follower = PayloadFollower.Steady;
+                StartAttempt(2, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
+            }
+            else if (_loopStage == LastResort + 1)
+            {
+                _follower = PayloadFollower.Old;
+                StartAttempt(3, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
+            }
+            else if (_loopStage == LastResort + 2)
+            {
+                StartAttempt(4, RecoveryRelaxation, Believable, RecoveryPasses, recovery: true);
+            }
+            else if (_loopStage == LastResort + 3)
+            {
+                StartAttempt(5, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
             }
             else if (_loopStage == 5)
             {
@@ -622,11 +658,6 @@ public sealed class TrackedReceiver
                     _symbolDelays[k] = DelayResampler.Interpolate(_times[k], _knots.AsSpan(0, _knotCount), _along.AsSpan(0, _knotCount), ref at) + left[k];
                 }
             }
-            else
-            {
-                _curve.AsSpan(0, n).CopyTo(_symbolDelays);
-            }
-
             _passes = passes;
             _valid = true;
             _streamActive = false;
@@ -671,6 +702,12 @@ public sealed class TrackedReceiver
         }
 
         ReleaseHeldResultPass();
+        if (_clockPass is { } first)
+        {
+            _clockPass = null;
+            _receiver.ReturnPass(first);
+        }
+
         _attemptActive = false;
         _attemptDone = false;
         _attemptNodeCount = 0;
@@ -734,6 +771,7 @@ public sealed class TrackedReceiver
         }
 
         node.Pass.StageContext = _attemptRecovery ? 1 : 0;
+        node.Pass.Follower = _follower;
         if (!node.Pass.Begin(_streamHeader, _streamHeaderBits, _streamPayloadRoom))
         {
             throw new InvalidOperationException("The header could not begin a payload pass.");
@@ -988,7 +1026,7 @@ public sealed class TrackedReceiver
 
             // The clock filter's delays are already weighed against their neighbours, and a median of them would leave every turning point behind for good:
             // the curve takes each whole. The prototype's follower gives each symbol's own measurement, and the median of three keeps a wild one out.
-            double step = _streamClockFollowed ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+            double step = _follower != PayloadFollower.Old ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
             node.Curve[e] = parent.Curve[e] + Capped(step, _attemptRelaxation, _attemptCap);
             node.CurveReady++;
         }
@@ -1048,7 +1086,13 @@ public sealed class TrackedReceiver
                 _receiver.ReturnPass(old);
             }
 
-            if (_receiver.IsMainPass(finished))
+            if (_attempt == 1 && _streamClockFollowed && !result.CheckPassed)
+            {
+                // Kept whole while the last resorts try: what is reported of a burst nothing decodes is this attempt's.
+                _heldResultPass = null;
+                _clockPass = finished;
+            }
+            else if (_receiver.IsMainPass(finished))
             {
                 _heldResultPass = null;
                 _receiver.ReturnPass(finished);
@@ -1082,12 +1126,80 @@ public sealed class TrackedReceiver
             }
 
             // The last pass adds each symbol's own residual to the curve, not the three-point median.
+            // What was taken out of the symbol is all of it: the pass turned the symbol by the whole, whatever share of it a relaxed attempt's curve took.
             _curve[j] = node.Curve[j] + Capped(node.Tau[j], _attemptRelaxation, _attemptCap);
+            _symbolDelays[j] = node.Curve[j] + node.Tau[j];
         }
+    }
+
+    // The last resorts for a burst the bank of clock filters did not decode: the steadiest filter alone (a path that changes shape can look to the others like a clock that
+    // moves), then the prototype's follower as it was, its own recovery included. The payload's check decides, so they can only add bursts. When one decodes, everything
+    // reported is its own; when none does, everything reported is the first attempt's.
+    private void OnClockAttemptDone()
+    {
+        RecordLoopCheck(_attempt, _attemptResult.CheckPassed, _attemptUnsatisfied);
+        if (_attempt == 1)
+        {
+            _clockPasses = _attemptPasses;
+            if (!_attemptResult.CheckPassed)
+            {
+                _clockResult = _attemptResult;
+                _curve.AsSpan(0, _streamSymbols).CopyTo(_clockCurve);
+                _symbolDelays.AsSpan(0, _streamSymbols).CopyTo(_clockDelays);
+                _loopStage = LastResort;
+                return;
+            }
+        }
+        else
+        {
+            _clockPasses += _attemptPasses;
+            if (!_attemptResult.CheckPassed)
+            {
+                ReleaseHeldResultPass();
+                if (_attempt is 2 or 4 || (_attempt == 3 && !_attemptSettled && _attemptDrifting))
+                {
+                    _loopStage++;
+                    return;
+                }
+
+                PayloadPass first = _clockPass!;
+                _clockPass = null;
+                _receiver.AdoptPass(first);
+                if (_receiver.IsMainPass(first))
+                {
+                    _receiver.ReturnPass(first);
+                }
+                else
+                {
+                    _heldResultPass = first;
+                }
+
+                _attemptResult = _clockResult;
+                _clockCurve.AsSpan(0, _streamSymbols).CopyTo(_curve);
+                _clockDelays.AsSpan(0, _streamSymbols).CopyTo(_symbolDelays);
+            }
+            else
+            {
+                PayloadPass first = _clockPass!;
+                _clockPass = null;
+                _receiver.ReturnPass(first);
+            }
+        }
+
+        _loopResult = _attemptResult;
+        _finalPasses = _clockPasses;
+        _symbolLoopDone = true;
+        _loopStage = 6;
     }
 
     private void OnAttemptDone()
     {
+        if (_streamClockFollowed)
+        {
+            OnClockAttemptDone();
+            return;
+        }
+
         if (_attempt == 1)
         {
             RecordLoopCheck(1, _attemptResult.CheckPassed, _attemptUnsatisfied);
@@ -1142,7 +1254,7 @@ public sealed class TrackedReceiver
 
         if (passed && _firstCheckStage == "none")
         {
-            _firstCheckStage = attempt switch { 1 => "symbol loop", 2 => "symbol loop recovery", _ => "symbol loop rerun" };
+            _firstCheckStage = attempt switch { 1 => "symbol loop", 2 when _streamClockFollowed => "steady filter", _ when _streamClockFollowed => "old follower", 2 => "symbol loop recovery", _ => "symbol loop rerun" };
         }
     }
 

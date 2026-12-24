@@ -63,12 +63,13 @@ internal sealed partial class PayloadPass
     private const double DelayShare = 20;
 
     /// <summary>
-    /// How much faster than the tightest each filter lets the rate change, as a variance: 9, 73 and 580 ppm a symbol. The last covers the fastest change recorded
-    /// off a radio's key-up (about 1500 ppm between two symbols) at under three deviations. What is known of the first rate widens with the square root, to 150, 420 and 1200 ppm.
+    /// How much faster than the tightest each filter lets the rate change, as a variance: 9, 36 and 145 ppm a symbol, and the seeking filter's 580 (<see cref="SeekWalk"/>), four times
+    /// apart. The last covers the fastest change recorded off a radio's key-up (about 1500 ppm between two symbols) at under three deviations. What is known of the first rate widens
+    /// with the square root of these, from 150 to 1200 ppm. The tables of M0LTE.OfdmFm#178 have a coarser and a finer bank beside this one.
     /// </summary>
-    private static readonly double[] Walks = [1, 64, 4096];
+    private static readonly double[] Walks = [1, 16, 256];
 
-    /// <summary>The seeking filter's: as the loosest, its delay moving only by its rate (jumps are what it looks for, so it need not allow for them).</summary>
+    /// <summary>The seeking filter's, the loosest: its delay moves only by its rate (jumps are what it looks for, so it need not allow for them).</summary>
     private const double SeekWalk = 4096;
 
     /// <summary>How much better a jump must explain a symbol before the seeking filter takes it, in natural log units: 160,000 to 1.</summary>
@@ -83,8 +84,11 @@ internal sealed partial class PayloadPass
     /// <summary>What measuring from the best of the delays tried can still add to its likelihood; less than this short of the penalty is not worth measuring.</summary>
     private const double JumpRefines = 3;
 
-    /// <summary>Delays tried each way for a jump, a sixteenth of a turn of the payload's top tone apart (8 microseconds on the widest payload, 62 on the narrowest).</summary>
-    private const int JumpSteps = 8;
+    /// <summary>
+    /// Delays tried each way for a jump, a sixteenth of a turn of the payload's top tone apart (8 microseconds on the widest payload, 62 on the narrowest): a whole turn, which is six
+    /// samples lost on the widest, and the 66 microseconds a symbol by which the recorded key-up clock turns round.
+    /// </summary>
+    private const int JumpSteps = 16;
 
     /// <summary>What a jump may do to the rate (about 600 ppm, squared).</summary>
     private const double JumpRate = 26e-6 * 26e-6;
@@ -120,6 +124,10 @@ internal sealed partial class PayloadPass
     }
 
     private readonly ClockTrack[] _tracks = [new(), new(), new(), new()];
+
+    // The filters at work: the bank, or the steadiest one alone.
+    private ReadOnlySpan<ClockTrack> Tracks => _tracks.AsSpan(0, Follower == PayloadFollower.Steady ? 1 : _tracks.Length);
+
     private readonly double[] _heldRe = new double[Carriers];
     private readonly double[] _heldIm = new double[Carriers];
     private readonly double[] _jumpCos = new double[Carriers];
@@ -148,7 +156,7 @@ internal sealed partial class PayloadPass
         }
         else
         {
-            foreach (ClockTrack t in _tracks)
+            foreach (ClockTrack t in Tracks)
             {
                 t.Delay += t.Rate;
                 t.P00 += (2 * t.P01) + t.P11 + t.DelayWalk;
@@ -167,7 +175,7 @@ internal sealed partial class PayloadPass
         // was resampled to (nothing left in it): what is expected still pulls on the measurement for what it is worth, but the slope is taken near the answer.
         double applied = _applied[k] - _clockAnchor;
         double best = double.PositiveInfinity;
-        foreach (ClockTrack t in _tracks)
+        foreach (ClockTrack t in Tracks)
         {
             double expected = t.Delay - applied;
             double start = _clockResampled ? 0 : expected;
@@ -181,16 +189,22 @@ internal sealed partial class PayloadPass
         }
 
         // A symbol that fits badly everywhere has something else on it, and one whose tones disagree more than the noise explains is worth less: either way it says as
-        // much less about which filter is right.
+        // much less about which filter is right. How far the tones agree is taken from the filter the symbol likes best: one that has lost the symbol cannot tell.
         double typical = Middle(_misfits, _misfitCount);
-        double trust = Math.Min(best > typical ? typical / best : 1, _tracks[_chosen].Trust);
-        foreach (ClockTrack t in _tracks)
+        ClockTrack liked = _tracks[0];
+        foreach (ClockTrack t in Tracks)
+        {
+            liked = t.Likelihood > liked.Likelihood ? t : liked;
+        }
+
+        double trust = Math.Min(best > typical ? typical / best : 1, liked.Trust);
+        foreach (ClockTrack t in Tracks)
         {
             Take(t, k, trust);
         }
 
         _chosen = 0;
-        for (int m = 1; m < _tracks.Length; m++)
+        for (int m = 1; m < Tracks.Length; m++)
         {
             if (Standing(_tracks[m]) > Standing(_tracks[_chosen]))
             {
@@ -206,7 +220,7 @@ internal sealed partial class PayloadPass
         }
         else
         {
-            Insert(_seekMisfits, ref _seekMisfitCount, _tracks[^1].Misfit);
+            Insert(_seekMisfits, ref _seekMisfitCount, Tracks[^1].Misfit);
         }
 
         chosen.Re.AsSpan().CopyTo(_corrRe.AsSpan(row));
@@ -217,7 +231,7 @@ internal sealed partial class PayloadPass
         {
             // The opening is all here at once: each filter's delays over it again from the whole of it, so the first of them do not lag. The channel estimate was fitted
             // to these symbols, so the delays they have left average nothing: what the estimates average is taken off them and off the filter.
-            foreach (ClockTrack t in _tracks)
+            foreach (ClockTrack t in Tracks)
             {
                 double mean = SmoothBack(t, k, turn: false);
                 for (int j = 0; j <= k; j++)
@@ -352,11 +366,14 @@ internal sealed partial class PayloadPass
         t.Seeks && (t.Jumps > JumpsBelieved || (_seekMisfitCount > 0 && Middle(_seekMisfits, _seekMisfitCount) > JumpFit * _openingMisfit)) ? double.NegativeInfinity : t.Evidence;
 
     // Whether the clock jumped at this symbol, for the seeking filter. The measurement only climbs from where it starts, so the symbol's likelihood is also taken over delays
-    // about there, half a turn of the top tone each way. Where one explains the symbol better by more than JumpPenalty, and as well as the opening was explained, the filter
+    // about there, a turn of the top tone each way. Where one explains the symbol better by more than JumpPenalty, and as well as the opening was explained, the filter
     // goes there with little held about the delay and the rate, and pays the penalty in its evidence.
     private void Seek(ClockTrack t, ReadOnlySpan<double> rawRe, ReadOnlySpan<double> rawIm, int row, double expected, double start, double power)
     {
-        if (t.Jumps > JumpsBelieved)
+        // A jump that is believed makes the symbol fit better by the penalty, and it can hardly come to fit better than this burst's symbols do: one that is not
+        // worse than the middle one by half of that is not worth looking about for.
+        if (t.Jumps > JumpsBelieved
+            || (_seekMisfitCount > 0 && (t.Misfit - Middle(_seekMisfits, _seekMisfitCount)) * (_clockEnd - _clockFirst) < JumpPenalty / 2))
         {
             return;
         }
@@ -385,20 +402,19 @@ internal sealed partial class PayloadPass
         }
 
         double here = t.Likelihood - (t.Moved * t.Moved / (2 * t.P00));
-        double trust = t.Trust;
-        if (!((top + JumpRefines - here) * trust > JumpPenalty))
+        if (!(top + JumpRefines - here > JumpPenalty))
         {
             return;
         }
 
-        (double tau, double moved, double worth, double likely, double misfit, double p00, double p11) = (t.Tau, t.Moved, t.Worth, t.Likelihood, t.Misfit, t.P00, t.P11);
+        (double tau, double moved, double worth, double trust, double likely, double misfit, double p00, double p11) = (t.Tau, t.Moved, t.Worth, t.Trust, t.Likelihood, t.Misfit, t.P00, t.P11);
         t.Re.AsSpan().CopyTo(_heldRe);
         t.Im.AsSpan().CopyTo(_heldIm);
         double reach = JumpSteps * _jumpStep;
         t.P00 += reach * reach / 3;
         t.P11 += JumpRate;
         Measure(t, rawRe, rawIm, row, false, expected, from + (pick * _jumpStep), power);
-        if ((t.Likelihood - (t.Moved * t.Moved / (2 * t.P00)) - here) * trust > JumpPenalty && t.Misfit <= JumpFit * _openingMisfit)
+        if ((t.Likelihood - (t.Moved * t.Moved / (2 * t.P00)) - here) * t.Trust > JumpPenalty && t.Misfit <= JumpFit * _openingMisfit)
         {
             t.Jumps++;
             t.Evidence -= JumpPenalty;

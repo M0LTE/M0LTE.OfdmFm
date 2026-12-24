@@ -246,7 +246,7 @@ public class PipelinedReceiveTests
             capture[c.Start + 100] = bad;
             capture[c.Start + (4 * BurstRenderer.SymbolSamples) + 500] = bad;
             string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoom(c.Header), out _, out SerialTrackedReference serial, out _, out _, out _);
-            serial.SymbolPasses.Should().Be(TrackedReceiver.MaxSymbolPasses, bad.ToString());
+            serial.SymbolPasses.Should().Be(3 * TrackedReceiver.MaxSymbolPasses, $"{bad}: a BPSK burst nothing reads has the clock filters, the steadiest alone and the old follower tried on it (24 December 2026, M0LTE.OfdmFm#158; one attempt before)");
             OneShot(c, capture).Should().Be(expected, $"one-shot {bad}");
             for (int seed = 0; seed < 4; seed++)
             {

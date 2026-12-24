@@ -49,9 +49,9 @@ public class ClockFollowVectorsTests
     }
 
     [Fact]
-    public void The_Tracked_Cases_Settle_In_No_More_Passes_Than_The_Prototype_Took()
+    public void The_Tracked_Cases_That_Decode_Settle_In_No_More_Passes_Than_The_Prototype_Took()
     {
-        foreach (TrackedCase c in TrackedVectors.Cases.Value.Where(c => c.BitsPerCarrier <= PayloadPass.ClockFollowedBits))
+        foreach (TrackedCase c in TrackedVectors.Cases.Value.Where(c => c.Check && c.BitsPerCarrier <= PayloadPass.ClockFollowedBits))
         {
             c.SymbolPasses.Should().BeLessThanOrEqualTo(c.PrototypeSymbolPasses, c.Name);
         }

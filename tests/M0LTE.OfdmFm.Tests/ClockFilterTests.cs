@@ -84,6 +84,65 @@ public class ClockFilterTests
         }
 
         decoded.Should().Be(8);
+
+        // A twentieth of a turn of the payload's top tone, where a tone still gives 95 percent of what it has.
+        worst.Should().BeLessThan(0.05 / StandardFormats.Describe(format).TopHz);
+    }
+
+    [Theory]
+    [InlineData(192, 20, -2.0, true)]
+    [InlineData(224, 20, 0.0, true)]
+    [InlineData(160, 20, -2.0, true)]
+    [InlineData(128, 20, -2.0, true)]
+    [InlineData(204, 20, 3.0, true)]
+    [InlineData(142, 200, 6.0, true)]
+    [InlineData(10, 300, 12.0, false)]
+    public void The_Clock_Of_A_Radio_Just_Keyed_Up_Is_Followed_On_Weak_Bursts(int format, int bytes, double snrDb, bool first)
+    {
+        // The far clock read off Recordings/identification-not-decoded.wav: 320 to 1230 ppm in three symbols, and from 700 one way to 800 the other between two more.
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(format, bytes, seed);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, ClockTrial.Recorded(1));
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
+            if (first)
+            {
+                // Not so on the widest payloads: 54 microseconds within one symbol smears their top tones, and it is the last resort that reads some of those.
+                receiver.FirstCheckStage.Should().Be("symbol loop", $"seed {seed}: the clock filters decode it, not the last resort");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(142, 14.0)]
+    [InlineData(10, 14.0)]
+    public void An_Echo_That_Moves_Is_Not_Taken_For_Jumps_Of_The_Clock(int format, double snrDb)
+    {
+        // A second path 10 samples late, swinging to 0.7 of the first and back five times a second, the clock steady.
+        var receiver = new TrackedReceiver();
+        int decoded = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(format, 300, seed, symbols: 52);
+            (float[] capture, int start) = Heard(burst, 60, seed, _ => 0);
+            float[] direct = (float[])capture.Clone();
+            for (int i = 10; i < capture.Length; i++)
+            {
+                capture[i] += (float)(0.7 * Math.Sin((2 * Math.PI * 5 * i / BurstRenderer.SampleRate) + seed) * direct[i - 10]);
+            }
+
+            var rng = new Random(seed);
+            double sigma = SuddenBench.Sigma(format, snrDb);
+            for (int i = 0; i < capture.Length; i++)
+            {
+                capture[i] += (float)(sigma * Math.Sqrt(-2 * Math.Log(1.0 - rng.NextDouble())) * Math.Cos(2 * Math.PI * rng.NextDouble()));
+            }
+
+            decoded += SuddenBench.Receive(receiver, burst, capture, start).Decoded ? 1 : 0;
+        }
+
+        decoded.Should().BeGreaterThanOrEqualTo(7);
     }
 
     [Theory]
@@ -234,7 +293,7 @@ public class ClockFilterTests
         pass.SmoothClock();
         pass.FollowedDelays.ToArray().Should().Equal(once);
         once.Should().NotEqual(forward);
-        once[^1].Should().Be(forward[^1], "nothing comes after the last symbol to correct it");
+        once[^1].Should().BeApproximately(forward[^1], 1e-15, "nothing comes after the last symbol to correct it");
         receiver.ReturnPass(pass);
     }
 }

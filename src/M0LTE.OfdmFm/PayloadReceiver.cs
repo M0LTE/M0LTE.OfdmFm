@@ -281,10 +281,12 @@ public sealed class PayloadReceiver
     /// The first half of <see cref="Receive"/>: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
     /// (<see cref="FollowedDelays"/>, readable until the next call). False when the call was refused as <see cref="Receive"/> refuses it.
     /// <paramref name="applied"/> is the delay already taken out of each symbol when the capture was resampled along a curve (seconds, one a symbol); empty for none.
+    /// <paramref name="follower"/> is what follows the timing of a BPSK or QPSK payload.
     /// </summary>
-    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom, ReadOnlySpan<double> applied = default)
+    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom, ReadOnlySpan<double> applied = default, PayloadFollower follower = PayloadFollower.Bank)
     {
         _current = _main;
+        _main.Follower = follower;
         return _main.Prepare(capture, start, header, headerBits, payloadRoom, applied);
     }
 

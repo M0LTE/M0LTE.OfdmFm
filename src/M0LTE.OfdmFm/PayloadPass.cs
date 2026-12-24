@@ -189,6 +189,9 @@ internal sealed partial class PayloadPass
     /// <summary>Whether the last call computed anything (it was accepted).</summary>
     internal bool HasResult => _valid;
 
+    /// <summary>What follows the next burst's timing, when its payload is BPSK or QPSK. Set before the burst is begun.</summary>
+    internal PayloadFollower Follower { get; set; }
+
     /// <summary>Symbols the opening has (training and header) for the last burst: the first payload symbol's index in <see cref="Delays"/> and <see cref="Miss"/>.</summary>
     internal int KnownSymbols => _valid ? _known : 0;
 
@@ -772,7 +775,7 @@ internal sealed partial class PayloadPass
     // (seconds) and the misses. BPSK and QPSK payloads are followed by the clock filter instead (PayloadPass.Clock.cs).
     private void FollowBegin(FormatSpec spec)
     {
-        _clockFollowed = spec.ConstellationBits <= ClockFollowedBits;
+        _clockFollowed = spec.ConstellationBits <= ClockFollowedBits && Follower != PayloadFollower.Old;
         int used = spec.Carriers;
         Constellation constellation = Constellation.For(spec.ConstellationBits);
         double scale = constellation.HalfDistance;

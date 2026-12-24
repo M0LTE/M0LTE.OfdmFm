@@ -39,6 +39,9 @@ internal sealed class SerialTrackedReference
     private readonly double[] _fineTau;
     private readonly double[] _trial;
 
+    // What follows the timing in this attempt, and whether the clock filters did in the burst's first.
+    private PayloadFollower _follower;
+    private bool _streamClock;
     private bool _valid;
     private int _symbols;
     private int _passes;
@@ -121,9 +124,50 @@ internal sealed class SerialTrackedReference
             _times[i] = ((i * SymbolSamples) + (SymbolSamples / 2.0)) / BurstRenderer.SampleRate;
         }
 
+        _streamClock = spec.ConstellationBits <= PayloadPass.ClockFollowedBits;
+        _follower = _streamClock ? PayloadFollower.Bank : PayloadFollower.Old;
         PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 1, recovery: false, out bool settled, out bool drifting, out int passes);
         RecordLoopCheck(1, result.CheckPassed);
-        if (!settled && drifting && !result.CheckPassed)
+        if (_streamClock && !result.CheckPassed)
+        {
+            // The last resorts: the steadiest filter alone, then the prototype's follower, its own recovery included. When none decodes, the first attempt is made again (it is the same every time) and stands.
+            int total = passes;
+            _follower = PayloadFollower.Steady;
+            result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 2, recovery: true, out _, out _, out passes);
+            RecordLoopCheck(2, result.CheckPassed);
+            total += passes;
+            if (!result.CheckPassed)
+            {
+                _follower = PayloadFollower.Old;
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 3, recovery: true, out settled, out drifting, out passes);
+                RecordLoopCheck(3, result.CheckPassed);
+                total += passes;
+                if (!settled && drifting && !result.CheckPassed)
+                {
+                    result = SymbolLoop(capture, at, length, n, header, headerBits, payload, TrackedReceiver.RecoveryRelaxation, Believable, TrackedReceiver.RecoveryPasses, attempt: 4, recovery: true, out _, out _, out passes);
+                    RecordLoopCheck(4, result.CheckPassed);
+                    total += passes;
+                    if (!result.CheckPassed)
+                    {
+                        result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 5, recovery: true, out _, out _, out passes);
+                        RecordLoopCheck(5, result.CheckPassed);
+                        total += passes;
+                    }
+                }
+            }
+
+            if (!result.CheckPassed)
+            {
+                (List<RoundOutcome>? rounds, List<PassResiduals>? residuals) = (RoundLog, PassLog);
+                (RoundLog, PassLog) = (null, null);
+                _follower = PayloadFollower.Bank;
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 1, recovery: false, out _, out _, out _);
+                (RoundLog, PassLog) = (rounds, residuals);
+            }
+
+            passes = total;
+        }
+        else if (!settled && drifting && !result.CheckPassed)
         {
             int first = passes;
             PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, TrackedReceiver.RecoveryRelaxation, Believable, TrackedReceiver.RecoveryPasses, attempt: 2, recovery: true, out _, out _, out int more);
@@ -216,7 +260,7 @@ internal sealed class SerialTrackedReference
 
         if (passed && _firstCheckStage == "none")
         {
-            _firstCheckStage = attempt switch { 1 => "symbol loop", 2 => "symbol loop recovery", _ => "symbol loop rerun" };
+            _firstCheckStage = attempt switch { 1 => "symbol loop", 2 when _streamClock => "steady filter", _ when _streamClock => "old follower", 2 => "symbol loop recovery", _ => "symbol loop rerun" };
         }
     }
 
@@ -252,7 +296,7 @@ internal sealed class SerialTrackedReference
                 DelayResampler.ResampleCoarse(capture, at, length, _times.AsSpan(0, n), _curve.AsSpan(0, n), Lead, _wave, _resampleJob);
             }
 
-            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length, _curve.AsSpan(0, n));
+            _receiver.Prepare(_wave.AsSpan(0, length), Lead, header, headerBits, payload.Length, _curve.AsSpan(0, n), _follower);
             passes = p + 1;
             ReadOnlySpan<double> tau = _receiver.FollowedDelays;
             if (p == 0)
@@ -288,13 +332,12 @@ internal sealed class SerialTrackedReference
                 break;
             }
 
-            bool clockFollowed = StandardFormats.Describe(header.Format).ConstellationBits <= PayloadPass.ClockFollowedBits;
             for (int i = 0; i < n; i++)
             {
                 double a = tau[Math.Max(i - 1, 0)];
                 double b = tau[i];
                 double c = tau[Math.Min(i + 1, n - 1)];
-                _curve[i] += Capped(clockFollowed ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
+                _curve[i] += Capped(_follower != PayloadFollower.Old ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)), relaxation, cap);
             }
         }
 

@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// A measurement, not a test (M0LTE.OfdmFm#158): the payload receiver over every kind of clock and path its timing must hold, one row a case: steady clocks at the weakest levels, offsets, the clock of a
 /// radio just keyed up (read off a recording in this repository), bends, lost samples, moving echoes, fades, impulses, dropouts and bursts on top. Each burst is received at its true start with its true header.
-/// The rows are seeded, so a build is set beside another by running the same rows in both; the last column is one character a burst, so bursts only one of them decodes can be counted.
+/// The rows are seeded, so a build is set beside another by running the same rows in both; the last column is one character a burst (0 not decoded, 1 decoded at the first attempt, 2 and 3 by the last resorts), so bursts only one of them decodes can be counted.
 /// <para>Set <c>TRIAL_ROWS</c> to a pattern on the row's name ("." for all) and <c>TRIAL_THREADS</c> to the seeds run side by side. <c>SM_HOSTILE_OUT</c> names a file for the rows.</para>
 /// </summary>
 public class ClockTrial
@@ -15,7 +15,7 @@ public class ClockTrial
     private const int Pad = 2400;
 
     // The far clock of Recordings/identification-not-decoded.wav as the receiver read it off the recording: microseconds late at each symbol's middle, 320 to 1230 ppm within three symbols of key-up.
-    private static readonly double[] KeyUp = [-149.6, -135.8, -113.5, -63.4, -9.2, 44.6, 95.7, 143.5, 189.2, 232.7, 273.1, 311.3, 346.5, 380.3, 411.7, 443.1, 473.8, 438.0, 410.0, 376.9, 350.2, 324.9, 301.3, 278.4, 257.0, 236.7, 215.7, 194.8, 172.6];
+    internal static readonly double[] KeyUp = [-149.6, -135.8, -113.5, -63.4, -9.2, 44.6, 95.7, 143.5, 189.2, 232.7, 273.1, 311.3, 346.5, 380.3, 411.7, 443.1, 473.8, 438.0, 410.0, 376.9, 350.2, 324.9, 301.3, 278.4, 257.0, 236.7, 215.7, 194.8, 172.6];
 
     internal static Func<double, double> Recorded(double scale) => t =>
     {
@@ -180,7 +180,7 @@ public class ClockTrial
 
         foreach (string what in new[] { "clean", "echo10-5", "echo10-1", "echo30-5", "fade20", "fade3", "impulses", "strong", "openhit", "dropout", "tone", "gapnoise", "over6", "over0", "line0", "over-3", "slip1", "slip3", "slip-3", "slip6", "stop300", "key" })
         foreach ((int f, double _) in Set)
-        foreach (double above in new[] { 4.0, 10, 20 })
+        foreach (double above in new[] { 5.0, 12 })
         {
             yield return Path(what, f, above);
         }
@@ -206,7 +206,7 @@ public class ClockTrial
                 for (int i = 0; i < made.Count; i++)
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    mark[i] = SuddenBench.Receive(receiver, made[i].Burst, audio, made[i].Start).Decoded ? '1' : '0';
+                    mark[i] = SuddenBench.Receive(receiver, made[i].Burst, audio, made[i].Start).Decoded ? receiver.FirstCheckStage switch { "steady filter" => '2', "old follower" => '3', _ => '1' } : '0';
                     Interlocked.Add(ref ticks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
                     Interlocked.Add(ref passes, receiver.SymbolPasses);
                 }
@@ -215,7 +215,7 @@ public class ClockTrial
                 Interlocked.Add(ref bursts, made.Count);
             });
             string all = string.Concat(marks);
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"ROW {row.Name} | {bursts} | {all.Count(c => c == '1')} | {(double)passes / bursts:F1} | {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / bursts:F0} | {all}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"ROW {row.Name} | {bursts} | {all.Count(c => c != '0')} | {(double)passes / bursts:F1} | {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / bursts:F0} | {all}"));
         }
     }
 }

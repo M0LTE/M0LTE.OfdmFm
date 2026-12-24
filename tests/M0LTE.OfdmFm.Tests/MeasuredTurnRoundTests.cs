@@ -51,11 +51,11 @@ public class MeasuredTurnRoundTests
     [InlineData(1.0, true, false, 60, 0)]
     [InlineData(3.0, true, false, 275, 0)]
     [InlineData(0.0, false, false, 15, 31)]
-    [InlineData(1.0, false, false, 275, 192)]
+    [InlineData(1.0, false, false, 275, 416)] // the first-contact format: 192 in the first list
     [InlineData(3.0, false, false, 275, 0)]
     [InlineData(0.0, true, true, 60, 0)]
     [InlineData(1.0, true, true, 275, 0)]
-    [InlineData(3.0, true, true, 15, 192)]
+    [InlineData(3.0, true, true, 15, 416)]
     [InlineData(0.0, false, true, 275, 0)]
     [InlineData(1.0, false, true, 60, 31)]
     [InlineData(3.0, false, true, 275, 0)]
@@ -239,7 +239,7 @@ public class MeasuredTurnRoundTests
         {
             (double first, double learned, double firstLink, double learnedLink, double legacy) = FastPeerReport(format, decodeFactor);
             Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNFIG format={format} first_upper={first:F3} learned_upper={learned:F3} first_link={firstLink:F3} learned_link={learnedLink:F3} legacy_upper={legacy:F3}"));
-            learned.Should().BeGreaterThanOrEqualTo(3.905 - 1e-9, "the measured figure is never below the fixed upper constant");
+            learned.Should().BeGreaterThanOrEqualTo(3.993 - 1e-9, "the measured figure is never below the fixed upper constant");
             learned.Should().BeGreaterThanOrEqualTo(first - 1e-9, "the measured figure is never below the 1.2 constant for the burst sent");
             first.Should().BeApproximately(legacy, 1e-9, "before anything is measured the figure is the 0.7.x constant for the burst sent, at every format");
         }
@@ -328,7 +328,7 @@ public class MeasuredTurnRoundTests
         List<TransmittedEvent> sent = RetryScenario(lostFirst: true, retryAfter: 5.0, peerDelay: 0.3);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
         (sent[1].TimeOutSeconds - sent[0].TimeOutSeconds).Should().BeGreaterThan(4.5, "the retry left after the lost cycle");
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.40 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.993 + (1.40 * sent[2].AirtimeSeconds), 2e-3, "the figure is the 1.2 constant for the burst sent: the lost cycle was not learned");
         sent[2].ReplyWaitTypicalSeconds.Should().BeApproximately(1.607 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"TURNLOST retry_gap={sent[1].TimeOutSeconds - sent[0].TimeOutSeconds:F3} next_upper={sent[2].ReplyWaitUpperSeconds:F3}"));
     }
@@ -339,7 +339,7 @@ public class MeasuredTurnRoundTests
     {
         List<TransmittedEvent> sent = RetryScenario(lostFirst: false, retryAfter: 3.0, peerDelay: 8.0);
         sent.Should().HaveCountGreaterThanOrEqualTo(3);
-        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.905 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
+        sent[2].ReplyWaitUpperSeconds.Should().BeApproximately(3.993 + (1.40 * sent[2].AirtimeSeconds), 2e-3);
     }
 
     private static List<TransmittedEvent> RetryScenario(bool lostFirst, double retryAfter, double peerDelay)
@@ -415,7 +415,7 @@ public class MeasuredTurnRoundTests
         SimNode b = rig.Nodes[1];
         rig.Channel.Link(a, b).Gain = 1.0;
         rig.Channel.Link(b, a).Gain = 1.0;
-        a.Station.Adaptation.HeardReport(2, 192, failed: false, now: 6);
+        a.Station.Adaptation.HeardReport(2, FirstList.Old(192), failed: false, now: 6);
         bool queued = false;
         TransmittedEvent? origin = null;
         a.Station.Transmitted += e =>
@@ -458,14 +458,14 @@ public class MeasuredTurnRoundTests
     [Fact]
     public void A_peer_learned_on_short_bursts_then_sent_a_long_one_gets_a_figure_with_the_long_bursts_decode()
     {
-        List<PeerReply> replies = Run(seed: 3, _ => 18.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: 192, lengthFor: cycle => cycle < 8 ? 15 : 275);
+        List<PeerReply> replies = Run(seed: 3, _ => 18.0, SendPriority.Expedited, third: false, length: 15, sends: 3, warmUp: 8, forcedFormat: FirstList.Old(192), lengthFor: cycle => cycle < 8 ? 15 : 275);
         replies.Should().HaveCountGreaterThanOrEqualTo(10);
         // The station may move off the forced format between sends; the pair compared is the last long burst and the last short one that was also sent at the slowest format (a burst of 1 to 3 s of airtime, against 9 s or more for the long one).
         PeerReply firstLong = replies.Last(r => r.AirtimeSeconds > 5);
         PeerReply lastShort = replies.Last(r => r.AirtimeSeconds is > 1.0 and < 3.0);
         firstLong.AirtimeSeconds.Should().BeGreaterThan(lastShort.AirtimeSeconds + 1.0, "the second burst is the long one");
-        lastShort.UpperSeconds.Should().BeGreaterThan(3.905 + (1.40 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
-        firstLong.UpperSeconds.Should().BeGreaterThan(3.905 + (1.40 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
+        lastShort.UpperSeconds.Should().BeGreaterThan(3.993 + (1.40 * lastShort.AirtimeSeconds) + 5, "the short burst's figure is the learned one, above the constants");
+        firstLong.UpperSeconds.Should().BeGreaterThan(3.993 + (1.40 * firstLong.AirtimeSeconds) + 0.5, "so is the long burst's");
         double decodeDifference = 0.21 * (firstLong.AirtimeSeconds - lastShort.AirtimeSeconds);
         (firstLong.UpperSeconds - lastShort.UpperSeconds).Should().BeApproximately(decodeDifference, 0.1, "the long burst's figure carries the long burst's decode over the learned excess");
         (firstLong.TypicalSeconds - lastShort.TypicalSeconds).Should().BeApproximately(decodeDifference, 0.1, "the median of the turns moves a little when the long burst's own turn joins it");

@@ -39,11 +39,11 @@ public class ReceiveWindowTests
     [Theory]
     [InlineData(31, true)]
     [InlineData(26, true)]
-    [InlineData(152, true)]
-    [InlineData(216, true)]
+    [InlineData(248, true)] // was 152 in the first list
+    [InlineData(440, true)] // was 216
     [InlineData(20, false)]
-    [InlineData(144, false)]
-    [InlineData(192, false)]
+    [InlineData(240, false)] // was 144
+    [InlineData(416, false)] // was 192
     public void The_window_is_chosen_only_where_the_opening_can_tell(int format, bool chosen)
     {
         // A format sent 6 dB over full drive has the sender's peak limit in its opening, which reads no higher than 24 to 29 dB whatever the signal: it keeps the slack.
@@ -141,8 +141,8 @@ public class ReceiveWindowTests
     }
 
     [Theory]
-    [InlineData(4 * StandardFormats.Rungs)]
-    [InlineData(6 * StandardFormats.Rungs)]
+    [InlineData(7 * StandardFormats.Rungs)] // the 3 kHz top
+    [InlineData(13 * StandardFormats.Rungs)] // the 1.5 kHz top
     public void A_high_pass_at_the_receiver_no_longer_caps_a_strong_bursts_quality(int format)
     {
         // A 400 Hz fourth-order high-pass delays the tones next to it, which pulls the found start 9 samples late on the opening that reaches 3 kHz and 14 late on the one that reaches
@@ -158,7 +158,7 @@ public class ReceiveWindowTests
         }
     }
 
-    // Measured 23 December 2026 on seeds 1 to 8: 37.9 to 38.0 dB (format 128) and 39.6 dB (format 192). The floor sits between that and the 28 dB of a read from the found start.
+    // Measured 23 December 2026 on seeds 1 to 8: 37.9 to 38.0 dB (the 3 kHz top) and 39.6 dB (the 1.5 kHz top). The floor sits between that and the 28 dB of a read from the found start.
     private const double PassbandFloorDb = 34.0;
 
     [Fact]
@@ -194,7 +194,7 @@ public class ReceiveWindowTests
     {
         // The slack moves the reading only. The burst's start, as the station records it for the burst's extent, the key-up lead, the reply turn and a sounding's steps, is the
         // detector's own index, and its end is the burst's length after that.
-        int format = 4 * StandardFormats.Rungs;
+        int format = FirstList.Of(4, 0); // the 3 kHz band
         (_, long found, long start, long end, BurstHeader header, _) = OneBurst(format, highPassHz, seed: 3);
         start.Should().BeGreaterThan(0);
         found.Should().Be(start, "the burst starts at the index the detector gave, not at the sample it was read from");

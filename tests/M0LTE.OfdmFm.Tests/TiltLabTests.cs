@@ -30,11 +30,11 @@ public class TiltLabTests
                 foreach (int band in Bands)
                 {
                     int rung = TiltLab.Ceiling(band, slope, method);
-                    ceilings.Add(rung < 0 ? "-" : F(StandardFormats.Rate((band * StandardFormats.Rungs) + rung), "F2"));
+                    ceilings.Add(rung < 0 ? "-" : F(StandardFormats.Rate(FirstList.Of(band, rung)), "F2"));
                     if (rung >= 0)
                     {
                         (_, string bits) = TiltLab.Rung(band, rung, slope, method);
-                        Hostile.Say($"TILTBITS case={slope.Id} method={method} band={(int)StandardFormats.Describe((band * StandardFormats.Rungs) + rung).TopHz} rung={rung} bits={bits}");
+                        Hostile.Say($"TILTBITS case={slope.Id} method={method} band={(int)StandardFormats.Describe(FirstList.Of(band, rung)).TopHz} rung={rung} bits={bits}");
                     }
 
                     sum += rung;
@@ -44,12 +44,12 @@ public class TiltLabTests
                 foreach (int band in Bands)
                 {
                     (double low, double middle, double high, int seeds) = TiltLab.Profile(band, 23, slope, method);
-                    Hostile.Say($"TILTQ case={slope.Id} method={method} band={(int)StandardFormats.Describe(band * StandardFormats.Rungs + 23).TopHz} seeds={seeds} low={F(low)} mid={F(middle)} high={F(high)}");
+                    Hostile.Say($"TILTQ case={slope.Id} method={method} band={(int)StandardFormats.Describe(FirstList.Of(band, 23)).TopHz} seeds={seeds} low={F(low)} mid={F(middle)} high={F(high)}");
                 }
 
                 foreach (int band in new[] { 5, 3, 1 })
                 {
-                    int format = (band * StandardFormats.Rungs) + 23;
+                    int format = FirstList.Of(band, 23);
                     (_, double ok) = TiltLab.Transmit(format, 4, slope, method);
                     Hostile.Say($"TILTOB case={slope.Id} method={method} band={(int)StandardFormats.Describe(format).TopHz} khz={F(ok, "F2")}");
                 }

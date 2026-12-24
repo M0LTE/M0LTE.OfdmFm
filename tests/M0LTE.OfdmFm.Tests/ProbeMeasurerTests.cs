@@ -422,7 +422,7 @@ public class ProbeMeasurerTests
             int? found = ProbeChannel.Found(heard, spec.Opening, burstStart);
             found.Should().NotBeNull();
             SuddenBench.Receive(receiver, burst, heard, found!.Value - ProbeMeasurer.WindowSlack).Decoded.Should().BeTrue();
-            int start = ProbeChannel.TrackedStart(receiver, found.Value, 9 + burst.Header.PayloadSymbols);
+            int start = ProbeChannel.TrackedStart(receiver, found.Value, StandardFormats.OpeningSymbols(StandardFormats.FirstContact) + burst.Header.PayloadSymbols);
             widest = Math.Max(widest, Math.Abs(start - probeStart));
             measurer.Measure(heard, start, 6, q, bound).Should().BeTrue();
             (double mean, int detected) = Against(q, truth, 17, 85);
@@ -430,7 +430,7 @@ public class ProbeMeasurerTests
             sum += mean / 8;
         }
 
-        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {path}, {ppm} ppm, start from the tracked end of 57 symbols: at most {widest} samples from the true start; 0.6 to 2.2 kHz reads {sum:F2} dB against the truth"));
+        Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"PROBE-MEASURE {path}, {ppm} ppm, start from the tracked end of 58 symbols: at most {widest} samples from the true start; 0.6 to 2.2 kHz reads {sum:F2} dB against the truth"));
         widest.Should().BeLessThanOrEqualTo(ProbeMeasurer.WindowSlack);
         sum.Should().BeInRange(-0.8, 0.6);
     }

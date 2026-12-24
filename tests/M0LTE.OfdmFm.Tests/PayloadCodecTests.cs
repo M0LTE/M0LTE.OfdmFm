@@ -39,7 +39,7 @@ public class PayloadCodecTests
             }
 
             int info = c.GetProperty("info_bit_count").GetInt32();
-            int fmt = c.GetProperty("format").GetInt32(), symbols = c.GetProperty("symbols").GetInt32();
+            int fmt = c.GetProperty("format").OldFormat(), symbols = c.GetProperty("symbols").GetInt32();
             StandardFormats.InfoBits(fmt, symbols).Should().Be(info);
             int s = c.GetProperty("sender").GetInt32(), d = c.GetProperty("dest").GetInt32(), b = c.GetProperty("burst").GetInt32();
             var bits = new byte[info];
@@ -133,7 +133,7 @@ public class PayloadCodecTests
         var loads = LinkVectorFile.Load("formats.json").GetProperty("loads").EnumerateArray().Select(x => x.GetInt32()).ToArray();
         foreach (var f in LinkVectorFile.Load("formats.json").GetProperty("formats").EnumerateArray())
         {
-            int number = f.GetProperty("number").GetInt32();
+            int number = f.GetProperty("number").OldFormat();
             int symbols = 4;
             foreach (var cap in f.GetProperty("capacity").EnumerateArray())
             {
@@ -154,7 +154,7 @@ public class PayloadCodecTests
     public void Datagrams_Of_Several_Sizes_Round_Trip_Through_The_Bits()
     {
         var rng = new Random(11);
-        foreach (int fmt in new[] { 192, 24, 5 * 32 + 20, 2 * 32 + 30 })
+        foreach (int fmt in new[] { FirstList.Old(192), 24, FirstList.Of(5, 20), FirstList.Of(2, 30) })
         {
             int symbols = PayloadCodec.SymbolsFor(fmt, 130) ?? 252;
             int info = StandardFormats.InfoBits(fmt, symbols);

@@ -156,7 +156,7 @@ public partial class StreamingBurstDetectorTests
     {
         var renderer = new BurstRenderer();
         float[] burst = new float[renderer.ReportSamples(opening)];
-        renderer.RenderReport(BurstHeader.Report(5, 6, 100, false), opening, 0.0, burst);
+        renderer.RenderReport(BurstHeader.Report(5, 6, FirstList.Old(100), false), opening, 0.0, burst);
         lead = renderer.LeadSamples;
         return burst;
     }
@@ -198,10 +198,12 @@ public partial class StreamingBurstDetectorTests
 
     /// <summary>What <c>BurstFinder.Find</c> reports at a fixed threshold, for the three openings (cached: the offline form is the slow side).</summary>
     private static List<BurstCandidate>[] Offline(string key, float[] audio, double threshold) =>
-        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(audio, o, out _, fixedThreshold: threshold)).ToArray());
+        OfflineCache.GetOrAdd($"{key}@{threshold}", k => Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Find(PrototypeOpening.Layout, audio, o, out _, fixedThreshold: threshold)).ToArray());
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double[]> FilteredCache = new();
-    private static readonly double[][] References = Enum.GetValues<FormatOpening>().Select(BurstFinder.Reference).ToArray();
+    // The captures and the noise the streaming form is held against the offline one on are searched for the prototype's openings, which the captures hold; bursts rendered here have today's.
+    private static readonly double[][] PrototypeReferences = Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Reference(o, PrototypeOpening.Layout)).ToArray();
+    private static readonly double[][] References = Enum.GetValues<FormatOpening>().Select(o => BurstFinder.Reference(o, OpeningLayout.Current)).ToArray();
 
     /// <summary>
     /// A stretch of the audio through the opening's band-pass, the plain way: each output sample is the sum of the 1025 taps times the samples around it, with silence beyond the
@@ -228,9 +230,8 @@ public partial class StreamingBurstDetectorTests
     }
 
     /// <summary>The value of a window of band-passed audio: its sum of products with the reference over the root of its own sum of squares times the reference's, each summed by itself.</summary>
-    private static double ValueOf(double[] filtered, long at, FormatOpening opening, out double energy)
+    private static double ValueOf(double[] filtered, long at, double[] reference, out double energy)
     {
-        double[] reference = References[(int)opening];
         double dot = 0;
         energy = 0;
         double referenceEnergy = 0;
@@ -249,12 +250,12 @@ public partial class StreamingBurstDetectorTests
     private static double Direct(string key, float[] audio, FormatOpening opening, long index)
     {
         double[] filtered = FilteredCache.GetOrAdd($"{key}/{opening}", _ => PlainBandPass(audio, opening, 0, audio.Length));
-        return ValueOf(filtered, index, opening, out _);
+        return ValueOf(filtered, index, PrototypeReferences[(int)opening], out _);
     }
 
     /// <summary>The same for one window of audio that is not kept.</summary>
     private static double DirectOnce(float[] audio, FormatOpening opening, long index, out double energy) =>
-        ValueOf(PlainBandPass(audio, opening, index, References[(int)opening].Length), 0, opening, out energy);
+        ValueOf(PlainBandPass(audio, opening, index, References[(int)opening].Length), 0, References[(int)opening], out energy);
 
     /// <summary>
     /// How close a streaming peak must be to the value summed directly from its own window of the band-passed audio. The largest difference met on 2026-12-23 is 8.4e-14,
@@ -316,7 +317,7 @@ public partial class StreamingBurstDetectorTests
             foreach ((string name, float[] capture) in Captures())
             {
                 List<BurstCandidate>[] offline = Offline(name, capture, threshold);
-                List<DetectedBurst> got = Run(new StreamingBurstDetector(threshold), capture, block);
+                List<DetectedBurst> got = Run(new StreamingBurstDetector(PrototypeOpening.Layout, threshold), capture, block);
                 (double o, double d) = AssertSameAsOffline(got, offline, $"{name} at {threshold} in blocks of {block}", name, capture);
                 worst = Math.Max(worst, o);
                 worstDirect = Math.Max(worstDirect, d);
@@ -337,7 +338,7 @@ public partial class StreamingBurstDetectorTests
     {
         // 21 s: every capture end to end, so a burst may sit across a frame edge and a capture join.
         float[] all = Concatenated();
-        List<DetectedBurst> got = Run(new StreamingBurstDetector(0.1), all, block);
+        List<DetectedBurst> got = Run(new StreamingBurstDetector(PrototypeOpening.Layout, 0.1), all, block);
         List<BurstCandidate>[] offline = Offline("concatenated", all, 0.1);
 
         // Over a million samples the offline form's rounding shows in a quiet window after a loud burst: its transforms span the whole stream, and its running sum of
@@ -370,7 +371,7 @@ public partial class StreamingBurstDetectorTests
         var noise = new Noise(31, NoiseKind.InBand, 0.05);
         float[] audio = new float[20 * 48000];
         noise.Fill(audio);
-        List<DetectedBurst> got = Run(new StreamingBurstDetector(0.06), audio, block);
+        List<DetectedBurst> got = Run(new StreamingBurstDetector(PrototypeOpening.Layout, 0.06), audio, block);
         List<BurstCandidate>[] offline = Offline("inband20", audio, 0.06);
         (double worst, double worstDirect) = AssertSameAsOffline(got, offline, $"in-band noise in blocks of {block}", "inband20", audio);
         got.Count.Should().BeGreaterThan(500);
@@ -406,7 +407,7 @@ public partial class StreamingBurstDetectorTests
         {
             string name = c.GetProperty("name").GetString()!;
             float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
-            var d = new StreamingBurstDetector();
+            var d = new StreamingBurstDetector(PrototypeOpening.Layout);
             List<DetectedBurst> got = Run(d, capture, capture.Length, finish: false);
             d.Finish();
             while (d.TryTake(out DetectedBurst b))
@@ -423,7 +424,7 @@ public partial class StreamingBurstDetectorTests
             AssertSameAsOffline(got, Offline(name, capture, BurstFinder.DefaultLeast), $"{name} at the floor", name, capture);
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
-                List<BurstCandidate> byDefault = BurstFinder.Find(capture, o, out double threshold);
+                List<BurstCandidate> byDefault = BurstFinder.Find(PrototypeOpening.Layout, capture, o, out double threshold);
                 threshold.Should().BeInRange(BurstFinder.DefaultLeast, NoiseThresholdCeiling, $"{name} {o}");
                 got.Where(g => g.Opening == o && g.Peak >= threshold).Select(g => g.Index).Should().Equal(byDefault.Select(e => (long)e.Index), $"{name} {o} by default");
                 searches++;
@@ -467,7 +468,7 @@ public partial class StreamingBurstDetectorTests
         {
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
-                foreach (BurstCandidate c in BurstFinder.Find(capture, o))
+                foreach (BurstCandidate c in BurstFinder.Find(PrototypeOpening.Layout, capture, o, out _))
                 {
                     expected.Add((o, offset + c.Index));
                 }
@@ -478,7 +479,7 @@ public partial class StreamingBurstDetectorTests
         }
 
         float[] all = Concatenated();
-        var d = new StreamingBurstDetector();
+        var d = new StreamingBurstDetector(PrototypeOpening.Layout);
         var got = new List<DetectedBurst>();
         var highest = new double[3];
         for (int at = 0; at < all.Length;)
@@ -934,7 +935,7 @@ public partial class StreamingBurstDetectorTests
         (JsonElement root, float[] all) = Vectors.Value;
         JsonElement c = root.GetProperty("cases").EnumerateArray().First(x => x.GetProperty("name").GetString() == "strong_mixed");
         float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
-        var d = new StreamingBurstDetector();
+        var d = new StreamingBurstDetector(PrototypeOpening.Layout);
         long worst = 0;
         long best = long.MaxValue;
         int n = 0;
@@ -943,7 +944,7 @@ public partial class StreamingBurstDetectorTests
             d.Push(capture.AsSpan(a, Math.Min(block, capture.Length - a)));
             while (d.TryTake(out DetectedBurst b))
             {
-                long late = d.SamplesPushed - (b.Index + BurstFinder.ReferenceLength(b.Opening));
+                long late = d.SamplesPushed - (b.Index + (PrototypeOpening.Layout.TrainingSymbols(b.Opening) * BurstRenderer.SymbolSamples));
                 worst = Math.Max(worst, late);
                 best = Math.Min(best, late);
                 n++;

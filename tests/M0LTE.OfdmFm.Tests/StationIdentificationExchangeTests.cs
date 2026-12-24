@@ -187,11 +187,11 @@ public class StationIdentificationExchangeTests
     {
         var station = new Station(1, new Random(1), runJobsInline: true).WithIdentity("M0LTE");
         byte[] bits = new byte[BurstHeaderCodec.HeaderBits];
-        station.TakeInHeader(2000, FormatOpening.UpTo1500Hz, new BurstHeader(0, BurstKind.Identification, 3, 5, StandardFormats.FirstContact, 8, 0), bits);
+        station.TakeInHeader(2000, FormatOpening.UpTo1500Hz, new BurstHeader(1, BurstKind.Identification, 3, 5, StandardFormats.FirstContact, 8, 0), bits);
         station.NotedHeaders.Should().ContainSingle().Which.Reason.Should().Be(Station.NoteReason.Invalid);
         station.BurstsInFlight.Should().Be(0);
 
-        station.TakeInHeader(9000, FormatOpening.UpTo1500Hz, new BurstHeader(0, BurstKind.Identification, 3, 0, StandardFormats.FirstContact, 8, 0), bits);
+        station.TakeInHeader(9000, FormatOpening.UpTo1500Hz, new BurstHeader(1, BurstKind.Identification, 3, 0, StandardFormats.FirstContact, 8, 0), bits);
         station.NotedHeaders.Should().ContainSingle("an identification to everyone is a burst, as a data burst to everyone is");
         station.BurstsInFlight.Should().Be(1);
     }

@@ -54,10 +54,6 @@ public sealed class BurstRenderer
     /// <summary>Samples are held to plus or minus this.</summary>
     internal const double PeakLimit = 0.95;
 
-    private const int MaxOpeningSymbols = 9;
-
-    private static readonly OpeningShape[] Shapes = BuildShapes();
-
     private int _lead;
     private readonly double[] _gridRe;
     private readonly double[] _gridIm;
@@ -69,11 +65,17 @@ public sealed class BurstRenderer
     private readonly byte[] _tx;
     private readonly byte[] _loading = new byte[Carriers];
     private readonly byte[] _headerBits = new byte[BurstHeaderCodec.HeaderBits];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly Interleaver _interleaver = new();
     private readonly PayloadCodeCache _codes = new();
     private byte[] _scratch = new byte[1024];
     private int _gridSymbols;
+    private int _headerBitCount = BurstHeaderCodec.HeaderBits;
+
+    /// <summary>
+    /// How the openings it sends divide: the one on the air unless a test sets another. A version 0 header is refused unless the layout has them.
+    /// </summary>
+    internal OpeningLayout Layout { get; set; } = OpeningLayout.Current;
 
     /// <summary>Makes a renderer, with every buffer for the longest burst.</summary>
     /// <param name="leadSamples">Samples of silence before the burst; at least 0.</param>
@@ -81,7 +83,7 @@ public sealed class BurstRenderer
     {
         ArgumentOutOfRangeException.ThrowIfNegative(leadSamples);
         _lead = leadSamples;
-        int maxSymbols = MaxOpeningSymbols + StandardFormats.MaxSymbols;
+        int maxSymbols = StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols;
         _gridRe = new double[maxSymbols * Carriers];
         _gridIm = new double[maxSymbols * Carriers];
         _body = new double[maxSymbols * SymbolSamples];
@@ -162,20 +164,20 @@ public sealed class BurstRenderer
     }
 
     /// <summary>The samples a sounding of this many ladder steps takes, lead-in included.</summary>
-    public int SoundingSamples(int steps) => _lead + Sounding.TotalSamples(steps);
+    public int SoundingSamples(int steps) => _lead + Layout.OpeningSamples(FormatOpening.UpTo1500Hz) + Sounding.ToneSamples(steps);
 
     /// <summary>
     /// Renders a sounding: the ordinary opening and header of <paramref name="header"/>'s format (which must be the
-    /// first-contact format), at the format's drive, then the stepped tone and multitone of <see cref="Sounding"/>. The
+    /// first-contact format), at the format's drive or what the cap leaves of it, then the stepped tone and multitone of <see cref="Sounding"/>. The
     /// header's burst number is the number of ladder steps.
     /// </summary>
     /// <returns>The samples written: <see cref="SoundingSamples"/>.</returns>
-    /// <exception cref="ArgumentException">The header is not a version 0 sounding at the first-contact format, or the span is too small.</exception>
+    /// <exception cref="ArgumentException">The header is not a version 1 sounding at the first-contact format, or the span is too small.</exception>
     public int RenderSounding(in BurstHeader header, Span<float> samples)
     {
-        if (header.Kind != BurstKind.Sounding || header.Version != 0)
+        if (header.Kind != BurstKind.Sounding || !Renders(header))
         {
-            throw new ArgumentException("A sounding needs a version 0 sounding header.", nameof(header));
+            throw new ArgumentException("A sounding needs a version 1 sounding header.", nameof(header));
         }
 
         if (header.Format != StandardFormats.FirstContact)
@@ -191,13 +193,15 @@ public sealed class BurstRenderer
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
         }
 
-        BurstHeaderCodec.Write(header, _headerBits);
+        _headerBitCount = BurstHeaderCodec.WriteAny(header, _headerBits);
         FormatSpec spec = StandardFormats.Describe(header.Format);
         OpeningShape shape = ShapeOf(spec.Opening);
         BuildOpening(spec.Opening, 1.0);
         _gridSymbols = shape.Training + shape.HeaderSymbols;
         Span<double> body = Transform();
-        double scale = BurstGrid.Level(body, spec.DriveDb + ExtraDriveDb);
+        double drive = Math.Min(spec.DriveDb + ExtraDriveDb, MaxDriveDb ?? double.PositiveInfinity);
+        LastDriveDb = drive;
+        double scale = BurstGrid.Level(body, drive);
         for (int i = 0; i < body.Length; i++)
         {
             body[i] *= scale;
@@ -235,9 +239,9 @@ public sealed class BurstRenderer
     /// <returns>The samples written: <see cref="SamplesFor"/>.</returns>
     public int RenderData(in BurstHeader header, ReadOnlySpan<byte> payload, Span<float> samples)
     {
-        if (header.Kind is not (BurstKind.Data or BurstKind.Identification) || header.Version != 0 || header.PayloadSymbols <= 0)
+        if (header.Kind is not (BurstKind.Data or BurstKind.Identification) || !Renders(header) || header.PayloadSymbols <= 0)
         {
-            throw new ArgumentException("A burst with a payload needs a version 0 data or identification header with payload symbols.", nameof(header));
+            throw new ArgumentException("A burst with a payload needs a version 1 data or identification header with payload symbols.", nameof(header));
         }
 
         if (header.Kind == BurstKind.Identification && header.Destination != 0)
@@ -259,7 +263,7 @@ public sealed class BurstRenderer
             throw new ArgumentException("The payload does not fit the burst.", nameof(payload));
         }
 
-        BurstHeaderCodec.Write(header, _headerBits);
+        _headerBitCount = BurstHeaderCodec.WriteAny(header, _headerBits);
         OpeningShape shape = ShapeOf(spec.Opening);
         int known = shape.Training + shape.HeaderSymbols;
         double gain = Math.Sqrt((double)spec.Carriers / shape.BandCarriers);
@@ -281,7 +285,7 @@ public sealed class BurstRenderer
         _interleaver.Interleave<byte>(coded, tx);
 
         _loading.AsSpan().Clear();
-        _loading.AsSpan(0, spec.Carriers).Fill((byte)spec.ConstellationBits);
+        _loading.AsSpan(spec.FirstCarrier, spec.Carriers).Fill((byte)spec.ConstellationBits);
         for (int s = 0; s < symbols; s++)
         {
             int at = (known + s) * Carriers;
@@ -303,9 +307,11 @@ public sealed class BurstRenderer
         }
 
         double drive = spec.DriveDb + extra;
-        if (MaxDriveDb is double maxDrive)
+        if (MaxDriveDb is double maxDrive && drive > maxDrive)
         {
-            drive = Math.Min(drive, maxDrive);
+            // The clip filter ends by scaling the burst's peak to the limit, whatever drive it was given, so a burst held below what it asked for is rendered without it.
+            drive = maxDrive;
+            handling = TransmitPeakHandling.None;
         }
 
         LastDriveDb = drive;
@@ -332,9 +338,9 @@ public sealed class BurstRenderer
     /// <returns>The samples written: <see cref="ReportSamples"/>.</returns>
     public int RenderReport(in BurstHeader report, FormatOpening opening, double driveDb, Span<float> samples)
     {
-        if (report.Kind != BurstKind.Report || report.Version != 0)
+        if (report.Kind != BurstKind.Report || !Renders(report))
         {
-            throw new ArgumentException("A report needs a version 0 report header.", nameof(report));
+            throw new ArgumentException("A report needs a version 1 report header.", nameof(report));
         }
 
         int total = ReportSamples(opening);
@@ -343,7 +349,7 @@ public sealed class BurstRenderer
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
         }
 
-        BurstHeaderCodec.Write(report, _headerBits);
+        _headerBitCount = BurstHeaderCodec.WriteAny(report, _headerBits);
         BuildOpening(opening, 1.0);
         OpeningShape reportShape = ShapeOf(opening);
         _gridSymbols = reportShape.Training + reportShape.HeaderSymbols;
@@ -365,21 +371,22 @@ public sealed class BurstRenderer
         return Finish(body, samples);
     }
 
-    private static OpeningShape ShapeOf(FormatOpening opening)
+    private OpeningShape ShapeOf(FormatOpening opening)
     {
-        // Shapes is built in this order: full band, up to 3 kHz, up to 1.5 kHz.
-        return opening switch
+        if ((uint)opening > (uint)FormatOpening.UpTo1500Hz)
         {
-            FormatOpening.Full => Shapes[0],
-            FormatOpening.UpTo3000Hz => Shapes[1],
-            FormatOpening.UpTo1500Hz => Shapes[2],
-            _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-        };
+            throw new ArgumentOutOfRangeException(nameof(opening));
+        }
+
+        return new OpeningShape(Layout.TrainingSymbols(opening), Layout.HeaderSymbols(opening), StandardFormats.OpeningCarriers(opening));
     }
 
     // The opening's grid, from the header's bits, times gain (see BurstGrid).
     private void BuildOpening(FormatOpening opening, double gain) =>
-        BurstGrid.BuildOpening(opening, _headerBits, gain, _gridRe, _gridIm, _loading, _headerCoded);
+        BurstGrid.BuildOpening(Layout, opening, _headerBits.AsSpan(0, _headerBitCount), gain, _gridRe, _gridIm, _loading, _headerCoded);
+
+    // Version 1, or version 0 when a test's layout has them.
+    private bool Renders(in BurstHeader header) => header.Version == BurstHeader.CurrentVersion || (Layout.Version0Headers && header.Version == 0);
 
     // The grid's symbols as the body (see BurstGrid).
     private Span<double> Transform() => BurstGrid.Transform(_gridRe, _gridIm, _gridSymbols, _fftRe, _fftIm, _body);
@@ -491,28 +498,6 @@ public sealed class BurstRenderer
 
         LimitedSamples = limited;
         return Write(body, samples);
-    }
-
-    private static OpeningShape[] BuildShapes()
-    {
-        // (training symbols, header symbols, top of the band in Hz): full, up to 3000 Hz, up to 1500 Hz.
-        (int Training, int Header, double Top)[] spec = [(1, 1, 8000.0), (3, 2, 3000.0), (6, 3, 1500.0)];
-        var shapes = new OpeningShape[spec.Length];
-        for (int i = 0; i < spec.Length; i++)
-        {
-            int band = 0;
-            for (int k = 0; k < Carriers; k++)
-            {
-                if (((FirstBin + k) * (double)SampleRate / FftSize) <= spec[i].Top)
-                {
-                    band++;
-                }
-            }
-
-            shapes[i] = new OpeningShape(spec[i].Training, spec[i].Header, band);
-        }
-
-        return shapes;
     }
 
     private readonly record struct OpeningShape(int Training, int HeaderSymbols, int BandCarriers);

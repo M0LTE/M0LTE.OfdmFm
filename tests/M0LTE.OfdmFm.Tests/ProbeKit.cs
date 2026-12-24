@@ -95,7 +95,7 @@ internal static class ProbeKit
     /// </summary>
     public static double FinderPeak(short[] table, int symbols, int tones, FormatOpening opening)
     {
-        double[] reference = BurstFinder.Reference(opening);
+        double[] reference = BurstFinder.Reference(opening, OpeningLayout.Current);
         double[] body = Body(table, symbols, tones);
         var x = new double[body.Length + (2 * reference.Length)];
         body.CopyTo(x, reference.Length);

@@ -43,11 +43,11 @@ public static class Sounding
     /// <summary>The frequencies at which a sounding measures harmonics, hertz: the second and third of the tone.</summary>
     public static ReadOnlySpan<double> HarmonicHz => Harmonics;
 
-    /// <summary>Symbols in the ordinary opening and header before the tone: the first-contact format's six training symbols and three header symbols.</summary>
-    public const int OpeningSymbols = 9;
+    /// <summary>Symbols in the ordinary opening and header before the tone: the first-contact format's training and header symbols.</summary>
+    public static int OpeningSymbols => StandardFormats.OpeningSymbols(StandardFormats.FirstContact);
 
     /// <summary>Samples in the ordinary opening and header before the tone.</summary>
-    public const int OpeningSamples = OpeningSymbols * BurstRenderer.SymbolSamples;
+    public static int OpeningSamples => OpeningSymbols * BurstRenderer.SymbolSamples;
 
     /// <summary>The most ladder steps a sounding can carry: the full ladder.</summary>
     public const int MaxSteps = 7;
@@ -195,7 +195,11 @@ public sealed class SoundingMeasurement
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not 1 to 7, <paramref name="start"/> is negative, or the level is not positive.</exception>
     /// <exception cref="ArgumentException">The audio does not hold the whole sounding.</exception>
-    public static SoundingMeasurement Measure(ReadOnlySpan<float> audio, int start, int steps, double? audioUnitsPerKhz)
+    public static SoundingMeasurement Measure(ReadOnlySpan<float> audio, int start, int steps, double? audioUnitsPerKhz) =>
+        Measure(OpeningLayout.Current, audio, start, steps, audioUnitsPerKhz);
+
+    /// <summary>As the public form, for a sounding whose opening has another <paramref name="layout"/>.</summary>
+    internal static SoundingMeasurement Measure(OpeningLayout layout, ReadOnlySpan<float> audio, int start, int steps, double? audioUnitsPerKhz)
     {
         Sounding.ValidateSteps(steps);
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -204,8 +208,9 @@ public sealed class SoundingMeasurement
             throw new ArgumentOutOfRangeException(nameof(audioUnitsPerKhz), units, "The receiver's level per kHz must be positive.");
         }
 
-        int toneStart = start + Sounding.OpeningSamples;
-        int total = Sounding.TotalSamples(steps);
+        int openingSamples = layout.OpeningSamples(FormatOpening.UpTo1500Hz);
+        int toneStart = start + openingSamples;
+        int total = openingSamples + Sounding.ToneSamples(steps);
         if (start + total > audio.Length)
         {
             throw new ArgumentException($"The audio does not hold a sounding of {total} samples from sample {start}.", nameof(audio));

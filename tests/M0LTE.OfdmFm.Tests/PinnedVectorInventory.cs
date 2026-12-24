@@ -25,7 +25,7 @@ public class PinnedVectorInventory
             var c = cases[index];
             string kind = c.GetProperty("kind").GetString()!;
             double drive = c.GetProperty("drive").GetDouble();
-            int cap = c.GetProperty("cap").GetInt32();
+            int cap = c.GetProperty("cap").OldFormat();
             ReadOnlySpan<double> profile = StationVectorFile.Profile(index);
             int dead = 0;
             double min = double.PositiveInfinity;
@@ -41,7 +41,7 @@ public class PinnedVectorInventory
                 }
             }
 
-            var formats = c.GetProperty("formats").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            var formats = c.GetProperty("formats").EnumerateArray().Select(e => e.OldFormat()).ToArray();
             var expectedMargins = c.GetProperty("margins").EnumerateArray().Select(e => e.GetDouble()).ToArray();
             for (int i = 0; i < formats.Length; i++)
             {
@@ -54,7 +54,7 @@ public class PinnedVectorInventory
                 }
             }
 
-            var expected = c.GetProperty("recommend").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            var expected = c.GetProperty("recommend").EnumerateArray().Select(e => e.OldFormat()).ToArray();
             for (int m = 0; m < MarginSteps.Length; m++)
             {
                 recommends += 2;
@@ -81,7 +81,7 @@ public class PinnedVectorInventory
             int below = StandardFormats.Recommend(StationVectorFile.Profile(profile), margin, 0.0, stricter);
             foreach ((string field, int got) in new[] { ("winner", winner), ("at_winner", atWinner), ("below_winner", below) })
             {
-                int was = e.GetProperty(field).GetInt32();
+                int was = e.GetProperty(field).OldFormat();
                 if (got != was)
                 {
                     Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"EXTRAMOVED profile {profile} margin {margin} field {field} | prototype {was} ({StandardFormats.Rate(was):F3} kbit/s) now {got} ({StandardFormats.Rate(got):F3} kbit/s)"));

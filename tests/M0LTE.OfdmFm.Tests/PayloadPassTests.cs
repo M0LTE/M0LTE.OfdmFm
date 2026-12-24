@@ -51,7 +51,7 @@ public class PayloadPassTests
 
     private static Snapshot OneShot(PayloadReceiver receiver, TrackedCase c)
     {
-        int room = PayloadReceiver.PayloadRoom(c.Header);
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
         var payload = new byte[room];
         int measuresBefore = receiver.MeasureCalls;
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, room).Should().BeTrue(c.Name);
@@ -63,8 +63,8 @@ public class PayloadPassTests
 
     private static Snapshot OneAtATime(PayloadReceiver owner, TrackedCase c)
     {
-        int room = PayloadReceiver.PayloadRoom(c.Header);
-        int n = PayloadReceiver.SamplesNeeded(c.Header) / BurstRenderer.SymbolSamples;
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
+        int n = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout) / BurstRenderer.SymbolSamples;
         var payload = new byte[room];
         PayloadPass pass = owner.CreatePass();
         pass.Begin(c.Header, c.HeaderBits, room).Should().BeTrue(c.Name);
@@ -82,7 +82,7 @@ public class PayloadPassTests
     [Fact]
     public void Feeding_symbols_one_at_a_time_matches_the_one_shot_path_on_every_vector_case()
     {
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         foreach (TrackedCase c in TrackedVectors.Cases.Value)
         {
             Snapshot expected = OneShot(receiver, c);
@@ -100,14 +100,14 @@ public class PayloadPassTests
         a.Check.Should().BeTrue();
         b.Check.Should().BeFalse();
 
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         Snapshot expectedA = OneShot(receiver, a);
         Snapshot expectedB = OneShot(receiver, b);
 
-        int roomA = PayloadReceiver.PayloadRoom(a.Header);
-        int roomB = PayloadReceiver.PayloadRoom(b.Header);
-        int nA = PayloadReceiver.SamplesNeeded(a.Header) / BurstRenderer.SymbolSamples;
-        int nB = PayloadReceiver.SamplesNeeded(b.Header) / BurstRenderer.SymbolSamples;
+        int roomA = PayloadReceiver.PayloadRoomIf(a.Header, PrototypeOpening.Layout);
+        int roomB = PayloadReceiver.PayloadRoomIf(b.Header, PrototypeOpening.Layout);
+        int nA = PayloadReceiver.SamplesNeededIf(a.Header, PrototypeOpening.Layout) / BurstRenderer.SymbolSamples;
+        int nB = PayloadReceiver.SamplesNeededIf(b.Header, PrototypeOpening.Layout) / BurstRenderer.SymbolSamples;
         var payloadA = new byte[roomA];
         var payloadB = new byte[roomB];
         PayloadPass passA = receiver.CreatePass();
@@ -143,9 +143,9 @@ public class PayloadPassTests
     public void Finish_throws_on_a_partly_fed_pass_or_a_header_that_differs_from_Begin()
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
-        var receiver = new PayloadReceiver();
-        int room = PayloadReceiver.PayloadRoom(c.Header);
-        int n = PayloadReceiver.SamplesNeeded(c.Header) / BurstRenderer.SymbolSamples;
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
+        int n = PayloadReceiver.SamplesNeededIf(c.Header, PrototypeOpening.Layout) / BurstRenderer.SymbolSamples;
         var payload = new byte[room];
         PayloadPass partial = receiver.CreatePass();
         partial.Begin(c.Header, c.HeaderBits, room).Should().BeTrue();
@@ -171,12 +171,12 @@ public class PayloadPassTests
     {
         TrackedCase c = TrackedVectors.Cases.Value[8];
         c.Check.Should().BeTrue();
-        int room = PayloadReceiver.PayloadRoom(c.Header);
+        int room = PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout);
         var expectedPayload = new byte[room];
-        var expectedReceiver = new PayloadReceiver();
+        var expectedReceiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         PayloadReceiveResult expected = expectedReceiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, expectedPayload);
 
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[room];
         receiver.Prepare(c.Capture, c.Start, c.Header, c.HeaderBits, room).Should().BeTrue();
         PayloadReceiveResult r = receiver.FinishDeferred(c.Header, payload);

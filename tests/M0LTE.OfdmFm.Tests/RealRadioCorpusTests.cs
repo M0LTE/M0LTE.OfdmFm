@@ -23,28 +23,28 @@ public class RealRadioCorpusTests
     private static readonly Capture[] Captures =
     [
         // A narrow FM data port, sloped and filtered above 2.6 kHz, with the receiver's key-up attack: the 2026-11-30 ladder.
-        new("unlike-160", 160, true, "ladder format 160 try 1", 23, false, "narrow rung, 0.35 kbit/s"),
-        new("unlike-174", 174, true, "ladder format 174 try 1", 23, false, "narrow ceiling, 1.98 kbit/s"),
-        new("unlike-175-ok", 175, true, "ladder format 175 try 1", 23, false, "marginal rung, first send"),
-        new("unlike-175-fail", 175, false, "ladder format 175 try 2", 23, false, "marginal rung, second send"),
-        new("unlike-176-fail", 176, false, "ladder format 176 try 1", 23, false, "above the ceiling, 2.54 kbit/s"),
-        new("unlike-180-fail", 180, false, "ladder format 180 try 1", 23, false, "above the ceiling, 4.17 kbit/s"),
+        new("unlike-160", FirstList.Old(160), true, "ladder format 160 try 1", 23, false, "narrow rung, 0.35 kbit/s"),
+        new("unlike-174", FirstList.Old(174), true, "ladder format 174 try 1", 23, false, "narrow ceiling, 1.98 kbit/s"),
+        new("unlike-175-ok", FirstList.Old(175), true, "ladder format 175 try 1", 23, false, "marginal rung, first send"),
+        new("unlike-175-fail", FirstList.Old(175), false, "ladder format 175 try 2", 23, false, "marginal rung, second send"),
+        new("unlike-176-fail", FirstList.Old(176), false, "ladder format 176 try 1", 23, false, "above the ceiling, 2.54 kbit/s"),
+        new("unlike-180-fail", FirstList.Old(180), false, "ladder format 180 try 1", 23, false, "above the ceiling, 4.17 kbit/s"),
 
         // A flat discriminator on IQ, the same ladder at a much better path: 2026-12-02 08:49.
-        new("flat-160", 160, true, "ladder format 160 try 1", 30, false, "flat discriminator, 0.35 kbit/s"),
-        new("flat-184", 184, true, "ladder format 184 try 1", 30, false, "flat discriminator ceiling, 6.84 kbit/s"),
-        new("flat-188-fail", 188, false, "ladder format 188 try 1", 30, false, "flat discriminator, 11.22 kbit/s"),
-        new("flat-191-fail", 191, false, "ladder format 191 try 1", 30, false, "flat discriminator, 16.28 kbit/s"),
+        new("flat-160", FirstList.Old(160), true, "ladder format 160 try 1", 30, false, "flat discriminator, 0.35 kbit/s"),
+        new("flat-184", FirstList.Old(184), true, "ladder format 184 try 1", 30, false, "flat discriminator ceiling, 6.84 kbit/s"),
+        new("flat-188-fail", FirstList.Old(188), false, "ladder format 188 try 1", 30, false, "flat discriminator, 11.22 kbit/s"),
+        new("flat-191-fail", FirstList.Old(191), false, "ladder format 191 try 1", 30, false, "flat discriminator, 16.28 kbit/s"),
 
         // The same flat discriminator with the transmitter at full drive, three bands: 2026-12-02 13:54.
-        new("full-188", 188, true, "ladder3 format 188 try 1", 31, false, "full drive, 2 kHz band, 11.22 kbit/s"),
-        new("full-122", 122, true, "ladder3 format 122 try 1", 31, false, "full drive, 4 kHz band, 18.43 kbit/s"),
+        new("full-188", FirstList.Old(188), true, "ladder3 format 188 try 1", 31, false, "full drive, 2 kHz band, 11.22 kbit/s"),
+        new("full-122", FirstList.Old(122), true, "ladder3 format 122 try 1", 31, false, "full drive, 4 kHz band, 18.43 kbit/s"),
         // The first send at the boundary did not decode on the day, nor from the found start since. It is a boundary burst: of thirteen window positions from 48 samples early to 8 late
         // it decodes at nine, with no pattern to which (23 December 2026, M0LTE.OfdmFm#152), so any change to timing flips it. It is found and its header read; whether it decodes is not pinned.
-        new("full-189-a", 189, null, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
-        new("full-189-b", 189, true, "ladder3 format 189 try 2", 31, false, "full drive, boundary, second send"),
-        new("full-190-fail", 190, false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
-        new("full-90-fail", 90, false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),
+        new("full-189-a", FirstList.Old(189), null, "ladder3 format 189 try 1", 31, false, "full drive, boundary, first send"),
+        new("full-189-b", FirstList.Old(189), true, "ladder3 format 189 try 2", 31, false, "full drive, boundary, second send"),
+        new("full-190-fail", FirstList.Old(190), false, "ladder3 format 190 try 1", 31, false, "full drive, above the ceiling"),
+        new("full-90-fail", FirstList.Old(90), false, "ladder3 format 90 try 1", 30, false, "full drive, 5 kHz band, 23.33 kbit/s"),
 
         // A ping reply at the top rung, 62.2 kbit/s, on two Tait radios: 28 to 32 dB of signal and the burst still failed. The
         // opening measured 5.8 dB of GMI margin, and the last two payload symbols fell 5 to 7 dB below the first two while the
@@ -52,8 +52,8 @@ public class RealRadioCorpusTests
         new("toprate-62-fail", 30, false, null, 32, false, "bench ping reply, a fast fade inside the top rung"),
 
         // A one-way run at the first-contact format: an identification and a datagram.
-        new("oneway-ident", 192, false, null, 0, true, "identification, 0.25 kbit/s"),
-        new("oneway-192", 192, true, "one way test 1", 26, false, "one-way datagram, 0.25 kbit/s"),
+        new("oneway-ident", FirstList.Old(192), false, null, 0, true, "identification, 0.25 kbit/s"),
+        new("oneway-192", FirstList.Old(192), true, "one way test 1", 26, false, "one-way datagram, 0.25 kbit/s"),
     ];
 
     /// <summary>No clip is replayed by accident or left out: the test's list and the directory agree.</summary>

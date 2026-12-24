@@ -4,13 +4,15 @@ namespace M0LTE.OfdmFm;
 
 /// <summary>
 /// The known QPSK training symbols of <c>docs/adaptation-protocol.md</c>: six rows of 333 quadrant numbers
-/// (0 to 3) from the prototype's frozen table. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
+/// (0 to 3), each drawn by <see cref="Generate"/> from its own seed. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
 /// 1, 3 or 6 rows, cut to its band; that cut is not made here.
 /// </summary>
 /// <remarks>
-/// The table is the embedded resource <c>link-training.txt</c>, the prototype's file unchanged, parsed once on first
-/// use. The four points are the doubles the prototype's numpy code produces; they differ from (+-a, +-a) with
-/// a = sqrt(0.5) in the last place or two, so they are written out here rather than computed.
+/// <para>The table is the embedded resource <c>link-training.txt</c>, parsed once on first use; a test holds it to the rule.
+/// The seeds were chosen (#165) so that an opening's training reads little wider on the air, over any short stretch, than the occupied-bandwidth
+/// table allows that opening.</para>
+/// <para>The four points are written out as doubles: they differ from (+-a, +-a) with a = sqrt(0.5) in the last place or two, and the
+/// vectors were made with these.</para>
 /// </remarks>
 internal static class TrainingSymbols
 {
@@ -19,6 +21,11 @@ internal static class TrainingSymbols
 
     /// <summary>Carriers in a row.</summary>
     public const int Carriers = 333;
+
+    private static readonly uint[] SeedTable = [101710, 201498, 300006, 400043, 500011, 600014];
+
+    /// <summary>The generator's starting value for each row.</summary>
+    public static ReadOnlySpan<uint> RowSeeds => SeedTable;
 
     private static readonly double[] PointRe = [0.7071067811865476, -0.7071067811865475, -0.7071067811865477, 0.7071067811865474];
     private static readonly double[] PointIm = [0.7071067811865475, 0.7071067811865476, -0.7071067811865475, -0.7071067811865477];
@@ -44,18 +51,31 @@ internal static class TrainingSymbols
     }
 
     /// <summary>Row <paramref name="row"/> as 333 points.</summary>
-    public static void Points(int row, Span<double> re, Span<double> im)
+    public static void Points(int row, Span<double> re, Span<double> im) => Points(Quadrants(row), re, im);
+
+    /// <summary>333 quadrant numbers as points.</summary>
+    public static void Points(ReadOnlySpan<byte> q, Span<double> re, Span<double> im)
     {
         if (re.Length != Carriers || im.Length != Carriers)
         {
             throw new ArgumentException("re and im must hold 333 values.");
         }
 
-        ReadOnlySpan<byte> q = Quadrants(row);
         for (int c = 0; c < Carriers; c++)
         {
             re[c] = PointRe[q[c]];
             im[c] = PointIm[q[c]];
+        }
+    }
+
+    /// <summary>The rule: a row of 333 quadrant numbers from a starting value of the generator <c>x = 1664525 x + 1013904223</c>, one step a tone, the top two bits of x.</summary>
+    internal static void Generate(uint seed, Span<byte> row)
+    {
+        uint x = seed;
+        for (int c = 0; c < row.Length; c++)
+        {
+            x = unchecked((x * 1664525u) + 1013904223u);
+            row[c] = (byte)(x >> 30);
         }
     }
 
@@ -64,6 +84,12 @@ internal static class TrainingSymbols
         using Stream stream = typeof(TrainingSymbols).Assembly.GetManifestResourceStream("link-training.txt")
             ?? throw new InvalidDataException("embedded table link-training.txt is missing");
         using var reader = new StreamReader(stream);
+        return Parse(reader);
+    }
+
+    /// <summary>A table in the resource's text form as one array, row after row.</summary>
+    internal static byte[] Parse(TextReader reader)
+    {
         var table = new byte[Rows * Carriers];
         int row = 0;
         while (reader.ReadLine() is { } line)

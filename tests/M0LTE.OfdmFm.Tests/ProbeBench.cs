@@ -91,8 +91,8 @@ public class ProbeBench
                                     truePicks[level] = [];
                                 }
 
-                                picked[level].Add(trueOld.OldNumber);
-                                truePicks[level].Add(trueOld.OldNumber);
+                                picked[level].Add(trueOld.LibraryNumber);
+                                truePicks[level].Add(trueOld.LibraryNumber);
                             }
 
                             for (int seed = 1; seed <= seeds; seed++)
@@ -110,11 +110,11 @@ public class ProbeBench
 
                                 ProbeFormats.Format pickNew = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false);
                                 ProbeFormats.Format pickOld = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: true);
-                                picked[level].Add(pickOld.OldNumber);
+                                picked[level].Add(pickOld.LibraryNumber);
 
                                 // The same pick by a receiver that knows the sender's limit (it has heard the sender announce it): no format may use a tone the sender does not send.
                                 ProbeFormats.Format pickWithin = ProbeFormats.Pick(q, LinkAdaptation.MarginStart, old: false, width - 1);
-                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.OldNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow} | {(pickNew.To > width ? 1 : 0)} | {F(pickWithin.Rate / trueWithin.Rate, "F4")}, {F(ProbeFormats.Margin(pickWithin, truth))}, {(pickWithin.To > width ? 1 : 0)}");
+                                Hostile.Say($"PICK {kind.Name} | {channel.Name} | {width} | {F(ppm, "F0")} | {F(level, "F0")} | {seed} | {(found is null ? 0 : 1)} | {(decoded ? 1 : 0)}{(measured ? "m" : "n")} | {start - probeStart} | {F(pickNew.Rate / trueNew.Rate, "F4")}, {F(ProbeFormats.Margin(pickNew, truth))} | {pickOld.LibraryNumber}, {F(pickOld.Rate / trueOld.Rate, "F4")}, {F(ProbeFormats.Margin(pickOld, truth))} | {TopStep(q, upper) - trueTop}, {LowStep(q, upper) - trueLow} | {(pickNew.To > width ? 1 : 0)} | {F(pickWithin.Rate / trueWithin.Rate, "F4")}, {F(ProbeFormats.Margin(pickWithin, truth))}, {(pickWithin.To > width ? 1 : 0)}");
                             }
                         }
                     }
@@ -133,7 +133,7 @@ public class ProbeBench
                         var s = new float[b.Audio.Length + 4800];
                         b.Audio.CopyTo(s, 0);
                         channel.Transmit(s);
-                        float[] heard = channel.Heard(s, level, Seed(channel.Name + "decode", format, level, i));
+                        float[] heard = channel.Heard(s, level, Seed(channel.Name + "decode", FirstList.ToOld(format), level, i));
                         int at = ProbeChannel.Found(heard, StandardFormats.Describe(format).Opening, b.Lead + channel.Delay) ?? (b.Lead + channel.Delay);
                         if (SuddenBench.Receive(receiver, b, heard, at - ProbeMeasurer.WindowSlack).Decoded)
                         {
@@ -231,7 +231,7 @@ public class ProbeBench
     public void Agreement()
     {
         Assert.SkipWhen(Part != "agreement", "set SM_PROBE_BENCH=agreement");
-        int[] formats = (Environment.GetEnvironmentVariable("SM_PROBE_FORMATS") ?? "0,10,20,23,31,128,138,148,151,159,160,170,183,191,192,202,212,215,223").Split(',').Select(int.Parse).ToArray();
+        int[] formats = (Environment.GetEnvironmentVariable("SM_PROBE_FORMATS") ?? "0,10,20,23,31,224,234,244,247,255,352,362,375,383,416,426,436,439,447").Split(',').Select(int.Parse).ToArray();
         double[] levels = (Environment.GetEnvironmentVariable("SM_PROBE_LEVELS") ?? "0,8,20,28,35").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         string[] paths = (Environment.GetEnvironmentVariable("SM_PROBE_PATHS") ?? "flat,slope,wall,hp300,hp400").Split(',');
         double[] offsets = (Environment.GetEnvironmentVariable("SM_PROBE_OFFSETS") ?? "0,100").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
@@ -255,7 +255,7 @@ public class ProbeBench
                     {
                         TestBurst burst = SuddenBench.Burst(job.Format, 2, 900_000 + seed, 8, 16);
                         (float[] clean, int burstStart, int probeStart) = channel.Clean(burst, 6, Tones, ppm);
-                        float[] heard = channel.Heard(clean, level, Seed(channel.Name + "agree", job.Format, ppm, level, seed));
+                        float[] heard = channel.Heard(clean, level, Seed(channel.Name + "agree", FirstList.ToOld(job.Format), ppm, level, seed));
                         int at = ProbeChannel.Found(heard, spec.Opening, burstStart) ?? burstStart;
                         bool decoded = SuddenBench.Receive(receiver, burst, heard, at - ProbeMeasurer.WindowSlack).Decoded;
                         int start = ProbeChannel.TrackedStart(receiver, at, known + burst.Header.PayloadSymbols);

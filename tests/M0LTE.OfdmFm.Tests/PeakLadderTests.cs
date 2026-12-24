@@ -69,11 +69,11 @@ public class PeakLadderTests
         }
     }
 
-    private static readonly int[] CalibrationFormats = [122, 124, 188, 189, 190, 87, 90];
+    private static readonly int[] CalibrationFormats = [.. new[] { 122, 124, 188, 189, 190, 87, 90 }.Select(FirstList.Old)];
 
     private static void Calibrate()
     {
-        (float[] diag, _, _, _) = PeakHandlingLab.Render(122, symbols: 4);
+        (float[] diag, _, _, _) = PeakHandlingLab.Render(FirstList.Old(122), symbols: 4);
         var dn = (float[])diag.Clone();
         new FmNoise(1234, 0.128).AddTo(dn);
         Say($"DIAG clean rms {Rms(diag)} noisy rms {Rms(dn)} snr {20 * Math.Log10(Rms(diag) / Math.Sqrt(Math.Max(1e-30, (Rms(dn) * Rms(dn)) - (Rms(diag) * Rms(diag)))))}");
@@ -100,7 +100,7 @@ public class PeakLadderTests
 
     private static void Failures()
     {
-        foreach (int format in new[] { 190, 124, 90, 31 })
+        foreach (int format in new[] { FirstList.Old(190), FirstList.Old(124), FirstList.Old(90), 31 })
         {
             (float[] audio, int symbols, int known, _) = PeakHandlingLab.Render(format, symbols: 4);
             foreach (PeakMethod method in new[] { PeakMethod.ClipFilterSymbol, PeakMethod.PayloadOnly })
@@ -137,7 +137,7 @@ public class PeakLadderTests
                     var text = new List<string>();
                     foreach (int rung in rungs)
                     {
-                        int format = (band * StandardFormats.Rungs) + rung;
+                        int format = FirstList.Of(band, rung);
                         (int count, _) = PeakLadder.Run(method, drive, format, noise);
                         counts[rung] = count;
                         text.Add($"{rung}:{count}");

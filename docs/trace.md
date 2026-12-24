@@ -111,6 +111,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Refused a datagram for G4ABC-1: no callsign set` | The host sent before giving the station its callsign. |
 | Flow | `Dropped 2 datagrams for G4ABC-1: cancelled by the host` | The host cancelled queued datagrams. |
 | Flow | `Dropped a datagram for G4ABC-1: no longer fits one burst at 0.25 kbit/s` | The rate fell after the datagram was accepted and one burst no longer carries it. |
+| Flow | `Dropped a datagram for G4ABC-1: format 3 no longer fits the 11 kHz cap` | The host named the format for this datagram, and the cap was lowered, or a higher deviation measured, while it waited. A format that does not fit when the datagram is sent is refused then, with an exception. |
 | Detail | `Queued a 30 byte datagram for G4ABC-1: 2 waiting` | The host handed over a datagram. The number is how many are waiting for that address. |
 | Detail | `Chose 54.9 kbit/s for G4ABC-1 [format 29]: report said 70.4 kbit/s, 11.5 s ago` | The rate chosen for a burst, and why (the reasons are listed under Reasons and kinds). ", asking for a report" is added when the burst asks for one. |
 | Detail | `Queue for G4ABC-1 is full: 30.2 s on air waiting` | The queue reached its limit. |
@@ -192,7 +193,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Flow | `Told the station using number 23 to move` | The notice went on air. |
 | Flow | `Heard a notice that the station using number 23 must move` | A notice from any station was decoded. |
 | Detail | `Not sending a notice for number 23: another station sent it first` | A notice that was owed was cancelled because one was heard. |
-| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved with something built and not yet on air. What it says is listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
+| Detail | `Built burst discarded: it carries the old station number, building it again` | The station moved, or its cap or deviation changed so that the cap allows less, with something built and not yet on air. What was built and why it is built again are listed under Reasons and kinds. A report built and discarded has told nobody anything, so no "Told" line is said for it. |
 
 ## Reasons and kinds
 
@@ -204,7 +205,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 - **Owing**: Why a report is owed.
 - **Header**: Why a header was read and not used.
 - **Forgot**: Why a station was forgotten when none of the host's addresses lived there.
-- **Built**: What was built and is built again after the station moved.
+- **Built**: What was built and is built again.
+- **Discarded**: Why it is built again.
 - **Due**: Why an identification is due.
 - **Carrier**: The host's carrier indication.
 
@@ -230,6 +232,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Cause | `a signal is being checked` |
 | Cause | `another station has the reply turn` |
 | Cause | `the station number changed, so it is built again` |
+| Cause | `the cap now allows it less, so it is built again` |
 | Cause | `the audio layer would not key it` |
 | Cause | `another station is identifying` |
 | Owing | `its burst was not decoded` |
@@ -247,6 +250,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Built | `announcement` |
 | Built | `identification` |
 | Built | `notice` |
+| Discarded | `it carries the old station number` |
+| Discarded | `the cap now allows it less` |
 | Due | `none sent yet` |
 | Due | `15 minutes since the last` |
 | Carrier | `present` |
@@ -268,7 +273,8 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 |---|---|---|
 | Flow | `Occupied bandwidth capped at 11 kHz` | The host set the occupied-bandwidth cap. |
 | Flow | `Occupied bandwidth cap removed` | The host took the cap away. |
-| Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from the assumed deviation, not a measured one. Said once for each setting of the cap. |
+| Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from an assumed deviation, not a fresh measurement: 5.85 kHz, or the last figure measured if that was higher and has grown old. Said once for each setting of the cap, and again when a figure grows old. |
+| Flow | `No sounding to GB7RDG-1: it does not fit the 8.5 kHz cap at 12 kHz deviation` | A sounding was due and even one step of its tone is too wide. It is looked at again in a day, or when the cap or the deviation changes. |
 | Flow | `Occupied bandwidth cap of 11 kHz is verified: 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and verified, and announced. Said once for each calibrated figure. |
 | Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |
 

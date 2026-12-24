@@ -61,7 +61,7 @@ public class PinnedVectorChangeTests
             {
                 if (ra[k] != rb[k])
                 {
-                    StandardFormats.Rate(rb[k]).Should().BeLessThan(StandardFormats.Rate(ra[k]), "a recommendation only ever moves to a slower format: profile {0}", p);
+                    StandardFormats.Rate(FirstList.Old(rb[k])).Should().BeLessThan(StandardFormats.Rate(FirstList.Old(ra[k])), "a recommendation only ever moves to a slower format: profile {0}", p);
                     recommendations++;
                     found.Add(string.Create(Inv, $"recommend profile {p} margin {Text(steps[k / 2])} {(k % 2 == 1 ? "ceiling " + cap.ToString(Inv) : "no ceiling")} prototype {ra[k]} now {rb[k]}"));
                 }
@@ -81,7 +81,7 @@ public class PinnedVectorChangeTests
                 int b = nowExtra[i].GetProperty(field).GetInt32();
                 if (a != b)
                 {
-                    StandardFormats.Rate(b).Should().BeLessThan(StandardFormats.Rate(a));
+                    StandardFormats.Rate(FirstList.Old(b)).Should().BeLessThan(StandardFormats.Rate(FirstList.Old(a)));
                     found.Add(string.Create(Inv, $"extra profile {wasExtra[i].GetProperty("profile").GetInt32()} margin {Text(wasExtra[i].GetProperty("margin").GetDouble())} {field} prototype {a} now {b}"));
                 }
             }
@@ -132,8 +132,8 @@ public class PinnedVectorChangeTests
                 wasCalls[c].GetProperty("state").GetProperty("told").GetInt32().Should().Be(a);
                 nowCalls[c].GetProperty("state").GetProperty("recommended").GetInt32().Should().Be(b);
                 nowCalls[c].GetProperty("state").GetProperty("told").GetInt32().Should().Be(b);
-                b.Should().Be(StandardFormats.FirstContact);
-                StandardFormats.Rate(a).Should().BeLessThan(StandardFormats.Rate(b), "the prototype named a format slower than first contact");
+                FirstList.Old(b).Should().Be(StandardFormats.FirstContact);
+                StandardFormats.Rate(FirstList.Old(a)).Should().BeLessThan(StandardFormats.Rate(FirstList.Old(b)), "the prototype named a format slower than first contact");
                 found.Add(string.Create(Inv, $"scenario {name} call {c} report, recommended and told prototype {a} now {b}"));
             }
         }

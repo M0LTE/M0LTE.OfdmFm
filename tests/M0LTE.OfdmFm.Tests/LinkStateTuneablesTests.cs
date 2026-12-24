@@ -47,8 +47,8 @@ public class LinkStateTuneablesTests
 
                     if (extras)
                     {
-                        // The cap makes the Transmit item due, and the owed Calibration and Tune items join it. The packer must drop them rather than carry fewer frames.
-                        station.OccupiedBandwidthKhz = 11;
+                        // The cap, wide enough for every format named here, makes the Transmit item due, and the owed Calibration and Tune items join it. The packer must drop them rather than carry fewer frames.
+                        station.OccupiedBandwidthKhz = 20;
                         station.OweCalibrationForTest(2);
                         station.DriveEnabled = true;
                         station.TellNeighbourDeviationForTest(2, 5.2);
@@ -61,6 +61,14 @@ public class LinkStateTuneablesTests
                     station.Send(SimRig.Datagram(1, frameBytes), S(2), S(1), LinkProtocol.NoLayer3, new HostTag(1), format: format).Should().Be(SendResult.Accepted);
                     int room = Station.BurstRoomFor(format, located, withFor: !located);
                     int predicted = FrameCount(room, frameBytes + 2);
+                    if (predicted == 0 && !FirstList.Has(format))
+                    {
+                        // A slow format on a tone set narrower than the first list had (fewer than 34 tones) has no room for a frame within the burst ceiling.
+                        // No station chooses such a format, and the host is told what fits (BurstRoomFor) before it sends.
+                        StandardFormats.Describe(format).Carriers.Should().BeLessThan(34);
+                        continue;
+                    }
+
                     predicted.Should().BeGreaterThan(0, $"format {format}, located {located}, extras {extras}: at least one frame fits");
                     for (int i = 1; i <= predicted; i++)
                     {
@@ -104,9 +112,9 @@ public class LinkStateTuneablesTests
         located.Located.Should().BeTrue();
         located.Format.Should().NotBeNull();
         located.BurstRoom.Should().Be(Station.BurstRoomFor(located.Format!.Value, located: true, withFor: false));
-        // The 1.2 constants for a full burst, written out: the fixed parts 1.607 and 3.905 s plus the decode at 1.40 per second of airtime, and a full burst is at most the 2.5 s ceiling.
+        // The 1.2 constants for a full burst, written out: the fixed parts 1.607 and 3.993 s plus the decode at 1.40 per second of airtime, and a full burst is at most the 2.5 s ceiling.
         double typicalDecode = located.ReplyWaitTypicalSeconds!.Value - 1.607;
-        double upperDecode = located.ReplyWaitUpperSeconds!.Value - 3.905;
+        double upperDecode = located.ReplyWaitUpperSeconds!.Value - 3.993;
         upperDecode.Should().BeApproximately(typicalDecode, 2e-3, "the typical and upper differ by the fixed parts only");
         (typicalDecode / 1.40).Should().BeInRange(0.5, 2.5, "the decode term is 1.40 per second of a full burst's airtime");
         located.ReplyWaitTypicalSeconds!.Value.Should().BeLessThan(located.ReplyWaitUpperSeconds!.Value);
@@ -175,7 +183,7 @@ public class LinkStateTuneablesTests
         afterLong.Format.Should().Be(afterShort.Format, "the path did not change");
         afterLong.ReplyWaitTypicalSeconds.Should().Be(afterShort.ReplyWaitTypicalSeconds, "the link state is the full burst at the format, not the last burst sent");
         afterLong.ReplyWaitUpperSeconds.Should().Be(afterShort.ReplyWaitUpperSeconds);
-        (afterLong.ReplyWaitUpperSeconds!.Value - 3.905).Should().BeInRange(0.5 * 1.40, 2.5 * 1.40, "the link state's figure is the 3.905 s fixed part plus the decode of a full burst");
+        (afterLong.ReplyWaitUpperSeconds!.Value - 3.993).Should().BeInRange(0.5 * 1.40, 2.5 * 1.40, "the link state's figure is the 3.993 s fixed part plus the decode of a full burst");
         longBurst.AirtimeSeconds.Should().BeGreaterThan(shortBurst.AirtimeSeconds, "the second burst was the long one");
         longBurst.ReplyWaitUpperSeconds.Should().BeGreaterThan(shortBurst.ReplyWaitUpperSeconds, "the transmitted figure is the one for the burst that actually went");
     }

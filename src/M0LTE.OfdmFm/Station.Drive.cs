@@ -140,8 +140,8 @@ public sealed partial class Station
             // outgoing burst when the two directions use different bands. The advice is about its transmitter, so ask
             // the band it last used, and fall back to ours only before it has sent anything.
             int band = nb.DriveFormat >= 0
-                ? StandardFormats.Describe(nb.DriveFormat).Band
-                : StandardFormats.Describe(format).Band;
+                ? StandardFormats.Describe(nb.DriveFormat).Top
+                : StandardFormats.Describe(format).Top;
             return Seconds < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == advice + 1;
         }
 
@@ -261,7 +261,7 @@ public sealed partial class Station
         int max = DriveTuningCodec.MaxOffsetDb;
         if (!TransmitLimitsIgnored && _ownTransmitLimits.Known)
         {
-            double? limit = _ownTransmitLimits.DriveFor(format);
+            double? limit = OwnDriveLimit(format);
             if (limit is null)
             {
                 return 0;
@@ -288,7 +288,7 @@ public sealed partial class Station
         double drive = spec.DriveDb + Math.Max(0, requested);
         if (!TransmitLimitsIgnored && _ownTransmitLimits.Known)
         {
-            double? limit = _ownTransmitLimits.DriveFor(format);
+            double? limit = OwnDriveLimit(format);
             drive = limit is double at ? Math.Min(drive, at) : spec.DriveDb;
         }
 

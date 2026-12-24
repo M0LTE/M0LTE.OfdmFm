@@ -58,7 +58,7 @@ internal static class CalibrationCodec
             return false;
         }
 
-        // The design's Transmit item begins with slice 1's four band-limit nibbles and then these two bytes, so a
+        // The design's Transmit item begins with the limit nibbles for the top edges and then these two bytes, so a
         // longer item is read from its end and any future addition before the figure is skipped.
         ReadOnlySpan<byte> tail = value[^DeviationBytes..];
         peakDeviationKhz = tail[0] * 0.05;

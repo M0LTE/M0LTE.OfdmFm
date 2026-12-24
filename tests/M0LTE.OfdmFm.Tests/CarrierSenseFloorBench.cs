@@ -424,6 +424,39 @@ public class CarrierSenseFloorBench
         }),
         Birdie(15), Birdie(22),
         HotStep(-18), HotStep(-22),
+        new("level up 20 dB at 40 s, then 22 dB carriers, 6 s on, 6 s off", 240, (run, seed) =>
+        {
+            run.Receiver.GainSteps.Add((S(40), 10.0));
+            Spells(run, seed, 240, 60, 6, 6, 22, fmShaped: false);
+            SendsEvery(run, seed, 240);
+        }),
+        new("receiver 15 dB hot, started under a 22 dB carrier of 30 s, then 6 s on, 6 s off", 240, (run, seed) =>
+        {
+            run.Receiver.GainSteps.Add((0, 5.62));
+            run.Receiver.Carriers.Add(new ScriptedCarrier(0, S(30), 22, null, FmShaped: false));
+            Spells(run, seed, 240, 45, 6, 6, 22, fmShaped: false);
+            SendsEvery(run, seed, 240);
+        }),
+        new("wide data shaped as the hiss is, carriers 8 s on, 8 s off, 0.2 s bare first", 240, (run, seed) =>
+        {
+            var wide = new float[12 * 48000];
+            new OpenReceiverNoise((seed * 41) + 7, 9000, wide.Length).AddTo(wide, 0.25);
+            Spells(run, seed, 240, 20, 8, 8, 40);
+            for (int k = 0; k < run.Receiver.Carriers.Count; k++)
+            {
+                ScriptedCarrier c = run.Receiver.Carriers[k];
+                run.Receiver.Carriers[k] = c with { Carried = i => i < c.Start + S(0.2) ? 0 : wide[(int)(i - c.Start)] };
+            }
+
+            SendsEvery(run, seed, 240);
+        }),
+        new("receiver 12 dB hot, level steps -12 dB at 40 s and again at 200 s", 360, (run, seed) =>
+        {
+            run.Receiver.GainSteps.Add((0, 4.0));
+            run.Receiver.GainSteps.Add((S(40), 1.0));
+            run.Receiver.GainSteps.Add((S(200), 0.25));
+            SendsEvery(run, seed, 360);
+        }),
         new("cold start in AFSK packets for 2 min, 1.5 s on, 0.5 s off", 240, (run, seed) =>
         {
             Spells(run, seed, 240, 0, 1.5, 0.5, 40, ScriptedSignals.From(ScriptedSignals.Afsk(seed, 20 * 48000, 0.4)), until: 120);

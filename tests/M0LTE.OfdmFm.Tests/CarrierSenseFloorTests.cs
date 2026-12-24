@@ -211,15 +211,14 @@ public class CarrierSenseFloorTests
     }
 
     [Fact]
-    public void A_carrier_whose_signal_fills_the_audio_band_as_the_hiss_does_holds_the_channel_for_two_seconds()
+    public void A_carrier_whose_signal_fills_the_audio_band_as_the_hiss_does_holds_the_channel()
     {
-        // Loud wide data has the hiss's own share at the top of the band. With no lower floor for the hiss to have come back above, it is a carrier's signal until it has been as steady as hiss for two seconds: by then it
-        // is what the receive level turned up under a carrier looks like.
+        // Loud wide data has the hiss's own share at the top of the band. With no lower floor for the hiss to have come back above, it is a carrier's signal.
         FloorRun run = Rig(20);
         var wide = new float[4 * (int)Second];
         new OpenReceiverNoise(20, 9000, wide.Length).AddTo(wide, 0.25);
         run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 24 * Second, 40, i => i < (20 * Second) + 9600 ? 0 : wide[(int)(i - (20 * Second))]));
-        for (long at = (20 * Second) + 4800; at <= 22 * Second; at += 4800)
+        for (long at = (20 * Second) + 4800; at <= 24 * Second; at += 4800)
         {
             run.Run(at);
             run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the carrier is on");
@@ -408,8 +407,105 @@ public class CarrierSenseFloorTests
         run.Receiver.GainSteps.Add((25 * Second, 2.0));
         run.Run(30 * Second);
         run.Station.CarrierSenseQuiet.Should().BeTrue();
-        run.Run((32 * Second) + 14400);
-        run.Station.CarrierSenseQuiet.Should().BeFalse("two seconds of the hiss, 6 dB louder than it was");
+        run.Run((45 * Second) + 14400);
+        run.Station.CarrierSenseQuiet.Should().BeFalse("fifteen seconds of the hiss, 6 dB louder than it was: longer than any burst");
+    }
+
+    [Fact]
+    public void Bursts_that_fill_the_audio_band_as_the_hiss_does_are_heard_and_are_not_the_floor()
+    {
+        FloorRun run = Rig(27);
+        var wide = new float[8 * (int)Second];
+        new OpenReceiverNoise(27, 9000, wide.Length).AddTo(wide, 0.25);
+        for (int k = 0; k < 4; k++)
+        {
+            long from = (20 + (16 * k)) * Second;
+            run.Receiver.Carriers.Add(new ScriptedCarrier(from, from + (8 * Second), 40, i => i < from + 9600 ? 0 : wide[(int)(i - from)]));
+        }
+
+        for (int k = 0; k < 4; k++)
+        {
+            long from = (20 + (16 * k)) * Second;
+            for (long at = from + 4800; at <= from + (8 * Second); at += 4800)
+            {
+                run.Run(at);
+                run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: burst {k + 1} is on");
+            }
+
+            run.Run(from + (8 * Second) + 9600);
+            run.Station.CarrierSenseQuiet.Should().BeFalse("the burst has gone");
+            Error(run).Should().BeInRange(-0.5, 0.5);
+        }
+    }
+
+    [Fact]
+    public void A_carrier_that_quiets_to_the_level_the_receiver_was_at_before_is_heard()
+    {
+        // The receive level goes up 20 dB, and carriers then quiet the band by 22 dB: to within 2 dB of the old hiss.
+        FloorRun run = Rig(28);
+        run.Receiver.GainSteps.Add((20 * Second, 10.0));
+        for (int k = 0; k < 3; k++)
+        {
+            run.Receiver.Carriers.Add(new ScriptedCarrier((40 + (20 * k)) * Second, (50 + (20 * k)) * Second, 22, null, FmShaped: false));
+        }
+
+        for (int k = 0; k < 3; k++)
+        {
+            for (long at = ((40 + (20 * k)) * Second) + 4800; at <= (50 + (20 * k)) * Second; at += 4800)
+            {
+                run.Run(at);
+                run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: carrier {k + 1} is on");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_level_raised_while_the_floor_was_given_up_does_not_hide_a_carrier_at_the_old_level()
+    {
+        FloorRun run = Rig(29);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 90 * Second, 40));
+        run.Receiver.GainSteps.Add((85 * Second, 10.0));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(110 * Second, 120 * Second, 22, null, FmShaped: false));
+        run.Run(109 * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue();
+        for (long at = (110 * Second) + 4800; at <= 120 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the carrier is on");
+        }
+    }
+
+    [Fact]
+    public void A_hot_receiver_started_under_a_station_hears_that_station_later()
+    {
+        // 15 dB hot, so the carrier's quieted noise is loud enough to be taken for a floor before there is any hiss to compare it with.
+        FloorRun run = Rig(30);
+        run.Receiver.GainSteps.Add((0, 5.62));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(0, 20 * Second, 22, null, FmShaped: false));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(40 * Second, 50 * Second, 22, null, FmShaped: false));
+        run.Run(39 * Second);
+        Error(run).Should().BeInRange(-0.5, 0.5);
+        for (long at = (40 * Second) + 4800; at <= 50 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: the station is back");
+        }
+    }
+
+    [Fact]
+    public void A_carrier_that_grows_out_of_a_weak_one_after_two_minutes_is_heard()
+    {
+        FloorRun run = Rig(31);
+        run.Receiver.Carriers.Add(new ScriptedCarrier(20 * Second, 140 * Second, 12, null, FmShaped: false));
+        run.Receiver.Carriers.Add(new ScriptedCarrier(140 * Second, 150 * Second, 28, null, FmShaped: false));
+        for (long at = (140 * Second) + 4800; at <= 150 * Second; at += 4800)
+        {
+            run.Run(at);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {at / (double)Second:0.0} s: 28 dB deep");
+        }
+
+        run.Run((150 * Second) + 9600);
+        run.Station.CarrierSenseQuiet.Should().BeFalse();
     }
 
     [Fact]

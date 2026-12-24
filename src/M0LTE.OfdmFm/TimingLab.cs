@@ -22,6 +22,22 @@ internal sealed class TimingLab
     internal bool FullCurve;
     internal bool Anchor = true;
     internal bool SlopePrior = true;
+    internal double[] Walks = [1];
+    internal double DelayShare = 20;
+    internal bool WideFirst;
+    internal bool TrustTemper;
+    internal double SeekWalk;
+    internal double SeekShare = 1.0 / 3;
+    internal double JumpRate = 26e-6;
+    internal bool LooseSearch;
+    internal bool Temper = true;
+    internal bool Fisher;
+    internal double FisherShare = 0.25;
+    internal bool StepLimit;
+    internal int JumpCap = 2;
+    internal int JumpWindow = 4;
+    internal double JumpSpawn = 6;
+    internal long[] Picks = new long[5];
     internal bool FromApplied;
     internal double JumpPenalty;
     internal int JumpSteps = 8;
@@ -48,7 +64,7 @@ internal sealed class TimingLab
         for (int i = 1; i < parts.Length; i++)
         {
             string[] kv = parts[i].Split('=');
-            double v = double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
+            double v = kv[0] == "w" ? 0 : double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
             switch (kv[0])
             {
                 case "abs": lab.Absolute = v != 0; break;
@@ -64,6 +80,20 @@ internal sealed class TimingLab
                 case "an": lab.Anchor = v != 0; break;
                 case "sp": lab.SlopePrior = v != 0; break;
                 case "ia": lab.FromApplied = v != 0; break;
+                case "w": lab.Walks = [.. kv[1].Split('/').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture))]; break;
+                case "ls": lab.LooseSearch = v != 0; break;
+                case "tr": lab.TrustTemper = v != 0; break;
+                case "sw": lab.SeekWalk = v; break;
+                case "sd": lab.SeekShare = v; break;
+                case "rj": lab.JumpRate = v * 1e-6; break;
+                case "ds": lab.DelayShare = v; break;
+                case "wf": lab.WideFirst = v != 0; break;
+                case "te": lab.Temper = v != 0; break;
+                case "fi": lab.Fisher = v != 0; lab.FisherShare = v; break;
+                case "sl": lab.StepLimit = v != 0; break;
+                case "jc": lab.JumpCap = (int)v; break;
+                case "jw": lab.JumpWindow = (int)v; break;
+                case "jx": lab.JumpSpawn = v; break;
                 case "jp": lab.JumpPenalty = v; break;
                 case "jf": lab.JumpFit = v; break;
                 case "js": lab.JumpSteps = (int)v; break;

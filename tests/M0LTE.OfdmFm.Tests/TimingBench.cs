@@ -18,7 +18,7 @@ public class TimingBench
     private const int WarmSamples = 6 * 48000;
     private static readonly double WhiteShare = Math.Sqrt(12.53 / 1348.4);
 
-    private sealed record Case(string Name, double? TxHighPass = null, double? RxHighPass = null, double? RxLowPass = 8000);
+    internal sealed record Case(string Name, double? TxHighPass = null, double? RxHighPass = null, double? RxLowPass = 8000);
 
     private static readonly Case[] Cases =
     [
@@ -71,9 +71,9 @@ public class TimingBench
     }
 
     /// <summary>The audio as a far station whose clock runs <paramref name="ppm"/> fast or slow, and whose rate moves by <paramref name="bendPpm"/> more from the first sample to the last, gives it.</summary>
-    private static float[] Clocked(float[] audio, double ppm, double bendPpm)
+    private static float[] Clocked(float[] audio, double ppm, double bendPpm, int lead = 0, Func<double, double>? late = null)
     {
-        if (ppm == 0 && bendPpm == 0)
+        if (ppm == 0 && bendPpm == 0 && late is null)
         {
             return audio;
         }
@@ -81,14 +81,14 @@ public class TimingBench
         var padded = new float[audio.Length + 600];
         audio.CopyTo(padded, 0);
         double seconds = padded.Length / 48000.0;
-        const int Knots = 65;
+        int Knots = late is null ? 65 : 401;
         var times = new double[Knots];
         var delays = new double[Knots];
         for (int i = 0; i < Knots; i++)
         {
             double t = seconds * i / (Knots - 1);
             times[i] = t;
-            delays[i] = (ppm * 1e-6 * t) + (0.5 * bendPpm * 1e-6 * t * t / seconds);
+            delays[i] = (ppm * 1e-6 * t) + (0.5 * bendPpm * 1e-6 * t * t / seconds) - (late?.Invoke(t - (lead / 48000.0)) ?? 0);
         }
 
         var output = new float[padded.Length];
@@ -96,13 +96,13 @@ public class TimingBench
         return output.AsSpan(0, audio.Length).ToArray();
     }
 
-    private sealed class Laid
+    internal sealed class Laid
     {
         public float[] Audio = [];
         public List<(int Start, TestBurst Burst)> Bursts = [];
     }
 
-    private static Laid Build(Case c, int format, int bytes, double levelDb, int seed, int bursts, double ppm, double bendPpm, bool white)
+    internal static Laid Build(Case c, int format, int bytes, double levelDb, int seed, int bursts, double ppm, double bendPpm, bool white, Func<double, double>? late = null)
     {
         var rng = new Random((seed * 7919) + 13);
         var made = new List<(int At, TestBurst Burst, float[] Tx)>();
@@ -120,7 +120,7 @@ public class TimingBench
             }
 
             at += rng.Next(0, 4096);
-            made.Add((at, burst, Clocked(tx, ppm, bendPpm)));
+            made.Add((at, burst, Clocked(tx, ppm, bendPpm, burst.Lead, late)));
             at += burst.Audio.Length + 96000;
         }
 

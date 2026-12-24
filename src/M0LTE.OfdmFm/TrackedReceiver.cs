@@ -957,7 +957,7 @@ public sealed class TrackedReceiver
             double a = parent.Tau[lo];
             double b = parent.Tau[e];
             double c = parent.Tau[hi];
-            double median = TimingLab.Now is { FullCurve: true, Mode: 4 } lab && StandardFormats.Describe(_streamHeader.Format).ConstellationBits <= lab.MaxBits ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
+            double median = TimingLab.Now is { FullCurve: true } lab && StandardFormats.Describe(_streamHeader.Format).ConstellationBits <= lab.MaxBits ? b : Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c));
             node.Curve[e] = parent.Curve[e] + Capped(median, _attemptRelaxation, _attemptCap);
             node.CurveReady++;
         }

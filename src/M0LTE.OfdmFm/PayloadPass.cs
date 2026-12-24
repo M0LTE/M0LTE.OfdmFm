@@ -9,7 +9,7 @@ namespace M0LTE.OfdmFm;
 /// works in, so two passes can be alive at once; begin with the header and feed the symbols in order. TrackedReceiver keeps
 /// a pool of passes on the receiver and reuses them across bursts.
 /// </summary>
-internal sealed class PayloadPass
+internal sealed partial class PayloadPass
 {
     private readonly PayloadReceiver? _owner;
     private readonly Interleaver _interleaver = new();
@@ -842,6 +842,18 @@ internal sealed class PayloadPass
             mode = 0;
         }
 
+        if (mode == 5)
+        {
+            if (_spec.ConstellationBits <= 2)
+            {
+                FollowBank(rawRe, rawIm, k, lab!);
+                return;
+            }
+
+            lab = null;
+            mode = 0;
+        }
+
         if (mode == 4)
         {
             FollowSoft(rawRe, rawIm, k, lab!, double.NaN);
@@ -1412,6 +1424,16 @@ internal sealed class PayloadPass
     internal void Smooth()
     {
         TimingLab? lab = TimingLab.Now;
+        if (lab is { Mode: 5 })
+        {
+            if (_spec.ConstellationBits <= 2)
+            {
+                SmoothBank();
+            }
+
+            return;
+        }
+
         if (lab is not { Mode: 4, Smooth: true } || _smoothed || !_followed || _spec.ConstellationBits > lab.MaxBits)
         {
             return;
@@ -1526,6 +1548,8 @@ internal sealed class PayloadPass
 
     // The slope of the log-likelihood of the working symbol against a delay (u), its curvature (h) and the sum of the carriers' squared slopes (b),
     // each carrier's point taken as the mean of what it could have been given where it fell (the known point, for a known symbol).
+    private double _fisher;
+
     private void SoftScore(int row, bool isKnown, out double u, out double h, out double b)
     {
         int used = isKnown && (TimingLab.Now?.KnownBand ?? false) ? _nb : _followUsed;
@@ -1538,6 +1562,7 @@ internal sealed class PayloadPass
         double sb = 0;
         double suh = 0;
         double shh = 0;
+        double sf = 0;
         for (int c = 0; c < used; c++)
         {
             double zr = (_yRe[c] * _hinvRe[c]) - (_yIm[c] * _hinvIm[c]);
@@ -1569,12 +1594,14 @@ internal sealed class PayloadPass
             double uc = -kappa * ((mr * zi) - (mi * zr)) / s1;
             double hc = kappa * kappa * ((mr * zr) + (mi * zi) - (((vr * zi * zi) + (vi * zr * zr)) / s1)) / s1;
             su += uc;
+            sf += kappa * kappa * ((mr * mr) + (mi * mi)) / s1;
             sb += uc * uc;
             sh += hc;
             suh += uc * hc;
             shh += hc * hc;
         }
 
+        _fisher = sf;
         u = su;
         h = sh;
 

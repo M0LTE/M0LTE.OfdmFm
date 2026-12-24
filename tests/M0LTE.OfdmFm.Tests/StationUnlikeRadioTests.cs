@@ -109,7 +109,9 @@ public class StationUnlikeRadioTests
         // (10 early 11 times, 20 early 11 times, never from the found start). Behind a low-pass every start from 10 early on reads alike to within a few tenths of a decibel, so the choice
         // among them falls where the noise puts it; why this one burst failed at 30 early is not established. With every burst read 20 early (the first form of this change) this row lost nothing.
         // 23 December 2026, M0LTE.OfdmFm#151: re-recorded with the noise after the cut (65 dB under the burst); was Outcome(40, "18", 39, 30, 40, "", 40, 30, 37, 28, 0, 2, 1). Burst 36 is lost too, and named.
-        { 0.1, 3000, new Outcome(40, "18,36", 39, 30, 40, "", 40, 30, 37, 27, 0, 3, 2) },
+        // 24 December 2026, M0LTE.OfdmFm#153: the wide station's receive audio ends at 8 kHz; was Outcome(40, "18,36", 39, 30, 40, "", 40, 30, 37, 27, 0, 3, 2). Two bursts are lost as before, the second now 24
+        // and not 36, and the estimate at 6 kHz is 28 (was 27).
+        { 0.1, 3000, new Outcome(40, "18,24", 39, 30, 40, "", 40, 30, 37, 28, 0, 3, 2) },
 
         // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
         // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).

@@ -117,7 +117,9 @@ public class UnlikeRadioNarrowChannelTests
             // 23 December 2026, M0LTE.OfdmFm#151: with the sound card's noise after the curve (and 1025 taps) the direction learns 6.5 kHz and settles on format 63, losing nothing; without the noise it was
             // the top format on the 8 kHz band.
             run.OneToTwo.BandTopHz.Should().Be(6500, "the curve is learned");
-            run.OneToTwo.SettledFrom.Should().BeInRange(0, 16, "the direction settles");
+            // 24 December 2026, M0LTE.OfdmFm#153: with the other station's receive audio ending at 8 kHz one seed of eight settles from burst 30, having been at format 31 on the way (the rest by burst 13; was
+            // all by burst 16). Nothing is lost and every seed stays on format 63.
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 30, "the direction settles");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(63), "at the top of the 6.5 kHz band");
             run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");

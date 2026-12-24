@@ -119,7 +119,7 @@ public class OpeningStartLab
                 for (int i = 0; i < 2880; i++)
                 {
                     // the other burst's payload, well inside it, over this one's first 60 ms
-                    s[start + i] += other.Audio[other.Lead + (12 * BurstRenderer.SymbolSamples) + i];
+                    s[start + i] += other.Audio[other.Lead + (5 * BurstRenderer.SymbolSamples) + i];
                 }
 
                 break;

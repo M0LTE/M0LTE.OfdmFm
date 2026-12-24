@@ -60,6 +60,12 @@ public sealed partial class Station
     /// <summary>Bursts measured before a Lead item is sent, and sent at one lead-in before an item is acted on: three, so that the smallest is a fair figure and is of bursts at the lead-in now in use.</summary>
     internal const int LeadWindow = 3;
 
+    /// <summary>
+    /// How many data bursts after a lengthening a figure is still taken to be about it: 16. The far end sends its next figure once it has measured <see cref="LeadWindow"/> bursts and has a
+    /// burst of its own to carry it, which is a handful of this station's bursts later; a figure that comes long after is about something new.
+    /// </summary>
+    internal const int LeadCureBursts = 16;
+
     /// <summary>The least shortening worth making, samples (10 ms): less is left alone, so the lead-in does not hunt.</summary>
     internal const int LeadHysteresisSamples = 480;
 
@@ -307,49 +313,67 @@ public sealed partial class Station
             }
 
             LeadItemsRead++;
-            LinkNeighbour nb = _link.NeighbourAt(sender, now);
-            if (nb.LeadBurstsSent < LeadWindow)
+            TakeLeadFigure(sender, unchecked((sbyte)value[0]) * LeadUnitSamples, now);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Acts on the lead <paramref name="sender"/> measured on this station's latest bursts, <paramref name="seen"/> samples: see <see cref="ReadLeadItem"/>. A figure below nothing says the start
+    /// of this station's bursts did not arrive, by that much. If the lead-in was already lengthened on such a figure and the next still shows half as much missing or more, the cause is not
+    /// this station's key-up: the lengthening is undone and such figures from that station are not acted on again.
+    /// </summary>
+    internal void TakeLeadFigure(int sender, int seen, double now)
+    {
+        LinkNeighbour nb = _link.NeighbourAt(sender, now);
+        if (nb.LeadBurstsSent < LeadWindow)
+        {
+            return;
+        }
+
+        if (nb.LeadBeforeCut != 0 && nb.LeadBurstsSent > LeadCureBursts)
+        {
+            // The lengthening was long enough ago that this figure is not about it: whatever it shows is new.
+            nb.LeadBeforeCut = 0;
+        }
+
+        if (seen < 0)
+        {
+            if (nb.LeadCutBarred)
             {
                 return;
             }
 
-            int seen = unchecked((sbyte)value[0]) * LeadUnitSamples;
-            if (seen < 0)
+            if (nb.LeadBeforeCut != 0 && nb.LeadSamples < LeadMaxSamples && seen * 2 <= nb.LeadCutSeen)
             {
-                if (nb.LeadCutBarred)
-                {
-                    return;
-                }
-
-                if (nb.LeadBeforeCut != 0 && nb.LeadSamples < LeadMaxSamples && seen * 2 <= nb.LeadCutSeen)
-                {
-                    // The lead-in was lengthened by what they said was missing, with the margin, and they still measure half as much missing or more: whatever takes the start of
-                    // this station's bursts there is not its key-up, and a longer lead-in only costs airtime. It goes back, and such figures from them are not acted on again.
-                    int before = nb.LeadBeforeCut;
-                    nb.LeadBeforeCut = 0;
-                    nb.LeadCutBarred = true;
-                    nb.LeadMarginOwed = false;
-                    SetLead(sender, nb, before, seen, margin: false);
-                    return;
-                }
-            }
-
-            int keyUp = nb.LeadSamples - seen;
-            int lead = Math.Clamp(keyUp + LeadMarginSamples, LeadFloorSamples, LeadMaxSamples);
-            lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
-            if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
-            {
+                // The lead-in was lengthened by what they said was missing, with the margin, and they still measure half as much missing or more: whatever takes the start of
+                // this station's bursts there is not its key-up, and a longer lead-in only costs airtime. It goes back, and such figures from them are not acted on again.
+                int before = nb.LeadBeforeCut;
+                nb.LeadBeforeCut = 0;
+                nb.LeadCutBarred = true;
                 nb.LeadMarginOwed = false;
-                if (seen < 0 && lead > nb.LeadSamples)
-                {
-                    nb.LeadBeforeCut = nb.LeadSamples;
-                    nb.LeadCutSeen = seen;
-                }
+                SetLead(sender, nb, before, seen, margin: false);
+                return;
+            }
+        }
 
-                SetLead(sender, nb, lead, seen, margin: false);
+        int keyUp = nb.LeadSamples - seen;
+        int lead = Math.Clamp(keyUp + LeadMarginSamples, LeadFloorSamples, LeadMaxSamples);
+        lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
+        if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
+        {
+            nb.LeadMarginOwed = false;
+            if (seen < 0 && lead > nb.LeadSamples)
+            {
+                nb.LeadBeforeCut = nb.LeadSamples;
+                nb.LeadCutSeen = seen;
+            }
+            else
+            {
+                nb.LeadBeforeCut = 0;
             }
 
-            return;
+            SetLead(sender, nb, lead, seen, margin: false);
         }
     }
 

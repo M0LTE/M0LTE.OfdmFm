@@ -62,6 +62,21 @@ public class CutOpeningProbe
             topFrom--;
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"CUT {name} seed {seed} {way} delivered {d.Delivered} of {d.Offered} bursts {d.Bursts} lost {d.LostBursts} endrate {d.TailMeanRate():F2} settled {d.SettledFormat} topfrom {(topFrom == formats.Length ? -1 : topFrom)} lead {leadMs:F0} recommended {d.RecommendRate:F2} est2k {d.EstimateLowDb:F1} cutseen {cutSeen} formats {d.Formats}");
+        // The last twenty bursts again, a lost one counted as nothing: a link that ends on a fast format nobody hears has not ended fast.
+        var lost = new HashSet<int>(d.LostIndices.Length == 0 ? [] : d.LostIndices.Split(',').Select(i => int.Parse(i, CultureInfo.InvariantCulture)));
+        int from = Math.Max(0, formats.Length - 20);
+        double good = 0;
+        int arrived = 0;
+        for (int i = from; i < formats.Length; i++)
+        {
+            if (!lost.Contains(i))
+            {
+                arrived++;
+                good += StandardFormats.Rate(int.Parse(formats[i], CultureInfo.InvariantCulture));
+            }
+        }
+
+        good = formats.Length == from ? 0 : good / (formats.Length - from);
+        return string.Create(CultureInfo.InvariantCulture, $"CUT {name} seed {seed} {way} delivered {d.Delivered} of {d.Offered} bursts {d.Bursts} lost {d.LostBursts} endrate {d.TailMeanRate():F2} settled {d.SettledFormat} topfrom {(topFrom == formats.Length ? -1 : topFrom)} lead {leadMs:F0} recommended {d.RecommendRate:F2} est2k {d.EstimateLowDb:F1} cutseen {cutSeen} endgood {good:F2} endarrived {arrived} of {formats.Length - from} formats {d.Formats}");
     }
 }

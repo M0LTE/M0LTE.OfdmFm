@@ -13,7 +13,7 @@ public enum TransmitterCase
 
 /// <summary>
 /// The unlike-radio traffic (<see cref="UnlikeRadioCase"/>) with the cut at station 1's transmitter, at a weak, a medium and a strong signal, seeds 1 to 8, with each receiver's audio band-limited at
-/// <see cref="SimRig.ReceiveAudioTopHz"/> and with it wide, as the other cases run (M0LTE.OfdmFm#151, #153), with a sound card floor at <see cref="SimRig.SoundCardFloorDb"/> on both receivers. Gated; each class prints its table and asserts only what holds on every seed.
+/// <see cref="SimNode.DefaultAudioTopHz"/>, as every case runs, and with it wide (M0LTE.OfdmFm#151, #153), with a sound card floor at <see cref="SimRig.SoundCardFloorDb"/> on both receivers. Gated; each class prints its table and asserts only what holds on every seed.
 /// The level is the signal to noise ratio on a carrier at 1 kHz for a full-band burst at full drive: 0.004 rms of the simulator's noise is 60.36 dB.
 /// </summary>
 public abstract class ReceiveAudioWidthBase
@@ -66,7 +66,7 @@ public abstract class ReceiveAudioWidthBase
             var runs = new List<UnlikeRun>();
             for (int seed = 1; seed <= 8; seed++)
             {
-                UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, seed, noise: NoiseFor(level), bandLimitedReceiveAudio: bandLimited, soundCardFloorDb: SimRig.SoundCardFloorDb, configure: rig =>
+                UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, seed, noise: NoiseFor(level), wideReceiveAudio: !bandLimited, soundCardFloorDb: SimRig.SoundCardFloorDb, configure: rig =>
                 {
                     if (transmitter == TransmitterCase.HighPass300)
                     {

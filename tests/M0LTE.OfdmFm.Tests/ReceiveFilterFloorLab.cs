@@ -6,7 +6,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// A lab, not a proof: it prints figures and asserts nothing about them.
 /// What a filter at station 2's receiver costs station 1's traffic (<see cref="UnlikeRadioCase"/>) at a medium and a strong signal, seeds 1 to 8, with the sound card's noise floor at several levels and without one
-/// (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>). Receive audio is band-limited at <see cref="SimRig.ReceiveAudioTopHz"/> in every case. Gated; prints its table and asserts only that nothing arrives twice.
+/// (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>). Receive audio is band-limited at <see cref="SimNode.DefaultAudioTopHz"/> in every case. Gated; prints its table and asserts only that nothing arrives twice.
 /// The floor figures are dB below a full-drive burst as it arrives (7 dB under full scale): 70, 65 (<see cref="SimRig.SoundCardFloorDb"/>), 60 and 50, and no floor.
 /// </summary>
 public abstract class ReceiveFilterFloorLabBase
@@ -23,7 +23,7 @@ public abstract class ReceiveFilterFloorLabBase
                 var runs = new List<UnlikeDirection>();
                 for (int seed = 1; seed <= 8; seed++)
                 {
-                    UnlikeDirection d = UnlikeRadioCase.Run(UnlikeCase.Control, seed, noise: 0.004 * Math.Pow(10, (60.36 - level) / 20), bandLimitedReceiveAudio: true, soundCardFloorDb: floor, configure: rig =>
+                    UnlikeDirection d = UnlikeRadioCase.Run(UnlikeCase.Control, seed, noise: 0.004 * Math.Pow(10, (60.36 - level) / 20), soundCardFloorDb: floor, configure: rig =>
                     {
                         if (filter == "receive wall at 3 kHz")
                         {

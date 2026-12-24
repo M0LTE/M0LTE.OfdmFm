@@ -23,7 +23,8 @@ public class HostileOverhearingTests
     [Fact]
     public void A_Burst_For_Everyone_Reaches_Every_Listener_That_Can_Hear_It_And_Nobody_Reports_Anything()
     {
-        double[] gains = [0, -40, -60, -68];
+        // 24 December 2026, M0LTE.OfdmFm#153: the listener that cannot hear was at -68 dB. With receive audio ending at 8 kHz it hears to -72 dB on seeds 1 to 8 and not from -74 down, so it is put at -80.
+        double[] gains = [0, -40, -60, -80];
         HostileScenarios.Broadcast r = HostileScenarios.BroadcastTo(HostileScenarios.Default, 1, gains);
         Hostile.Say(HostileScenarios.Describe(r));
         r.Format.Should().Be(StandardFormats.FirstContact, "a burst for everyone goes at the first-contact format");

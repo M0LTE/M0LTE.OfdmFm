@@ -30,7 +30,19 @@ internal sealed class SimNode
     /// <summary>Order in the channel; stations are stepped in this order.</summary>
     public int Index { get; }
 
-    /// <summary>A low-pass on what this station's receiver passes to the modem, 4th order Butterworth at this frequency (a narrow radio passes about 3 kHz). Null: none.</summary>
+    /// <summary>Where a receiver's audio ends unless a test says otherwise, Hz.</summary>
+    public const double DefaultAudioTopHz = 8000.0;
+
+    /// <summary>How late a station sees the end of a burst through that low-pass, samples (its group delay).</summary>
+    public const int DefaultAudioDelaySamples = 2;
+
+    /// <summary>
+    /// The top of this receiver's audio: a 4th order Butterworth low-pass after everything the air and the path add, on every receiver unless set to null (wide audio). The simulator's FM-shaped noise rises to 24 kHz,
+    /// which no radio's audio does: 94 percent of its power is above 8 kHz, and at a weak signal that alone decides whether anything is heard (M0LTE.OfdmFm#153). Not applied to a receiver with an <see cref="OpenReceiver"/>.
+    /// </summary>
+    public double? ReceiveAudioTopHz { get; set; } = DefaultAudioTopHz;
+
+    /// <summary>A further low-pass on what this station's receiver passes to the modem, 4th order Butterworth at this frequency (a narrow radio passes about 3 kHz). Null: none.</summary>
     public double? ReceiveLowPassHz { get; set; }
 
     /// <summary>A high-pass on what this station's receiver passes to the modem, 4th order Butterworth at this frequency (a radio that cuts the bottom end). Null: none.</summary>
@@ -213,6 +225,7 @@ internal sealed class SimNode
     internal int Carriers;
     internal int OpenCarriers;
     internal Filter? ReceiveFilter;
+    internal Filter? ReceiveAudioFilter;
     internal HighPass? ReceiveHighPass;
     internal CurveFilter? ReceiveCurveFilter;
     internal Random? CaptureRandom;
@@ -967,6 +980,12 @@ internal sealed class SimChannel
             n.ReceiveFilter = new Filter(hz);
         }
 
+        // an open receiver's hiss is already the radio's audio band (OpenReceiverModel.HissBandHz), so it is not cut a second time
+        if (n.ReceiveAudioFilter is null && n.OpenReceiver is null && n.ReceiveAudioTopHz is { } top)
+        {
+            n.ReceiveAudioFilter = new Filter(top);
+        }
+
         if (n.ReceiveHighPass is null && n.ReceiveHighPassHz is { } hp)
         {
             n.ReceiveHighPass = new HighPass(hp);
@@ -1088,6 +1107,7 @@ internal sealed class SimChannel
         n.ReceiveHighPass?.Process(block);
         n.ReceiveFilter?.Process(block);
         n.ReceiveCurveFilter?.Process(block);
+        n.ReceiveAudioFilter?.Process(block);
         if (n.ReceiveGain != 1.0)
         {
             for (int i = 0; i < block.Length; i++)

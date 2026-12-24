@@ -53,7 +53,7 @@ public class StationTraceScenarioTests
             "  14.11  Path from address fa3a87b8 is good for 70.4 kbit/s",
             "  22.80  Sent 1 datagram to everyone for S2 at 0.25 kbit/s, 2.24 s on air",
             "  26.95  Found S2",
-            "  26.95  Heard S2: no datagrams, signal 48 dB",
+            "  26.95  Heard S2: no datagrams, signal 49 dB", // 48 with wide audio (M0LTE.OfdmFm#153)
             "  26.95  Path from S2 is good for 70.4 kbit/s",
             "  26.95  Told by S2: we can send at 70.4 kbit/s",
             "  40.80  Sent 1 datagram to everyone at 0.25 kbit/s, 2.07 s on air");
@@ -69,7 +69,7 @@ public class StationTraceScenarioTests
             "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
             "  25.09  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.54  Told address f3b8bcd6 that S2 is here",
-            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB"); // 72 with wide audio (M0LTE.OfdmFm#153)
 
         // S3 overhears all of it: it is asked for (not yet a station that has sent from the address, so nothing is owed), it talks to S2, and it hears the answer S2 gives S1.
         s3.Lines.Should().Equal(
@@ -81,7 +81,7 @@ public class StationTraceScenarioTests
             "  25.09  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
             "  25.09  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.95  Heard S2: no datagrams for address f3b8bcd6, signal 49 dB",
-            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 72 dB");
+            "  42.89  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB"); // 72 with wide audio (M0LTE.OfdmFm#153)
     }
 
     // ---- identity ----
@@ -320,7 +320,8 @@ public class StationTraceScenarioTests
         // Station 3's host sends from the address S2: S1 has S2 at station 2, and finds it at station 3.
         rig.Stations[2].Send(SimRig.Datagram(9, 20), SimRig.Address(1), SimRig.Address(2), LinkProtocol.NoLayer3, new HostTag(9)).Should().Be(SendResult.Accepted);
         rig.RunTo(40);
-        s1.Lines.Should().Contain("  16.12  Found S2 at station 3, was at station 2");
+        // 24 December 2026, M0LTE.OfdmFm#153: was 16.12 s with wide audio.
+        s1.Lines.Should().Contain("  15.19  Found S2 at station 3, was at station 2");
     }
 
     // ---- the audio layer's side ----

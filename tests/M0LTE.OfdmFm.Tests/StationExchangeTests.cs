@@ -41,7 +41,8 @@ public class StationExchangeTests
         // A later lone report can follow the reply. Check the first key-up and both
         // deliveries, rather than counting that legitimate report as another answer.
         SimTransmission reply = peer.Transmissions.First();
-        reply.Start.Should().Be(end + ChannelAccess.AnswerWindow, "a reply ready on the last eligible sample gets the turn");
+        // 24 December 2026, M0LTE.OfdmFm#153: the stations see the burst end 2 samples after it left the air, through the receive audio filter, so the window ends 2 later (was end + AnswerWindow).
+        reply.Start.Should().Be(end + ChannelAccess.AnswerWindow + SimNode.DefaultAudioDelaySamples, "a reply ready on the last eligible sample gets the turn");
         sender.Transmitted.Select(t => t.Event.Tag.Value).Should().Equal(1, 2);
         sender.Transmissions[1].Start.Should().BeGreaterThanOrEqualTo(reply.Start + reply.Length);
         sender.Received.Should().ContainSingle();
@@ -153,7 +154,9 @@ public class StationExchangeTests
         // (the earliest a candidate comes out is the lead-in, two symbols and a detector step after the start, 0.25 s);
         // its audio layer takes 1.2 s to key (longer than the 0.9 s it can take to notice a burst), so it hears station 1 first and withdraws the request. An ordinary datagram would now wait its random draw and would
         // not be granted before station 1's burst was heard (packet-net/pdn-soundmodem#899), so this uses the expedited class to build the race.
-        var rig = new SimRig(2, seed: 2);
+        // 24 December 2026, M0LTE.OfdmFm#153: wide audio, so that the one withdrawal is the race this builds. With receive audio ending at 8 kHz the detector now and then takes the noise for a burst for an
+        // instant, and station 2 withdraws a second time.
+        var rig = new SimRig(2, seed: 2, wideReceiveAudio: true);
         rig.Nodes[1].StartLatencySamples = 57600;
         rig.RunTo(6);
         rig.Send(1, 2, 1, priority: SendPriority.Expedited).Should().Be(SendResult.Accepted);

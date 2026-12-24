@@ -37,7 +37,8 @@ public class ReplyTurnSettleTests
             Rig.Channel.Run(30 * Second, () => Host.Received.Count > 0);
             Host.Received.Should().ContainSingle();
             Heard = Host.Received[0].Clock;
-            Ended = Peer.Transmissions[0].Start + Peer.Transmissions[0].Length;
+            // 24 December 2026, M0LTE.OfdmFm#153: receive audio ends at 8 kHz by default, whose filter has the station see the burst end 2 samples after it left the air.
+            Ended = Peer.Transmissions[0].Start + Peer.Transmissions[0].Length + SimNode.DefaultAudioDelaySamples;
             Rig.Channel.Clock.Should().Be(Heard);
         }
 

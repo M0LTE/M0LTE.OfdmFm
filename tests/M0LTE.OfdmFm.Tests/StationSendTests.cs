@@ -284,7 +284,7 @@ public class StationSendTests
         List<TransmittedEvent> sent = [.. rig.Nodes[0].Transmitted.Select(t => t.Event)];
         sent.Select(t => t.Tag.Value).Should().Equal(1L, 2L, 3L, 4L, 5L, 6L);
         sent.GroupBy(t => t.Burst).Select(g => g.Count()).Should().Equal(4, 2);
-        sent[0].AirtimeSeconds.Should().BeLessThan(2.6);
+        sent[0].AirtimeSeconds.Should().BeLessThan(2.6 + (BurstRenderer.ProbeSamples(true) / 48000.0), "the ceiling is for the opening and payload; a first contact's probe comes on top");
     }
 
     [Fact]

@@ -141,8 +141,10 @@ public class StationQueryTests
     [Fact]
     public void A_query_from_a_station_with_nothing_to_recommend_carries_the_first_contact_format()
     {
-        // Only A sends data; B answers with lone reports, which are not measured, so A has nothing to recommend for B. A's query must not pass off the format it sends at as a measurement of B's direction.
+        // Only A sends data; B answers with lone reports, which are not measured when no probe follows them (B's cap may permit none), so A has nothing to recommend for B. A's query must not pass off the format it sends at as a
+        // measurement of B's direction.
         var rig = new SimRig(2);
+        rig.Stations[1].ProbesSuspended = true;
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
         rig.RunTo(6);

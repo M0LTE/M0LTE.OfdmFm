@@ -44,6 +44,19 @@ public class ProbeRulesTests
     }
 
     [Fact]
+    public void A_Tilt_Leaves_Every_Top_Open_That_The_Probe_Can_See()
+    {
+        // an FM receiver's noise puts 8 kHz 15 dB under the passband's middle on a path that passes everything
+        var strong = new LinkAdaptation(1);
+        FirstContact(strong, hz => 45 - (20 * Math.Log10(hz / 1000)), 0);
+        View(strong).ProbeTop.Should().Be(0);
+
+        var weak = new LinkAdaptation(1);
+        FirstContact(weak, hz => 4 - (20 * Math.Log10(hz / 1000)), 0);
+        StandardFormats.TopHz(View(weak).ProbeTop).Should().BeInRange(4000, 5750, "what sinks out of sight is not open");
+    }
+
+    [Fact]
     public void After_A_Probe_The_Next_Top_Across_A_Wall_Is_Not_Used()
     {
         double Wall(double hz) => hz <= 2010 ? 12 : -30;

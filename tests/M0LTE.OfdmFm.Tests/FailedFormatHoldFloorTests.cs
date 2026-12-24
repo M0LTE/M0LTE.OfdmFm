@@ -124,7 +124,7 @@ public class FailedFormatHoldFloorTests
                 var quality = new double[StandardFormats.FullBandCarriers];
                 Array.Fill(quality, double.NaN);
                 Array.Fill(quality, Math.Pow(10, signal / 10), 0, StandardFormats.Describe(f).Carriers);
-                station.HeardData(Sender, 0, f, true, quality, t, LinkAdaptation.Footing(f));
+                station.HeardDecodedAs(Sender, 0, f, true, quality, t, LinkAdaptation.Footing(f));
                 level = signal - LinkAdaptation.Footing(f);
                 continue;
             }
@@ -140,7 +140,8 @@ public class FailedFormatHoldFloorTests
 
         // Then bursts at whatever the rules recommend, under the bench's decode model for this direction (leg A1): at or under 8.77 kbit/s a burst decodes at the level measured, above it it
         // fails, put down to the format being too ambitious unless the station's hit-at-the-start rule would let it off.
-        double working = StandardFormats.Rate(FailedFormatRetryBenchReplayTests.FormatOf("8.77"));
+        // The rules now choose among 2048 formats, so what they settle on is not 8.77 itself but the fastest near it: within a third of a rate step.
+        double working = 0.96 * StandardFormats.Rate(FailedFormatRetryBenchReplayTests.FormatOf("8.77"));
         var sent = new List<(double Rate, bool Decoded)>();
         int reachedAt = -1;
         for (int k = 0; k < 30; k++)
@@ -169,12 +170,13 @@ public class FailedFormatHoldFloorTests
 
         int failures = sent.Count(b => !b.Decoded);
         Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"B1REPLAY bursts {string.Join(" ", sent.Select(b => b.Rate.ToString("0.##", CultureInfo.InvariantCulture) + (b.Decoded ? "+" : "x")))}; failed {failures}, first decoded at 8.77 kbit/s on burst {reachedAt} of {sent.Count}"));
-        // The replay is deterministic: 8.77 decodes first, the estimate then offers 15.9 kbit/s and the rungs under it fail one by one (the estimate from a narrow first-contact burst flatters the
-        // upper carriers), and from the seventh burst the link sits at 8.77 kbit/s, held there once 8.77 has worked. Where the bench sent 85 more bursts at 0.25 kbit/s.
-        reachedAt.Should().Be(1);
-        failures.Should().Be(5);
+        // The replay is deterministic: 7.75 decodes first, the estimate then offers 14.1 kbit/s and the rungs under it fail one by one (the estimate from a narrow first-contact burst flatters the
+        // upper carriers, and this recording has no probe), and from the sixth burst the link sits at 8.61 kbit/s. Where the bench sent 85 more bursts at 0.25 kbit/s. 24 December 2026: with the 256
+        // formats of the first list it was 8.77 at once, five failures, and settled from the seventh.
+        reachedAt.Should().Be(6);
+        failures.Should().Be(4);
         int settledFrom = sent.FindLastIndex(b => !b.Decoded || b.Rate < working) + 2;
-        settledFrom.Should().Be(7, "from the seventh burst on, every burst goes at the working rate and decodes");
+        settledFrom.Should().Be(6, "from the sixth burst on, every burst goes at the working rate and decodes");
     }
 
     /// <summary>

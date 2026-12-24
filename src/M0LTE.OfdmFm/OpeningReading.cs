@@ -7,9 +7,8 @@ namespace M0LTE.OfdmFm;
 internal static class OpeningReading
 {
     // Rows: full band, up to 3 kHz, up to 1.5 kHz. Columns: 0, 3 and 6 dB of drive.
-    // OPENING_TABLE
-    private static readonly double[,] High = { { 3.2, 3.2, 3.2 }, { 1.4, 1.4, 1.4 }, { 1.2, 1.2, 1.2 } };
-    private static readonly double[,] Ceiling = { { 60.0, 48.0, 26.0 }, { 60.0, 48.0, 28.0 }, { 60.0, 48.0, 27.0 } };
+    private static readonly double[,] High = { { 3.8, 3.7, 3.0 }, { 1.8, 1.7, 1.0 }, { 0.9, 0.9, 0.2 } };
+    private static readonly double[,] Ceiling = { { 80.0, 48.9, 27.6 }, { 80.0, 70.9, 28.4 }, { 80.0, 69.1, 27.6 } };
 
     /// <summary>A reading this near the most an opening can read may be of any path at least that good, dB.</summary>
     public const double CeilingWithinDb = 3.0;

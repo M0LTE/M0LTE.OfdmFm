@@ -198,6 +198,6 @@ public class ReceiveWindowTests
         (_, long found, long start, long end, BurstHeader header, _) = OneBurst(format, highPassHz, seed: 3);
         start.Should().BeGreaterThan(0);
         found.Should().Be(start, "the burst starts at the index the detector gave, not at the sample it was read from");
-        (end - start).Should().Be(PayloadReceiver.SamplesNeeded(header));
+        (end - start).Should().Be(PayloadReceiver.SamplesNeeded(header) + BurstRenderer.ProbeSamples(header.ProbeFollows));
     }
 }

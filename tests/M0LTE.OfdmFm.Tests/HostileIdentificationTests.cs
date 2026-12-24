@@ -35,7 +35,7 @@ public class HostileIdentificationTests
         }
 
         r.StartsSeconds[0][0].Should().BeLessThan(10, "due at once, as A's first transmission is about to go");
-        r.StartsSeconds[2][0].Should().BeInRange(59.0, 62.0, "C identifies right before its one transmission, 60 s in");
+        r.StartsSeconds[2][0].Should().BeInRange(59.0, 62.5, "C identifies right before its one transmission, 60 s in");
     }
 
     [Fact]

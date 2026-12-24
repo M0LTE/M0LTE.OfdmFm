@@ -26,6 +26,7 @@ namespace M0LTE.OfdmFm
         public bool IsKnownVersion { get; }
         public M0LTE.OfdmFm.BurstKind Kind { get; init; }
         public int PayloadSymbols { get; init; }
+        public bool ProbeFollows { get; init; }
         public int RecommendedFormat { get; }
         public int Sender { get; init; }
         public int Version { get; init; }
@@ -59,8 +60,8 @@ namespace M0LTE.OfdmFm
         public int RenderData(in M0LTE.OfdmFm.BurstHeader header, System.ReadOnlySpan<byte> payload, System.Span<float> samples) { }
         public int RenderReport(in M0LTE.OfdmFm.BurstHeader report, M0LTE.OfdmFm.FormatOpening opening, double driveDb, System.Span<float> samples) { }
         public int RenderSounding(in M0LTE.OfdmFm.BurstHeader header, System.Span<float> samples) { }
-        public int ReportSamples(M0LTE.OfdmFm.FormatOpening opening) { }
-        public int SamplesFor(int format, int payloadSymbols) { }
+        public int ReportSamples(M0LTE.OfdmFm.FormatOpening opening, bool probe = false) { }
+        public int SamplesFor(int format, int payloadSymbols, bool probe = false) { }
         public int SoundingSamples(int steps) { }
     }
     public readonly struct ChannelOccupancySnapshot : System.IEquatable<M0LTE.OfdmFm.ChannelOccupancySnapshot>

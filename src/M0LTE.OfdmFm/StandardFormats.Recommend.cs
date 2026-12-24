@@ -32,14 +32,14 @@ public static partial class StandardFormats
 
     /// <summary>
     /// How far the decoder is from what the bits table promises, for each rung, dB: the level at which half of the bursts decode, less the level at which the table says the format just holds. A margin
-    /// asked for by a station is over this, so that 3 dB is 3 dB over where the decoder fails whatever the rung. Measured by DecoderShortfallProbe in the tests, which prints this table; see
-    /// docs/dev/decoder-shortfall.md for how, and measure it again whenever the payload's receiver changes.
+    /// asked for by a station is over this, so that 3 dB is 3 dB over where the decoder fails whatever the rung. Measured by DecoderShortfallProbe in the tests, which prints this table:
+    /// measure it again whenever the payload's receiver changes.
     /// </summary>
     private static readonly double[] DecoderShortfallDb =
     [
-        // DECODER_TABLE
-        4.0, 3.7, 3.4, 2.9, 2.4, 2.4, 6.0, 5.6, 5.0, 4.6, 4.2, 3.5, 3.0, 2.6, 2.2, 1.9,
-        1.6, 2.6, 3.4, 2.9, 2.4, 1.7, 1.4, 2.0, 2.4, 2.0, 2.4, 2.6, 2.9, 2.5, 2.1, 2.1,
+        // 24 December 2026, before the payload's new timing filter (#178), which will bring rungs 6 to 9 down.
+        3.0, 3.0, 2.8, 2.2, 1.9, 1.9, 5.3, 4.7, 4.3, 4.5, 3.1, 2.6, 2.8, 2.5, 1.9, 1.7,
+        1.4, 2.3, 3.1, 2.6, 2.2, 1.7, 1.2, 2.7, 2.2, 1.9, 2.2, 2.5, 2.9, 3.6, 2.3, 1.2,
     ];
 
     /// <summary>The decoder's shortfall at a rung, dB (see the table).</summary>
@@ -55,8 +55,12 @@ public static partial class StandardFormats
     /// Judge as a station does for a path it has measured: the opening must carry its header too (<see cref="HeaderHolds"/>), the margin is over what the decoder needs and not what the table
     /// promises (<see cref="DecoderShortfall"/>), and nothing slower than first contact is named.
     /// </param>
-    /// <param name="FirstListOnly">Only the 256 formats of the first list (version 0): for the prototype's vectors, which knew no other.</param>
-    internal readonly record struct Choosing(int WidestTop = 0, int LowestLow = 0, TransmitLimits Limits = default, bool AsStation = false, bool FirstListOnly = false);
+    /// <param name="FirstListOnly">Only the 256 formats of the first list (version 0): for the prototype's vectors, which knew no other. The header must hold; the rest of <paramref name="AsStation"/> came later.</param>
+    internal readonly record struct Choosing(int WidestTop = 0, int LowestLow = 0, TransmitLimits Limits = default, bool AsStation = false, bool FirstListOnly = false)
+    {
+        /// <summary>The judgements that came with today's list, and that the prototype's did not have.</summary>
+        internal bool Finer => AsStation && !FirstListOnly;
+    }
 
     /// <summary>
     /// How many decibels a measured quality could fall before format <paramref name="number"/> no longer holds (the prototype's
@@ -135,7 +139,7 @@ public static partial class StandardFormats
 
     private static bool Allowed(in FormatSpec s, double ceiling, in Choosing from) =>
         s.KbitPerSecond <= ceiling && s.Top >= from.WidestTop && s.Low >= from.LowestLow
-        && (!from.FirstListOnly || s.FirstListBand >= 0) && (!from.AsStation || s.KbitPerSecond >= Table[FirstContact].KbitPerSecond);
+        && (!from.FirstListOnly || s.FirstListBand >= 0) && (!from.Finer || s.KbitPerSecond >= Table[FirstContact].KbitPerSecond);
 
     /// <summary>Whether an allowed format still holds on a path with the margin asked for, by the same judgement a recommendation makes. The most robust format always does.</summary>
     internal static bool Holds(int number, ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, in Choosing from)
@@ -147,7 +151,7 @@ public static partial class StandardFormats
 
         return from.Limits.EffectiveDrive(number) is double driveDb
             && (!from.AsStation || OpensAsTheFallback(number, driveDb, from.Limits) || HeaderHolds(number, quality, heardDriveDb, driveDb))
-            && MarginDb(number, quality, heardDriveDb, driveDb) - (from.AsStation ? DecoderShortfallDb[Table[number].Rung] : 0.0) >= marginDb;
+            && MarginDb(number, quality, heardDriveDb, driveDb) - (from.Finer ? DecoderShortfallDb[Table[number].Rung] : 0.0) >= marginDb;
     }
 
     // The narrowest opening is what is left when no header holds, and first contact would be named instead. A format that opens the same way and is driven at least as hard has a header no less
@@ -163,12 +167,11 @@ public static partial class StandardFormats
 
     /// <summary>
     /// The bits an opening's header symbols must be able to carry, by <see cref="HeaderCarried"/>, for the header to be read nine times in ten: measured on the real header reader, burst start known,
-    /// for each opening at 0, 3 and 6 dB of drive, in white noise and in noise that rises with frequency as FM's does (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Each is the
-    /// largest of the six, which is white noise at 6 dB of drive for the two wider openings and rising noise at 6 dB for the narrowest: the sum is not the same in every shape of noise (the full
-    /// band's is 118 in rising noise), so on a path whose noise rises steeply the full-band opening is held to about 3 dB more than it needs. Indexed by <see cref="FormatOpening"/>. These are
-    /// for the 51-bit header; by rate, 55 bits needs 185, 125 and 113.
+    /// for each opening at 0, 3 and 6 dB of drive, in white noise (HeaderReachProbe; the figures are in docs/dev/header-reach.md). Each is the largest of the three, at 6 dB of drive. The sum is not
+    /// the same in every shape of noise: in noise that rises with frequency as FM's does the full band needs only 119 to 127, so on such a path its opening is held to about 3 dB more than it needs,
+    /// which is the safe side. Indexed by <see cref="FormatOpening"/>. For the 55-bit header, and openings of one and one, three and two, and six and four symbols.
     /// </summary>
-    private static readonly double[] HeaderNeedBits = [177.0, 120.0, 108.0];
+    private static readonly double[] HeaderNeedBits = [180.0, 120.0, 113.0];
 
     /// <summary>What the header of a burst that opens as <paramref name="opening"/> needs its opening to carry (see <see cref="HeaderCarried"/>).</summary>
     internal static double HeaderNeed(FormatOpening opening) => HeaderNeedBits[(int)opening];
@@ -242,7 +245,7 @@ public static partial class StandardFormats
                 continue;
             }
 
-            double shortfall = from.AsStation ? DecoderShortfallDb[spec.Rung] : 0.0;
+            double shortfall = from.Finer ? DecoderShortfallDb[spec.Rung] : 0.0;
             if (!MayHold(spec, quality, qualityDb, heardDriveDb, marginDb + shortfall, driveDb))
             {
                 continue;

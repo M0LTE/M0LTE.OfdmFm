@@ -62,6 +62,9 @@ public sealed partial class LinkAdaptation
     private static readonly int PassbandFirst = CarrierAtOrAbove(500.0);
     private static readonly int PassbandLast = CarrierAtOrBelow(2500.0);
 
+    /// <summary>The last tone of its lowest part, 0.5 to 1 kHz, which every top reaches.</summary>
+    private static readonly int PassbandLowestLast = CarrierAtOrBelow(1000.0);
+
     /// <summary>The carrier of each top edge's last tone, and of each low edge's first.</summary>
     private static readonly int[] TopLastCarrier = [.. Enumerable.Range(0, StandardFormats.Tops).Select(t => StandardFormats.Describe(StandardFormats.Number(0, t, 0)).LastBin - StandardFormats.FirstToneBin)];
     private static readonly int[] LowFirstCarrier = [.. Enumerable.Range(0, StandardFormats.Lows).Select(l => StandardFormats.Describe(StandardFormats.Number(l, 0, 0)).FirstCarrier)];
@@ -120,7 +123,7 @@ public sealed partial class LinkAdaptation
             shown[i] = double.IsNaN(quality[i]) ? double.NaN : (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb;
         }
 
-        double level = MedianOver(shown, PassbandFirst, PassbandLast, TopTones);
+        double level = PassbandLevel(shown);
         if (double.IsNaN(level))
         {
             return;
@@ -148,8 +151,7 @@ public sealed partial class LinkAdaptation
 
     private void ProposeTop(LinkNeighbour nb, ReadOnlySpan<double> db, int top, double level, double now, bool fromProbe)
     {
-        double beyond = top == 0 ? double.NaN : BeyondLevel(db, top);
-        if (beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - MinStepDb)
+        if (IsEdge(db, top, level))
         {
             NarrowTop(nb, top, now, fromProbe);
         }
@@ -273,7 +275,7 @@ public sealed partial class LinkAdaptation
                 : double.NaN;
         }
 
-        double level = MedianOver(shown, PassbandFirst, PassbandLast, TopTones);
+        double level = PassbandLevel(shown);
         if (double.IsNaN(level))
         {
             return;
@@ -359,7 +361,7 @@ public sealed partial class LinkAdaptation
 
     /// <summary>
     /// What a measured probe says of the edges. <paramref name="quality"/> has 0 on a tone not detected and <paramref name="bound"/> the most such a tone could be.
-    /// <para>By itself it sets <see cref="LinkNeighbour.ProbeTop"/>: the widest top whose last eight tones it shows open, a tone not detected counting as nothing there and the passband being the median
+    /// <para>By itself it sets <see cref="LinkNeighbour.ProbeTop"/>: the widest top it shows open (<see cref="WidestOpen"/>), a tone not detected counting as nothing there and the passband being the median
     /// over the tones it detected. Read any other way, a sender that sends few tones fills so little of the passband that every top looks open.</para>
     /// <para>For the learned edges a tone not detected is an upper bound. It can show that a stretch is cut off, when even the bound is low enough, and never that one is open, so a weak path whose upper
     /// tones sink out of sight is not taken for a wall. Two probes narrow an edge, and two widen one, on tones they detected.</para>
@@ -383,8 +385,7 @@ public sealed partial class LinkAdaptation
             return;
         }
 
-        int open = WidestWithin(shown, level, MaxTopDropDb);
-        nb.ProbeTop = open < 0 ? StandardFormats.Tops - 1 : open;
+        nb.ProbeTop = WidestOpen(shown, level);
 
         // what a payload has just been read on is there, whatever a probe near its limit of detection made of it; past a learned edge that is no evidence, since such a format holds on the tones under it
         for (int t = nb.TopEdge; t < nb.ProbeTop; t++)
@@ -397,7 +398,7 @@ public sealed partial class LinkAdaptation
         }
 
         // learned edges: only when the passband itself was seen
-        double passband = MedianOver(shown, PassbandFirst, PassbandLast, TopTones);
+        double passband = PassbandLevel(shown);
         if (double.IsNegativeInfinity(passband))
         {
             return;
@@ -440,7 +441,45 @@ public sealed partial class LinkAdaptation
         nb.ProbeLowerLow = lower ? nb.LowEdge - 1 : -1;
     }
 
+    /// <summary>
+    /// The widest top a probe shows open: its own last tones are within reach of the passband, or were at least detected with no edge under them. The noise of an FM receiver rises with frequency, and
+    /// on a path that passes everything 8 kHz is some 14 dB down for that alone; what tells that from a wall is that there is no step on the way.
+    /// </summary>
+    private int WidestOpen(ReadOnlySpan<double> db, double level)
+    {
+        int top = WidestWithin(db, level, MaxTopDropDb);
+        if (top < 0)
+        {
+            return StandardFormats.Tops - 1;
+        }
+
+        while (top > 0 && double.IsFinite(TopLevel(db, top - 1)) && !IsEdge(db, top, level) && !IsEdge(db, top - 1, level))
+        {
+            top--;
+        }
+
+        return top;
+    }
+
+    /// <summary>Whether the tones beyond a top fall away from it by a step. False when too few of them were measured to say.</summary>
+    private bool IsEdge(ReadOnlySpan<double> db, int top, double level)
+    {
+        double beyond = top == 0 ? double.NaN : BeyondLevel(db, top);
+        return beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - MinStepDb;
+    }
+
     // ---- levels ----
+
+    /// <summary>
+    /// The passband's level: the median of the tones from 0.5 to 2.5 kHz. A wall at 1 or 1.25 kHz leaves most of those behind it, and their median is then the level of the stopband; it shows as the part
+    /// under 1 kHz standing further over the whole than a top may be down, which no slope does in half an octave, and that part is the passband. NaN when too few tones were measured.
+    /// </summary>
+    private double PassbandLevel(ReadOnlySpan<double> db)
+    {
+        double whole = MedianOver(db, PassbandFirst, PassbandLast, TopTones);
+        double lowest = MedianOver(db, PassbandFirst, PassbandLowestLast, TopTones);
+        return lowest > whole + MaxTopDropDb ? lowest : whole;
+    }
 
     /// <summary>The widest top whose own last tones are within <paramref name="dropDb"/> of <paramref name="level"/>, of those the measurement reaches, or -1.</summary>
     private int WidestWithin(ReadOnlySpan<double> db, double level, double dropDb)

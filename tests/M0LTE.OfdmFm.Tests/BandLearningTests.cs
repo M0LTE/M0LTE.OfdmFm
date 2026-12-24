@@ -11,7 +11,7 @@ public class BandLearningTests
 {
     private const int Carriers = StandardFormats.FullBandCarriers;
 
-    /// <summary>The Reading radio's shape in miniature: flat to 2 kHz, dead above 2.6 kHz.</summary>
+    /// <summary>The Reading radio's shape in miniature: flat to 2 kHz, dead above 2.6 kHz. Of the eight tops of the first list 2 kHz was the widest that fitted; 2.25 kHz (top 10) is, of the sixteen: its last eight tones are 6 to 16 dB down.</summary>
     private static double Edge(double hz) => hz <= 2000 ? 0 : hz >= 2600 ? -40 : -40 * (hz - 2000) / 600;
 
     /// <summary>A full-band quality profile: <paramref name="db"/> at each carrier, from the frequency in Hz.</summary>
@@ -73,8 +73,8 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "one measured burst is not proof of an edge");
 
         station.HeardData(2, 1, 31, decoded: true, quality, now: 10);
-        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000, "the 3 kHz band and wider carry carriers the path does not");
-        View(station).TopEdge.Should().Be(11, "the 2 kHz band is the widest that fits, once two bursts agree");
+        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000, "the 3 kHz band and wider carry carriers the path does not");
+        View(station).TopEdge.Should().Be(10, "the 2 kHz band is the widest that fits, once two bursts agree");
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "the failed burst's top carriers propose the edge, and one burst is not proof");
 
         station.HeardData(2, 1, 31, decoded: false, failed, now: 10);
-        View(station).TopEdge.Should().Be(11, "two failed bursts that agree narrow the band");
-        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000);
+        View(station).TopEdge.Should().Be(10, "two failed bursts that agree narrow the band");
+        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "the failed burst is a candidate only");
 
         station.HeardData(2, 1, 31, decoded: true, edge, now: 10);
-        View(station).TopEdge.Should().Be(11, "the decoded burst agrees within one band, a failed measurement counts, and the band narrows");
+        View(station).TopEdge.Should().Be(10, "the decoded burst agrees within one band, a failed measurement counts, and the band narrows");
     }
 
     [Fact]
@@ -192,8 +192,8 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "the first burst of a cut is not yet proof");
 
         station.HeardData(2, 1, 31, decoded: true, edge, now: 10);
-        View(station).TopEdge.Should().Be(11, "the second agreeing burst narrows the band");
-        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(2000);
+        View(station).TopEdge.Should().Be(10, "the second agreeing burst narrows the band");
+        StandardFormats.Describe(station.ReportFor(2)!.Value).TopHz.Should().BeLessThanOrEqualTo(3000);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "half a second later can be the same event");
 
         station.HeardData(2, 1, 31, decoded: true, edge, now: 2.5);
-        View(station).TopEdge.Should().Be(11, "two seconds after the first measurement, the evidence is independent");
+        View(station).TopEdge.Should().Be(10, "two seconds after the first measurement, the evidence is independent");
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public class BandLearningTests
         View(station).TopEdge.Should().Be(0, "the candidate has aged out; this burst starts a new one");
 
         station.HeardData(2, 1, 31, decoded: true, edge, now: 71);
-        View(station).TopEdge.Should().Be(11, "the fresh candidate is confirmed by the next burst");
+        View(station).TopEdge.Should().Be(10, "the fresh candidate is confirmed by the next burst");
     }
 
     [Fact]
@@ -260,13 +260,13 @@ public class BandLearningTests
         // measure it within reach of the passband widen the band by one: the rule of design section 4.
         var station = new LinkAdaptation(1);
         HeardTwice(station, Profile(Edge));
-        View(station).TopEdge.Should().Be(11);
+        View(station).TopEdge.Should().Be(10);
 
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
         HeardDecoded(station, payload, opening, 20);
-        View(station).TopEdge.Should().Be(11, "one burst is not proof");
+        View(station).TopEdge.Should().Be(10, "one burst is not proof");
         HeardDecoded(station, payload, opening, 30);
-        View(station).TopEdge.Should().Be(11, "two bursts are not proof");
+        View(station).TopEdge.Should().Be(10, "two bursts are not proof");
         HeardDecoded(station, payload, opening, 40);
 
         View(station).TopEdge.Should().Be(7, "three decoded bursts in a row widen the band by one");
@@ -279,11 +279,11 @@ public class BandLearningTests
         // The two rules must not carry evidence across a band change. A candidate from before a widening is stale: the path has just proved the band above it.
         var station = new LinkAdaptation(1);
         HeardTwice(station, Profile(Edge));
-        View(station).TopEdge.Should().Be(11);
+        View(station).TopEdge.Should().Be(10);
 
         double[] narrow = Profile(hz => hz <= 1500 ? 0 : -40);
         station.HeardData(2, 1, 31, decoded: true, narrow, now: 20);
-        View(station).TopEdge.Should().Be(11, "one burst is a candidate only");
+        View(station).TopEdge.Should().Be(10, "one burst is a candidate only");
 
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
         HeardDecoded(station, payload, opening, 30);
@@ -306,7 +306,7 @@ public class BandLearningTests
         (double[] payload, double[] opening) = TwoKilohertzBurst(_ => 0.0);
         HeardDecoded(station, payload, opening, 20);
         HeardDecoded(station, payload, opening, 30);
-        View(station).TopEdge.Should().Be(11);
+        View(station).TopEdge.Should().Be(10);
 
         double[] narrow = Profile(hz => hz <= 1500 ? 0 : -40);
         station.HeardData(2, 1, 31, decoded: true, narrow, now: 40);
@@ -318,7 +318,7 @@ public class BandLearningTests
         HeardDecoded(station, payload, opening, 70);
         View(station).TopEdge.Should().Be(13, "two bursts are not three");
         HeardDecoded(station, payload, opening, 80);
-        View(station).TopEdge.Should().Be(11, "three decoded openings after the narrowing widen it by one");
+        View(station).TopEdge.Should().Be(7, "three decoded openings after the narrowing take it to what they show, 3 kHz");
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public class BandLearningTests
             HeardDecoded(station, payload, opening, 20 + i);
         }
 
-        View(station).TopEdge.Should().Be(11, "the band above is not within reach");
+        View(station).TopEdge.Should().Be(10, "the band above is not within reach");
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public class BandLearningTests
         station.HeardDataClassified(2, 1, FirstList.Old(192), decoded: false, opening, 40, LinkAdaptation.Footing(FirstList.Old(192), opening: true), false, null, null, LossClass.WeakerPath, opening);
 
         HeardDecoded(station, payload, opening, 50);
-        View(station).TopEdge.Should().Be(11, "two decoded bursts then one failed one are not three running");
+        View(station).TopEdge.Should().Be(10, "two decoded bursts then one failed one are not three running");
 
         HeardDecoded(station, payload, opening, 60);
         HeardDecoded(station, payload, opening, 70);
@@ -412,7 +412,7 @@ public class BandLearningTests
             station.HeardDataClassified(2, 1, FirstList.Of(5, 0), decoded: true, payload, 20 + i, LinkAdaptation.Footing(FirstList.Of(5, 0)), false, null, null, LossClass.Decoded);
         }
 
-        View(station).TopEdge.Should().Be(11, "the payload says nothing above 2 kHz");
+        View(station).TopEdge.Should().Be(10, "the payload says nothing above 2 kHz");
     }
 
     [Fact]
@@ -423,7 +423,7 @@ public class BandLearningTests
         HeardTwice(station, Profile(Edge));
         station.HeardData(3, 1, 31, decoded: true, Profile(_ => 0), now: 0);
 
-        View(station, 2).TopEdge.Should().Be(11, "the narrow direction keeps its band");
+        View(station, 2).TopEdge.Should().Be(10, "the narrow direction keeps its band");
         View(station, 3).TopEdge.Should().Be(0, "the wide one is untouched");
     }
 

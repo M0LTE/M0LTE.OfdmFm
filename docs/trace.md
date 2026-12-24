@@ -72,6 +72,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Level | Line | When |
 |---|---|---|
 | Flow | `Path from GB7RDG-1 is good for 70.4 kbit/s (was 54.9)` | What the path from a station supports changed. The first time, there is no "was". |
+| Detail | `Probe from GB7RDG-1: 116 of 333 tones found, open to 3000 Hz` | A probe came behind the burst and was measured: how many of its tones were found, and the widest top edge they show the path passing. Nothing wider is recommended until a burst or a later probe shows more. |
 | Detail | `Measured GB7RDG-1: signal 31 dB, estimate now 29.8 dB, margin 3 dB, path good for 70.4 kbit/s [format 31, measurement 5]` | A burst went into the estimate for the path. The brackets hold the format number, how many bursts have gone in, and, when they apply, "faster format 24 waits for a second burst" and "held to format 18 after a failure". "From the opening only" follows the name when the burst did not decode and only its opening was measured. |
 | Detail | `Put the failed burst from GB7RDG-1 down to flutter: the margin widens by 4 dB` | A failed burst's row in the design's table: the receiver's classification, at Detail. The flutter row gives the margin term it widens by; the hit rows say nothing is held against the path. |
 | Detail | `Key-up lead from GB7RDG-1: 88 ms` | A decoded burst was timed against the carrier's edge: the carrier was up this long before the burst's first training symbol, as this receiver saw it. The edge is the radio's indication, or the receiver's audio going quiet. |

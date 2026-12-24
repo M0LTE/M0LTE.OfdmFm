@@ -2617,7 +2617,8 @@ public sealed partial class Station
             NeighbourBefore before = Trace is not null ? CaptureNeighbour(h.Sender) : default;
             LinkReport? owed = _link.HeardProbe(h.Sender, ProbeOf(job), now);
             TraceProbe(h.Sender, job);
-            TraceMeasured(h.Sender, h.Format, true, double.NaN, before);
+            // The line for what a burst measured gives its signal, and a report has none: only a change in the rate is said.
+            TraceMeasured(h.Sender, h.Format, true, double.NaN, before with { Measures = _link.TryGetNeighbour(h.Sender, out LinkNeighbour? nb) && nb is not null ? nb.Measures : before.Measures });
             NoteVerdict(h.Sender, r.End, owed, asked: false, decoded: true);
         }
 

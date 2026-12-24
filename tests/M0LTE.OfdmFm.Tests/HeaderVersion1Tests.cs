@@ -101,18 +101,20 @@ public class HeaderVersion1Tests
     }
 
     [Fact]
-    public void Probe_Follows_Is_Sent_As_0_And_Ignored_On_Receipt()
+    public void Probe_Follows_Is_The_Bit_After_The_Format()
     {
         BurstHeader h = BurstHeader.Data(9, 4, 1234, 88, 11);
         var sent = new byte[55];
         BurstHeaderCodec.Write(h, sent);
         sent[28].Should().Be(0, "bit 28 is probe follows: after version 2, type 3, sender 6, destination 6 and format 11");
 
-        // A later sender that sets it: the check covers the bit, and this receiver reads the same header either way.
         byte[] probed = Pack(1, (int)h.Kind, h.Sender, h.Destination, h.Format, 1, h.PayloadSymbols, h.BurstNumber);
         probed[28].Should().Be(1);
         BurstHeaderCodec.TryRead(probed, out BurstHeader back).Should().BeTrue();
-        back.Should().Be(h);
+        back.Should().Be(h with { ProbeFollows = true });
+        var written = new byte[55];
+        BurstHeaderCodec.Write(back, written);
+        written.Should().Equal(probed);
 
         // Flipping the bit without redoing the check is an error like any other.
         sent[28] = 1;

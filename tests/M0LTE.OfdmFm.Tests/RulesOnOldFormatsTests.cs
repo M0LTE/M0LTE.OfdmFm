@@ -105,7 +105,7 @@ public class RulesOnOldFormatsTests
                 int best = -1;
                 long bestRate = 0;
                 double bestMargin = 0;
-                foreach (int n in FirstList.All)
+                for (int n = 0; n < StandardFormats.Count; n++)
                 {
                     double m = StandardFormats.MarginDb(n, quality);
                     long rate = StandardFormats.RateInThousandths(n);
@@ -117,7 +117,8 @@ public class RulesOnOldFormatsTests
                     }
                 }
 
-                StandardFormats.Recommend(quality, margin).Should().Be(best < 0 ? StandardFormats.MostRobust : best, "trial {0}, margin {1}", trial, margin);
+                int found = StandardFormats.Recommend(quality, margin);
+                found.Should().Be(best < 0 ? StandardFormats.MostRobust : best, "trial {0}, margin {1}: {2} dB against {3}, rates {4} and {5}", trial, margin, StandardFormats.MarginDb(found, quality), bestMargin, StandardFormats.RateInThousandths(found), bestRate);
             }
         }
     }
@@ -150,15 +151,19 @@ public class RulesOnOldFormatsTests
         for (double level = -20; level <= -8; level += 0.25)
         {
             double[] path = Profile(_ => level);
-            int payload = StandardFormats.Recommend(path, 3.0, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(first.Opening)));
-            FormatSpec spec = StandardFormats.Describe(payload);
-            if (spec.DriveDb < first.DriveDb || StandardFormats.HeaderHolds(payload, path, 0.0, spec.DriveDb))
+            int payload = Enumerable.Range(0, StandardFormats.Count)
+                .Where(n => StandardFormats.Describe(n) is { } s && s.Opening == first.Opening && s.DriveDb >= first.DriveDb && s.KbitPerSecond > first.KbitPerSecond
+                    && StandardFormats.MarginDb(n, path) - StandardFormats.DecoderShortfall(s.Rung) >= 3.0)
+                .DefaultIfEmpty(StandardFormats.FirstContact)
+                .MaxBy(StandardFormats.Rate);
+            if (payload == StandardFormats.FirstContact || StandardFormats.HeaderHolds(payload, path, 0.0, StandardFormats.Describe(payload).DriveDb))
             {
                 continue;
             }
 
             refusedBefore++;
-            StandardFormats.Recommend(path, 3.0, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(first.Opening), AsStation: true)).Should().Be(payload, "level {0}", level);
+            int named = StandardFormats.Recommend(path, 3.0, 0.0, null, new StandardFormats.Choosing(LinkAdaptation.WidestTopOpening(first.Opening), AsStation: true));
+            StandardFormats.Rate(named).Should().Be(StandardFormats.Rate(payload), "level {0}", level);
         }
 
         refusedBefore.Should().BeGreaterThan(3, "there is a stretch of levels where this matters");
@@ -215,7 +220,7 @@ public class RulesOnOldFormatsTests
         station.HeardDecodedAs(Sender, 1, 31, true, quality, 0.0);
         station.HeardOpening(Sender, FormatOpening.Full, 10.0);
         station.HeardDecodedAs(Sender, 1, 31, true, quality, 10.0);
-        View(station).TopEdge.Should().Be(11, "the 2 kHz band is the widest that fits");
+        View(station).TopEdge.Should().Be(10, "2.25 kHz is the widest top that fits");
         return station;
     }
 
@@ -240,7 +245,7 @@ public class RulesOnOldFormatsTests
             double[] below = new double[Carriers];
             for (int i = 0; i < Carriers; i++)
             {
-                below[i] = Hz(i) <= 2000 + 1 ? Math.Pow(10, nb.EstimateDb[i] / 10) : 0.0;
+                below[i] = Hz(i) <= StandardFormats.TopHz(nb.TopEdge) + 1 ? Math.Pow(10, nb.EstimateDb[i] / 10) : 0.0;
             }
 
             StandardFormats.MarginDb(format, below).Should().BeGreaterThanOrEqualTo(nb.Margin, "it holds with the carriers above 2 kHz counted as nothing, level {0}", level);
@@ -672,13 +677,13 @@ public class RulesOnOldFormatsTests
     [Fact]
     public void The_Header_Requirement_Is_For_The_Header_And_Openings_It_Was_Measured_With()
     {
-        // 177, 120 and 108 were measured with HeaderReachProbe for a 51-bit header on these tones and symbols. If any of these moves, measure again: do not change this test alone.
-        BurstHeaderCodec.HeaderBits.Should().Be(51);
+        // 180, 120 and 113 were measured with HeaderReachProbe for a 55-bit header on these tones and symbols. If any of these moves, measure again: do not change this test alone.
+        BurstHeaderCodec.HeaderBits.Should().Be(55);
         foreach ((FormatOpening opening, int carriers, int symbols, int training, double need) in new[]
         {
-            (FormatOpening.Full, 333, 1, 1, 177.0),
+            (FormatOpening.Full, 333, 1, 1, 180.0),
             (FormatOpening.UpTo3000Hz, 120, 2, 3, 120.0),
-            (FormatOpening.UpTo1500Hz, 56, 3, 6, 108.0),
+            (FormatOpening.UpTo1500Hz, 56, 4, 6, 113.0),
         })
         {
             HeaderReader.OpeningCarriers(opening).Should().Be(carriers);

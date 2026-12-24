@@ -99,7 +99,7 @@ public class ClockFilterTests
     public void The_Clock_Of_A_Radio_Just_Keyed_Up_Is_Followed_On_Weak_Bursts(int format, int bytes, double snrDb)
     {
         // The far clock read off Recordings/identification-not-decoded.wav: 320 to 1230 ppm in three symbols, and from 700 one way to 800 the other between two more.
-        // The widest payloads are not here: 54 microseconds within one symbol smears their top tones, and nothing reads QPSK 8 kHz wide through all of it (nor did the old follower).
+        // QPSK 8 kHz wide is not here: 54 microseconds within one symbol smears its top tones, and only some of those bursts are read through all of it (the old follower read none).
         var receiver = new TrackedReceiver();
         for (int seed = 1; seed <= 8; seed++)
         {
@@ -107,6 +107,42 @@ public class ClockFilterTests
             (float[] capture, int start) = Heard(burst, snrDb, seed, ClockTrial.Recorded(1));
             SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
             receiver.FirstCheckStage.Should().Be("symbol loop", $"seed {seed}: the clock filters decode it, not the last resort");
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1.0)]
+    [InlineData(0, 8.0)]
+    [InlineData(0, 26.0)]
+    [InlineData(5, 5.0)]
+    [InlineData(5, 12.0)]
+    [InlineData(5, 30.0)]
+    public void The_Clock_Of_A_Radio_Just_Keyed_Up_Is_Followed_However_Strong_The_Burst(int format, double snrDb)
+    {
+        // The clock smears a share of the signal, so the stronger the burst the worse the right filter fits, counted in the noise: 5, 12 and 30 dB over each format's threshold.
+        // A limit on that fit in units of the noise alone lost these more often the stronger they were (the second review of M0LTE.OfdmFm#178).
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            TestBurst burst = Burst(format, 300, seed, symbols: 52);
+            (float[] capture, int start) = Heard(burst, snrDb, seed, ClockTrial.Recorded(1));
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeTrue($"seed {seed}");
+            receiver.FirstCheckStage.Should().Be("symbol loop", $"seed {seed}: the clock filters decode it, not the last resort");
+        }
+    }
+
+    [Theory]
+    [InlineData(192)]
+    [InlineData(10)]
+    public void A_Burst_Too_Weak_To_Read_Is_Not_Tried_Again(int format)
+    {
+        var receiver = new TrackedReceiver();
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            TestBurst burst = Burst(format, 20, seed);
+            (float[] capture, int start) = Heard(burst, -20, seed, _ => 0);
+            SuddenBench.Receive(receiver, burst, capture, start).Decoded.Should().BeFalse();
+            receiver.SymbolPasses.Should().BeLessThanOrEqualTo(TrackedReceiver.MaxSymbolPasses, $"seed {seed}: one attempt");
         }
     }
 

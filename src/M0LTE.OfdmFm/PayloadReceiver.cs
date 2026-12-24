@@ -248,6 +248,9 @@ public sealed class PayloadReceiver
     /// <summary>The blocks the last decode left unsatisfied.</summary>
     internal int LastUnsatisfiedBlocks => _current.LastUnsatisfiedBlocks;
 
+    /// <summary>How much of the payload the last receive's soft values hold (see <see cref="PayloadPass.InformationHeld"/>).</summary>
+    internal double InformationHeld(in BurstHeader header) => _current.InformationHeld(header);
+
     /// <summary>Path measurements run since this receiver was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _measureCalls;
 

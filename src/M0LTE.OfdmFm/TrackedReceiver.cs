@@ -13,7 +13,7 @@ namespace M0LTE.OfdmFm;
 /// delay from the receiver. The loop stops when no symbol moved by more than 2 microseconds after at least three passes, or at
 /// the eighth; until then a three-point median of the symbols' delays is added to the curve (on BPSK and QPSK payloads, whose clock
 /// filters have weighed each delay against its neighbours already, the delay itself). A BPSK or QPSK burst that does not decode is
-/// tried again with the steadiest filter alone and then with the prototype's follower; the payload's check decides, and what is reported comes from one attempt whole. When the payload's constellation is
+/// tried again, if it was strong enough to be worth it, with the steadiest filter alone and then with the prototype's follower; the payload's check decides, and what is reported comes from one attempt whole. When the payload's constellation is
 /// denser than QPSK a fine track follows: the burst is rebuilt from the decided symbols, the resampled capture is measured
 /// against it in blocks a few milliseconds apart, and the capture is received again along the refined curve, up to three times; a
 /// correction spanning more than 60 microseconds is not believed (the round is dropped and the loop ends), one under 0.3
@@ -119,9 +119,13 @@ public sealed class TrackedReceiver
     private int _streamPayloadWritten;
     private PayloadPass? _heldResultPass;
 
-    // Where the symbol loop has got to: 1 the first attempt, 3 and 5 waiting to begin the second and the third, 6 done; LastResort and the three after it, waiting to begin the steady filter's attempt and the old follower's three.
+    // Where the symbol loop has got to: 1 the first attempt, 3 and 5 waiting to begin the second and the third, 6 done; LastResort and the one after it, waiting to begin the steady filter's attempt and the old follower's.
     private int _loopStage;
     private const int LastResort = 7;
+
+    // What a BPSK or QPSK burst's soft values must hold for the last resorts to be tried, against what the payload carries (PayloadPass.InformationHeld): of the bursts they
+    // rescue in the trial of M0LTE.OfdmFm#178, all but one of 1273 held this much, and few bursts more than 3 dB too weak do.
+    internal const double WorthAnotherTry = 1.1;
     private bool _attemptActive;
     private bool _attemptDone;
     private int _attempt;
@@ -499,14 +503,6 @@ public sealed class TrackedReceiver
             {
                 _follower = PayloadFollower.Old;
                 StartAttempt(3, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
-            }
-            else if (_loopStage == LastResort + 2)
-            {
-                StartAttempt(4, RecoveryRelaxation, Believable, RecoveryPasses, recovery: true);
-            }
-            else if (_loopStage == LastResort + 3)
-            {
-                StartAttempt(5, 1.0, double.PositiveInfinity, MaxSymbolPasses, recovery: true);
             }
             else if (_loopStage == 5)
             {
@@ -1133,21 +1129,28 @@ public sealed class TrackedReceiver
     }
 
     // The last resorts for a burst the bank of clock filters did not decode: the steadiest filter alone (a path that changes shape can look to the others like a clock that
-    // moves), then the prototype's follower as it was, its own recovery included. The payload's check decides, so they can only add bursts. When one decodes, everything
-    // reported is its own; when none does, everything reported is the first attempt's.
+    // moves), then the prototype's follower as it was, without its relaxed recovery: that was 32 of 56 passes and rescued next to nothing. A burst too weak for any of them is
+    // not tried again. The payload's check decides, so they can only add bursts. When one decodes, everything reported is its own; when none does, everything reported is
+    // the first attempt's.
     private void OnClockAttemptDone()
     {
         RecordLoopCheck(_attempt, _attemptResult.CheckPassed, _attemptUnsatisfied);
         if (_attempt == 1)
         {
             _clockPasses = _attemptPasses;
-            if (!_attemptResult.CheckPassed)
+            if (!_attemptResult.CheckPassed && _clockPass!.InformationHeld(_streamHeader) >= WorthAnotherTry)
             {
                 _clockResult = _attemptResult;
                 _curve.AsSpan(0, _streamSymbols).CopyTo(_clockCurve);
                 _symbolDelays.AsSpan(0, _streamSymbols).CopyTo(_clockDelays);
                 _loopStage = LastResort;
                 return;
+            }
+
+            if (_clockPass is { } only)
+            {
+                _clockPass = null;
+                KeepResultPass(only);
             }
         }
         else
@@ -1156,7 +1159,7 @@ public sealed class TrackedReceiver
             if (!_attemptResult.CheckPassed)
             {
                 ReleaseHeldResultPass();
-                if (_attempt is 2 or 4 || (_attempt == 3 && !_attemptSettled && _attemptDrifting))
+                if (_attempt == 2)
                 {
                     _loopStage++;
                     return;
@@ -1165,15 +1168,7 @@ public sealed class TrackedReceiver
                 PayloadPass first = _clockPass!;
                 _clockPass = null;
                 _receiver.AdoptPass(first);
-                if (_receiver.IsMainPass(first))
-                {
-                    _receiver.ReturnPass(first);
-                }
-                else
-                {
-                    _heldResultPass = first;
-                }
-
+                KeepResultPass(first);
                 _attemptResult = _clockResult;
                 _clockCurve.AsSpan(0, _streamSymbols).CopyTo(_curve);
                 _clockDelays.AsSpan(0, _streamSymbols).CopyTo(_symbolDelays);
@@ -1190,6 +1185,19 @@ public sealed class TrackedReceiver
         _finalPasses = _clockPasses;
         _symbolLoopDone = true;
         _loopStage = 6;
+    }
+
+    // The pass everything reported is read from: held until the next burst, unless it is the receiver's own.
+    private void KeepResultPass(PayloadPass pass)
+    {
+        if (_receiver.IsMainPass(pass))
+        {
+            _receiver.ReturnPass(pass);
+        }
+        else
+        {
+            _heldResultPass = pass;
+        }
     }
 
     private void OnAttemptDone()

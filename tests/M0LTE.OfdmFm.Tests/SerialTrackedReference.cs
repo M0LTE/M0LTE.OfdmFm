@@ -128,9 +128,9 @@ internal sealed class SerialTrackedReference
         _follower = _streamClock ? PayloadFollower.Bank : PayloadFollower.Old;
         PayloadReceiveResult result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 1, recovery: false, out bool settled, out bool drifting, out int passes);
         RecordLoopCheck(1, result.CheckPassed);
-        if (_streamClock && !result.CheckPassed)
+        if (_streamClock && !result.CheckPassed && _receiver.InformationHeld(header) >= TrackedReceiver.WorthAnotherTry)
         {
-            // The last resorts: the steadiest filter alone, then the prototype's follower, its own recovery included. When none decodes, the first attempt is made again (it is the same every time) and stands.
+            // The last resorts: the steadiest filter alone, then the prototype's follower. When none decodes, the first attempt is made again (it is the same every time) and stands.
             int total = passes;
             _follower = PayloadFollower.Steady;
             result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 2, recovery: true, out _, out _, out passes);
@@ -139,21 +139,9 @@ internal sealed class SerialTrackedReference
             if (!result.CheckPassed)
             {
                 _follower = PayloadFollower.Old;
-                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 3, recovery: true, out settled, out drifting, out passes);
+                result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 3, recovery: true, out _, out _, out passes);
                 RecordLoopCheck(3, result.CheckPassed);
                 total += passes;
-                if (!settled && drifting && !result.CheckPassed)
-                {
-                    result = SymbolLoop(capture, at, length, n, header, headerBits, payload, TrackedReceiver.RecoveryRelaxation, Believable, TrackedReceiver.RecoveryPasses, attempt: 4, recovery: true, out _, out _, out passes);
-                    RecordLoopCheck(4, result.CheckPassed);
-                    total += passes;
-                    if (!result.CheckPassed)
-                    {
-                        result = SymbolLoop(capture, at, length, n, header, headerBits, payload, 1.0, double.PositiveInfinity, TrackedReceiver.MaxSymbolPasses, attempt: 5, recovery: true, out _, out _, out passes);
-                        RecordLoopCheck(5, result.CheckPassed);
-                        total += passes;
-                    }
-                }
             }
 
             if (!result.CheckPassed)
@@ -167,7 +155,7 @@ internal sealed class SerialTrackedReference
 
             passes = total;
         }
-        else if (!settled && drifting && !result.CheckPassed)
+        else if (!_streamClock && !settled && drifting && !result.CheckPassed)
         {
             int first = passes;
             PayloadReceiveResult recovered = SymbolLoop(capture, at, length, n, header, headerBits, payload, TrackedReceiver.RecoveryRelaxation, Believable, TrackedReceiver.RecoveryPasses, attempt: 2, recovery: true, out _, out _, out int more);

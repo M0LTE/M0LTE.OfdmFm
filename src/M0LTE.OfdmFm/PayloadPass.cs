@@ -129,6 +129,23 @@ internal sealed partial class PayloadPass
     /// <summary>The blocks the last decode left unsatisfied.</summary>
     internal int LastUnsatisfiedBlocks { get; private set; }
 
+    /// <summary>
+    /// How much of the payload the soft values of the last receive hold, as a multiple of what it carries: each coded bit counts one less the entropy its soft value leaves, over the
+    /// payload's bits. A code cannot be read below one, and these need some more. A symbol read at the wrong delay still looks sure of itself, so this says when a burst was too weak to be worth another try, not when it was nearly read.
+    /// </summary>
+    internal double InformationHeld(in BurstHeader header)
+    {
+        FormatSpec spec = StandardFormats.Describe(header.Format);
+        double held = 0;
+        foreach (float value in _llr.AsSpan(0, _payloadSymbols * spec.Carriers * spec.ConstellationBits))
+        {
+            double wrong = 1 / (1 + Math.Exp(Math.Abs((double)value)));
+            held += 1 + (wrong > 1e-12 ? (wrong * Math.Log2(wrong)) + ((1 - wrong) * Math.Log2(1 - wrong)) : 0);
+        }
+
+        return held / StandardFormats.InfoBits(header.Format, _payloadSymbols);
+    }
+
     /// <summary>Path measurements run since this pass was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _measureCalls;
 

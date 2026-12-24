@@ -29,7 +29,7 @@ namespace M0LTE.OfdmFm;
 /// <para><b>Jumps.</b> A sound card that loses samples moves the clock at once, and on a wide payload a symbol a few tens of
 /// microseconds out has other places to settle, or none. One more member of the bank may look further about
 /// (<see cref="Seek"/>). It is judged over the burst like the rest, and stands only while the burst it follows goes on
-/// fitting as the opening did and it has not had to look often: a moving echo, a fade or another burst on top changes the
+/// fitting as the opening did, but for what its own rate must smear (<see cref="SmearAllowed"/>), and it has not had to look often: a moving echo, a fade or another burst on top changes the
 /// shape of the path and not only its delay, and is not followed.</para>
 /// <para>Delays are counted from the mean of what the capture was resampled along over the opening, because the channel
 /// estimate takes up whatever delay the opening's symbols share: they are then the same on every pass of the tracked
@@ -75,8 +75,16 @@ internal sealed partial class PayloadPass
     /// <summary>How much better a jump must explain a symbol before the seeking filter takes it, in natural log units: 160,000 to 1.</summary>
     private const double JumpPenalty = 12;
 
-    /// <summary>How badly a symbol may fit where it is said to have jumped to, and the burst's middle symbol after it, against the opening's middle symbol.</summary>
+    /// <summary>How badly a symbol may fit where it is said to have jumped to, and the burst's middle symbol after it, against the opening's middle symbol: what the noise does, before what the rate smears (<see cref="SmearAllowed"/>).</summary>
     private const double JumpFit = 1.3;
+
+    /// <summary>
+    /// The seeking filter's rate, times this, is what it may be smearing by: the rate it has found trails one that is changing. Anything from 1.2 to 1.5 serves (M0LTE.OfdmFm#178).
+    /// </summary>
+    private const double SmearMargin = 1.5;
+
+    /// <summary>The rate a symbol may be smearing by where it is said to have jumped to, when the filter cannot know its rate: the fastest a key-up has been recorded to turn, 1500 ppm.</summary>
+    private const double JumpSmear = 1500e-6;
 
     /// <summary>Jumps a burst may have before the seeking filter is given up for it: samples are lost rarely, and a path that needs more is changing shape.</summary>
     private const int JumpsBelieved = 4;
@@ -92,6 +100,8 @@ internal sealed partial class PayloadPass
 
     /// <summary>What a jump may do to the rate (about 600 ppm, squared).</summary>
     private const double JumpRate = 26e-6 * 26e-6;
+
+    private const double SymbolSeconds = (double)BurstRenderer.SymbolSamples / BurstRenderer.SampleRate;
 
     private const double Ln2 = 0.69314718055994531;
 
@@ -135,10 +145,14 @@ internal sealed partial class PayloadPass
 
     // How badly symbols fitted so far, in order of size: the chosen filter's (the opening's symbols and then the payload's), and the seeking filter's over the payload alone.
     private readonly double[] _misfits = new double[MaxSymbols];
+    // The seeking filter's again with what its rate must have smeared taken off, which is what it is judged by.
     private readonly double[] _seekMisfits = new double[MaxSymbols];
+    private readonly double[] _seekUnsmeared = new double[MaxSymbols];
     private int _misfitCount;
     private int _seekMisfitCount;
+    private int _seekUnsmearedCount;
     private double _openingMisfit;
+    private double _smear;
     private int _chosen;
     private double _jumpStep;
     private int _clockFirst;
@@ -170,6 +184,10 @@ internal sealed partial class PayloadPass
         rawRe = rawRe.Slice(row, Carriers);
         rawIm = rawIm.Slice(row, Carriers);
         double power = isKnown ? 0 : SymbolPower(rawRe, rawIm);
+        if (k == 0)
+        {
+            _smear = Smear();
+        }
 
         // Where a measurement starts. On a first pass, from where the filter expects the symbol. On a later one, from where the pass before put it, which is where it
         // was resampled to (nothing left in it): what is expected still pulls on the measurement for what it is worth, but the slope is taken near the answer.
@@ -220,7 +238,9 @@ internal sealed partial class PayloadPass
         }
         else
         {
-            Insert(_seekMisfits, ref _seekMisfitCount, Tracks[^1].Misfit);
+            ClockTrack seeker = Tracks[^1];
+            Insert(_seekMisfits, ref _seekMisfitCount, seeker.Misfit);
+            Insert(_seekUnsmeared, ref _seekUnsmearedCount, seeker.Misfit - SmearAllowed(SmearMargin * seeker.Rate / SymbolSeconds));
         }
 
         chosen.Re.AsSpan().CopyTo(_corrRe.AsSpan(row));
@@ -261,6 +281,7 @@ internal sealed partial class PayloadPass
         _chosen = 0;
         _misfitCount = 0;
         _seekMisfitCount = 0;
+        _seekUnsmearedCount = 0;
 
         // The payload's own tones, from its loading: nothing is sent on the rest, and the noise estimate there says nothing about these.
         _clockFirst = _loading.AsSpan().IndexOfAnyExcept((byte)0);
@@ -361,9 +382,29 @@ internal sealed partial class PayloadPass
     }
 
     // A filter's evidence. The seeking one does not stand once it has had to look more often than samples are lost, nor while the burst as it follows it does not fit as the
-    // opening did: the path is changing shape, and only delay is followed here.
+    // opening did, but for what its rate smears: the path is changing shape, and only delay is followed here.
     private double Standing(ClockTrack t) =>
-        t.Seeks && (t.Jumps > JumpsBelieved || (_seekMisfitCount > 0 && Middle(_seekMisfits, _seekMisfitCount) > JumpFit * _openingMisfit)) ? double.NegativeInfinity : t.Evidence;
+        t.Seeks && (t.Jumps > JumpsBelieved || (_seekUnsmearedCount > 0 && Middle(_seekUnsmeared, _seekUnsmearedCount) > JumpFit * _openingMisfit)) ? double.NegativeInfinity : t.Evidence;
+
+    // How much worse a symbol fits for being read by a clock this fast (seconds a second). The delay runs on through the symbol, and only its middle can be put right: a tone
+    // is spread by its turn over the symbol, squared, over twelve, as a share of its own power. The misfit is counted in the noise, so this grows with the signal as the smear does;
+    // a limit in the noise alone would bar the right filter from a strong burst.
+    private double SmearAllowed(double rate) => JumpFit * _smear * rate * rate;
+
+    // What a clock one second a second out would smear, the mean over the payload's tones, in units of the noise.
+    private double Smear()
+    {
+        const double Window = (double)BurstRenderer.FftSize / BurstRenderer.SampleRate;
+        double points = _followScale * _followScale * (_followQuadrature ? 2 : 1);
+        double sum = 0;
+        for (int c = _clockFirst; c < _clockEnd; c++)
+        {
+            double turn = TwoPiF[c] * Window;
+            sum += points / (2 * _sigma2[c]) * turn * turn / 12;
+        }
+
+        return sum / (_clockEnd - _clockFirst);
+    }
 
     // Whether the clock jumped at this symbol, for the seeking filter. The measurement only climbs from where it starts, so the symbol's likelihood is also taken over delays
     // about there, a turn of the top tone each way. Where one explains the symbol better by more than JumpPenalty, and as well as the opening was explained, the filter
@@ -414,7 +455,7 @@ internal sealed partial class PayloadPass
         t.P00 += reach * reach / 3;
         t.P11 += JumpRate;
         Measure(t, rawRe, rawIm, row, false, expected, from + (pick * _jumpStep), power);
-        if ((t.Likelihood - (t.Moved * t.Moved / (2 * t.P00)) - here) * t.Trust > JumpPenalty && t.Misfit <= JumpFit * _openingMisfit)
+        if ((t.Likelihood - (t.Moved * t.Moved / (2 * t.P00)) - here) * t.Trust > JumpPenalty && t.Misfit <= (JumpFit * _openingMisfit) + SmearAllowed(JumpSmear))
         {
             t.Jumps++;
             t.Evidence -= JumpPenalty;

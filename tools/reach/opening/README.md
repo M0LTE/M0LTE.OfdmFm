@@ -20,7 +20,7 @@ Add `SM_REACH_NOISE=white` for white noise and levels `-21:-11:1`.
 
 `runs/real2-*.txt`, tabled by `table2.py runs` in `table2.md`. The realistic FM link, 144-byte bursts in the slowest format of each opening (128 for 3 kHz, 96 for the full band), 55 header bits, 200 bursts a point, half-decibel steps. A variant is training symbols + header symbols; today's are 3+2 and 1+1. A payload figure equal to the lowest level run is a bound, not a measurement.
 
-The detector finds every burst at every point, and at nine in ten the header is what stops all three openings today.
+The detector finds every burst at every point, and at nine in ten the header is what stops both of these openings today.
 
 | Opening | Reach at nine in ten against today's (flat, 300 Hz cut, 400 Hz cut) | Airtime |
 |---|---|---|

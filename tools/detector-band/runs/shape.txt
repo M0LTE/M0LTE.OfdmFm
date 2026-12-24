@@ -1,11 +1,18 @@
+SHAPE hiss | 6.8, 0.4, 0.4 | 0.00, 0.00, 0.00 | 0.2050 | 0
+SHAPE carrier on and off, 3 s each | 4.1, 0.8, 0.0 | 0.00, 0.00, 0.00 | 0.1989 | 0
+SHAPE 1750 Hz tone bursts | 3.8, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.2050 | 0
+SHAPE 6 and 6.8 kHz tone bursts | 2.6, 0.8, 0.0 | 0.00, 0.00, 0.00 | 0.2050 | 0
+SHAPE digital silence after full-scale audio | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.1921 | 0
+SHAPE squelch tails, digital silence between AFSK packets | 0.4, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.1921 | 0
+SHAPE our own payload joined late, 1.5 kHz | 2.6, 0.4, 1.1 | 0.00, 0.00, 0.00 | 0.1945 | 0
 SHAPE hiss | 5.2, 0.8, 0.2 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.08, 0.06 | 0.1, 5,5,5,5,5,5,5,5
 SHAPE carrier on and off, 3 s each | 4.5, 0.9, 0.0 | 0.00, 0.00, 0.00 | 0.2002 | 0 | 0.06, 0.06 | 51.7, 5,5,5,5,5,5,5,5
 SHAPE weak carrier on and off (residual 0.03) | 4.5, 1.0, 0.0 | 0.00, 0.00, 0.00 | 0.2002 | 0 | 0.07, 0.06 | 0.1, 5,5,5,5,5,5,5,5
 SHAPE hiss for 60 s then carrier noise for good | 4.5, 0.6, 0.4 | 0.00, 0.00, 0.00 | 0.2050 | 0 | 0.09, 0.11 | 0.1, 5,5,5,5,5,5,5,5
-SHAPE carrier noise for 60 s then hiss for good | 4.2, 1.1, 0.4 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.11, 0.06 | 0.1, 65,65,65,65,65,65,65,66
+SHAPE carrier noise for 60 s then hiss for good | 4.2, 1.1, 0.4 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.11, 0.06 | 0.1, 65,65,65,65,65,65,65,65
 SHAPE AFSK 1200 packets | 4.0, 0.6, 0.2 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.04, 0.06 | 24.0, 5,5,5,5,5,5,5,5
 SHAPE 9600 packets | 4.8, 0.9, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.08, 0.06 | 0.1, 5,5,5,5,5,5,5,5
-SHAPE voice | 2.9, 0.4, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.04, 0.06 | 46.9, 5,5,5,5,5,5,5,5
+SHAPE voice | 2.9, 0.4, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.04, 0.06 | 46.8, 5,5,5,5,5,5,5,5
 SHAPE Morse at 800 Hz | 1.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.2050 | 0 | 0.00, 0.00 | 53.1, 5,5,5,5,5,5,5,5
 SHAPE 1750 Hz tone bursts | 2.6, 0.5, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.05, 0.06 | 11.2, 5,5,5,5,5,5,5,5
 SHAPE CTCSS 250.3 Hz under carrier spells | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.00, 0.00 | 52.7, 5,5,5,5,5,5,5,5
@@ -16,5 +23,8 @@ SHAPE steady 1000 Hz tone on carrier noise | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 
 SHAPE steady 6 kHz tone on hiss, 10 dB over it | 0.0, 0.8, 0.2 | 0.00, 0.00, 0.00 | 0.1950 | 0 | 0.08, 0.06 | 0.1, 5,5,5,5,5,5,5,5
 SHAPE 6 and 6.8 kHz tone bursts | 2.0, 0.9, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.08, 0.06 | 0.1, 5,5,5,5,5,5,5,5
 SHAPE 1600 Hz tone bursts (just above the 1.5 kHz opening) | 2.1, 0.8, 0.1 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.07, 0.06 | 17.5, 5,5,5,5,5,5,5,5
-SHAPE digital silence between spells of hiss | 2.6, 0.4, 0.2 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.06, 0.06 | 53.3, 5,5,5,5,5,5,5,5
-SHAPE digital silence after full-scale audio | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.1921 | 0 | 0.00, 0.00 | 98.3, 5,5,5,5,5,5,5,5
+SHAPE digital silence between spells of hiss | 2.6, 0.4, 0.2 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.06, 0.06 | 0.1, 5,5,5,5,5,5,5,5
+SHAPE digital silence after full-scale audio | 0.0, 0.0, 0.0 | 0.00, 0.00, 0.00 | 0.1921 | 0 | 0.00, 0.00 | 0.0, 5,5,5,5,5,5,5,5
+SHAPE squelch tails, digital silence between AFSK packets | 0.1, 0.2, 0.1 | 0.00, 0.00, 0.00 | 0.1921 | 0 | 0.04, 0.06 | 28.2, 5,5,5,5,5,5,5,5
+SHAPE our own payload joined late, 1.5 kHz | 1.2, 0.5, 0.9 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.14, 0.11 | 82.5, 5,5,5,5,5,5,5,5
+SHAPE our own payload joined late, full band | 4.2, 0.8, 0.4 | 0.00, 0.00, 0.00 | 0.2222 | 0 | 0.08, 0.06 | 0.1, 5,5,5,5,5,5,5,5

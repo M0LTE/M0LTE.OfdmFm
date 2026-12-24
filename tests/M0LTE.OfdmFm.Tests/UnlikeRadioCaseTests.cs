@@ -53,7 +53,7 @@ internal static class UnlikeRadioTable
 public class UnlikeRadioReceiverCutTests
 {
     [Fact]
-    public void One_End_Cut_At_3_kHz_Settles_On_The_4_kHz_Band_And_Loses_Nothing()
+    public void One_End_Cut_At_3_kHz_At_The_Receiver_Costs_Nothing_In_This_Simulator()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kOneEnd);
@@ -65,18 +65,23 @@ public class UnlikeRadioReceiverCutTests
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
             run.TwoToOne.StayedSettled.Should().BeTrue();
 
-            run.OneToTwo.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the narrow direction settles once the band is learned");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was "settles on the 4 kHz band" (format 127, 34.2 kbit/s, band learned as 4 kHz, the estimate 20 dB lower at 6.3 kHz than at 2 kHz, up to
+            // 2 lost). That was the late start, not the cut: the low-pass pulled the found start 5 to 6 samples late, which capped every tone (35 dB at 2 kHz and 11 dB at 6.3 kHz on a 60 dB path).
+            // Read from the window's start the estimate is 52 to 56 dB at 2 kHz and 43 to 46 dB at 6.3 kHz, the band stays at 8 kHz, and the direction settles at the top format from its second
+            // burst with nothing lost, on all eight seeds. The simulator adds its noise before the receive filter and none after, so a cut at the receiver takes signal and noise alike and
+            // costs nothing here; a real receiver's audio chain has a floor of its own, which this harness does not model.
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 1, "the direction into the cut receiver settles at once");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format: the cut takes signal and noise alike");
             run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
-            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(2, "only the first bursts, before the band is learned, are lost");
-            run.OneToTwo.SettledTopHz().Should().BeLessThanOrEqualTo(run.OneToTwo.BandTopHz, "the settled format puts nothing outside the band that was learned");
-            run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 20, "the narrow station does measure the roll-off");
+            run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
+            run.OneToTwo.BandTopHz.Should().Be(8000, "no band is learned: the tones above the cut measure nearly as well as those below");
+            run.OneToTwo.EstimateHighDb.Should().BeGreaterThanOrEqualTo(run.OneToTwo.EstimateLowDb - 16, "the cut no longer reads as an edge");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
 
     [Fact]
-    public void Both_Ends_Cut_At_3_kHz_Settle_On_The_3_kHz_Band_In_Both_Directions()
+    public void Both_Ends_Cut_At_3_kHz_At_The_Receiver_Cost_Nothing_In_This_Simulator()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveCut3kBothEnds);
@@ -85,36 +90,26 @@ public class UnlikeRadioReceiverCutTests
         {
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
-                d.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "each direction settles once reading the band");
-                d.SettledRate.Should().Be(StandardFormats.Rate(127), "on the 4 kHz band, the widest the cut leaves usable");
-                d.SettledFrom.Should().BeLessThanOrEqualTo(12, "the rate settles early and a single lost burst does not move it");
-                d.Lost.Should().BeLessThanOrEqualTo(2, "only the systematic burst 20 on 1->2 is lost");
-                d.SettledTopHz().Should().BeLessThanOrEqualTo(d.BandTopHz, "the settled format puts nothing outside the band that was learned");
-                d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 20, "each narrow station measures the roll-off");
+                // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was format 127 (34.2 kbit/s) on a learned 4 kHz band in both directions, settled by burst 12, at most 2 lost, the estimate 20 dB lower
+                // at 6.3 kHz than at 2 kHz, and the one systematic loss at burst 20 on 1->2 (M0LTE.OfdmFm#127). All of it was the late start a low-pass gives (see the one-end case above). Now each
+                // direction settles at the top format from its second burst and loses nothing on any of the eight seeds, the burst at index 20 included: 312 of 312 each way (was 304 and 312).
+                d.SettledFrom.Should().BeInRange(0, 1, "each direction settles at once");
+                d.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format: a cut at the receiver takes signal and noise alike");
+                d.StayedSettled.Should().BeTrue("the settled run is heard");
+                d.Lost.Should().Be(0, "nothing is lost");
+                d.BandTopHz.Should().Be(8000, "no band is learned");
+                d.EstimateHighDb.Should().BeGreaterThanOrEqualTo(d.EstimateLowDb - 16, "the cut no longer reads as an edge");
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
-
-            // 17 December 2026, M0LTE.OfdmFm#109: was StayedSettled. Since #52 (failure classes, "not held" reports) the one burst lost at index 20 (the same on all eight seeds, and
-            // lost before #52 too; M0LTE.OfdmFm#127) no longer moves the rate, so the run no longer restarts there: it settles from burst 11 on 1->2 (was 24) and from burst 2 on 2->1
-            // (was 1), and delivered is unchanged (304 and 312 of 312 over seeds 1 to 8 on both sides of #52). That loss is systematic at the settled format 127 and only occurs on 1->2.
-            (run.OneToTwo.LostBursts - run.OneToTwo.LostBeforeSettling).Should().BeLessThanOrEqualTo(1, "the settled run is heard, but for the one burst lost at index 20");
-            LostAfterSettling(run.OneToTwo).Should().BeSubsetOf(new[] { 20 }, "the bursts lost after settling are only the systematic burst 20 (M0LTE.OfdmFm#127)");
-            run.TwoToOne.StayedSettled.Should().BeTrue("the settled run is heard on 2->1, which loses nothing");
-            (run.TwoToOne.LostBursts - run.TwoToOne.LostBeforeSettling).Should().Be(0, "2->1 loses no burst after settling");
         }
     }
-
-    private static int[] LostAfterSettling(UnlikeDirection d) =>
-        d.LostIndices.Length == 0
-            ? []
-            : d.LostIndices.Split(',').Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).Where(i => i >= d.SettledFrom).ToArray();
 }
 
 /// <summary>The measured narrow curve, and a transmitter cut above 3 kHz with a wide receiver.</summary>
 public class UnlikeRadioNarrowChannelTests
 {
     [Fact]
-    public void The_Measured_Narrow_Curve_Stops_At_The_5_kHz_Band_But_Still_Does_Not_Settle()
+    public void The_Measured_Narrow_Curve_At_The_Receiver_Costs_Nothing_In_This_Simulator()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReceiveNarrowCurveOneEnd);
@@ -124,35 +119,41 @@ public class UnlikeRadioNarrowChannelTests
             run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered, "the wide station's transmission is unharmed");
             run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.OneToTwo.BandTopHz.Should().Be(5000, "the band stops at the curve's knee");
-            run.OneToTwo.SettledFrom.Should().Be(-1, "the margin still moves the rate inside that band, so the last twenty do not settle");
-            run.OneToTwo.Lost.Should().Be(2, "the curve costs two bursts on every seed, as it did before the band was learned");
-            run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the curve");
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was "stops at the 5 kHz band but still does not settle": band 5 kHz, never settled, 2 lost on every seed, the estimate at least 10 dB
+            // lower at 6.3 kHz. The curve is a low-pass at the receiver, and what it cost was the late start it gave. Now the band stays at 8 kHz and the direction settles at the top format from
+            // its second burst with nothing lost on all eight seeds (312 of 312, was 296); the estimate is 54 to 57 dB at 2 kHz and 45 to 47 dB at 6.3 kHz. As with the cut above, the simulator
+            // has no noise after the receive filter, so the curve takes signal and noise alike.
+            run.OneToTwo.BandTopHz.Should().Be(8000, "no band is learned");
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 1, "the direction settles at once");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
+            run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
+            run.OneToTwo.EstimateHighDb.Should().BeGreaterThanOrEqualTo(run.OneToTwo.EstimateLowDb - 16, "the curve no longer reads as an edge");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
 
     [Fact]
-    public void A_Transmitter_Cut_Above_3_kHz_Learns_4_Or_5_kHz_And_Delivers_More()
+    public void A_Transmitter_Cut_Above_3_kHz_Learns_3_kHz_And_Loses_Nothing()
     {
         UnlikeRadioTable.Gate();
         List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TransmitCut3k);
 
         foreach (UnlikeRun run in runs)
         {
-            // The guard costs one confirming burst before the band moves, so the first datagram comes at 27 to 29 s instead of 16 or 17 s. The wider band it
-            // then learns (4 or 5 kHz rather than 4 on every seed) more than pays for the wait: 252 delivered against main's 193 over the eight seeds.
-            // 16 December 2026, M0LTE.OfdmFm#106: at most two bursts lost (was none). The narrow end's recommendation now rides on a data burst that fails to decode, so the wide end learns its rate later,
-            // and on 3 of 32 seeds bursts are lost to same-slot collisions. Deterministic per seed, not a regression in the rules.
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the wide station's transmission is unharmed but for at most two bursts");
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): was "learns 4 or 5 kHz and delivers more": band 4 or 5 kHz, never settled, 5 to 13 lost in the cut direction, its first burst heard
+            // at 27 to 34 s, and up to two lost the other way. A cut at the transmitter does take the signal and leave the noise, so there is a real edge here, and it is now measured for what it
+            // is: 50 to 53 dB at 2 kHz and 14 to 22 dB at 6.3 kHz. The band is learned as 3 kHz on every seed, the direction settles on format 159 (25.4 kbit/s, the top of that band) from its
+            // third burst and loses nothing, and its first burst is heard at 9.5 to 10.5 s. Over the eight seeds 312 of 312 are delivered each way (was 258 in the cut direction).
+            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.TwoToOne.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the far receiver learns the band from the shape of what reaches it, on two bursts");
-            run.TwoToOne.SettledFrom.Should().Be(-1, "the cut still costs enough at the band edge that the rate does not settle");
-            // 17 December 2026, M0LTE.OfdmFm#110: at most 13 (was 12). With the 77 ms detector step seed 7 loses 13; seeds 1 to 8 deliver 242 against 235 before, and 32 seeds 986 against 989.
-            run.TwoToOne.Lost.Should().BeInRange(5, 13, "the cut costs bursts at the edge; the count is lower than main's 14 to 17 because the wider band carries more rate");
-            // 17 December 2026, M0LTE.OfdmFm#106: below 35 (was 30). Over the eight seeds the first wide burst is heard at 27.5 to 30.4 s on seven and 34.2 s on seed 1, the seed that also loses two bursts to a same-slot collision: the narrow end's recommendation rides on a data burst that fails to decode, so the wide end learns later.
-            run.TwoToOne.FirstHeard.Should().BeLessThan(35, "two measured bursts are needed, so the first wide burst is 27 to 30 s in (34 on one seed), not 16 or 17 s");
+            run.TwoToOne.BandTopHz.Should().Be(3000, "the far receiver learns the band from the shape of what reaches it");
+            run.TwoToOne.SettledFrom.Should().BeInRange(0, 2, "the rate settles as soon as the band is learned");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(159), "at the top of the 3 kHz band");
+            run.TwoToOne.StayedSettled.Should().BeTrue();
+            run.TwoToOne.Lost.Should().Be(0, "nothing is lost");
+            run.TwoToOne.EstimateHighDb.Should().BeLessThanOrEqualTo(run.TwoToOne.EstimateLowDb - 20, "the far receiver does measure the cut");
+            run.TwoToOne.FirstHeard.Should().BeLessThan(12, "the first burst is heard on the first exchange");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
     }
@@ -172,6 +173,11 @@ public class UnlikeRadioKeyUpTests
             // 18 December 2026, M0LTE.OfdmFm#123: the key-up end learns a longer lead-in for its neighbour (packet-net/pdn-soundmodem#890) after three answers in a row are lost, and adds a step once heard, so
             // its full-band bursts are heard and it settles at the top format. On seeds 3 and 5 the link never leaves format 146's longer opening, nothing is lost to the key-up after the first burst, and the
             // lead-in stays at the default. Over the eight seeds the key-up end delivers 26 to 38 of 39 (it delivered 6 or 7 before); the bursts lost are the ones before the lead-in has grown.
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): no assertion changed, but seeds 3 and 5 no longer stay on format 146. A burst that has lost its first 150 ms is read through what is
+            // left of a three-symbol opening and measures 8 dB on a 60 dB path, an estimate of -2.3 dB, at which format 146 (3 kHz band, 5.07 kbit/s, an opening that survives the key-up) and
+            // format 111 (5 kHz band, 4.72 kbit/s, a one-symbol opening that does not) are within a hair of each other in the receiver's choice. Those two seeds used to fall on 146 and sit at
+            // 5.07 kbit/s for the whole run with one or two lost; they now fall on 111 like the other six, lose the bursts sent before the lead-in has grown, and then run at 70.4 kbit/s. So all
+            // eight seeds settle at the top format with a 176 ms lead-in, and the key-up end delivers 259 of 312 over the eight seeds where it delivered 265 (29 to 34 a seed, was 29 to 38).
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the other direction is unharmed but for at most one burst at the top rate");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "and settles at the top format, because reports now come back from the key-up end");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the lead-in grows after three lost answers, and the key-up costs nothing after it");
@@ -197,9 +203,14 @@ public class UnlikeRadioKeyUpTests
             // widening rule takes it to 5 kHz late in the run; each probe above the cut costs a burst (36 on seeds 7 and 8), besides the systematic burst 20 (M0LTE.OfdmFm#127) and one before settling on seed 2.
             // On three seeds the rate moves between formats 126 and 127 to the end of the run, so it has no final settled run. Over 1200 s the probes go on: 1 to 10 of 199 lost a seed, and the one-end cut
             // without the key-up loses 2 of 199 on every seed the same way (M0LTE.OfdmFm#132).
-            run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 2, "the narrow receiver loses only the systematic burst and a widening probe: its band is learned and the sender stays in it");
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 4000.0, 5000.0 }, "the band is learned at 4 kHz, the widest the cut leaves usable, and the widening rule may probe one band above");
-            run.OneToTwo.SettledFormat.Should().BeOneOf(new[] { -1, 127 }, "on the 4 kHz band when it settles");
+            // 23 December 2026, M0LTE.OfdmFm#152 (receive window): the direction into the cut receiver was "at most 2 lost, band 4 or 5 kHz, format 127 when it settles" (it settled on five seeds of eight).
+            // The cut at the receiver no longer costs anything in this simulator (see UnlikeRadioReceiverCutTests): the band stays at 8 kHz and the direction settles at the top format from its
+            // third burst and loses nothing, on all eight seeds (312 of 312, was 306). The key-up direction's assertions are unchanged; over the eight seeds it delivers 251 of 312 where it
+            // delivered 262: seed 4 no longer sits on format 146 at 5.07 kbit/s (the same near-tie as in the test above; 33 delivered, was 38), and on the other seeds the lead-in grows after 4 to 10
+            // lost bursts where it was 5 to 9, which moves with the timing of the other direction's now shorter bursts.
+            run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the cut receiver loses nothing");
+            run.OneToTwo.BandTopHz.Should().Be(8000, "no band is learned");
+            run.OneToTwo.SettledFormat.Should().Be(31, "the top format");
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 13, "the end with both faults is heard once its lead-in has grown");
             run.TwoToOne.Delivered.Should().BeLessThan(run.TwoToOne.Offered, "the first bursts are still lost to the key-up");
             run.TwoToOne.SettledRate.Should().BeOneOf(new[] { StandardFormats.Rate(31), StandardFormats.Rate(146) });

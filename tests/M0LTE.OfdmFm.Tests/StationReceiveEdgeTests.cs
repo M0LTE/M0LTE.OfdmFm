@@ -185,18 +185,40 @@ public class StationReceiveEdgeTests
         datagrams.Should().HaveCount(1);
     }
 
+    /// <summary>
+    /// The longest burst (252 symbols, the full band) with real openings lying under its payload from its eighth symbol to its end: the reports of a station half as strong, one every 3001 samples. Each is a
+    /// candidate the search is right to raise. A strong burst's own payload used to raise some 300 by itself; since the search is taken through each opening's band (2026-12-23, M0LTE.OfdmFm#158) it raises 5,
+    /// so the candidates have to be put there.
+    /// </summary>
+    private static float[] LongBurstOverOpenings()
+    {
+        TestBurst burst = TestBurst.Data(6, 1, 96, [TestBurst.Datagram(8, 100)], symbols: 252);
+        TestBurst report = TestBurst.Report(7, 9, 140, false, FormatOpening.UpTo1500Hz);
+        var b = new StreamBuilder().Silence(1.5);
+        Placed p = b.Add(burst);
+        b.Silence(2.5).Noise(0.005, 3);
+        float[] samples = b.ToArray();
+        for (long at = p.Start + (8 * BurstRenderer.SymbolSamples); at + report.Audio.Length < p.End; at += 3001)
+        {
+            for (int i = 0; i < report.Audio.Length; i++)
+            {
+                samples[at + i] += 0.5f * report.Audio[i];
+            }
+        }
+
+        return samples;
+    }
+
     [Fact]
     public void Hundreds_Of_Candidates_Inside_A_Strong_Bursts_Payload_Cause_No_Header_Reads()
     {
-        // 252 symbols, the longest burst, at full level on the full band: the payload correlates with the opening's reference all the way along.
-        TestBurst burst = TestBurst.Data(6, 1, 96, [TestBurst.Datagram(8, 100)], symbols: 252);
-        float[] samples = OneBurst(burst, noise: 0.005);
+        float[] samples = LongBurstOverOpenings();
         using var rig = new ReceiveRig(0);
         rig.Push(samples, () => 4800);
         rig.Finish();
 
         Station s = rig.Station;
-        s.CandidatesSeen.Should().BeGreaterThan(150, "a strong burst throws a candidate for many of its symbols");
+        s.CandidatesSeen.Should().BeGreaterThan(150, "the openings under the payload are found");
         s.CandidatesIgnored.Should().BeGreaterThan(150);
         s.HeaderReads.Should().Be(s.CandidatesSeen - s.CandidatesIgnored).And.BeLessThanOrEqualTo(6, "only the candidates at the burst's start, before it was known, were read");
         rig.Datagrams.Should().HaveCount(1);
@@ -206,16 +228,15 @@ public class StationReceiveEdgeTests
     [Fact]
     public void A_Station_Whose_Workers_Never_Run_Does_Not_Grow_Without_Bound()
     {
-        // The longest burst throws a hundred candidates or more; with no worker to read any of them, the station keeps only the newest it is allowed (here 30, for the test).
-        TestBurst burst = TestBurst.Data(6, 1, 96, [TestBurst.Datagram(8, 100)], symbols: 252);
+        // More than a hundred candidates and no worker to read any of them: the station keeps only the newest it is allowed (here 30, for the test).
         var station = (new Station(1, new Random(1)) { CandidateLimit = 30 }).WithIdentity("M0LTE");
-        float[] samples = OneBurst(burst, noise: 0.005);
+        float[] samples = LongBurstOverOpenings();
         for (int at = 0; at < samples.Length; at += 4800)
         {
             station.Push(samples.AsSpan(at, Math.Min(4800, samples.Length - at)));
         }
 
-        station.CandidatesSeen.Should().BeGreaterThan(30);
+        station.CandidatesSeen.Should().BeGreaterThan(150);
         station.CandidatesWaiting.Should().BeLessThanOrEqualTo(30);
         station.CandidatesDropped.Should().Be(station.CandidatesSeen - station.CandidatesWaiting - 1, "the one in flight is neither waiting nor dropped");
         station.HasWork.Should().BeTrue("one header read is out, and nobody takes it");

@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace M0LTE.OfdmFm;
 
 /// <summary>A burst start found by the streaming detector.</summary>
@@ -13,13 +16,19 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// </summary>
 /// <remarks>
 /// <para><b>Correlation.</b> The audio is cut into frames of <see cref="TransformSize"/> samples that overlap by the longest
-/// reference less one (overlap-save), so each frame yields <see cref="Hop"/> new correlation values per opening. Each frame
+/// reference and the band-pass's length less one (overlap-save), so each frame yields <see cref="Hop"/> new correlation values per opening. Each frame
 /// is transformed once and the spectrum is shared; each opening has its own precomputed reference spectrum. Two openings'
 /// products are packed into one complex inverse transform (the first in the real part, the second in the imaginary part: both
-/// results are real), the third has one to itself, so a frame costs one forward and two inverse transforms. The value is
+/// results are real), and the third shares its transform with its own band-passed audio. The value is
 /// the one <c>BurstFinder.Find</c> computes: the absolute correlation divided by the square root of the energy under
 /// the reference window times the reference's energy. The energy is a running sum of squares started afresh in every frame, so
 /// its rounding cannot drift over hours of audio.</para>
+/// <para><b>The band-pass.</b> Each opening searches the audio through its own <see cref="OpeningBandFilter"/>: the correlation and the energy are both taken from the filtered audio, so
+/// the value cannot exceed 1 whatever lies outside the opening's band (<see cref="LargestValue"/> is kept so that tests can hold it to that). The filtering is done in the frame's
+/// transform: the spectrum times the filter's gains, transformed back for the energy, and times the reference's spectrum for the correlation. Within a frame that is the linear filter
+/// exactly from <see cref="OpeningBandFilter.HalfLength"/> samples in to as many from the end, and only windows wholly inside that stretch are read, so no value depends on where the
+/// frames fall or on the sizes of the blocks pushed. The filter's delay is taken out, so an index is a sample of the audio as pushed. A frame costs one forward and three inverse transforms.
+/// The stream is taken to begin after silence and, when it is finished, to end in it.</para>
 /// <para><b>Peaks.</b> Find's rule is a strict local maximum (a flat top counts once, at its middle), at or over the threshold,
 /// then a greedy suppression from the highest peak down in which any peak closer than a symbol to a kept one is removed
 /// (equal heights: lower index first). That is not the same as "largest within a symbol either side": a lower peak beside a
@@ -29,10 +38,10 @@ internal readonly record struct DetectedBurst(FormatOpening Opening, long Index,
 /// index per opening.</para>
 /// <para><b>Threshold.</b> A fixed one, or per opening <see cref="RunningThreshold"/>. A peak is judged against the threshold
 /// as it stands when the peak is first seen. The estimate can be paused and resumed from a sample index.</para>
-/// <para><b>Frame size.</b> The frame is the smallest power of two over the longest reference, so a frame steps 3713 samples (77 ms) and a short burst's header is read within that of its
+/// <para><b>Frame size.</b> The frame is the smallest power of two over the longest reference, so a frame steps 2689 samples (56 ms) and a short burst's header is read within that of its
 /// opening being in. A frame of 32768 (up to 0.8.2) cost under half the transform work a second but stepped 20097 samples (0.419 s), which left most short bursts' headers to be read after the
 /// burst had ended (#110). The correlation values do not depend on the frame size (to rounding), so neither do the candidates.</para>
-/// <para>Memory is fixed at construction (about 2 MB), nothing allocates per push, and there are no threads, clocks or statics.
+/// <para>Memory is fixed at construction (about 3 MB), nothing allocates per push, and there are no threads, clocks or statics.
 /// Not thread-safe. If the candidate queue is full the newest is dropped and counted in <see cref="Lost"/>.</para>
 /// </remarks>
 internal sealed class StreamingBurstDetector
@@ -40,8 +49,10 @@ internal sealed class StreamingBurstDetector
     /// <summary>Samples per transform: the next power of two over the longest reference, for the shortest step between frames.</summary>
     public const int TransformSize = 16384;
 
-    /// <summary>New correlation values per frame, per opening: the transform size less the longest reference plus one.</summary>
-    public const int Hop = TransformSize - (6 * BurstRenderer.SymbolSamples) + 1;
+    /// <summary>New correlation values per frame, per opening: the transform size less the longest reference and the band-pass's reach either side, plus one.</summary>
+    public const int Hop = TransformSize - (6 * BurstRenderer.SymbolSamples) - (2 * FilterHalf) + 1;
+
+    private const int FilterHalf = OpeningBandFilter.HalfLength;
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Openings = 3;
@@ -58,7 +69,6 @@ internal sealed class StreamingBurstDetector
     private readonly double _floor;
     private readonly ComplexFft _fft = new(TransformSize);
     private readonly double[] _frame = new double[TransformSize];
-    private readonly double[] _cumulative = new double[TransformSize + 1];
     private readonly double[] _spectrumRe = new double[TransformSize];
     private readonly double[] _spectrumIm = new double[TransformSize];
     private readonly double[] _workRe = new double[TransformSize];
@@ -70,9 +80,14 @@ internal sealed class StreamingBurstDetector
     private readonly long[] _markIndex = new long[MarkCapacity];
     private readonly bool[] _markPaused = new bool[MarkCapacity];
     private long _marksWritten;
-    private int _fill;
-    private long _frameStart;
+    private readonly double[] _bandRe = new double[TransformSize];
+    private readonly double[] _bandIm = new double[TransformSize];
+
+    // The frame begins with the silence the stream is taken to follow: the first sample pushed is the frame's sample FilterHalf.
+    private int _fill = FilterHalf;
+    private long _frameStart = -FilterHalf;
     private long _pushed;
+    private long _end = long.MaxValue;
     private bool _finished;
 
     /// <summary>A detector with the running threshold (<paramref name="fixedThreshold"/> null) or a fixed one for tests and tools.</summary>
@@ -127,6 +142,9 @@ internal sealed class StreamingBurstDetector
             return (int)(MarkCapacity - (_marksWritten - oldest));
         }
     }
+
+    /// <summary>The largest correlation value computed so far. It cannot exceed 1 (to rounding): the correlation and the energy are of the same filtered audio.</summary>
+    public double LargestValue { get; private set; }
 
     /// <summary>Candidates dropped because the queue was full.</summary>
     public long Lost { get; private set; }
@@ -202,6 +220,11 @@ internal sealed class StreamingBurstDetector
         }
 
         _pushed += samples.Length;
+        Append(samples);
+    }
+
+    private void Append(ReadOnlySpan<float> samples)
+    {
         while (samples.Length > 0)
         {
             int take = Math.Min(samples.Length, TransformSize - _fill);
@@ -235,6 +258,11 @@ internal sealed class StreamingBurstDetector
             return;
         }
 
+        // The stream ends in silence: the band-pass's reach beyond the last sample, after which no window may start that the audio does not hold.
+        _end = _pushed;
+        Span<float> silence = stackalloc float[FilterHalf];
+        silence.Clear();
+        Append(silence);
         ProcessFrame(final: true);
         _finished = true;
         foreach (Channel c in _channels)
@@ -252,11 +280,13 @@ internal sealed class StreamingBurstDetector
         }
 
         int valid = final ? _fill : TransformSize;
-        long total = _frameStart + valid;
         bool any = false;
         foreach (Channel c in _channels)
         {
-            c.LastStart = final ? total - c.Length : _frameStart + TransformSize - c.Length;
+            // The last window that lies wholly where the frame's filtered audio is exact; when the stream has ended, the last the audio holds.
+            // (The final frame's own end is the silence appended, so its filtered audio is exact up to the audio's last sample.)
+            long last = final ? _end - c.Length : _frameStart + TransformSize - FilterHalf - c.Length;
+            c.LastStart = Math.Min(last, _end == long.MaxValue ? long.MaxValue : _end - c.Length);
             any |= c.Next <= c.LastStart;
         }
 
@@ -268,16 +298,6 @@ internal sealed class StreamingBurstDetector
         if (final)
         {
             Array.Clear(frame, valid, TransformSize - valid);
-        }
-
-        double[] cum = _cumulative;
-        double sum = 0;
-        cum[0] = 0;
-        for (int i = 0; i < TransformSize; i++)
-        {
-            double x = frame[i];
-            sum += x * x;
-            cum[i + 1] = sum;
         }
 
         double[] sre = _spectrumRe;
@@ -294,37 +314,42 @@ internal sealed class StreamingBurstDetector
         if (a.Next <= a.LastStart || b.Next <= b.LastStart)
         {
             // Z = P_a + i P_b with P = C * conj(R): the inverse has corr_a in its real part and corr_b in its imaginary part.
-            double[] ar = a.RefRe, ai = a.RefIm, br = b.RefRe, bi = b.RefIm;
-            for (int k = 0; k < TransformSize; k++)
+            ReadOnlySpan<Vector<double>> ar = Wide(a.RefRe), ai = Wide(a.RefIm), br = Wide(b.RefRe), bi = Wide(b.RefIm), c = Wide(sre), d = Wide(sim);
+            Span<Vector<double>> zr = Wide(wre), zi = Wide(wim);
+            for (int k = 0; k < zr.Length; k++)
             {
-                double cr = sre[k];
-                double ci = sim[k];
-                double par = (cr * ar[k]) + (ci * ai[k]);
-                double pai = (ci * ar[k]) - (cr * ai[k]);
-                double pbr = (cr * br[k]) + (ci * bi[k]);
-                double pbi = (ci * br[k]) - (cr * bi[k]);
-                wre[k] = par - pbi;
-                wim[k] = pai + pbr;
+                Vector<double> cr = c[k];
+                Vector<double> ci = d[k];
+                Vector<double> par = (cr * ar[k]) + (ci * ai[k]);
+                Vector<double> pai = (ci * ar[k]) - (cr * ai[k]);
+                Vector<double> pbr = (cr * br[k]) + (ci * bi[k]);
+                Vector<double> pbi = (ci * br[k]) - (cr * bi[k]);
+                zr[k] = par - pbi;
+                zi[k] = pai + pbr;
             }
 
             _fft.InverseUnscaled(wre, wim);
-            a.Consume(wre, cum, _frameStart);
-            b.Consume(wim, cum, _frameStart);
+            BandEnergy(a, b);
+            a.Consume(wre, _frameStart);
+            b.Consume(wim, _frameStart);
         }
 
         if (c3.Next <= c3.LastStart)
         {
-            double[] rr = c3.RefRe, ri = c3.RefIm;
-            for (int k = 0; k < TransformSize; k++)
+            // The correlation in the real part and the opening's band-passed audio in the imaginary part.
+            ReadOnlySpan<Vector<double>> rr = Wide(c3.RefRe), ri = Wide(c3.RefIm), gain = Wide(c3.Gain), c = Wide(sre), d = Wide(sim);
+            Span<Vector<double>> zr = Wide(wre), zi = Wide(wim);
+            for (int k = 0; k < zr.Length; k++)
             {
-                double cr = sre[k];
-                double ci = sim[k];
-                wre[k] = (cr * rr[k]) + (ci * ri[k]);
-                wim[k] = (ci * rr[k]) - (cr * ri[k]);
+                Vector<double> cr = c[k];
+                Vector<double> ci = d[k];
+                zr[k] = (cr * rr[k]) + (ci * ri[k]) - (ci * gain[k]);
+                zi[k] = (ci * rr[k]) - (cr * ri[k]) + (cr * gain[k]);
             }
 
             _fft.InverseUnscaled(wre, wim);
-            c3.Consume(wre, cum, _frameStart);
+            c3.Accumulate(wim);
+            c3.Consume(wre, _frameStart);
         }
 
         foreach (Channel c in _channels)
@@ -332,6 +357,31 @@ internal sealed class StreamingBurstDetector
             c.Settle(null);
         }
     }
+
+    // The running energy of the frame as the first two openings' band-passes pass it: the frame's spectrum times each filter's gains, transformed back (two openings to a transform: both results
+    // are real), squared and summed.
+    private void BandEnergy(Channel first, Channel second)
+    {
+        double[] sre = _spectrumRe;
+        double[] sim = _spectrumIm;
+        double[] zre = _bandRe;
+        double[] zim = _bandIm;
+        ReadOnlySpan<Vector<double>> ga = Wide(first.Gain), gb = Wide(second.Gain), c = Wide(sre), d = Wide(sim);
+        Span<Vector<double>> zr = Wide(zre), zi = Wide(zim);
+        for (int k = 0; k < zr.Length; k++)
+        {
+            // Z = A + iB
+            zr[k] = (c[k] * ga[k]) - (d[k] * gb[k]);
+            zi[k] = (d[k] * ga[k]) + (c[k] * gb[k]);
+        }
+
+        _fft.InverseUnscaled(zre, zim);
+        first.Accumulate(zre);
+        second.Accumulate(zim);
+    }
+
+    // As many values at a time as the processor works on: the same operations in the same order on each, so the same results to the last bit.
+    private static Span<Vector<double>> Wide(double[] values) => MemoryMarshal.Cast<double, Vector<double>>(values.AsSpan());
 
     private void Enqueue(FormatOpening opening, long index, double peak)
     {
@@ -384,6 +434,14 @@ internal sealed class StreamingBurstDetector
             RefIm = new double[TransformSize];
             reference.CopyTo(RefRe, 0);
             owner._fft.Forward(RefRe, RefIm);
+
+            // The correlation is of the filtered audio: the filter's gains (real, its delay taken out) go into the reference's spectrum once.
+            Gain = OpeningBandFilter.Response(opening, TransformSize);
+            for (int k = 0; k < TransformSize; k++)
+            {
+                RefRe[k] *= Gain[k];
+                RefIm[k] *= Gain[k];
+            }
         }
 
         public int Length { get; }
@@ -391,6 +449,36 @@ internal sealed class StreamingBurstDetector
         public double[] RefRe { get; }
 
         public double[] RefIm { get; }
+
+        /// <summary>The band-pass's gain at each bin of the frame's transform.</summary>
+        public double[] Gain { get; }
+
+        // The running sum of squares of the frame through the band-pass, in two doubles (the sum and what rounding dropped: see BurstFinder.EnergyExact), and the energy under which a window is silence.
+        private readonly double[] _cumulative = new double[TransformSize + 1];
+        private readonly double[] _cumulativeLow = new double[TransformSize + 1];
+        private double _silence;
+
+        // The values of the window starts a frame gives.
+        private readonly double[] _values = new double[TransformSize];
+
+        public void Accumulate(double[] filtered)
+        {
+            double[] cum = _cumulative;
+            double[] cumLow = _cumulativeLow;
+            double sum = 0;
+            double low = 0;
+            cum[0] = 0;
+            cumLow[0] = 0;
+            const double inv = 1.0 / TransformSize;
+            for (int i = 0; i < TransformSize; i++)
+            {
+                BurstFinder.AddSquare(filtered[i] * inv, ref sum, ref low);
+                cum[i + 1] = sum;
+                cumLow[i + 1] = low;
+            }
+
+            _silence = BurstFinder.SilenceEnergy(sum + low);
+        }
 
         public RunningThreshold Estimator { get; } = new();
 
@@ -405,26 +493,55 @@ internal sealed class StreamingBurstDetector
         private double Threshold => _owner._fixed ?? Estimator.Threshold;
 
         /// <summary>Feeds the correlation values of the window starts from Next to LastStart.</summary>
-        public void Consume(double[] raw, double[] cumulative, long frameStart)
+        public void Consume(double[] raw, long frameStart)
         {
             if (Next > LastStart)
             {
                 return;
             }
 
+            double[] cumulative = _cumulative;
+            double[] cumulativeLow = _cumulativeLow;
+            double silence = _silence;
+            double largest = _owner.LargestValue;
             int length = Length;
             int m = (int)(Next - frameStart);
             int end = (int)(LastStart - frameStart);
             double scale = _scale;
-            for (; m <= end; m++)
-            {
-                double energy = Math.Max(cumulative[m + length] - cumulative[m], 1e-12);
-                double c = raw[m];
 
-                // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale.
-                Feed(Math.Abs(c) * scale / Math.Sqrt(energy));
+            // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale. A window of silence reads 0.
+            int count = end - m + 1;
+            Span<double> values = _values.AsSpan(0, count);
+            int width = Vector<double>.Count;
+            int at = 0;
+            var wideScale = new Vector<double>(scale);
+            var wideSilence = new Vector<double>(silence);
+            for (; at + width <= count; at += width)
+            {
+                int w = m + at;
+                Vector<double> energy = (new Vector<double>(cumulative, w + length) - new Vector<double>(cumulative, w)) + (new Vector<double>(cumulativeLow, w + length) - new Vector<double>(cumulativeLow, w));
+                Vector<double> value = Vector.Abs(new Vector<double>(raw, w)) * wideScale / Vector.SquareRoot(energy);
+                Vector.ConditionalSelect(Vector.LessThan(energy, wideSilence), Vector<double>.Zero, value).CopyTo(values[at..]);
             }
 
+            for (; at < count; at++)
+            {
+                int w = m + at;
+                double energy = (cumulative[w + length] - cumulative[w]) + (cumulativeLow[w + length] - cumulativeLow[w]);
+                values[at] = energy < silence ? 0.0 : Math.Abs(raw[w]) * scale / Math.Sqrt(energy);
+            }
+
+            foreach (double value in values)
+            {
+                if (value > largest)
+                {
+                    largest = value;
+                }
+
+                Feed(value);
+            }
+
+            _owner.LargestValue = largest;
             Next = frameStart + end + 1;
         }
 

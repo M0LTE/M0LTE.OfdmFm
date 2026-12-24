@@ -46,7 +46,7 @@ public sealed partial class Station
 
     /// <summary>
     /// The unit of how long the station remembers its bursts and its own transmissions for late candidates, and how long the carrier sense's floor waits for one: 32768 samples (0.68 s), the detector frame
-    /// up to 0.8.2. A candidate now comes out within a reference, a symbol and a frame step of the start it names (12672, 2112 and 3713 samples), well inside it.
+    /// up to 0.8.2. A candidate now comes out within a reference, a symbol and a frame step of the start it names (12672, 2112, and 2689 with the band-pass's 512), well inside it.
     /// </summary>
     private const int CandidateReach = 32768;
     private const int HeaderBitCount = BurstHeaderCodec.HeaderBits;
@@ -770,7 +770,7 @@ public sealed partial class Station
             }
 
             bool warm = _detector.EstimateWarm(d.Opening);
-            bool strong = d.Peak >= ClearOfNoise * _detector.ThresholdOf(d.Opening);
+            bool strong = d.Peak >= ClearOfNoiseFactor * _detector.ThresholdOf(d.Opening);
             if (strong)
             {
                 CarrierSenseBurstOrCandidate(d.Index);

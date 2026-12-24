@@ -159,7 +159,7 @@ internal sealed class ChannelAccess
 
     /// <summary>
     /// The station just spoken to answers without the random wait if its next datagram to the sender is ready within this long of the burst's last sample, in samples (1 s): the same second a report's sender is
-    /// given, long enough to cover applying the burst's result (up to a detector frame step, 77 ms) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
+    /// given, long enough to cover applying the burst's result (up to a detector frame step, 56 ms) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
     /// random wait applies as to everyone else.
     /// </summary>
     internal const int AnswerWindow = 48000;
@@ -260,7 +260,7 @@ internal sealed class ChannelAccess
 
     /// <summary>
     /// The wait for the next detector frame that the slots, the reply notice and the reply waits allow: 20097 samples (0.419 s), the step of the detector's 32768-sample frames up to 0.8.2. The detector now steps
-    /// <see cref="StreamingBurstDetector.Hop"/> (77 ms), so these allowances are generous; they are kept so that channel sharing and the waits a host sets are unchanged. Shortening them is a channel-sharing change of its own
+    /// <see cref="StreamingBurstDetector.Hop"/> (56 ms), so these allowances are generous; they are kept so that channel sharing and the waits a host sets are unchanged. Shortening them is a channel-sharing change of its own
     /// and requires <c>A_learned_lead_in_never_outgrows_the_slots_detection_allowance</c> in ChannelAccessTests to still hold, because it is what keeps a third station relying on detection alone from colliding with a station using a long learned lead-in.
     /// </summary>
     internal const int DetectorStepAllowance = 20097;
@@ -284,6 +284,9 @@ internal sealed class ChannelAccess
     private bool _pending;
     private bool _undecided;
     private bool _onlyJudging;
+
+    // The channel is busy, and has been for the whole of this spell only because candidates were being judged: the draws of the waiting requests stand until one of them turns out to be something.
+    private bool _drawsStand;
     private bool _externalSet;
     private bool _externalSupplied;
     private bool _carrierSense;
@@ -518,7 +521,7 @@ internal sealed class ChannelAccess
     /// <summary>A burst or hold the channel is busy for until <paramref name="until"/> (exclusive): clear from that sample. A past sample counts only for when the channel was last busy.</summary>
     public void HoldUntil(long until)
     {
-        _onlyJudging = false;
+        CandidateCameToSomething();
         _holdUntil = Math.Max(_holdUntil, until);
         Update();
     }
@@ -528,7 +531,7 @@ internal sealed class ChannelAccess
     /// </summary>
     public void HoldForTail(long until)
     {
-        _onlyJudging = false;
+        CandidateCameToSomething();
         _tailUntil = Math.Max(_tailUntil, until);
         Update();
     }
@@ -539,8 +542,33 @@ internal sealed class ChannelAccess
     public bool SpellWasJudgingAlone => _onlyJudging;
 
     /// <summary>
-    /// Whether a candidate is waiting for its header to be judged: busy while it is, unless the host supplies a carrier indication. With an indication the radio is the authority on whether anything is on the air, and a candidate
+    /// Something is on the air after all: a spell that was only candidates being judged is a busy spell like any other from here, and the waiting requests draw afresh when it ends. Called for a hold whose end is already past too:
+    /// a short burst can be over by the time it is read.
+    /// </summary>
+    private void CandidateCameToSomething()
+    {
+        _onlyJudging = false;
+        if (_drawsStand)
+        {
+            _drawsStand = false;
+            DropDraws();
+        }
+    }
+
+    private void DropDraws()
+    {
+        foreach (Request waiting in _waiting)
+        {
+            waiting.Draw = -1;
+        }
+    }
+
+    /// <summary>
+    /// Whether a candidate is waiting for its header to be judged: nothing is sent while it is, unless the host supplies a carrier indication. With an indication the radio is the authority on whether anything is on the air, and a candidate
     /// with no carrier reported holds nothing (it is still read, and a header that reads holds the channel for its burst as ever). A real burst raises the indication within its notice time, well before the detector finds it.
+    /// <para>Judging only holds transmission back. A candidate that comes to nothing leaves every waiting request's draw, the time the waits are counted from and a turn this station was given as they were, and a request whose time came
+    /// while it was judged goes at once. Noise raises a few candidates a minute on any receiver, and a fresh draw for each would let a station that has waited its slots lose them to nothing, and stations that hear each other weakly
+    /// meet more often. One that is a burst, or stood clear of the noise and could not be read, makes the spell a busy one like any other.</para>
     /// </summary>
     public void SetPending(bool pending)
     {
@@ -754,14 +782,19 @@ internal sealed class ChannelAccess
     {
         long now = _clock.Now;
         AccumulateOccupancy(now);
-        bool foreign = Judging || _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
+        bool heard = _undecided || _externalSet || _carrierSense || now < _holdUntil || now < _tailUntil || now < _externalUntil;
+        bool foreign = Judging || heard;
 
         // Never transmit while busy: what is handed over and not keyed goes back if another station's signal, or the rule for ordinary traffic, says so.
         if (_active is { State: RequestState.Granted } granted && (foreign || now < ReplyDeadline()))
         {
             _active = null;
             granted.State = RequestState.Waiting;
-            granted.Draw = -1;
+            if (heard || now < ReplyDeadline())
+            {
+                granted.Draw = -1;
+            }
+
             Insert(granted);
             _withdraw(granted);
             _raise?.Invoke(new AccessEvent(granted.Id, AccessStage.Withdrawn, now));
@@ -770,7 +803,7 @@ internal sealed class ChannelAccess
         }
 
         bool busy = foreign || _active is not null || now < _ownUntil;
-        bool judgingAlone = Judging && !_undecided && !_externalSet && !_carrierSense && now >= _holdUntil && now >= _tailUntil && now >= _externalUntil && _active is null && now >= _ownUntil;
+        bool judgingAlone = Judging && !heard && _active is null && now >= _ownUntil;
         if (busy && !_busy)
         {
             _onlyJudging = judgingAlone;
@@ -788,16 +821,20 @@ internal sealed class ChannelAccess
                 ClearedAt = now;
             }
 
-            if (busy)
+            // The draw is made afresh after the channel was last busy: each waiting request drops its draw, and makes a new one when the channel is clear. A spell in which candidates are only being judged
+            // is not that, until one of them turns out to be something.
+            _drawsStand = judgingAlone;
+            if (busy && !judgingAlone)
             {
-                // The draw is made afresh after the channel was last busy: each waiting request drops its draw, and makes a new one when the channel is clear.
-                foreach (Request waiting in _waiting)
-                {
-                    waiting.Draw = -1;
-                }
+                DropDraws();
             }
 
             _busyChanged(busy);
+        }
+        else if (_drawsStand && !judgingAlone)
+        {
+            _drawsStand = false;
+            DropDraws();
         }
 
         // The next sample at which a time-based cause lets go.

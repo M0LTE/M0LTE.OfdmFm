@@ -120,7 +120,7 @@ public class BurstRendererTests
     [Fact]
     public void Sample_Counts_Follow_SamplesFor_And_ReportSamples()
     {
-        var r = new BurstRenderer(Vectors.Value.Lead);
+        var r = new BurstRenderer(Vectors.Value.Lead) { Layout = PrototypeOpening.Layout };
         foreach (RenderCase c in Vectors.Value.Cases)
         {
             int expected = c.IsReport ? r.ReportSamples((FormatOpening)c.Opening) : r.SamplesFor(c.Format, c.Symbols);

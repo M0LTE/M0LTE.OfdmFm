@@ -1292,9 +1292,9 @@ public sealed class LinkAdaptation
 
         for (int o = 0; o <= asked; o++)
         {
-            if (now - nb.OpeningHeardAt[o] <= FreshSeconds)
+            if (!double.IsNegativeInfinity(nb.OpeningHeardAt[o]))
             {
-                // the opening asked for, or a wider one, has been found from them lately: the opening is not what is wrong
+                // the opening asked for, or a wider one, has been found from them since this record began: everything stopped, not the opening
                 return false;
             }
         }

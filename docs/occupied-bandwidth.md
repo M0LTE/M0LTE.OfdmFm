@@ -274,7 +274,7 @@ A report followed straight away by a probe can read wider across the join than t
 | 9 | 4000 | 3500 | 6500 | 5000 |
 | 10 | 3500 | 3500 | 6500 | 5000 |
 
-**Using it.** Between the listed deviations, use the row for the next higher one; rounding down or to the nearest can permit too wide a probe. Above 10 kHz there is no row. It must be measured again after #163, when the 1.5 kHz opening becomes five training and four header symbols and the header grows.
+**Using it.** Between the listed deviations, use the row for the next higher one; rounding down or to the nearest can permit too wide a probe. Above 10 kHz there is no row. It must be measured again after #163, now that the 1.5 kHz opening is six training and four header symbols and the header has grown.
 
 It is stricter than the cap's own definition, which is over the whole burst and the opening and lets short slices scatter over: this is a safe choice, and at the usual setting (11 kHz cap, 5.85 kHz of deviation) it costs a probe after a lone report 5750 -> 4000 Hz. It takes the worst of many reports, and some rows turn on very little: at that setting 4500 Hz is over by 0.02 kHz, one step of the measurement. A narrow probe adds nothing to a report. The join measurements in the section above were made with the earlier training symbols and count the report's own last symbol against the join; this table replaces them.
 

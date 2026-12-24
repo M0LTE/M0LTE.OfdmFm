@@ -145,7 +145,8 @@ internal static class OccupiedBandwidth
 
     /// <summary>
     /// The spread between bursts at one format's edges and drive: the table is the largest of eight bursts, and another payload, rung, length or header can read a little wider. The cap
-    /// proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard.
+    /// proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard. That is at
+    /// <see cref="AssumedPeakDeviationKhz"/> and below; above it the spread grows as the deviation does, as the whole signal does: a random walk found 0.75 kHz at 12.75.
     /// </summary>
     public const double FormatSpreadKhz = 0.35;
 
@@ -235,8 +236,16 @@ internal static class OccupiedBandwidth
         return drive;
     }
 
-    /// <summary>The 99 percent occupied bandwidth of a payload from low edge <paramref name="low"/> to top edge <paramref name="top"/> at a total drive, for a transmitter with this full-scale peak deviation, with the guard, kHz.</summary>
+    /// <summary>The 99 percent occupied bandwidth of a payload from low edge <paramref name="low"/> to top edge <paramref name="top"/> at a total drive, for a transmitter with this full-scale peak deviation, with the guard and the spread, kHz.</summary>
     public static double KhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0)
+    {
+        // Less drive below 0 is the same as less deviation, for the spread as for the width.
+        double deviation = peakDeviationKhz * Math.Pow(10, Math.Min(driveDb, 0.0) / 20);
+        return MeasuredKhzAt(top, driveDb, peakDeviationKhz, low) + GuardKhz + (FormatSpreadKhz * Math.Max(1.0, deviation / AssumedPeakDeviationKhz));
+    }
+
+    /// <summary>The table's own figure, without the guard or the spread, kHz.</summary>
+    internal static double MeasuredKhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)top, (uint)StandardFormats.Tops, nameof(top));
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)low, (uint)StandardFormats.Lows, nameof(low));
@@ -250,12 +259,7 @@ internal static class OccupiedBandwidth
         int row = (((low * StandardFormats.Tops) + top) * Drives) + drive;
         double khz = At(Bursts.Value, row, peakDeviationKhz);
         double part = driveDb - drive;
-        if (part > 0 && drive < Drives - 1)
-        {
-            khz += part * (At(Bursts.Value, row + 1, peakDeviationKhz) - khz);
-        }
-
-        return khz + TotalGuardKhz;
+        return part > 0 && drive < Drives - 1 ? khz + (part * (At(Bursts.Value, row + 1, peakDeviationKhz) - khz)) : khz;
     }
 
     /// <summary>

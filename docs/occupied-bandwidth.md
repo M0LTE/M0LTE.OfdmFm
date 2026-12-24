@@ -10,7 +10,7 @@ It is not a channel spacing and not a mask. A spacing is not a limit until someo
 
 ## The table
 
-The library holds the 99 percent occupied bandwidth of a burst for each of the four low edges, sixteen top edges and ten whole drives from 0 to +9 dB, at sixteen peak deviations of the transmitter from 1 to 12.75 kHz: the largest of eight bursts of 64 symbols, measured with an FM model over the whole burst, opening included. To each figure it adds 0.7 kHz for how far the model read under a bench measurement and 0.35 kHz for other bursts at the same drive. The figures are `Tables/link-bandwidth.txt`, made by `CapDeviationLabTests` (`SM_CAP_LAB=1`) and `tools/occupied-bandwidth-158/make-table.py` from [`deviation-rows.csv`](occupied-bandwidth-158/deviation-rows.csv). Below drive 0 nothing is cut at full scale, so a burst is as wide as one at drive 0 from a transmitter with that much less deviation.
+The library holds the 99 percent occupied bandwidth of a burst for each of the four low edges, sixteen top edges and ten whole drives from 0 to +9 dB, at sixteen peak deviations of the transmitter from 1 to 12.75 kHz: the largest of eight bursts of 64 symbols, measured with an FM model over the whole burst, opening included. To each figure it adds 0.7 kHz for how far the model read under a bench measurement and 0.35 kHz for the spread between bursts at the same drive, which above 5.85 kHz of deviation grows in proportion to it (0.76 kHz at 12.75: with 0.35 there a random walk found a burst at 20.04 kHz under a 20 kHz cap). The figures are `Tables/link-bandwidth.txt`, made by `CapDeviationLabTests` (`SM_CAP_LAB=1`) and `tools/occupied-bandwidth-158/make-table.py` from [`deviation-rows.csv`](occupied-bandwidth-158/deviation-rows.csv). Below drive 0 nothing is cut at full scale, so a burst is as wide as one at drive 0 from a transmitter with that much less deviation.
 
 **Why by deviation and not only by level (#164, corrected 24 December 2026).** The first table was measured at 5.85 kHz of deviation and read at any other by the burst's root mean square deviation. That leaves out that a burst is cut at full scale. A transmitter with more deviation gets to the same level with less drive, so its peaks are cut less and its signal is wider: up to 7 kHz the error was inside the guard, at 8 kHz it put bursts at 16.5 kHz under a 16 kHz cap, and at 10 kHz at 20.
 
@@ -51,12 +51,12 @@ The highest total drive at other deviations, and the widest probe, by the same t
 | 11 | 3 | +3 | +9 | +9 | +9 | 8000 |
 | 11 | 5.85 | none | +2 | +2 | +2 | 5750 |
 | 11 | 7 | none | 0 | +1 | +1 | 5000 |
-| 11 | 8 | none | none | 0 | 0 | 4500 |
+| 11 | 8 | none | none | none | -1 | 4500 |
 | 11 | 10 | none | none | none | -2 | 3500 |
-| 11 | 12.75 | none | none | none | -4 | 2500 |
+| 11 | 12.75 | none | none | none | -5 | 2500 |
 | 16 | 3 | +9 | +9 | +9 | +9 | 8000 |
 | 16 | 5.85 | +3 | +9 | +9 | +9 | 8000 |
-| 16 | 7 | +1 | +5 | +7 | +7 | 8000 |
+| 16 | 7 | +1 | +5 | +6 | +6 | 8000 |
 | 16 | 8 | 0 | +3 | +4 | +4 | 8000 |
 | 16 | 10 | none | +1 | +1 | +1 | 6500 |
 | 16 | 12.75 | none | none | none | -1 | 5000 |

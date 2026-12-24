@@ -42,10 +42,10 @@ public class OccupiedBandwidthCapTests
     [Fact]
     public void A_burst_that_is_cut_less_is_wider_at_the_same_root_mean_square_deviation()
     {
-        double cut = OccupiedBandwidth.KhzAt(7, 9, 5.85);
+        double cut = OccupiedBandwidth.MeasuredKhzAt(7, 9, 5.85);
         double sameRms = 5.85 * Math.Pow(10, (7.85 - 0) / 20); // drive 9 is 7.85 dB over drive 0 once cut
-        OccupiedBandwidth.KhzAt(7, 0, sameRms).Should().BeGreaterThan(cut + 1.0);
-        (OccupiedBandwidth.KhzAt(7, 5, 8.0) - OccupiedBandwidth.TotalGuardKhz).Should().BeApproximately(16.45, 0.2, "the review's own measurement");
+        OccupiedBandwidth.MeasuredKhzAt(7, 0, sameRms).Should().BeGreaterThan(cut + 1.0);
+        OccupiedBandwidth.MeasuredKhzAt(7, 5, 8.0).Should().BeApproximately(16.45, 0.2, "the review's own measurement");
     }
 
     /// <summary>The library's tables are the lab's files, rounded; a wider top takes a narrower one's figure where that is the larger.</summary>
@@ -83,7 +83,7 @@ public class OccupiedBandwidthCapTests
                     for (int top = StandardFormats.Tops - 1; top >= 0; top--)
                     {
                         most = Math.Max(most, khz[low, top, drive, d]);
-                        OccupiedBandwidth.KhzAt(top, drive, deviations[d], low).Should().BeApproximately(most + OccupiedBandwidth.TotalGuardKhz, 0.0051);
+                        OccupiedBandwidth.MeasuredKhzAt(top, drive, deviations[d], low).Should().BeApproximately(most, 0.0051);
                     }
                 }
             }

@@ -260,7 +260,7 @@ public class CapTableLabTests
     internal sealed class LabRows
     {
         /// <summary>The top's own row at a drive, for a transmitter of this full-scale peak deviation.</summary>
-        public double At(int top, double driveDb, double deviationKhz = 5.85) => OccupiedBandwidth.KhzAt(top, driveDb, deviationKhz) - OccupiedBandwidth.TotalGuardKhz;
+        public double At(int top, double driveDb, double deviationKhz = 5.85) => OccupiedBandwidth.MeasuredKhzAt(top, driveDb, deviationKhz);
 
         /// <summary>The figure the cap would use: the larger of the top's row and its opening's row.</summary>
         public double Cap(int top, double driveDb, double deviationKhz = 5.85) =>

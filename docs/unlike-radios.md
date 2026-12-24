@@ -16,7 +16,7 @@ The receive chain is high-pass, then low-pass, then the measured curve, then the
 **Since 23 December 2026 (M0LTE.OfdmFm#151, #153).** The curve filter holds its level at 1 kHz rather than at zero frequency (Reading's curve was about 30 dB low), and a transmit filter's delay and ringing are radiated rather than cut off the end of each burst. Two more things can be set, both off by default:
 
 - band-limited receive audio (`bandLimitedReceiveAudio` on the rig): a fourth-order low-pass at 8 kHz on each receiver, because the simulator's noise otherwise rises to 24 kHz, which no radio's audio does;
-- a sound card noise floor (`SoundCardFloorDbBelowFullScale`), white noise added after the receive filters and gain. Without it a filter at the receiver lowers signal and noise together and, on a strong path, costs nothing. The figure used is 72 dB below full scale, 65 dB under a full-drive burst as it arrives; it is an assumption, not a measurement. The unlike cases with a filtered receiver set it.
+- a sound card noise floor (`SoundCardFloorDbBelowFullScale`), white noise added after the receive filters and gain. Without it a filter at the receiver lowers signal and noise together and, on a strong path, a gentle one costs nothing (a steep edge costs its ringing either way). The figure used is 72 dB below full scale, 65 dB under a full-drive burst as it arrives; it is an assumption, not a measurement. The unlike cases with a filtered receiver set it.
 
 The levels on this page are signal to noise ratios only. They are not physical levels: at a low one the simulator's noise is above full scale before filtering, which real FM hiss never is.
 

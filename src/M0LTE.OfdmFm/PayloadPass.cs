@@ -846,9 +846,9 @@ internal sealed class PayloadPass
         int listed = _followListed;
         int steadyCount = _followSteadyCount;
         bool isKnown = k < _known;
-        int first = _firstWhole;
+        int whole = _firstWhole;
         int row = k * Carriers;
-        if (k < first)
+        if (k < whole)
         {
             // A symbol of a start that was cut off: there is nothing in it to follow, and the first whole symbol starts the delay afresh.
             rawRe.Slice(row, Carriers).CopyTo(_corrRe.AsSpan(row, Carriers));
@@ -858,7 +858,7 @@ internal sealed class PayloadPass
             return;
         }
 
-        double tau = k > first ? _taus[k - 1] + _drift : 0.0;
+        double tau = k > whole ? _taus[k - 1] + _drift : 0.0;
         for (int c = 0; c < Carriers; c++)
         {
             _yRe[c] = rawRe[row + c];
@@ -967,10 +967,10 @@ internal sealed class PayloadPass
         }
 
         _miss[k] = missSum / Math.Max(1, steadyCount);
-        if (k > first)
+        if (k > whole)
         {
             double move = tau - _taus[k - 1];
-            _drift = k == first + 1 ? move : (0.8 * _drift) + (0.2 * move);
+            _drift = k == whole + 1 ? move : (0.8 * _drift) + (0.2 * move);
         }
 
         _taus[k] = tau;

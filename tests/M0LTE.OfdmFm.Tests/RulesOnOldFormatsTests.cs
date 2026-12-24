@@ -474,29 +474,91 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
-    public void A_Wall_That_Appears_On_A_Working_Link_Bars_The_Opening_When_The_Second_Ask_Goes_Unfound()
+    public void A_Wall_That_Appears_On_A_Working_Link_Bars_The_Opening_Once_An_Ask_Is_Known_To_Have_Gone_Unfound()
     {
         LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        void Silence(double t, double barredFor)
+        {
+            station.AnswersNotHeard(Sender, t).Should().BeTrue();
+            nb.OpeningBar.Should().Be(barredFor > 0 ? 1 : 0, "at {0} s", t);
+            if (barredFor > 0)
+            {
+                nb.OpeningBarUntil.Should().Be(t + barredFor);
+            }
+
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        }
+
+        void HeardAtTheNarrowerOpening(double t, FormatOpening asksFor)
+        {
+            station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, t);
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(asksFor, "at {0} s", t);
+        }
+
+        // silence, and the 3 kHz opening gets through: they are there, so the full band is asked for again
+        Silence(100, 0);
+        HeardAtTheNarrowerOpening(102, FormatOpening.Full);
+
+        // silence again: they may have gone before they heard that. They are there after all, so the ask went unfound; one more, and then it is a wall
+        Silence(170, 0);
+        HeardAtTheNarrowerOpening(172, FormatOpening.Full);
+        Silence(240, LinkAdaptation.OpeningBarSeconds);
+        HeardAtTheNarrowerOpening(242, FormatOpening.UpTo3000Hz);
+
+        // the bar runs out, the wall is still there: barred again at once and for twice as long
+        KeepHeard(station, 243, 241 + LinkAdaptation.OpeningBarSeconds);
+        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+        Silence(310 + LinkAdaptation.OpeningBarSeconds, 2 * LinkAdaptation.OpeningBarSeconds);
+    }
+
+    [Fact]
+    public void An_Outage_During_The_Second_Ask_Bars_Nothing()
+    {
+        // Gone, back for a moment, told of the full band again, and gone before it is found: the ask may never have been heard. When they are back for good the link goes on where it was.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        int before = station.ReportFor(Sender)!.Value;
         station.AnswersNotHeard(Sender, 100).Should().BeTrue();
-        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
+        station.ReportFor(Sender);
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 200);
+        station.ReportFor(Sender).Should().Be(before);
+        station.AnswersNotHeard(Sender, 280).Should().BeTrue();
         nb.OpeningBar.Should().Be(0);
+        station.ReportFor(Sender);
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 300);
+        station.ReportFor(Sender).Should().Be(before);
+        station.HeardOpening(Sender, FormatOpening.Full, 306);
+        nb.OpeningDoubts.Should().AllSatisfy(d => d.Should().Be(default(OpeningDoubt)), "found: nothing is held against the opening");
+    }
 
-        // the 3 kHz opening gets through: they are there, so the full band is asked for again, and is not found
-        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 102);
+    [Fact]
+    public void A_Station_With_Nothing_To_Send_Bars_The_Opening_On_The_Second_Round_Of_Their_Queries()
+    {
+        // One-way traffic towards this station and a wall that appears: this station never asks for anything, so only their narrowed queries say that something is wrong.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 90);
+        station.AnswersNotHeard(Sender, 90, FormatOpening.UpTo3000Hz).Should().BeFalse("it may only have aged: ask again");
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
-        station.AnswersNotHeard(Sender, 170).Should().BeTrue();
+        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 165);
+        station.AnswersNotHeard(Sender, 165, FormatOpening.UpTo3000Hz).Should().BeTrue("a whole round later, and still not found");
         nb.OpeningBar.Should().Be(1);
-        nb.OpeningBarUntil.Should().Be(170 + LinkAdaptation.OpeningBarSeconds);
         StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz);
-        station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, 172);
-        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.UpTo3000Hz, "hearing the narrower one does not lift the bar");
+    }
 
-        // the bar runs out, the wall is still there: barred again at once and for twice as long, with no second chance this time
-        KeepHeard(station, 173, 171 + LinkAdaptation.OpeningBarSeconds);
-        StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
-        double again = 240 + LinkAdaptation.OpeningBarSeconds;
-        station.AnswersNotHeard(Sender, again).Should().BeTrue();
-        nb.OpeningBarUntil.Should().Be(again + (2 * LinkAdaptation.OpeningBarSeconds));
+    [Fact]
+    public void Lost_Answers_To_One_Round_Of_Aged_Queries_Bar_Nothing()
+    {
+        // After a quiet spell all the queries of a round may open a step narrower, because what they were told has aged. Losing every answer in the round says nothing about the opening.
+        LinkAdaptation station = AWorkingFullBandLink(out LinkNeighbour nb);
+        double t = 400;
+        for (int attempt = 1; attempt <= Station.QueryAttemptsMax; attempt++)
+        {
+            station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, t);
+            station.AnswersNotHeard(Sender, t, FormatOpening.UpTo3000Hz).Should().BeFalse("query {0}", attempt);
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+            t += (Station.QueryWaitSamples(attempt) / 48000.0) + 1;
+        }
+
+        nb.OpeningsLeftOut.Should().Be(0);
     }
 
     [Fact]

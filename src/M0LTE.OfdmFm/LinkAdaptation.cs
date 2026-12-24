@@ -37,6 +37,38 @@ internal enum LossClass
 /// <summary>The format for the next burst to a neighbour, and whether to set "report wanted" in it.</summary>
 public readonly record struct LinkChoice(int Format, bool ReportWanted);
 
+/// <summary>Where the doubt about an opening that was found before stands.</summary>
+internal enum DoubtState
+{
+    /// <summary>There is none.</summary>
+    None,
+
+    /// <summary>This station's queries went unanswered: the opening is not asked for until anything at all is heard from them.</summary>
+    LeftOut,
+
+    /// <summary>They have been heard, so it is asked for again, but no report has told them yet.</summary>
+    ToBeAsked,
+
+    /// <summary>A report has told them, and it has not been found since. Whether they heard the report is not known.</summary>
+    Asked,
+}
+
+/// <summary>The doubt about one opening of a neighbour's, found before and then missed.</summary>
+internal struct OpeningDoubt
+{
+    /// <summary>Where it stands.</summary>
+    public DoubtState State;
+
+    /// <summary>They had been asked again when this station's queries next went unanswered. That may be a second outage in which the ask was lost, so it counts only when they are heard.</summary>
+    public bool AskedBeforeSilence;
+
+    /// <summary>An ask has gone unfound: they were asked, then silent, then heard with a narrower opening.</summary>
+    public bool WentUnfound;
+
+    /// <summary>When a query of theirs that opened a step narrower was last heard, seconds, or null.</summary>
+    public double? QueriedAt;
+}
+
 /// <summary>
 /// What one station holds of one other station (the prototype's <c>Neighbour</c>), in both roles. As a receiver: a running estimate
 /// of quality on each carrier, a margin steered by results, and the format it recommends. As a sender: the last report received
@@ -268,15 +300,13 @@ public sealed class LinkNeighbour
     internal int OpeningBarReach { get; set; }
 
     /// <summary>
-    /// Openings found from them before and in doubt since, one entry for the full band and one for the 3 kHz opening: 0 none; 1 left out, because this station's queries went unanswered, until anything
-    /// at all is heard from them; 2 they have been heard, so it is asked for again but they have not been told yet; 3 they have been told and it has not been found since. Only from 3 does more
-    /// silence bar it for a length of time. Finding the opening, or a wider one, ends the doubt. Nothing else does while the record lasts, so an opening that a wall has taken is not given this
-    /// second chance after every bar.
+    /// Openings found from them before and in doubt since, one entry for the full band and one for the 3 kHz opening. Finding the opening, or a wider one, ends the doubt. Nothing else does while the
+    /// record lasts, so an opening that a wall has taken is not given a second chance after every bar.
     /// </summary>
-    internal readonly int[] OpeningDoubt = new int[2];
+    internal readonly OpeningDoubt[] OpeningDoubts = new OpeningDoubt[2];
 
     /// <summary>The openings not to be recommended to them, by a bar or by a doubt, numbered as <see cref="OpeningBar"/> is. A bar that has run out counts until <see cref="LinkAdaptation"/> next looks.</summary>
-    internal int OpeningsLeftOut => Math.Max(OpeningBar, OpeningDoubt[1] == 1 ? 2 : OpeningDoubt[0] == 1 ? 1 : 0);
+    internal int OpeningsLeftOut => Math.Max(OpeningBar, OpeningDoubts[1].State == DoubtState.LeftOut ? 2 : OpeningDoubts[0].State == DoubtState.LeftOut ? 1 : 0);
 
     /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
@@ -489,7 +519,7 @@ public sealed class LinkNeighbour
         OpeningBarUntil = 0.0;
         OpeningBarCount = 0;
         OpeningBarReach = 0;
-        Array.Clear(OpeningDoubt);
+        Array.Clear(OpeningDoubts);
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -672,6 +702,12 @@ public sealed class LinkAdaptation
     /// first bar is ten times that and the tries thin out from there.
     /// </summary>
     internal const double OpeningBarSeconds = DriveBarSeconds;
+
+    /// <summary>
+    /// The least time between two narrowed queries that belong to different rounds of a neighbour's queries. Inside a round no two are further apart than the wait before the last, 32 s and its spread; a
+    /// round is a burst's wait and 62 s of queries.
+    /// </summary>
+    private const double RoundOfQueriesSeconds = 60.0;
 
     private readonly double[] levels = new double[Carriers];
     private readonly double[] bandLevels = new double[Carriers];
@@ -1270,16 +1306,18 @@ public sealed class LinkAdaptation
         LinkNeighbour nb = Neighbour(sender, now);
         int leftOut = OpeningsLeftOut(nb, now);
         nb.OpeningHeardAt[(int)opening] = now;
-        for (int o = 0; o < nb.OpeningDoubt.Length; o++)
+        for (int o = 0; o < nb.OpeningDoubts.Length; o++)
         {
+            ref OpeningDoubt doubt = ref nb.OpeningDoubts[o];
             if (o >= (int)opening)
             {
-                nb.OpeningDoubt[o] = 0;
+                doubt = default;
             }
-            else if (nb.OpeningDoubt[o] == 1)
+            else if (doubt.State == DoubtState.LeftOut)
             {
-                // They are there again: ask once more for the opening that worked before everything stopped.
-                nb.OpeningDoubt[o] = 2;
+                // They are there again: ask once more for the opening that worked before everything stopped. If they had been asked already before this silence, that ask went unfound.
+                doubt.State = DoubtState.ToBeAsked;
+                doubt.WentUnfound |= doubt.AskedBeforeSilence;
             }
         }
 
@@ -1319,7 +1357,7 @@ public sealed class LinkAdaptation
     /// that opens one step narrower, and the next report or query carries it. One step for each such event, ending at the opening of the first-contact format, which is never left out. A step within
     /// the same band would change nothing, because the opening would be the same (M0LTE.OfdmFm#152, point 3).
     /// <para>For how long depends on whether the opening was ever found. Never found: it is barred (<see cref="OpeningBarSeconds"/>). Found before: silence after working contact is an outage until
-    /// shown otherwise, so it is left out only until they are heard and then asked for again; if that goes unfound too, a wall may have appeared, and it is barred.</para>
+    /// shown otherwise, so it is left out only until they are heard and then asked for again; if that goes unfound while they are there, a wall has appeared, and it is barred.</para>
     /// Returns whether an opening was left out.
     /// </summary>
     /// <remarks>
@@ -1361,25 +1399,47 @@ public sealed class LinkAdaptation
             foundBefore |= !double.IsNegativeInfinity(nb.OpeningHeardAt[o]);
         }
 
-        if (foundBefore && queryOpening is not null)
+        if (foundBefore)
         {
-            // Their query is itself word from them, and one can open narrower only because what they were told has aged. For an opening found before, only this station's own silence counts.
-            return false;
+            ref OpeningDoubt doubt = ref nb.OpeningDoubts[asked];
+            if (queryOpening is null)
+            {
+                // Nothing heard from them at all. More likely everything stopped than this opening alone, so ask for a narrower one only until they are heard: unless they have been asked again since an
+                // earlier ask went unfound, which is a wall.
+                if (doubt.State != DoubtState.Asked || !doubt.WentUnfound)
+                {
+                    doubt.AskedBeforeSilence = doubt.State == DoubtState.Asked;
+                    doubt.State = DoubtState.LeftOut;
+                    return LeaveOut(nb, now);
+                }
+            }
+            else
+            {
+                // They are there, and hear nothing from this station or are not found by it. The first such query may only have opened narrower because what they were told has aged: ask again, in the
+                // answer. Another, a whole round of their queries later, means that the ask went unfound.
+                bool wholeRound = doubt.QueriedAt is double last && now - last >= RoundOfQueriesSeconds;
+                doubt.QueriedAt = now;
+                if (doubt.State != DoubtState.Asked || !wholeRound)
+                {
+                    doubt.State = doubt.State == DoubtState.None ? DoubtState.ToBeAsked : doubt.State;
+                    return false;
+                }
+            }
+
+            // from here on, more silence after an ask bars it at once
+            doubt.WentUnfound = true;
         }
 
-        if (foundBefore && nb.OpeningDoubt[asked] < 3)
-        {
-            // An opening found from them before: more likely everything stopped than this opening alone. Ask for a narrower one only until they are heard.
-            nb.OpeningDoubt[asked] = 1;
-        }
-        else
-        {
-            nb.OpeningBar = bar;
-            nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
-            nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
-            nb.OpeningBarCount++;
-        }
+        nb.OpeningBar = bar;
+        nb.OpeningBarReach = Math.Max(nb.OpeningBarReach, bar);
+        nb.OpeningBarUntil = now + BarSeconds(nb.OpeningBarCount);
+        nb.OpeningBarCount++;
+        return LeaveOut(nb, now);
+    }
 
+    /// <summary>Brings the recommendation within the openings now allowed. Always true: an opening was left out.</summary>
+    private bool LeaveOut(LinkNeighbour nb, double now)
+    {
         if (nb.Recommended is not null)
         {
             nb.Pending = null;
@@ -1463,9 +1523,9 @@ public sealed class LinkAdaptation
         {
             nb.Told = nb.Recommended;
             int told = (int)StandardFormats.Describe(nb.Told.Value).Opening;
-            if (told < nb.OpeningDoubt.Length && nb.OpeningDoubt[told] == 2)
+            if (told < nb.OpeningDoubts.Length && nb.OpeningDoubts[told].State == DoubtState.ToBeAsked)
             {
-                nb.OpeningDoubt[told] = 3;
+                nb.OpeningDoubts[told].State = DoubtState.Asked;
             }
         }
 

@@ -267,6 +267,9 @@ public sealed class LinkNeighbour
     /// </summary>
     internal int OpeningBarReach { get; set; }
 
+    /// <summary>Times the signs that an opening is not arriving have come since the opening asked for, or a wider one, was last found.</summary>
+    internal int OpeningFailedReturns { get; set; }
+
     /// <summary>
     /// As a receiver: the drive offset this station advises the neighbour's transmitter to use, 0 to 3 dB, or null when it
     /// has no advice yet. The advice is raised on proof from drive trials and lowered by a failure held against the path.
@@ -478,6 +481,7 @@ public sealed class LinkNeighbour
         OpeningBarUntil = 0.0;
         OpeningBarCount = 0;
         OpeningBarReach = 0;
+        OpeningFailedReturns = 0;
         DriveAdvice = null;
         AdvisedDriveOffset = null;
         TrialsBarred = false;
@@ -660,6 +664,9 @@ public sealed class LinkAdaptation
     /// first bar is ten times that and the tries thin out from there.
     /// </summary>
     internal const double OpeningBarSeconds = DriveBarSeconds;
+
+    /// <summary>How many times in a row an opening this record has found before may go missing before it is barred: once is an outage, twice may be a wall.</summary>
+    internal const int OpeningReturnsToBar = 2;
 
     private readonly double[] levels = new double[Carriers];
     private readonly double[] bandLevels = new double[Carriers];
@@ -1257,6 +1264,11 @@ public sealed class LinkAdaptation
 
         LinkNeighbour nb = Neighbour(sender, now);
         nb.OpeningHeardAt[(int)opening] = now;
+        if (nb.Told is not int told || opening <= StandardFormats.Describe(told).Opening)
+        {
+            nb.OpeningFailedReturns = 0;
+        }
+
         if ((int)opening < nb.OpeningBarReach)
         {
             nb.OpeningBar = Math.Min(nb.OpeningBar, (int)opening);
@@ -1297,6 +1309,17 @@ public sealed class LinkAdaptation
                 // the opening asked for, or a wider one, has been found from them lately: the opening is not what is wrong
                 return false;
             }
+        }
+
+        bool foundBefore = false;
+        for (int o = 0; o <= asked; o++)
+        {
+            foundBefore |= !double.IsNegativeInfinity(nb.OpeningHeardAt[o]);
+        }
+
+        if (foundBefore && ++nb.OpeningFailedReturns < OpeningReturnsToBar)
+        {
+            return false;
         }
 
         int bar = asked + 1;

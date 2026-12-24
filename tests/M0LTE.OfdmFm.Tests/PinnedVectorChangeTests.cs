@@ -141,7 +141,7 @@ public class PinnedVectorChangeTests
         found.Should().Equal(StationVectorFile.RecordedChanges, "the recorded list is every difference, in order, and nothing else");
         margins.Should().Be(1632, "of 8280");
         recommendations.Should().Be(13, "of 1656");
-        found.Count.Should().Be(1632 + 13 + 1 + 1);
+        found.Count.Should().Be(1632 + 13 + 1);
     }
 
     // a double as the recorded list writes it: the shortest text that reads back as the same double, always with a decimal point

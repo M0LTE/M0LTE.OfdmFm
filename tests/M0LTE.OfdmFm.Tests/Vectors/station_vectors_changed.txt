@@ -1644,4 +1644,3 @@ margin profile 205 format 86 prototype 32.03125 now 31.71875
 margin profile 205 format 87 prototype 31.5625 now 31.40625
 margin profile 206 format 163 prototype 39.21875 now 38.28125
 extra profile 189 margin 3.0 below_winner prototype 8 now 40
-scenario one_kilohertz_band_bottom_rungs call 23 report, recommended and told prototype 224 now 192

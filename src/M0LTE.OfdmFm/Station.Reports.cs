@@ -706,7 +706,27 @@ public sealed partial class Station
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
         ClampRenderer(choice.Format);
         _renderer.DriveOffsetDb = 0;
-        _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
+        if (slot.Kind == OwedKind.Asked && LeadNoticeDue(dest) is byte lead)
+        {
+            // The report they asked for goes as a data burst with no datagrams, so that it can carry the Lead item: the start of their bursts is not arriving and nothing of this
+            // station's own is going their way to tell them (M0LTE.OfdmFm#133). The prelude carries the recommendation, as any data burst's does, so it is the report as well.
+            WriteLead(dest, lead);
+            _addressItems[0] = new ExtensionItem(LeadTag, _leadItemValue);
+            int length = PayloadCodec.Pack(new PayloadPrelude(false, format, false, null), _addressItems.AsSpan(0, 1), default, _payload);
+            int symbols = PayloadCodec.SymbolsFor(choice.Format, length)!.Value;
+            int number = _burstNumber;
+            _burstNumber = (_burstNumber + 1) & 15;
+            total = _renderer.SamplesFor(choice.Format, symbols);
+            _freeAudio.Push(audio);
+            audio = RentAudio(total);
+            _renderer.RenderData(BurstHeader.Data(_number, dest, choice.Format, symbols, number), _payload.AsSpan(0, length), audio);
+            LeadNoticesSent++;
+        }
+        else
+        {
+            _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
+        }
+
         _report.Built = true;
         _report.Started = false;
         _report.Announcement = false;

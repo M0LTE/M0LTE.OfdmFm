@@ -114,6 +114,15 @@ internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneT
     public int CutOpeningsOne { get; init; }
 
     public int CutOpeningsTwo { get; init; }
+
+    /// <summary>Over both stations: lead-ins lengthened and shortened, Lead items sent, and how many of those went in a burst of their own.</summary>
+    public int Lengthened { get; init; }
+
+    public int Shortened { get; init; }
+
+    public int Notices { get; init; }
+
+    public int LeadItems { get; init; }
 }
 
 /// <summary>
@@ -329,6 +338,10 @@ internal static class UnlikeRadioCase
         {
             CutOpeningsOne = rig.Stations[0].CutOpenings,
             CutOpeningsTwo = rig.Stations[1].CutOpenings,
+            Lengthened = rig.Stations.Sum(x => x.LeadsLengthened),
+            Shortened = rig.Stations.Sum(x => x.LeadsShortened),
+            Notices = rig.Stations.Sum(x => x.LeadNoticesSent),
+            LeadItems = rig.Stations.Sum(x => x.LeadItemsSent),
         };
     }
 

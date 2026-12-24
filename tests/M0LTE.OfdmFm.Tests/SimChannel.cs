@@ -100,6 +100,15 @@ internal sealed class SimNode
     /// <summary>After the station's own transmission ends the receiver hears nothing for this many samples.</summary>
     public int DeafSamples { get; set; }
 
+    /// <summary>A receiver slow to open: it passes nothing for this many samples after a carrier reaches it (its squelch, or its quieting). A longer lead-in at the sender cures it.</summary>
+    public int ReceiveOpenSamples { get; set; }
+
+    /// <summary>
+    /// A receiver whose audio comes up slowly whenever audio starts, however long the carrier has been there: the gain, dB, on each successive symbol's length of what it hears from the first
+    /// sample that is not silence. Null (the default): none. A longer lead-in at the sender does not cure it.
+    /// </summary>
+    public double[]? ReceiveAttackDb { get; set; }
+
     /// <summary>Impulsive noise on this station's receiver input (see <see cref="ImpulseModel"/>). Null (the default): none. Set before <see cref="SimChannel.Run"/>.</summary>
     public ImpulseModel? Impulses { get; set; }
 
@@ -1449,6 +1458,31 @@ internal sealed class SimChannel
                     heard[i] = (float)(heard[i] * g);
                     flutterMin = Math.Min(flutterMin, g);
                     flutterSum += g;
+                }
+            }
+
+            if (rx.ReceiveOpenSamples > 0)
+            {
+                int from = Math.Min(swallowed, heard.Length);
+                heard.AsSpan(from, Math.Min(rx.ReceiveOpenSamples, heard.Length - from)).Clear();
+            }
+
+            if (rx.ReceiveAttackDb is { } attack)
+            {
+                int first = 0;
+                while (first < heard.Length && heard[first] == 0f)
+                {
+                    first++;
+                }
+
+                for (int k = 0; k < attack.Length; k++)
+                {
+                    float g = (float)Math.Pow(10, attack[k] / 20);
+                    int from = first + (k * BurstRenderer.SymbolSamples);
+                    for (int i = from; i < Math.Min(heard.Length, from + BurstRenderer.SymbolSamples); i++)
+                    {
+                        heard[i] *= g;
+                    }
                 }
             }
 

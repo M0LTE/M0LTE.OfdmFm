@@ -105,6 +105,9 @@ public sealed partial class Station
     /// <summary>Lead items written and read since the station started. For tests.</summary>
     internal int LeadItemsSent { get; private set; }
 
+    /// <summary>Lead items that went in a burst of their own, in place of a report, since the station started. For tests.</summary>
+    internal int LeadNoticesSent { get; private set; }
+
     internal int LeadItemsRead { get; private set; }
 
     /// <summary>The lead-in this station uses for bursts to <paramref name="dest"/>, samples: the default for everyone and for a station it holds nothing about.</summary>
@@ -284,15 +287,38 @@ public sealed partial class Station
         }
 
         byte value = unchecked((byte)(sbyte)Math.Clamp((int)Math.Round(seen / (double)LeadUnitSamples), sbyte.MinValue, sbyte.MaxValue));
-        return nb.LeadSentValue == value && nb.LeadSentRepeats >= 2 ? null : value;
+        return SameLeadValue(nb, value) && nb.LeadSentRepeats >= 2 ? null : value;
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is the figure last sent to this neighbour. A figure below nothing is the same within the margin: it is measured from an opening, a few milliseconds
+    /// either way from burst to burst, and a sender that does not act on it must not be told again for every unit it wanders.
+    /// </summary>
+    private static bool SameLeadValue(LinkNeighbour nb, byte value)
+    {
+        if (nb.LeadSentValue == value)
+        {
+            return true;
+        }
+
+        int now = unchecked((sbyte)value);
+        int last = nb.LeadSentValue is >= 0 and <= 255 ? unchecked((sbyte)(byte)nb.LeadSentValue) : int.MinValue;
+        return now < 0 && last != int.MinValue && last < 0 && Math.Abs(now - last) * LeadUnitSamples <= LeadMarginSamples;
+    }
+
+    /// <summary>
+    /// The figure to send <paramref name="dest"/> in a burst of its own, or null: a Lead item is due and says the start of that station's bursts is not arriving. Such a figure does not
+    /// wait for traffic to ride on, because a station with nothing to send would never deliver it and the far end would stay on the slow formats whose opening survives its key-up. It
+    /// goes in place of a report the far end asked for, so it adds no transmission; and since a figure goes twice and then not again, a far end that does not act on it hears it twice.
+    /// </summary>
+    private byte? LeadNoticeDue(int dest) => LeadDue(dest) is byte value && unchecked((sbyte)value) < 0 ? value : null;
 
     /// <summary>Writes the Lead item due for <paramref name="dest"/> into the burst being built, and starts the receiver's window again.</summary>
     private void WriteLead(int dest, byte value)
     {
         LinkNeighbour nb = _link.NeighbourAt(dest, ClockSeconds(SampleCount));
         _leadItemValue[0] = value;
-        nb.LeadSentRepeats = nb.LeadSentValue == value ? nb.LeadSentRepeats + 1 : 1;
+        nb.LeadSentRepeats = SameLeadValue(nb, value) ? nb.LeadSentRepeats + 1 : 1;
         nb.LeadSentValue = value;
         nb.LeadSeenMin = int.MaxValue;
         nb.LeadSeenCount = 0;

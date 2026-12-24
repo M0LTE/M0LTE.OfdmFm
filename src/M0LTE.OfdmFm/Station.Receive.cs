@@ -2513,6 +2513,12 @@ public sealed partial class Station
             count++;
         }
 
+        if (!haveFrom && count == 0)
+        {
+            // Items and no datagrams, with nothing said about addresses: a burst that carries only what the modems tell each other (a Lead item sent in place of a report). Nothing to learn, nothing wrong.
+            return true;
+        }
+
         if (!haveFrom || runs.Length == 0 || runs.Length % PayloadCodec.RunBytes != 0)
         {
             return false;

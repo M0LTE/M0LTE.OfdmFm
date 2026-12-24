@@ -9,7 +9,8 @@ namespace M0LTE.OfdmFm.Tests;
 /// </summary>
 /// <remarks>
 /// Cases: <c>k150</c> the first 150 ms lost at one end; <c>k150cut</c> the same with that end's receiver cut at 3 kHz; <c>kN</c> the first N ms lost; <c>oneway150</c> the first 150 ms lost and
-/// traffic only from the end that loses it; <c>control</c> nothing lost. SM_CUT_NOISE sets the paths' noise (the default is the tier's 0.004).
+/// traffic only from the end that loses it; <c>control</c> nothing lost; <c>rxopen150</c> nothing lost at the transmitter, but the other end's receiver opens 150 ms after a carrier arrives;
+/// <c>rxattack</c> the other end's receiver brings its audio up over four symbols whenever audio starts (Reading's measured attack). SM_CUT_NOISE sets the paths' noise (the default is the tier's 0.004).
 /// </remarks>
 public class CutOpeningProbe
 {
@@ -23,6 +24,8 @@ public class CutOpeningProbe
         UnlikeCase kind = UnlikeCase.Control;
         int keyUpMs = 0;
         int onlyFrom = 0;
+        int rxOpenMs = 0;
+        bool rxAttack = false;
         switch (name)
         {
             case "control":
@@ -35,6 +38,12 @@ public class CutOpeningProbe
                 keyUpMs = 150;
                 onlyFrom = 2;
                 break;
+            case "rxopen150":
+                rxOpenMs = 150;
+                break;
+            case "rxattack":
+                rxAttack = true;
+                break;
             default:
                 keyUpMs = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
                 break;
@@ -46,8 +55,16 @@ public class CutOpeningProbe
             {
                 rig.Nodes[1].KeyUpSamples = keyUpMs * 48;
             }
+
+            // The other end's receiver is the slow one in these two: station 2 keys at once, and station 1 does not hear the start of what it sends.
+            rig.Nodes[0].ReceiveOpenSamples = rxOpenMs * 48;
+            if (rxAttack)
+            {
+                rig.Nodes[0].ReceiveAttackDb = OpeningAttackTests.ReadingAttackDb;
+            }
         });
 
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTX {name} seed {seed} lengthened {run.Lengthened} shortened {run.Shortened} notices {run.Notices} items {run.LeadItems}"));
         Console.WriteLine(Line(name, seed, "2->1", run.TwoToOne, run.LeadTwoMs, run.CutOpeningsOne));
         Console.WriteLine(Line(name, seed, "1->2", run.OneToTwo, run.LeadOneMs, run.CutOpeningsTwo));
     }

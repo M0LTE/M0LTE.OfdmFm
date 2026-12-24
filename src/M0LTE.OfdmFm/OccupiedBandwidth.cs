@@ -102,7 +102,8 @@ internal readonly struct TransmitLimits
 /// <summary>
 /// The occupied-bandwidth table and the cap arithmetic: the 99 percent power bandwidth of a burst against its standard band and its root mean
 /// square deviation, from an FM model over the whole burst with the opening included, plus a guard for how far the model read under the bench.
-/// A burst is also measured over its opening on its own band, because the cap must hold over every window and the opening is the widest one.
+/// The cap is defined over the whole burst and over its opening, not over every short slice of them, which scatter above the long figure. A burst
+/// is therefore also measured over its opening on its own band, the widest part of it.
 /// <para>
 /// The table's points are measured at 5.85 kHz of full-scale peak deviation, which is the figure the model was checked against. A station that
 /// has not calibrated its transmitter assumes that figure and the trace says the cap is unverified. The bandwidth grows with the root mean
@@ -117,7 +118,7 @@ internal static class OccupiedBandwidth
 
     /// <summary>
     /// The spread between formats at one band and drive: the table is measured with one burst of each band, and another format can read a little wider at
-    /// the same drive. The proof found up to 0.33 kHz on a measured pair of radios, so the table carries 0.35 kHz for it on top of the bench guard.
+    /// the same drive. The cap proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard.
     /// </summary>
     public const double FormatSpreadKhz = 0.35;
 
@@ -196,7 +197,7 @@ internal static class OccupiedBandwidth
 
     /// <summary>
     /// The 99 percent occupied bandwidth of a burst in <paramref name="band"/> at a total drive, guard included, kHz: the larger of the payload band's
-    /// figure and the figure for the band its opening is sent on. The cap must hold over every window of a burst, and the opening is the widest one;
+    /// figure and the figure for the band its opening is sent on. The cap is defined over the whole burst and over its opening, the widest part of it;
     /// the whole-burst figure alone lets a full-band opening through under a narrower payload band.
     /// </summary>
     public static double BurstKhzAt(int band, double driveDb, double peakDeviationKhz)

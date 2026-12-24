@@ -115,6 +115,12 @@ public sealed partial class Station
     /// </summary>
     internal const int QueryAttemptsMax = 6;
 
+    /// <summary>
+    /// How many queries in a row go unanswered before an opening that has not been arriving is given up; the query after them opens a step narrower. The whole of that choice is this number
+    /// (M0LTE.OfdmFm#152, #166). It is every query but the last, because lost answers are also how a neighbour whose radio keys up slowly learns to lengthen its lead-in, and that is to be tried first.
+    /// </summary>
+    internal const int QueriesBeforeNarrowing = QueryAttemptsMax - 1;
+
     /// <summary>For a test: whether a query to station <paramref name="who"/> is in progress, which holds the datagrams for it in the queue.</summary>
     internal bool QueryOutstanding(int who) => _queryAttempt[who] > 0;
 

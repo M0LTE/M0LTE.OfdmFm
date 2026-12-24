@@ -142,6 +142,29 @@ public class RulesOnOldFormatsTests
     }
 
     [Fact]
+    public void A_Format_That_Opens_As_First_Contact_Does_Is_Not_Refused_For_Its_Header()
+    {
+        // Weak enough that no opening carries its header with 3 dB in hand. First contact is what would be named instead, with the same opening at the same drive, so refusing gains nothing.
+        FormatSpec first = StandardFormats.Describe(StandardFormats.FirstContact);
+        int refusedBefore = 0;
+        for (double level = -20; level <= -8; level += 0.25)
+        {
+            double[] path = Profile(_ => level);
+            int payload = StandardFormats.Recommend(path, 3.0, 0.0, null, LinkAdaptation.WidestBandOpening(first.Opening), TransmitLimits.Unknown);
+            FormatSpec spec = StandardFormats.Describe(payload);
+            if (spec.DriveDb < first.DriveDb || StandardFormats.HeaderHolds(payload, path, 0.0, spec.DriveDb))
+            {
+                continue;
+            }
+
+            refusedBefore++;
+            StandardFormats.Recommend(path, 3.0, 0.0, null, LinkAdaptation.WidestBandOpening(first.Opening), TransmitLimits.Unknown, headerMustHold: true).Should().Be(payload, "level {0}", level);
+        }
+
+        refusedBefore.Should().BeGreaterThan(3, "there is a stretch of levels where this matters");
+    }
+
+    [Fact]
     public void The_Header_Is_Given_A_Fixed_3_dB_Whatever_The_Margin()
     {
         // On a flat path, the level at which each opening's header just holds is 3 dB over the level at which it just carries what it needs, and the payload's margin does not come into it.

@@ -1361,14 +1361,14 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// The format a query goes out at. Every query but the last opens as data to the neighbour would, at <paramref name="chosen"/>. The last before the station gives up asking
-    /// (<see cref="Station.QueryAttemptsMax"/>) opens one step narrower, at the most robust format with that opening: a station that cannot find the opening it asked for can still be asked what
+    /// (those after <see cref="Station.QueriesBeforeNarrowing"/>) opens one step narrower, at the most robust format with that opening: a station that cannot find the opening it asked for can still be asked what
     /// it does hear, and its answer names a format that opens narrower (M0LTE.OfdmFm#152, point 3). It is the last and not an earlier one because lost answers are also how a neighbour whose radio
     /// keys up slowly learns to lengthen its lead-in, which restores the full rate where a narrower opening only works round the loss: on the key-up cases that takes four or five queries, and a
     /// narrower opening sent sooner is heard, ends the evidence, and leaves the link slow for good. A query has no payload, so only the opening and the drive of the format matter.
     /// </summary>
     internal int QueryFormat(int chosen, int attempt)
     {
-        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + (attempt >= Station.QueryAttemptsMax ? 1 : 0), (int)FormatOpening.UpTo1500Hz);
+        int opening = Math.Min((int)StandardFormats.Describe(chosen).Opening + (attempt > Station.QueriesBeforeNarrowing ? 1 : 0), (int)FormatOpening.UpTo1500Hz);
         if (opening == (int)StandardFormats.Describe(chosen).Opening)
         {
             return chosen;

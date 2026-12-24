@@ -87,7 +87,7 @@ public class PinnedVectorChangeTests
             }
         }
 
-        // the recorded scenarios: one call of one scenario, where the first-contact format is named in place of a format slower than it whose header would not hold
+        // the recorded scenarios: none differs (a difference would be found here and is not in the recorded list)
         JsonElement[] wasScenarios = StationVectorFile.PrototypeScenarios.GetProperty("scenarios").EnumerateArray().ToArray();
         JsonElement[] nowScenarios = StationVectorFile.Scenarios.GetProperty("scenarios").EnumerateArray().ToArray();
         nowScenarios.Length.Should().Be(wasScenarios.Length);

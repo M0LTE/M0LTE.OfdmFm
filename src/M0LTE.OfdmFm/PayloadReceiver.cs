@@ -35,17 +35,21 @@ public readonly struct PayloadReceiveResult
 /// Receives the payload of a burst whose position and header are known, and measures the path it came over: the receive
 /// side of the payload of the adaptive OFDM-FM modem, pinned to the prototype's <c>modem.receive(aligned, design, None)</c>
 /// as the station calls it (<c>passes=1</c>, <c>guard=2.0</c>, <c>dd=0</c>, <c>prior=None</c>, <c>track=True</c>,
-/// <c>gain=False</c>; the design is <c>formats.from_header</c>'s), with <c>modem.opening_quality</c>. The judgement that a burst's
-/// quality collapsed part-way (<see cref="Sudden"/>) is this library's own, not the prototype's <c>modem.sudden</c>.
+/// <c>gain=False</c>; the design is <c>formats.from_header</c>'s), with <c>modem.opening_quality</c>. Two things are this library's
+/// own, not the prototype's: the judgement that a burst's quality collapsed part-way (<see cref="Sudden"/>, not <c>modem.sudden</c>),
+/// and the timing of BPSK and QPSK payloads, which a filter on the far clock follows in place of the prototype's <c>follow</c>.
 /// </summary>
 /// <remarks>
 /// <para>The burst's symbols are taken one at a time as the header reader takes the opening's (bins 9 to 341 of the 2048-point
 /// transform after the 64-sample prefix). The opening, rebuilt as known symbols (the header's from its bits as read, all at the
 /// level gain of the format), gives the channel (smoothed across 11 carriers) and the noise (a running median across 25).
-/// Each symbol's own delay is then found from the symbol itself and taken out: a ladder of 81 delays of a quarter of a microsecond,
-/// about where the last symbol and the running drift put it, keeping the one that leaves the carriers whose noise rarely
-/// moves a point across a boundary nearest their constellation points, then three refinements from the phase slope. The
-/// equalised symbols are demapped, the tone guard raises the noise estimate on carriers whose scatter stands out, the
+/// Each symbol's own delay is then found from the symbol itself and taken out. On payloads of 16-QAM and denser, as the prototype
+/// does it: a ladder of 81 delays of a quarter of a microsecond, about where the last symbol and the running drift put it, keeping
+/// the one that leaves the carriers whose noise rarely moves a point across a boundary nearest their constellation points, then
+/// three refinements from the phase slope. On BPSK and QPSK payloads, which work where most tones' decisions would be wrong, a
+/// filter holds the far clock's delay and rate instead: each symbol is measured from soft decisions, the filter moves by what the
+/// measurement is worth, and when the burst is complete the delays are read again backwards so the later symbols correct the
+/// earlier ones (<c>PayloadPass.Clock.cs</c>; M0LTE.OfdmFm#158). The equalised symbols are demapped, the tone guard raises the noise estimate on carriers whose scatter stands out, the
 /// code blocks are decoded and the payload's check is tried. When it passes, the burst is rebuilt as it left the sender's
 /// peak limit and the path is measured against it on every carrier.</para>
 /// <para>One instance per receiver; not thread-safe. Every buffer for the longest burst is allocated by the constructor, so a
@@ -207,10 +211,10 @@ public sealed class PayloadReceiver
     /// <summary>Symbols the opening has (training and header) for the last burst: the first payload symbol's index in <see cref="Delays"/> and <see cref="Miss"/>.</summary>
     public int KnownSymbols => _current.KnownSymbols;
 
-    /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: the accumulated delay after that symbol's ladder search and refinements, the next symbol starts from it plus the running drift. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
+    /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: what was left in the symbol as the capture gave it, and was taken out. On 16-QAM and denser, the accumulated delay after that symbol's ladder search and refinements (the next symbol starts from it plus the running drift); on BPSK and QPSK, the clock filter's delay for the symbol once the whole burst has been read. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
     internal ReadOnlySpan<double> Delays => _current.Delays;
 
-    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once <see cref="Prepare"/> has run (before <see cref="Finish"/>, and after it).</summary>
+    /// <summary>The delay found for each symbol, as <see cref="Delays"/>, once <see cref="Prepare"/> has run (before <see cref="Finish"/>, and after it). On BPSK and QPSK payloads the values before Finish are the clock filter's as it went; Finish reads them again from the whole burst.</summary>
     internal ReadOnlySpan<double> FollowedDelays => _current.FollowedDelays;
 
     /// <summary>Each symbol's mean squared miss from its constellation points (the opening's from the known symbols), in units of the noise expected, over the carriers whose noise rarely moves a point across a boundary: the prototype's <c>follow.last_miss</c>.</summary>
@@ -258,6 +262,9 @@ public sealed class PayloadReceiver
     /// <summary>The blocks the last decode left unsatisfied.</summary>
     internal int LastUnsatisfiedBlocks => _current.LastUnsatisfiedBlocks;
 
+    /// <summary>How much of the payload the last receive's soft values hold (see <see cref="PayloadPass.InformationHeld"/>).</summary>
+    internal double InformationHeld(in BurstHeader header) => _current.InformationHeld(header);
+
     /// <summary>Path measurements run since this receiver was made, for tests of the measure-once path.</summary>
     internal int MeasureCalls => _measureCalls;
 
@@ -290,11 +297,14 @@ public sealed class PayloadReceiver
     /// <summary>
     /// The first half of <see cref="Receive"/>: the transform, the channel and the noise from the opening, and each symbol's delay found and taken out
     /// (<see cref="FollowedDelays"/>, readable until the next call). False when the call was refused as <see cref="Receive"/> refuses it.
+    /// <paramref name="applied"/> is the delay already taken out of each symbol when the capture was resampled along a curve (seconds, one a symbol); empty for none.
+    /// <paramref name="follower"/> is what follows the timing of a BPSK or QPSK payload.
     /// </summary>
-    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom)
+    internal bool Prepare(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, int payloadRoom, ReadOnlySpan<double> applied = default, PayloadFollower follower = PayloadFollower.Bank)
     {
         _current = _main;
-        return _main.Prepare(capture, start, header, headerBits, payloadRoom);
+        _main.Follower = follower;
+        return _main.Prepare(capture, start, header, headerBits, payloadRoom, applied);
     }
 
     /// <summary>The second half of <see cref="Receive"/>, for the burst <see cref="Prepare"/> last took in: the payload read, decoded and checked, and the path measured.</summary>

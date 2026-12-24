@@ -181,7 +181,7 @@ internal sealed class ProbeMeasurer
     /// <summary>
     /// The clock offset the last measurement found across the probe's own symbols, in parts in a million: positive when the symbols came early (the receiver's clock
     /// the faster). It is good to a few tens of ppm on a strong probe and held towards zero on a weak one. The offset over the whole burst, which the design's rule
-    /// for discarding a probe uses (beyond 300 ppm), is the payload tracker's: the slope of the delay it ended on (TrackedReceiver's curve and delays) over the burst's length.
+    /// for discarding a probe uses (beyond 300 ppm), is the payload tracker's: the slope of the delay it ended on (<see cref="TrackedReceiver.SymbolDelays"/>) over the burst's length.
     /// </summary>
     internal double ClockOffsetPpm { get; private set; }
 

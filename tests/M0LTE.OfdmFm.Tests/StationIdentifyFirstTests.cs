@@ -125,9 +125,14 @@ public class StationIdentifyFirstTests
     public void A_Station_That_Did_Not_Decode_The_Burst_Does_Not_Hold_For_A_Tail_It_Did_Not_Read()
     {
         (List<(long Now, long Until)> control, List<(long At, bool Busy)> controlEdges) = Hear(Ident());
+        // 23 December 2026 (M0LTE.OfdmFm#158): this used to lose the middle 30% of the burst's audio, which was enough only because the timing follower lost its place
+        // across the gap. The clock filter holds through a gap and the code then recovers the payload from what is left, so the damage is now more than the code can
+        // bear: all of the payload after its first seventh (the code carries one bit in five).
+        TestBurst damaged = Ident(new ExtensionItem(PayloadCodec.TailTag, new byte[] { 60 }));
+        int kept = damaged.Lead + ((StandardFormats.OpeningSymbols(damaged.Header.Format) + (damaged.Header.PayloadSymbols / 7)) * BurstRenderer.SymbolSamples);
         (List<(long Now, long Until)> holds, List<(long At, bool Busy)> edges) = Hear(
-            Ident(new ExtensionItem(PayloadCodec.TailTag, new byte[] { 60 })),
-            audio => Array.Clear(audio, (int)(audio.Length * 0.55), (int)(audio.Length * 0.3))); // the middle of the payload is lost
+            damaged,
+            audio => Array.Clear(audio, kept, audio.Length - kept)); // the rest of the payload is lost
         holds.Should().NotBeEmpty("the header was read: the burst itself holds the channel");
         holds.Max(h => h.Until).Should().BeLessThan(holds.Min(h => h.Until) + (3 * Second), "nothing of the tail was read, so nothing holds for it");
         edges.Last().At.Should().BeLessThan(holds.Min(h => h.Until) + (3 * Second));

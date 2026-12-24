@@ -482,7 +482,8 @@ internal static class TraceText
     internal static string DriveClamped(double formatDb, double toDb, int top, double capKhz) =>
         $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(top)} kHz band";
 
-    /// <summary>The message of the exception a host gets for naming a format the cap does not use. <paramref name="widest"/> is the widest top the cap uses, or null when it uses none.</summary>
+    /// <summary>Not a trace line: the message of the exception a host gets for naming a format the cap does not use. <paramref name="widest"/> is the widest top the cap uses, or null when it uses none.</summary>
+    [TracePiece]
     internal static string FormatOutsideCap(int format, int top, double capKhz, int? widest) =>
         $"Format {format.ToString(Inv)} ({BandText(top)} kHz) does not fit the {KhzText(capKhz)} kHz cap: "
         + (widest is int fits ? $"name one of {BandText(fits)} kHz or less, or none." : "name none.");

@@ -406,8 +406,8 @@ public class OccupiedBandwidthCapTests
     }
 
     // M0LTE.OfdmFm#176. The cap is checked against the assumed deviation when it is set; a calibration that arrives later can leave less than that allowed for, or no top at
-    // all, and the station still sends its first contacts, reports, identifications and soundings. Not asked here: 16 kHz at a deviation of 8.5, where the table itself reads
-    // low (M0LTE.OfdmFm#164) and 17.2 kHz was measured.
+    // all, and the station still sends its first contacts, reports, identifications and soundings. Not asked here: caps of 14 and 16 kHz
+    // above 7 kHz of deviation, where the table itself reads low (M0LTE.OfdmFm#164).
     [Theory]
     [InlineData(8.5, 3.0)]
     [InlineData(8.5, 5.85)]
@@ -416,7 +416,12 @@ public class OccupiedBandwidthCapTests
     [InlineData(9.0, 8.5)]
     [InlineData(11.0, 5.85)]
     [InlineData(11.0, 7.0)]
+    [InlineData(8.5, 10.0)]
+    [InlineData(9.0, 10.0)]
+    [InlineData(10.0, 10.0)]
     [InlineData(11.0, 8.5)]
+    [InlineData(11.0, 10.0)]
+    [InlineData(12.5, 10.0)]
     [InlineData(16.0, 5.85)]
     public void Everything_a_capped_station_sends_is_inside_its_cap_once_its_deviation_is_known(double cap, double deviation)
     {
@@ -494,7 +499,7 @@ public class OccupiedBandwidthCapTests
         (a.ModemSent.Count + a.Transmitted.Count).Should().BeGreaterThan(sentBefore, "it went in the end");
         if (what != "sounding")
         {
-            lines.Should().Contain(l => l.EndsWith("the cap now allows it less drive, building it again", StringComparison.Ordinal));
+            lines.Should().Contain(l => l.EndsWith("the cap now allows it less, building it again", StringComparison.Ordinal));
         }
 
         lines.Last(l => l.StartsWith("Drive ", StringComparison.Ordinal)).Should().Contain("clamped to -");
@@ -536,12 +541,14 @@ public class OccupiedBandwidthCapTests
     {
         string folder = Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "src", "M0LTE.OfdmFm");
         int renders = 0;
-        foreach (string file in Directory.EnumerateFiles(folder, "Station*.cs"))
+        string[] own = ["BurstRenderer.cs", "ProbeRenderer.cs"];
+        foreach (string file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).Where(f => !own.Contains(Path.GetFileName(f)) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
         {
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Contains("_renderer.Render", StringComparison.Ordinal))
+                // Whatever renders: the station's own renderer, another one, or the probe's.
+                if (!lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"\.Render\w*\("))
                 {
                     renders++;
                     lines[Math.Max(0, i - 3)..i].Should().Contain(l => l.Contains("ClampRenderer(", StringComparison.Ordinal), $"{Path.GetFileName(file)} line {i + 1}");

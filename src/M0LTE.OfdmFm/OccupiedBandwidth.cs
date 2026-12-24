@@ -322,6 +322,66 @@ internal static class OccupiedBandwidth
     }
 
     /// <summary>
+    /// The 99 percent occupied bandwidth of a sounding's tone and multitone, without its opening, with <see cref="GuardKhz"/>, kHz. Every part repeats each millisecond, so its
+    /// spectrum is lines 1 kHz apart, worked out exactly from one period; the parts are weighted by how long they last.
+    /// </summary>
+    public static double SoundingToneKhz(int steps, double peakDeviationKhz)
+    {
+        const int Points = 256;
+        Span<double> power = stackalloc double[(Points / 2) + 1];
+        power.Clear();
+        for (int step = 0; step < steps; step++)
+        {
+            AddLines([1], Sounding.DbToAmplitude(Sounding.LadderDbfs[step]), Sounding.StepSamples, power);
+        }
+
+        AddLines([1, 3, 8], Sounding.DbToAmplitude(Sounding.MultiToneDbfs) / Sounding.Multi.Length, Sounding.MultiToneSamples, power);
+        double total = 0;
+        foreach (double p in power)
+        {
+            total += p;
+        }
+
+        int k = 0;
+        for (double inside = power[0]; inside < 0.99 * total; inside += power[k])
+        {
+            k++;
+        }
+
+        return (2.0 * k) + GuardKhz;
+
+        // The power in each line of a carrier modulated by equal tones at these kilohertz, both sides of the carrier together, times how long it lasts.
+        void AddLines(ReadOnlySpan<int> khz, double amplitude, int samples, Span<double> lines)
+        {
+            Span<double> phase = stackalloc double[Points];
+            for (int i = 0; i < Points; i++)
+            {
+                double at = 0;
+                foreach (int f in khz)
+                {
+                    at -= amplitude * peakDeviationKhz / f * Math.Cos(2 * Math.PI * f * i / Points);
+                }
+
+                phase[i] = at;
+            }
+
+            for (int line = -(Points / 2) + 1; line < Points / 2; line++)
+            {
+                double re = 0;
+                double im = 0;
+                for (int i = 0; i < Points; i++)
+                {
+                    double at = phase[i] - (2 * Math.PI * line * i / Points);
+                    re += Math.Cos(at);
+                    im += Math.Sin(at);
+                }
+
+                lines[Math.Abs(line)] += ((re * re) + (im * im)) * samples;
+            }
+        }
+    }
+
+    /// <summary>
     /// The limits a cap leaves at a peak deviation: for each top edge the highest whole total drive whose occupied bandwidth, guard included,
     /// is no more than the cap, measured over the whole burst and over its opening, or <see cref="TransmitLimits.NotUsed"/> when even drive 0 does
     /// not fit. The opening is on a wider band than the payload for most tops, so it sets the limit there. The eight tops with no measured row have the

@@ -253,7 +253,7 @@ public sealed partial class Station
         _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, out _identHeldTo);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, number), _payload.AsSpan(0, length), audio);
         _identAudio = audio;

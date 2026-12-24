@@ -24,6 +24,17 @@ public sealed partial class Station
     private bool _capLineSaid;
     private readonly byte[] _transmitItemValue = new byte[TransmitLimits.TopBytes + CalibrationCodec.DeviationBytes];
     private double? _capPeakDeviationKhz;
+    private bool _capVerified;
+    private double _lastDeviationKhz;
+    private HeldTo _burstHeldTo;
+    private HeldTo _reportHeldTo;
+    private HeldTo _identHeldTo;
+    private HeldTo _clashHeldTo;
+    private HeldTo _soundingHeldTo;
+    private HeldTo _calibrationHeldTo;
+
+    /// <summary>The cap and the deviation a built burst was held to; no cap when there was none.</summary>
+    private readonly record struct HeldTo(double? CapKhz, double DeviationKhz);
 
     /// <summary>
     /// The occupied bandwidth the station's radio signal may not exceed, kHz: the ITU's 99 percent power bandwidth (Radio Regulations 1.153),
@@ -33,12 +44,13 @@ public sealed partial class Station
     /// 12.5 kHz sets 11, not 12.5.
     /// <para>
     /// The station holds every burst it renders to the limit the cap leaves its band, and the limit is the lower of what the payload band and the
-    /// opening band fit: a band that does not fit even at drive 0 is not used, and a band that does is used with the format's own drive clamped to what
+    /// opening band fit: a band that does not fit even at drive 0 is not chosen, and a band that does is used with the format's own drive clamped to what
     /// fits. The limits are announced to neighbours in the Transmit item, so a
     /// station that knows them judges formats at the drive they leave and leaves out a band they do not use. The figure is unverified until the transmitter's deviation is calibrated: the table is
     /// built for a transmitter whose full scale is <see cref="AssumedPeakDeviationKhz"/> of peak deviation, and the trace says so.
     /// </para>
-    /// Set it before the first transmission; a burst already built keeps the audio and the drive it was built with. Audio thread, serialised with
+    /// When no band fits at drive 0, which a deviation above the assumed one can bring about, the station still sends its most robust format, below drive 0 by as much as the cap needs.
+    /// It may be changed at any time: a burst built and not yet on the air is built again when the new cap allows it less. Audio thread, serialised with
     /// <see cref="Push"/>; throws from an event handler or a timer action.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not a finite number of kilohertz, below what the narrowest burst occupies, or negative.</exception>
@@ -65,8 +77,9 @@ public sealed partial class Station
                         $"A cap of {least.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} kHz or more is needed: the narrowest burst occupies that much at drive 0.");
                 }
 
-                limits = OccupiedBandwidth.LimitsFor(khz, OwnDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz);
-                _capPeakDeviationKhz = OwnDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz;
+                _capPeakDeviationKhz = PeakDeviationKhz;
+                _capVerified = _ownDeviationKhz is not null;
+                limits = OccupiedBandwidth.LimitsFor(khz, PeakDeviationKhz);
             }
 
             _occupiedBandwidthKhz = value;
@@ -77,6 +90,9 @@ public sealed partial class Station
             {
                 Flow(value is double set ? TraceText.CapSet(set) : TraceText.CapRemoved());
             }
+
+            DiscardBuiltBursts(cappedOnly: true);
+            ReviewHeldSoundings();
         }
     }
 
@@ -139,8 +155,11 @@ public sealed partial class Station
     /// that is below the format's own drive. A band the cap does not use is held to drive 0: the station's format choice never picks one (the most robust format, its last resort, is held inside the cap), and a host
     /// that names a format does so as a bench override. A raised low edge is held inside the cap at any top.
     /// </summary>
-    private void ClampRenderer(int format)
+    /// <param name="format">The burst's format.</param>
+    /// <param name="heldTo">What it is held to, kept with the burst so that it is built again if that tightens before it goes on the air.</param>
+    private void ClampRenderer(int format, out HeldTo heldTo)
     {
+        heldTo = new HeldTo(TransmitLimitsIgnored ? null : _occupiedBandwidthKhz, PeakDeviationKhz);
         _renderer ??= NewRenderer();
         if (!_ownTransmitLimits.Known || TransmitLimitsIgnored)
         {
@@ -170,43 +189,77 @@ public sealed partial class Station
         }
 
         _capLineSaid = true;
-        Flow(TraceText.CapUnverified(cap, OccupiedBandwidth.AssumedPeakDeviationKhz));
+        Flow(TraceText.CapUnverified(cap, PeakDeviationKhz));
     }
 
-    /// <summary>The peak deviation the cap's table uses: the station's own calibrated figure when it has one, otherwise the design's assumed figure.</summary>
-    private double PeakDeviationKhz => _ownDeviationKhz ?? OccupiedBandwidth.AssumedPeakDeviationKhz;
+    /// <summary>
+    /// The peak deviation the cap assumes: the station's calibrated figure while it is fresh. Once it is too old to trust, the larger of it and the design's assumed figure: age
+    /// makes a figure uncertain, not the transmitter narrower. It is not kept over a restart, after which the design's figure is assumed until a neighbour measures again.
+    /// </summary>
+    private double PeakDeviationKhz => _ownDeviationKhz ?? Math.Max(_lastDeviationKhz, OccupiedBandwidth.AssumedPeakDeviationKhz);
+
+    /// <summary>The peak deviation the cap assumes, for tests.</summary>
+    internal double CapDeviationKhz => PeakDeviationKhz;
+
+    /// <summary>True when a burst held to <paramref name="held"/> may now be too wide: the cap is lower or new, or the deviation assumed is higher.</summary>
+    private bool CapTighterThan(in HeldTo held) =>
+        _occupiedBandwidthKhz is double cap && !TransmitLimitsIgnored
+        && (held.CapKhz is not double was || cap < was - 1e-9 || PeakDeviationKhz > held.DeviationKhz + 1e-9);
 
     /// <summary>
-    /// A calibration arrived or aged out: work the cap's limits out again against the figure now in hand, announce them, and say so. A cap set before
+    /// Between bursts, before each piece of audio: drops a calibration that has grown too old, and takes back anything built for a looser cap. Ageing is judged here and nowhere else, so
+    /// the figures cannot change while a burst is being built.
+    /// </summary>
+    private void KeepWithinCap()
+    {
+        if (_ownDeviations.Count != 0)
+        {
+            PruneOwnDeviations(SampleCount);
+        }
+
+        if (_occupiedBandwidthKhz is not null)
+        {
+            DiscardBuiltBursts(cappedOnly: true);
+        }
+    }
+
+    /// <summary>
+    /// A calibration arrived, was dropped or grew old: work the cap's limits out again against the figure now in hand, announce them, and say so. A cap set before
     /// the calibration was unverified; one now uses measured kHz. A figure that ages out makes it unverified again.
     /// </summary>
     private void AfterCalibration()
     {
+        if (_ownDeviationKhz is double fresh)
+        {
+            _lastDeviationKhz = fresh;
+        }
+
         if (_occupiedBandwidthKhz is not double cap)
         {
             return;
         }
 
         double peak = PeakDeviationKhz;
-        if (_capPeakDeviationKhz is double was && Math.Abs(was - peak) < 1e-9)
+        bool verified = _ownDeviationKhz is not null;
+        bool moved = _capPeakDeviationKhz is not double was || Math.Abs(was - peak) >= 1e-9;
+        if (!moved && verified == _capVerified)
         {
             return;
         }
 
-        _capPeakDeviationKhz = peak;
-        _ownTransmitLimits = OccupiedBandwidth.LimitsFor(cap, peak);
-        _link.OwnTransmitLimits = _ownTransmitLimits;
-        if (_ownDeviationKhz is not null)
+        _capVerified = verified;
+        _capLineSaid = verified;
+        if (moved)
         {
-            _capLineSaid = true;
-            if (WantsFlow())
-            {
-                Flow(TraceText.CapMeasured(cap, peak));
-            }
+            _capPeakDeviationKhz = peak;
+            _ownTransmitLimits = OccupiedBandwidth.LimitsFor(cap, peak);
+            _link.OwnTransmitLimits = _ownTransmitLimits;
+            ReviewHeldSoundings();
         }
-        else
+
+        if (verified && WantsFlow())
         {
-            _capLineSaid = false;
+            Flow(TraceText.CapMeasured(cap, peak));
         }
     }
 

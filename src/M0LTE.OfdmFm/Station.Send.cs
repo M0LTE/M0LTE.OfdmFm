@@ -1330,7 +1330,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
+        ClampRenderer(format, out _burstHeldTo);
         _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
         Array.Clear(_pack, 0, _burst.Items.Count);
         if (dest != 0)
@@ -1385,7 +1385,7 @@ public sealed partial class Station
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
-        ClampRenderer(format);
+        ClampRenderer(format, out _burstHeldTo);
         _renderer.RenderData(header, _payload.AsSpan(0, length), audio);
 
         _burst.Built = true;

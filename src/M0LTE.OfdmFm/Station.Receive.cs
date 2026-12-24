@@ -607,6 +607,8 @@ public sealed partial class Station
         int done = 0;
         while (done < count)
         {
+            KeepWithinCap();
+
             // Before the next samples: take in finished jobs and start the next header read, so that a pause is in before a frame that needs it.
             Pump();
             int n = Math.Min(count - done, _detector.SamplesToNextFrame);

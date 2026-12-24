@@ -40,6 +40,7 @@ internal static class TraceWords
     internal const string CauseJudging = "a signal is being checked";
     internal const string CauseReply = "another station has the reply turn";
     internal const string CauseNumber = "the station number changed, so it is built again";
+    internal const string CauseCap = "the cap now allows it less, so it is built again";
     internal const string CauseIdentifying = "another station is identifying";
     internal const string CauseRefused = "the audio layer would not key it";
 
@@ -68,7 +69,7 @@ internal static class TraceWords
 
     // Why it is.
     internal const string DiscardNumber = "it carries the old station number";
-    internal const string DiscardCap = "the cap now allows it less drive";
+    internal const string DiscardCap = "the cap now allows it less";
 
     // Why an identification is due.
     internal const string DueFirst = "none sent yet";
@@ -84,7 +85,7 @@ internal static class TraceWords
     [
         ("Chose", ChoseNothingKnown), ("Chose", ChoseOwnEstimate), ("Chose", ChoseReportTemplate), ("Chose", ChoseNotLocated), ("Chose", ChoseEveryone), ("Chose", ChoseNamed), ("Chose", ChoseAsking),
         ("Request", SubjectDatagrams), ("Request", SubjectReport), ("Request", SubjectAnnouncement), ("Request", SubjectIdentification), ("Request", SubjectNotice), ("Request", SubjectAudio),
-        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
+        ("Cause", CauseOwn), ("Cause", CauseCarrier), ("Cause", CauseAudioCarrier), ("Cause", CauseHeard), ("Cause", CauseJudging), ("Cause", CauseReply), ("Cause", CauseNumber), ("Cause", CauseCap), ("Cause", CauseRefused), ("Cause", CauseIdentifying),
         ("Owing", OweFailed), ("Owing", OweWorse), ("Owing", OweAsked), ("Owing", OweQueryAnswer),
         ("Header", HeaderVersion), ("Header", HeaderKind), ("Header", HeaderInvalid),
         ("Forgot", ForgotUnheard), ("Forgot", ForgotHands), ("Forgot", ForgotClash),
@@ -332,6 +333,7 @@ internal static class TraceText
         AccessCause.Judging => TraceWords.CauseJudging,
         AccessCause.ReplyTurn => TraceWords.CauseReply,
         AccessCause.NumberChanged => TraceWords.CauseNumber,
+        AccessCause.CapTightened => TraceWords.CauseCap,
         AccessCause.Refused => TraceWords.CauseRefused,
         AccessCause.Identifying => TraceWords.CauseIdentifying,
         _ => "unknown",
@@ -465,7 +467,11 @@ internal static class TraceText
     internal static string CapUnverified(double khz, double peakDeviationKhz) =>
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is unverified: assuming {KhzText(peakDeviationKhz)} kHz peak deviation at full scale until the transmitter is calibrated";
 
-    /// <summary>The cap's figure is now measured at full scale (Flow).</summary>
+    /// <summary>A sounding was due and even the shortest is too wide for the cap (Flow).</summary>
+    internal static string SoundingDoesNotFit(string station, double khz, double peakDeviationKhz) =>
+        $"No sounding to {station}: it does not fit the {KhzText(khz)} kHz cap at {KhzText(peakDeviationKhz)} kHz deviation";
+
+    /// <summary>A calibration arrived and the cap uses it (Flow).</summary>
     internal static string CapMeasured(double khz, double peakDeviationKhz) =>
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is verified: {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
 

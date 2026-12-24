@@ -113,6 +113,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.CapSet), TraceLevel.Flow, TraceText.CapSet(11)),
             (nameof(TraceText.CapRemoved), TraceLevel.Flow, TraceText.CapRemoved()),
             (nameof(TraceText.CapUnverified), TraceLevel.Flow, TraceText.CapUnverified(11, 5.85)),
+            (nameof(TraceText.SoundingDoesNotFit), TraceLevel.Flow, TraceText.SoundingDoesNotFit("GB7RDG-1", 8.5, 12)),
             (nameof(TraceText.CapMeasured), TraceLevel.Flow, TraceText.CapMeasured(11, 5.2)),
             (nameof(TraceText.DriveClamped), TraceLevel.Detail, TraceText.DriveClamped(6, 3, 13, 11)),
             (nameof(TraceText.Driving), TraceLevel.Detail, TraceText.Driving(2, "GB7RDG-1", true)),

@@ -311,9 +311,11 @@ public sealed class BurstRenderer
         }
 
         double drive = spec.DriveDb + extra;
-        if (MaxDriveDb is double maxDrive)
+        if (MaxDriveDb is double maxDrive && drive > maxDrive)
         {
-            drive = Math.Min(drive, maxDrive);
+            // The clip filter ends by scaling the burst's peak to the limit, whatever drive it was given, so a burst held below what it asked for is rendered without it.
+            drive = maxDrive;
+            handling = TransmitPeakHandling.None;
         }
 
         LastDriveDb = drive;

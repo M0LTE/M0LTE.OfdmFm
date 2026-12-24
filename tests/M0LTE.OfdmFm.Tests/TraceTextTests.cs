@@ -364,7 +364,7 @@ public class TraceTextTests
             TraceText.Measured("a", 1, 2, 3, 4, 5, 6, false, null, null), TraceText.ChannelBusy("a"), TraceText.ChannelClear(), TraceText.CarrierFromRadio(true), TraceText.AskedToSend("a", "b"), TraceText.DrewWaitSlots(1, 1, 2, 1),
             TraceText.CanSendAt(1), TraceText.ClearToSend("a", 1), TraceText.HeldBack("a", "b"), TraceText.Queued(1, "a", 1), TraceText.Chose(1, "a", 1, "b"), TraceText.OwingReport("a", "b"),
             TraceText.ReportCovered("a"), TraceText.AnnouncementCovered("a", "b"), TraceText.AnswerWait("a", 1), TraceText.AnswerInTime("a"), TraceText.IdentificationDue(TraceWords.DueFirst), TraceText.HeaderNotUsed("a"), TraceText.QueueFull("a", 1),
-            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a", "b"), TraceText.HostToldNotDecoded("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
+            TraceText.QueueWritable("a"), TraceText.ForgotStation(1, "a"), TraceText.BuiltDiscarded("a", "b"), TraceText.SoundingDoesNotFit("a", 1, 2), TraceText.HostToldNotDecoded("a", 1), TraceText.GoingStraightOn("a"), TraceText.GoingStraightOnAfterIdentification(), TraceText.HoldingForIdentification("a", 1), TraceText.IdentifyingFirst("a"), TraceText.LastIdentificationTold(1), TraceText.NoticeCancelled(1),
         ];
         foreach (string line in all)
         {

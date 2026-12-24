@@ -1491,10 +1491,10 @@ internal sealed class SimChannel
                 for (int i = 0; i < heard.Length; i++)
                 {
                     double turn = ((at + i) % 192000) / 192000.0;
-                    int delay = (int)(48 * (0.3 + (1.2 * (turn < 0.5 ? 2 * turn : 2 - (2 * turn)))));
-                    if (i - delay >= 0)
+                    int echo = (int)(48 * (0.3 + (1.2 * (turn < 0.5 ? 2 * turn : 2 - (2 * turn)))));
+                    if (i - echo >= 0)
                     {
-                        heard[i] += (float)(link.EchoStrength * direct[i - delay]);
+                        heard[i] += (float)(link.EchoStrength * direct[i - echo]);
                     }
                 }
             }

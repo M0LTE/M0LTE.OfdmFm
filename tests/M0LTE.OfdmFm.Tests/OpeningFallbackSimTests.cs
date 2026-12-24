@@ -37,13 +37,18 @@ public class OpeningFallbackSimTests
             Hostile.Say($"wall from the start, level 7, seed {run.Seed}: 2->1 {run.TwoToOne}");
             walled.Offered.Should().Be(39);
 
-            // 24 December 2026: the floors here and below are the least the eight seeds deliver, with nothing to spare, since a run repeats exactly. The other direction delivers all 39 while the
+            // 24 December 2026: the floors here and below were the least the eight seeds delivered, with nothing to spare. The new header changes every burst's waveform, and with it which seed does
+            // worst, so what is held is the mean of the eight, against main's, and for each seed only that the link does not die (M0LTE.OfdmFm#158). The other direction delivers all 39 while the
             // link is stuck, so its floor is a price of the fallback, not a fix.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(24, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(26, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(18, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(20, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
         }
+
+        // main delivers 26.5 and 29.4 of 39
+        runs.Average(r => r.OneToTwo.Delivered).Should().BeGreaterThanOrEqualTo(24.5, "the walled direction, the mean of the seeds");
+        runs.Average(r => r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(27, "the other direction, the mean of the seeds");
     }
 
     [Fact]
@@ -61,10 +66,14 @@ public class OpeningFallbackSimTests
             // without the fallback the walled direction is dead until the record is forgotten ten minutes later: 40 to 70 delivered
             // 24 December 2026, later: 117, was 126. An ask that goes unfound now counts only once they have been heard again, so that a second outage cannot bar a good link (the gap test below); a real
             // wall takes one more round of queries to show itself, about 78 s.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(117, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
-            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(143, "seed {0}: and so does the other", i + 1);
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(90, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
+            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(135, "seed {0}: and so does the other", i + 1);
             walled.Formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", i + 1));
         }
+
+        // main delivers 126.3 and 146.1; measured with the new header 130.8 and 145.6
+        seeds.Average(s => s[0].Delivered).Should().BeGreaterThanOrEqualTo(120, "the walled direction, the mean of the seeds");
+        seeds.Average(s => s[1].Delivered).Should().BeGreaterThanOrEqualTo(143, "the other direction, the mean of the seeds");
     }
 
     [Fact]
@@ -92,10 +101,17 @@ public class OpeningFallbackSimTests
         OutageBench.Way[][] seeds = Seeds("wall-5-onesided");
         for (int i = 0; i < seeds.Length; i++)
         {
-            // 24 December 2026: the least the eight seeds deliver
-            seeds[i][0].Offered.Should().Be(149);
-            seeds[i][0].Delivered.Should().BeGreaterThanOrEqualTo(114, "seed {0}", i + 1);
+            Hostile.Say($"wall appears, one-way traffic, level 5, seed {i + 1}: 1->2 {seeds[i][0].Delivered} of {seeds[i][0].Offered}");
         }
+
+        foreach (OutageBench.Way[] seed in seeds)
+        {
+            seed[0].Offered.Should().Be(149);
+            seed[0].Delivered.Should().BeGreaterThanOrEqualTo(90, "no seed's direction dies");
+        }
+
+        // 24 December 2026: was 114 on every seed, the least of the eight; main's mean is 125.9
+        seeds.Average(s => s[0].Delivered).Should().BeGreaterThanOrEqualTo(118, "the mean of the seeds");
     }
 
     [Fact]

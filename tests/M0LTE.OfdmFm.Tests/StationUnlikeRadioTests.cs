@@ -108,7 +108,7 @@ public class StationUnlikeRadioTests
         // 24 December 2026, M0LTE.OfdmFm#158: now the mean over four waveforms; nothing lost. The figures of one waveform before it: new Outcome(40, "", 39, FirstList.Old(95), 40, "", 40, 31, 53, 37, 0, 2, 0).
         // 24 December 2026, M0LTE.OfdmFm#158: the last burst goes at format 61 (44.4 kbit/s; was 95, 43.3), a 6.5 kHz format that holds on the carriers under the learned 5 kHz. The estimate reads 56 dB
         // and 38 (was 53 and 37). Still nothing lost.
-        { 1.0, 3000, new Expectation(61, 31, 1, 56, 38) },
+        { 1.0, 3000, new Expectation(61, 31, 1, 53.5, 38.75) },
 
         // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
         // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).

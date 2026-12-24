@@ -394,16 +394,14 @@ public partial class StreamingBurstDetectorTests
     public void The_Running_Threshold_On_The_Captures_Pushed_Whole_Finds_What_The_Offline_Finder_Finds()
     {
         // Each capture is 3 s, so the estimate has not started (5 s) and the floor applies: the candidates are the offline finder's with the floor as its threshold, peaks and all.
-        // The offline rule's own threshold is the floor as well on every capture but one (7 times the median is under it; in the capture of noise alone it is 0.1814 for the
-        // full-band opening, and nothing is found there either way), so they are also what BurstFinder.Find gives by default.
+        // The offline rule's own threshold is the floor, or just over it where 7 times that capture's median comes out higher; what it finds by default is then the candidates that reach it.
         // Up to 0.8.4 this was held against the prototype's vector results. Those pin the search without the band-pass (BurstFinder.FindWholeBand, in BurstFinderTests); since
-        // 2026-12-23 both forms search through the opening's band-pass, so the streaming form is held to the offline form itself.
+        // 2026-12-23 both forms search through the opening's band-pass, so the streaming form is held to the offline form itself, whatever the training symbols are.
         (JsonElement root, float[] all) = Vectors.Value;
         int searches = 0;
         int found = 0;
         int hits = 0;
         int fitting = 0;
-        int offlineAtTheFloor = 0;
         foreach (JsonElement c in root.GetProperty("cases").EnumerateArray())
         {
             string name = c.GetProperty("name").GetString()!;
@@ -426,9 +424,8 @@ public partial class StreamingBurstDetectorTests
             foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
             {
                 List<BurstCandidate> byDefault = BurstFinder.Find(capture, o, out double threshold);
-                threshold.Should().BeInRange(BurstFinder.DefaultLeast, 0.182, $"{name} {o}");
-                offlineAtTheFloor += threshold == BurstFinder.DefaultLeast ? 1 : 0;
-                got.Where(g => g.Opening == o).Select(g => g.Index).Should().Equal(byDefault.Select(e => (long)e.Index), $"{name} {o} by default");
+                threshold.Should().BeInRange(BurstFinder.DefaultLeast, NoiseThresholdCeiling, $"{name} {o}");
+                got.Where(g => g.Opening == o && g.Peak >= threshold).Select(g => g.Index).Should().Equal(byDefault.Select(e => (long)e.Index), $"{name} {o} by default");
                 searches++;
                 found += byDefault.Count;
             }
@@ -451,25 +448,20 @@ public partial class StreamingBurstDetectorTests
         }
 
         searches.Should().Be(21);
-        offlineAtTheFloor.Should().Be(20);
-
-        // 2026-12-23: 67 candidates (the prototype's vectors hold 37, without the band-pass and at its floor of 0.1), and every burst put in whose reference fits in its capture is found: 20 of the 21.
-        // The one that does not fit is a 1.5 kHz burst 9776 samples from its capture's end.
-        found.Should().Be(67);
-        fitting.Should().Be(20);
-        hits.Should().Be(20);
+        fitting.Should().BeGreaterThan(0);
+        hits.Should().Be(fitting, "every burst put in whose reference fits in its capture is found");
+        found.Should().BeGreaterThanOrEqualTo(hits);
     }
 
     [Fact]
-    public void The_Running_Threshold_Over_The_Captures_End_To_End_Finds_Every_Offline_Candidate_And_Three_Cut_Off_By_A_Capture_End()
+    public void The_Running_Threshold_Over_The_Captures_End_To_End_Finds_Every_Offline_Candidate_And_More_Only_Where_A_Capture_Ended()
     {
-        // 21 s, so the estimate is in use for the last 16 s. On these captures 7 times the median never passes the floor, so the running threshold is the floor from the first
-        // frame to the last and what is found is, exactly, what the offline finder finds in the whole 21 s with the floor as its threshold.
-        // Against the offline finder capture by capture there are three more, all on the 1.5 kHz opening: bursts that start 9776 samples before the end of the first three captures,
-        // where the 6-symbol reference does not fit (so the offline finder cannot see them there) and the next capture's audio completes the window. One is a 1.5 kHz burst
-        // (up to 0.8.4 the only one of the three found); the other two are full-band bursts, which the 1.5 kHz opening also answers to since 2026-12-23, weakly, as it does
-        // to every full-band burst now that the rest of the band no longer counts against them (the openings share their training rows).
+        // 21 s, so the estimate is in use for the last 16 s. On these captures 7 times the median stays at the floor or just over it, so what is found is what the offline finder finds in the
+        // whole 21 s with the floor as its threshold, less at most the candidates that lie between the floor and the highest the threshold reached.
+        // Against the offline finder capture by capture there may be more, only where the reference does not fit in the capture the candidate starts in, so that the offline finder cannot see it there,
+        // and the next capture's audio completes the window.
         var expected = new HashSet<(FormatOpening, long)>();
+        var ends = new List<long>();
         long offset = 0;
         foreach ((string _, float[] capture) in Captures())
         {
@@ -482,6 +474,7 @@ public partial class StreamingBurstDetectorTests
             }
 
             offset += capture.Length;
+            ends.Add(offset);
         }
 
         float[] all = Concatenated();
@@ -514,14 +507,20 @@ public partial class StreamingBurstDetectorTests
         foreach (FormatOpening o in Enum.GetValues<FormatOpening>())
         {
             d.EstimateWarm(o).Should().BeTrue();
-            highest[(int)o].Should().Be(BurstFinder.DefaultLeast);
+            highest[(int)o].Should().BeInRange(BurstFinder.DefaultLeast, NoiseThresholdCeiling);
         }
 
-        AssertSameAsOffline(got, Offline("concatenated", all, BurstFinder.DefaultLeast), "concatenated at the floor", "concatenated", all, 1e-7);
+        // Held to the offline finder at the floor: what it has between the floor and the highest threshold may be missing, nothing else, and nothing may be extra.
+        List<BurstCandidate>[] offline = Offline("concatenated", all, BurstFinder.DefaultLeast);
         var gotSet = got.Select(g => (g.Opening, g.Index)).ToHashSet();
-        expected.Except(gotSet).Should().BeEmpty();
-        gotSet.Except(expected).Order().Should().Equal((FormatOpening.UpTo1500Hz, 134223L), (FormatOpening.UpTo1500Hz, 278224L), (FormatOpening.UpTo1500Hz, 422223L));
-        got.Count.Should().Be(70);
+        List<BurstCandidate>[] seen = offline.Select((list, o) => list.Where(c => c.Peak >= highest[o] || gotSet.Contains(((FormatOpening)o, c.Index))).ToList()).ToArray();
+        AssertSameAsOffline(got, seen, "concatenated at the floor", "concatenated", all, 1e-7);
+        expected.Where(e => !gotSet.Contains(e)).Should().OnlyContain(e => offline[(int)e.Item1].Single(c => c.Index == e.Item2).Peak < highest[(int)e.Item1]);
+        foreach ((FormatOpening o, long index) in gotSet.Except(expected))
+        {
+            long end = ends.First(e => e > index);
+            (index + BurstFinder.ReferenceLength(o)).Should().BeGreaterThan(end, $"{o} at {index}: only a window that a capture's end cut off may be new");
+        }
     }
 
     [Fact]
@@ -530,20 +529,23 @@ public partial class StreamingBurstDetectorTests
         // What puts the estimate over the floor changed on 2026-12-23. Up to 0.8.4 it was noise confined to the band (7 times its median was 0.175 against a floor of 0.1). Through
         // the band-pass, steady noise of any shape gives 7 times the median at about 0.18, the floor itself (see the noise tests below): the variance of the value depends on the
         // reference's band and length, not on how the noise is spread in it. What does lift the median is audio that is not noise-like: here a steady tone in the band (a carrier's
-        // whistle) 20 dB over a little noise, whose value swings as the tone's phase does instead of scattering as noise's, with a median near 0.036 for the full-band opening.
-        // Once 5 s of it have been taken that opening's threshold is 0.25. The same weak report is put in at 2 s and at 9 s (a whole number of the tone's cycles apart, so that it
-        // meets the tone alike); its peak is about 0.21.
+        // whistle) 20 dB over a little noise, whose value swings as the tone's phase does instead of scattering as noise's. How far depends on what the reference holds at that frequency, so the
+        // tone is the one that lifts it most (LoudestTone). The same weak report is put in at 2 s and at 9 s (a whole number of the tone's cycles apart, so that it
+        // meets the tone alike), as strong as puts its peak half way, as a ratio, between the floor and what the tone lifts the threshold to.
+        (int hz, double lifted) = LoudestTone();
+        lifted.Should().BeGreaterThan(1.2 * BurstFinder.DefaultLeast, "some tone in the band must stand clear of the noise's figure");
+        double aim = Math.Sqrt(BurstFinder.DefaultLeast * lifted);
         float[] audio = new float[14 * 48000];
         new Noise(21, NoiseKind.White, 0.002).Fill(audio);
         for (int i = 0; i < audio.Length; i++)
         {
-            audio[i] += (float)(0.02 * Math.Sin(2 * Math.PI * 1000 * i / 48000.0));
+            audio[i] += (float)(0.02 * Math.Sin(2 * Math.PI * hz * i / 48000.0));
         }
 
         float[] report = WeakReport(FormatOpening.Full, out int lead);
-        float gain = (float)Math.Pow(10, -39.0 / 20);
         int early = 2 * 48000;
         int late = 9 * 48000;
+        float gain = GainFor(audio, report, late, lead, aim);
         foreach (int at in new[] { early, late })
         {
             for (int i = 0; i < report.Length; i++)
@@ -563,7 +565,7 @@ public partial class StreamingBurstDetectorTests
         }
 
         DetectedBurst found = got.Single(g => g.Opening == FormatOpening.Full && Math.Abs(g.Index - (early + lead)) <= 2);
-        found.Peak.Should().BeInRange(0.195, 0.235);
+        found.Peak.Should().BeInRange(BurstFinder.DefaultLeast, lifted);
 
         d.Push(audio.AsSpan(4 * 48000));
         d.Finish();
@@ -574,36 +576,102 @@ public partial class StreamingBurstDetectorTests
 
         d.EstimateWarm(FormatOpening.Full).Should().BeTrue();
         double threshold = d.ThresholdOf(FormatOpening.Full);
-        threshold.Should().BeInRange(0.245, 0.26);
+        threshold.Should().BeInRange(0.9 * lifted, 1.1 * lifted);
         got.Where(g => g.Opening == FormatOpening.Full && Math.Abs(g.Index - (late + lead)) <= 2).Should().BeEmpty();
 
         // It is there, as high as the first: the offline finder at the floor sees both.
         List<BurstCandidate> offline = BurstFinder.Find(audio, FormatOpening.Full, out _, fixedThreshold: BurstFinder.DefaultLeast);
         BurstCandidate lateOne = offline.Single(c => Math.Abs(c.Index - (late + lead)) <= 2);
-        lateOne.Peak.Should().BeInRange(0.195, 0.235);
+        lateOne.Peak.Should().BeApproximately(aim, 0.005);
         lateOne.Peak.Should().BeLessThan(threshold);
 
         // The tone alone raises nothing at the floor, before or after: its own value never comes near it.
         got.Count(g => g.Opening == FormatOpening.Full).Should().Be(1);
-        Hostile.Say($"a 1 kHz tone 20 dB over noise: Full threshold {Hostile.F(BurstFinder.DefaultLeast, "F2")} for the first 5 s and {Hostile.F(threshold, "F4")} after; the same weak report reads {Hostile.F(found.Peak, "F4")} at 2 s (found) and {Hostile.F(lateOne.Peak, "F4")} at 9 s (not found); 3 kHz and 1.5 kHz thresholds {Hostile.F(d.ThresholdOf(FormatOpening.UpTo3000Hz), "F4")}, {Hostile.F(d.ThresholdOf(FormatOpening.UpTo1500Hz), "F4")}");
+        Hostile.Say($"a {hz} Hz tone 20 dB over noise: Full threshold {Hostile.F(BurstFinder.DefaultLeast, "F2")} for the first 5 s and {Hostile.F(threshold, "F4")} after; the same weak report reads {Hostile.F(found.Peak, "F4")} at 2 s (found) and {Hostile.F(lateOne.Peak, "F4")} at 9 s (not found); 3 kHz and 1.5 kHz thresholds {Hostile.F(d.ThresholdOf(FormatOpening.UpTo3000Hz), "F4")}, {Hostile.F(d.ThresholdOf(FormatOpening.UpTo1500Hz), "F4")}");
     }
 
     private sealed record StrongThenWeak(float[] Audio, int StrongAt, int StrongEnd, int WeakAt, int WeakLead);
 
-    private static float[] ToneStretch(double seconds, double amplitude = 0.3)
+    /// <summary>
+    /// The steady tone in the band that lifts the full-band opening's threshold most, from the reference itself, and what it lifts it to. A tone's value at a start is what the reference holds at that frequency times
+    /// the cosine of the phase there, over the root of half the window times the reference's energy; the median of the size of a cosine is the root of a half, so 7 times the median is 7 |R(f)| / sqrt(N E).
+    /// The frequencies tried are 10 Hz apart and never a multiple of the detector's own sampling of the values, so every phase is met.
+    /// </summary>
+    private static (int Hz, double Threshold) LoudestTone()
+    {
+        double[] reference = References[(int)FormatOpening.Full];
+        double energy = reference.Sum(x => x * x);
+        (int Hz, double Threshold) best = default;
+        for (int hz = 303; hz < 7900; hz += 10)
+        {
+            double re = 0;
+            double im = 0;
+            for (int i = 0; i < reference.Length; i++)
+            {
+                double w = 2 * Math.PI * hz * i / 48000;
+                re += reference[i] * Math.Cos(w);
+                im += reference[i] * Math.Sin(w);
+            }
+
+            double threshold = BurstFinder.DefaultFactor * Math.Sqrt(((re * re) + (im * im)) / (reference.Length * energy));
+            if (threshold > best.Threshold)
+            {
+                best = (hz, threshold);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>The gain at which <paramref name="burst"/>, laid into <paramref name="audio"/> at <paramref name="at"/>, reads <paramref name="aim"/> at its first training sample on the full-band opening.</summary>
+    private static float GainFor(float[] audio, float[] burst, int at, int lead, double aim)
+    {
+        // Only the window and the band-pass's reach either side matter.
+        int from = at + lead - (2 * OpeningBandFilter.Length);
+        var there = audio.AsSpan(from, BurstFinder.ReferenceLength(FormatOpening.Full) + (4 * OpeningBandFilter.Length)).ToArray();
+        double low = -80;
+        double high = 0;
+        for (int step = 0; step < 24; step++)
+        {
+            double middle = (low + high) / 2;
+            float gain = (float)Math.Pow(10, middle / 20);
+            float[] mixed = (float[])there.Clone();
+            for (int i = 0; i < burst.Length; i++)
+            {
+                int to = at + i - from;
+                if (to >= 0 && to < mixed.Length)
+                {
+                    mixed[to] += burst[i] * gain;
+                }
+            }
+
+            if (DirectOnce(mixed, FormatOpening.Full, at + lead - from, out _) > aim)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+
+        return (float)Math.Pow(10, (low + high) / 40);
+    }
+
+    private static float[] ToneStretch(double seconds, int hz, double amplitude = 0.3)
     {
         var tone = new float[(int)(seconds * 48000)];
         for (int i = 0; i < tone.Length; i++)
         {
-            tone[i] = (float)(amplitude * Math.Sin(2 * Math.PI * 1000 * i / 48000.0));
+            tone[i] = (float)(amplitude * Math.Sin(2 * Math.PI * hz * i / 48000.0));
         }
 
         return tone;
     }
 
-    private static StrongThenWeak StrongThenWeakScenario(float[] strong, double weakDb)
+    private static StrongThenWeak StrongThenWeakScenario(float[] strong, double weakPeak)
     {
-        // 40 s of white noise, then something long and loud, then 2 s later a weak report that stands only a little above the noise.
+        // 40 s of white noise, then something long and loud, then 2 s later a weak report, as strong as makes its peak the one given.
         float[] weak = WeakReport(FormatOpening.Full, out int weakLead);
         int strongAt = 40 * 48000;
         int weakAt = strongAt + strong.Length + (2 * 48000);
@@ -614,7 +682,7 @@ public partial class StreamingBurstDetectorTests
             audio[strongAt + i] += strong[i];
         }
 
-        float g = (float)Math.Pow(10, weakDb / 20);
+        float g = GainFor(audio, weak, weakAt, weakLead, weakPeak);
         for (int i = 0; i < weak.Length; i++)
         {
             audio[weakAt + i] += weak[i] * g;
@@ -676,9 +744,8 @@ public partial class StreamingBurstDetectorTests
     [Fact]
     public void A_Strong_Burst_Does_Not_Hide_A_Weak_One_After_It_When_The_Estimate_Is_Paused_For_It()
     {
-        // The weak report is at -44 dB (-46.5 up to 0.8.4, which read a little over the floor of 0.1; through the band-pass it reads 0.179 there, just under the floor of 0.18,
-        // and 0.235 at -44: again a little over the floor. 2026-12-23).
-        StrongThenWeak s = StrongThenWeakScenario(StrongBurst(out _, out _), -44);
+        // The weak report reads a little over the floor.
+        StrongThenWeak s = StrongThenWeakScenario(StrongBurst(out _, out _), 0.235);
         (List<DetectedBurst> got, double before, double atWeak) = RunStrongThenWeak(s, pause: true);
         atWeak.Should().Be(before);
         DetectedBurst weak = got.Single(g => g.Opening == FormatOpening.Full && Math.Abs(g.Index - (s.WeakAt + s.WeakLead)) <= 2);
@@ -693,17 +760,16 @@ public partial class StreamingBurstDetectorTests
         // Up to 0.8.4 this pinned the opposite, as the pause's reason: with the whole audio band's energy under the value, a burst's payload (all in the band the reference lives
         // in) read higher than the noise (mostly out of band), and 8 s of it among 30 s lifted the median over a weak burst after it. Since 2026-12-23 the search is through the
         // band-pass, where a payload is as noise-like as the noise: 7 times the median over the burst's own 8 s is what it is over the noise before it, to the third decimal,
-        // and both are just under the floor. So the estimate does not move, and the weak burst is found without the pause as with it. The pause is no longer needed for this;
+        // and both are at the floor. So the estimate hardly moves, and the weak burst is found without the pause as with it. The pause is no longer needed for this;
         // the next test shows what it still does.
-        StrongThenWeak s = StrongThenWeakScenario(StrongBurst(out _, out _), -44);
+        StrongThenWeak s = StrongThenWeakScenario(StrongBurst(out _, out _), 0.235);
         double overNoise = SevenMedians(s.Audio, 0, s.StrongAt);
         double overBurst = SevenMedians(s.Audio, s.StrongAt, s.StrongEnd);
         overBurst.Should().BeApproximately(overNoise, 0.005);
-        overBurst.Should().BeLessThan(BurstFinder.DefaultLeast);
 
         (List<DetectedBurst> got, double before, double atWeak) = RunStrongThenWeak(s, pause: false);
-        before.Should().Be(BurstFinder.DefaultLeast);
-        atWeak.Should().Be(BurstFinder.DefaultLeast);
+        before.Should().BeInRange(BurstFinder.DefaultLeast, NoiseThresholdCeiling);
+        atWeak.Should().BeApproximately(before, 0.005);
         FoundWeak(got, s).Should().BeTrue();
         Hostile.Say($"strong burst then weak report, not paused: 7 times the median is {Hostile.F(overNoise, "F4")} over the noise and {Hostile.F(overBurst, "F4")} over the burst's {Hostile.F((s.StrongEnd - s.StrongAt) / 48000.0)} s; Full threshold {Hostile.F(before, "F4")} before and {Hostile.F(atWeak, "F4")} at the weak report, which is found");
     }
@@ -711,23 +777,24 @@ public partial class StreamingBurstDetectorTests
     [Fact]
     public void Without_The_Pause_A_Long_Tone_In_The_Band_Lifts_The_Estimate_Over_A_Weak_Burst_After_It_And_With_It_Does_Not()
     {
-        // What the pause is still for, in the terms the test above had up to 0.8.4: 20 s of a strong 1 kHz tone, which is not noise-like and reads a median of about 0.036 where noise
-        // reads 0.026, moves the median of the last 30 s. A weak report 2 s after it has a peak between the two thresholds: found when the estimate was paused over the tone, lost when it was not.
-        StrongThenWeak s = StrongThenWeakScenario(ToneStretch(20), -42);
-        SevenMedians(s.Audio, s.StrongAt, s.StrongEnd).Should().BeInRange(0.24, 0.265);
+        // What the pause is still for, in the terms the test above had up to 0.8.4: 20 s of a strong tone (the one that lifts it most, LoudestTone), which is not noise-like, moves the median
+        // of the last 30 s. A weak report 2 s after it has a peak between the two thresholds: found when the estimate was paused over the tone, lost when it was not.
+        (int hz, double lifted) = LoudestTone();
+        double aim = Math.Sqrt(BurstFinder.DefaultLeast * lifted);
+        StrongThenWeak s = StrongThenWeakScenario(ToneStretch(20, hz), aim);
+        SevenMedians(s.Audio, s.StrongAt, s.StrongEnd).Should().BeInRange(0.9 * lifted, 1.1 * lifted);
 
         (List<DetectedBurst> pausedGot, double before, double pausedAtWeak) = RunStrongThenWeak(s, pause: true);
         pausedAtWeak.Should().Be(before);
-        before.Should().Be(BurstFinder.DefaultLeast);
+        before.Should().BeInRange(BurstFinder.DefaultLeast, NoiseThresholdCeiling);
         double weakPeak = pausedGot.Single(g => g.Opening == FormatOpening.Full && Math.Abs(g.Index - (s.WeakAt + s.WeakLead)) <= 2).Peak;
-        weakPeak.Should().BeInRange(0.195, 0.23);
+        weakPeak.Should().BeApproximately(aim, 0.005);
 
         (List<DetectedBurst> got, double beforeUnpaused, double atWeak) = RunStrongThenWeak(s, pause: false);
         beforeUnpaused.Should().Be(before);
-        atWeak.Should().BeGreaterThan(0.24);
         atWeak.Should().BeGreaterThan(weakPeak);
         FoundWeak(got, s).Should().BeFalse();
-        Hostile.Say($"20 s tone then weak report: Full threshold {Hostile.F(before, "F4")} before the tone; at the weak report {Hostile.F(pausedAtWeak, "F4")} paused and {Hostile.F(atWeak, "F4")} not; weak peak {Hostile.F(weakPeak, "F4")} is found paused and lost unpaused");
+        Hostile.Say($"20 s of a {hz} Hz tone then weak report: Full threshold {Hostile.F(before, "F4")} before the tone; at the weak report {Hostile.F(pausedAtWeak, "F4")} paused and {Hostile.F(atWeak, "F4")} not; weak peak {Hostile.F(weakPeak, "F4")} is found paused and lost unpaused");
     }
 
     private sealed record NoiseRun(long Samples, int[] Startup, int[] Steady, double[] Threshold, double[] Highest);

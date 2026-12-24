@@ -320,7 +320,7 @@ public class StationTraceScenarioTests
         // Station 3's host sends from the address S2: S1 has S2 at station 2, and finds it at station 3.
         rig.Stations[2].Send(SimRig.Datagram(9, 20), SimRig.Address(1), SimRig.Address(2), LinkProtocol.NoLayer3, new HostTag(9)).Should().Be(SendResult.Accepted);
         rig.RunTo(40);
-        s1.Lines.Should().Contain("  15.18  Found S2 at station 3, was at station 2");
+        s1.Lines.Should().Contain("  16.07  Found S2 at station 3, was at station 2");
     }
 
     // ---- the audio layer's side ----

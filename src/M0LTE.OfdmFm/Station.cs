@@ -290,7 +290,7 @@ public sealed partial class Station : IPacketModem
     /// <summary>
     /// Takes received audio of any length and advances the clock by that many samples. Timers due within the block run, in order, each at its own sample:
     /// the clock reads exactly the due index while the action runs, not the end of the block. A timer due at index N runs once N samples have been received.
-    /// The audio goes into the ring and the detector, which is the work of correlating a frame once every 77 ms of audio; header reads and receives are jobs,
+    /// The audio goes into the ring and the detector, which is the work of correlating a frame once every 56 ms of audio; header reads and receives are jobs,
     /// not done here unless the station was made inline. Results ready to be applied are applied before it returns, and raise their events here.
     /// Allocates nothing when no timer runs and no burst is received.
     /// </summary>

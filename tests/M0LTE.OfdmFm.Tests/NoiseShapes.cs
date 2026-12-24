@@ -4,7 +4,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Audio a receiver hears that is not this modem and not steady noise, for holding the burst search to account (the review of M0LTE.OfdmFm#162, item 8): an unsquelched receiver's hiss giving way to a
-/// carrier and back, tone bursts, sub-audible tones, hum, other modems, speech, Morse, and digital silence. Every one is made from seeded sources. Levels are the bench's: hiss about -21 dBFS rms, white to 9 kHz
+/// carrier and back, tone bursts, sub-audible tones, hum, other modems, speech, Morse, digital silence, squelch tails, and this modem's own payload joined after its opening. Every one is made from seeded sources. Levels are the bench's: hiss about -21 dBFS rms, white to 9 kHz
 /// (<see cref="OpenReceiverModel"/>); a carrier quiets it to FM-shaped noise at the residual given.
 /// </summary>
 internal static class NoiseShapes
@@ -36,6 +36,18 @@ internal static class NoiseShapes
         new("1600 Hz tone bursts (just above the 1.5 kHz opening)", (s, t) => Keyed(s, t, 1, 5, 0.003, i => Tone(1600, 0.3, i))),
         new("digital silence between spells of hiss", (s, t) => Silenced(Hiss(s, t))),
         new("digital silence after full-scale audio", (s, t) => LoudThenSilence(s, t)),
+        new("squelch tails, digital silence between AFSK packets", SquelchTails),
+        new("our own payload joined late, 1.5 kHz", (s, t) => JoinedLate(s, t, StandardFormats.FirstContact)),
+        new("our own payload joined late, full band", (s, t) => JoinedLate(s, t, 0)),
+    ];
+
+    /// <summary>
+    /// The ones that run on every build: those that a search whose energy was taken from a narrower band than its correlation failed, the ordinary ones beside them, and the two a real channel adds.
+    /// </summary>
+    public static readonly string[] Quick =
+    [
+        "hiss", "carrier on and off, 3 s each", "1750 Hz tone bursts", "6 and 6.8 kHz tone bursts", "digital silence after full-scale audio", "squelch tails, digital silence between AFSK packets",
+        "our own payload joined late, 1.5 kHz",
     ];
 
     private static void White(float[] s, int seed, double rms, double band)
@@ -101,6 +113,59 @@ internal static class NoiseShapes
         {
             int phase = (i - (WarmSeconds * 48000)) % (4 * 48000);
             s[i] = phase < 48000 ? (i * 440 / 24000 % 2 == 0 ? 1f : -1f) : 0f;
+        }
+
+        return s;
+    }
+
+    // A receiver whose squelch closes to digital silence: from the warm-up on, a packet of AFSK under a carrier, 0.2 s of full hiss before the squelch closes on it, and exact silence until the next.
+    private static float[] SquelchTails(int seed, int seconds)
+    {
+        int len = seconds * 48000;
+        float[] s = Hiss(seed, seconds);
+        float[] quiet = Fm(seed, seconds, 0.003);
+        double[] packet = Afsk(seed, len, 0.4);
+        var rng = new Random(seed * 103);
+        int at = WarmSeconds * 48000;
+        while (at < len)
+        {
+            int on = (int)((0.7 + (0.6 * rng.NextDouble())) * 1.2 * 48000);
+            for (int i = at; i < Math.Min(len, at + on); i++)
+            {
+                s[i] = quiet[i] + (float)packet[i];
+            }
+
+            at += on + 9600;
+            int off = (int)((0.7 + (0.6 * rng.NextDouble())) * 3 * 48000);
+            if (at < len)
+            {
+                Array.Clear(s, at, Math.Min(off, len - at));
+            }
+
+            at += off;
+        }
+
+        return s;
+    }
+
+    // This modem's own bursts with their openings cut off, as a station hears one it joined after it had begun: from the warm-up on, a payload under a carrier, half a second of hiss, and again.
+    private static float[] JoinedLate(int seed, int seconds, int format)
+    {
+        float[] s = Hiss(seed, seconds);
+        float[] quiet = Fm(seed, seconds, 0.003);
+        var rng = new Random(seed * 107);
+        int at = WarmSeconds * 48000;
+        for (int n = 1; at < s.Length; n++)
+        {
+            var datagram = new byte[60];
+            rng.NextBytes(datagram);
+            TestBurst burst = TestBurst.Data(1 + (n % 60), 9, format, [datagram]);
+            for (int i = burst.Lead + (12 * BurstRenderer.SymbolSamples); i < burst.Audio.Length && at < s.Length; i++, at++)
+            {
+                s[at] = quiet[at] + burst.Audio[i];
+            }
+
+            at += 24000;
         }
 
         return s;

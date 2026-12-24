@@ -63,6 +63,8 @@ public partial class StreamingBurstDetectorTests
     {
         // The offline form's highest value must also be what a direct sum over the same window gives. Before a window of silence was made to read 0 it was not: in digital silence after full-scale audio the
         // direct value is 0 and the offline form gave up to 0.42, the transform's rounding divided by almost nothing.
+        // How close it must be follows from the same thing: a transform's rounding is a small fixed share of everything in it, so against a window that holds little beside loud audio elsewhere it counts for more, as the root
+        // of the ratio of the energies. The largest seen is 3e-11 of that root (6e-6, in a window 107 dB under the rest).
         int checks = 0;
         foreach ((string name, float[] audio) in AwkwardAudio())
         {
@@ -85,7 +87,8 @@ public partial class StreamingBurstDetectorTests
                 offline[(int)o] = top.Peak;
                 top.Peak.Should().BeLessThanOrEqualTo(1 + OverOne, $"{name} {o}");
                 double direct = DirectOnce(audio, o, top.Index, out double energy);
-                top.Peak.Should().BeApproximately(direct, 1e-6, $"{name} {o}: the highest value, at {top.Index}, is of audio and not of rounding (window energy {energy:E1})");
+                double closeness = 1e-7 + (1e-10 * Math.Sqrt(audio.Sum(x => (double)x * x) / Math.Max(energy, 1e-12)));
+                top.Peak.Should().BeApproximately(direct, closeness, $"{name} {o}: the highest value, at {top.Index}, is of audio and not of rounding (window energy {energy:E1})");
             }
 
             checks++;

@@ -1066,7 +1066,13 @@ public sealed partial class Station
             }
         }
 
-        NoteKeyUpLead(c.Index, header.Sender, header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1);
+        int leadFor = header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1;
+        NoteKeyUpLead(c.Index, header.Sender, leadFor, _headerCutSamples);
+        if (header.Sender != _number && header.Sender is >= 1 and <= 63)
+        {
+            _link.HeardOpeningStart(header.Sender, _number != 0 && leadFor == _number, _headerCutSamples, ClockSeconds(SampleCount));
+        }
+
         if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
             NoteBurstNumberForLead(header.Sender, header.BurstNumber);

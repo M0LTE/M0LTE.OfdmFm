@@ -88,9 +88,10 @@ public static partial class StandardFormats
     /// <summary>
     /// The same, with formats narrower than <paramref name="narrowestBand"/> (a <see cref="FormatSpec.Band"/>, 0 the widest) left out, and with every
     /// format judged at the drive the sender's announced transmit limits leave it: what a receiver recommends when it has learned that the path carries
-    /// nothing above a band, so no wider format can be heard however good the level.
+    /// nothing above a band, so no wider format can be heard however good the level. Openings numbered below <paramref name="firstOpening"/> (as <see cref="FormatOpening"/>
+    /// numbers them, the shortest first) are left out too; 0 leaves none out.
     /// </summary>
-    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits)
+    internal static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, int? noFasterThan, int narrowestBand, TransmitLimits limits, int firstOpening = 0)
     {
         if (quality.Length != FullBandCarriers)
         {
@@ -103,7 +104,7 @@ public static partial class StandardFormats
             ceiling = Describe(ceilingFormat).KbitPerSecond + 1e-9;
         }
 
-        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits);
+        int best = RecommendPass(quality, marginDb, heardDriveDb, ceiling, narrowestBand, limits, firstOpening);
         return best < 0 ? MostRobust : best;
     }
 
@@ -111,7 +112,7 @@ public static partial class StandardFormats
     /// One walk of the format list, fastest rate first, each format judged at the drive the sender's announced limit leaves it. A band marked not used is
     /// left out; a format whose own drive is above its band's limit is judged at the limit, which is what the sender renders it at.
     /// </summary>
-    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits)
+    private static int RecommendPass(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb, double ceiling, int narrowestBand, TransmitLimits limits, int firstOpening)
     {
         // Same answer as walking 0 to 255 and keeping the best by (rate, margin) with the lower number winning a tie, but in order of
         // rate, fastest first: the first rate at which any format holds decides, and the slower ones are never worked out.
@@ -127,7 +128,7 @@ public static partial class StandardFormats
             }
 
             double? driveDb = limits.EffectiveDrive(n);
-            if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand || driveDb is null)
+            if (Table[n].KbitPerSecond > ceiling || Table[n].Band < narrowestBand || (int)Table[n].Opening < firstOpening || driveDb is null)
             {
                 continue;
             }

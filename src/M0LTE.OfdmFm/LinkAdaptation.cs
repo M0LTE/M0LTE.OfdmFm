@@ -168,6 +168,26 @@ public sealed class LinkNeighbour
     /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
     internal bool LeadMarginOwed { get; set; }
 
+    /// <summary>
+    /// The lead-in before it was last lengthened on a figure below nothing (they measured the start of this station's bursts as missing), or 0 when it has not been, and that figure, samples.
+    /// Kept with <see cref="LeadSamples"/>: if their next figure shows the lengthening did not help, it is undone.
+    /// </summary>
+    internal int LeadBeforeCut { get; set; }
+
+    internal int LeadCutSeen { get; set; }
+
+    /// <summary>A lengthening on a figure below nothing did not help and was undone: such figures from them are no longer acted on. Kept with <see cref="LeadSamples"/>.</summary>
+    internal bool LeadCutBarred { get; set; }
+
+    /// <summary>
+    /// How much of the opening of their latest burst to this station did not arrive, samples (0: all of it did). Until a burst of theirs to this station has been read, the figure is from
+    /// their latest burst to anyone. A receiver does not recommend an opening that a start cut this far would leave with no whole training symbol.
+    /// </summary>
+    internal int OpeningCut { get; set; }
+
+    /// <summary>Whether <see cref="OpeningCut"/> is from a burst addressed to this station, which went at the lead-in they keep for it.</summary>
+    internal bool OpeningCutOwn { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -442,6 +462,8 @@ public sealed class LinkNeighbour
         LeadMisses = 0;
         LeadMissAt = 0;
         LeadMarginOwed = false;
+        OpeningCut = 0;
+        OpeningCutOwn = false;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -1195,6 +1217,51 @@ public sealed class LinkAdaptation
 
         return null;
     }
+
+    /// <summary>
+    /// How much of the opening of a burst from <paramref name="sender"/> did not arrive, samples (0: all of it did), for every burst of theirs whose header is read. A burst addressed to this
+    /// station (<paramref name="mine"/>) went at the lead-in they keep for it and always counts; any other counts only until one of those has been read.
+    /// </summary>
+    internal void HeardOpeningStart(int sender, bool mine, int cutSamples, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        if (mine)
+        {
+            nb.OpeningCut = cutSamples;
+            nb.OpeningCutOwn = true;
+        }
+        else if (!nb.OpeningCutOwn)
+        {
+            nb.OpeningCut = cutSamples;
+        }
+    }
+
+    /// <summary>
+    /// What a start cut by <paramref name="cutSamples"/> leaves usable: the first opening, as <see cref="FormatOpening"/> numbers them, that keeps a whole training symbol with
+    /// <see cref="CutSpreadSamples"/> in hand. The full-band opening has one training symbol and survives no cut; the opening up to 3 kHz has three and survives two symbols' worth; the
+    /// narrowest is always allowed, since something must be.
+    /// </summary>
+    internal static int FirstOpeningAfterCut(int cutSamples)
+    {
+        if (cutSamples <= 0)
+        {
+            return 0;
+        }
+
+        for (int o = (int)FormatOpening.Full; o < (int)FormatOpening.UpTo1500Hz; o++)
+        {
+            int spare = (HeaderReader.TrainingSymbolCount((FormatOpening)o) - 1) * BurstRenderer.SymbolSamples;
+            if (cutSamples + CutSpreadSamples <= spare)
+            {
+                return o;
+            }
+        }
+
+        return (int)FormatOpening.UpTo1500Hz;
+    }
+
+    /// <summary>What a key-up varies by from one transmission to the next, samples (10 ms, packet-net/pdn-soundmodem#842): an opening is recommended only if the cut measured leaves it a whole training symbol with this in hand.</summary>
+    internal const int CutSpreadSamples = 480;
 
     /// <summary>
     /// The transmit limits <paramref name="sender"/> announced. They are kept against the neighbour and the recommendation for it is brought within
@@ -2278,7 +2345,8 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, nb.BandTop, nb.TransmitLimits);
+        // An opening that their key-up would leave no whole training symbol of is not recommended: it would not be found, and nothing would say why (M0LTE.OfdmFm#133).
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, nb.BandTop, nb.TransmitLimits, FirstOpeningAfterCut(nb.OpeningCut));
         if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling)
         {
             nb.Recommended = want;

@@ -246,6 +246,21 @@ public sealed partial class Station
     }
 
     /// <summary>
+    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against: whatever was missing from its earlier bursts is no longer, so
+    /// the figures kept for the next Lead item are dropped. A start cut by a slow key-up is cut every time; one whole opening between two cut ones means something else took them.
+    /// </summary>
+    private void NoteLeadWhole(int sender)
+    {
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null)
+        {
+            return;
+        }
+
+        nb.LeadSeenMin = int.MaxValue;
+        nb.LeadSeenCount = 0;
+    }
+
+    /// <summary>
     /// The Lead item's value for <paramref name="dest"/>, or null when none is due: <see cref="LeadWindow"/> of its bursts have been measured since the last item, their smallest lead says the sender should change
     /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A station that never sees a carrier edge measures nothing and sends none.
     /// </summary>
@@ -299,12 +314,38 @@ public sealed partial class Station
             }
 
             int seen = unchecked((sbyte)value[0]) * LeadUnitSamples;
+            if (seen < 0)
+            {
+                if (nb.LeadCutBarred)
+                {
+                    return;
+                }
+
+                if (nb.LeadBeforeCut != 0 && nb.LeadSamples < LeadMaxSamples && seen * 2 <= nb.LeadCutSeen)
+                {
+                    // The lead-in was lengthened by what they said was missing, with the margin, and they still measure half as much missing or more: whatever takes the start of
+                    // this station's bursts there is not its key-up, and a longer lead-in only costs airtime. It goes back, and such figures from them are not acted on again.
+                    int before = nb.LeadBeforeCut;
+                    nb.LeadBeforeCut = 0;
+                    nb.LeadCutBarred = true;
+                    nb.LeadMarginOwed = false;
+                    SetLead(sender, nb, before, seen, margin: false);
+                    return;
+                }
+            }
+
             int keyUp = nb.LeadSamples - seen;
             int lead = Math.Clamp(keyUp + LeadMarginSamples, LeadFloorSamples, LeadMaxSamples);
             lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
             if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
             {
                 nb.LeadMarginOwed = false;
+                if (seen < 0 && lead > nb.LeadSamples)
+                {
+                    nb.LeadBeforeCut = nb.LeadSamples;
+                    nb.LeadCutSeen = seen;
+                }
+
                 SetLead(sender, nb, lead, seen, margin: false);
             }
 

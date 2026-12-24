@@ -56,6 +56,116 @@ public class SimChannelTests
         GainDb(curve.Build().Process, 9000).Should().BeApproximately(-40, 2.5);
     }
 
+    // M0LTE.OfdmFm#151: a curve with a deep low cut had its whole passband 30 dB low and only a curve flat from zero was tested; then 129 taps left out Reading's cliff and most of its ringing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_Readings_Curve_Holds_Its_Level_And_Its_Edges(bool linearPhase)
+    {
+        AudioCurve curve = linearPhase ? UnlikeRadioCase.ReadingCurve.LinearPhase() : UnlikeRadioCase.ReadingCurve;
+        double Gain(double hz) => GainDb(curve.Build().Process, hz);
+        Gain(1000).Should().BeApproximately(0, 0.1);
+        Gain(200).Should().BeLessThan(-28, "the target is -41, and the window cannot follow the step from there to 300 Hz");
+        Gain(300).Should().BeApproximately(-11, 2.5);
+        Gain(500).Should().BeApproximately(-3, 1.0);
+        Gain(1500).Should().BeApproximately(1, 1.0);
+        Gain(2000).Should().BeApproximately(2, 1.0);
+        Gain(2500).Should().BeApproximately(-7, 1.0);
+        Gain(3000).Should().BeApproximately(-32, 1.5);
+        Gain(3500).Should().BeApproximately(-46, 1.5);
+        Gain(5000).Should().BeApproximately(-50, 1.5);
+    }
+
+    [Fact]
+    public void The_Winchester_Curve_Meets_Its_Points()
+    {
+        foreach ((double hz, double db) in UnlikeRadioCase.WinchesterCurve.Points)
+        {
+            GainDb(UnlikeRadioCase.WinchesterCurve.Build().Process, hz).Should().BeApproximately(db, 0.5, $"at {hz} Hz");
+        }
+    }
+
+    // The share of the filter's energy outside its best 65 samples (the cyclic prefix and one): the ringing an OFDM symbol cannot hide. 129 taps gave Reading -31.7 dB and Winchester -40.8.
+    [Fact]
+    public void The_Curves_Ring_Beyond_The_Cyclic_Prefix()
+    {
+        static double OutsideDb(AudioCurve curve)
+        {
+            var response = new float[2 * CurveFilter.Taps];
+            response[0] = 1;
+            curve.Build().Process(response);
+            double total = response.Sum(v => (double)v * v);
+            double best = 0;
+            for (int from = 0; from + 65 <= response.Length; from++)
+            {
+                best = Math.Max(best, response.AsSpan(from, 65).ToArray().Sum(v => (double)v * v));
+            }
+
+            return 10 * Math.Log10((total - best) / total);
+        }
+
+        OutsideDb(UnlikeRadioCase.ReadingCurve).Should().BeInRange(-23, -20);
+        OutsideDb(UnlikeRadioCase.ReadingCurve.LinearPhase()).Should().BeInRange(-20.5, -17.5);
+        OutsideDb(UnlikeRadioCase.WinchesterCurve).Should().BeInRange(-39, -35);
+    }
+
+    [Fact]
+    public void A_Clock_Offset_That_Stretches_A_Burst_Loses_None_Of_It()
+    {
+        // 300 ppm over 2 s is 29 samples: the last of the audio arrives after the sent length
+        var audio = new float[96000];
+        audio[^100] = 1;
+        audio.AsSpan(audio.Length - 8).Fill(0.5f);
+        float[] heard = SimChannel.Resample(audio, -300, 1.0);
+        heard.Length.Should().Be(96000 + 29);
+        heard.AsSpan(96000).ToArray().Max(Math.Abs).Should().BeGreaterThan(0.4f);
+    }
+
+    [Fact]
+    public void A_Burst_Through_A_Transmit_Curve_Arrives_Whole()
+    {
+        // A flat linear-phase curve is half the filter's taps of delay and nothing else, so what the other station is given must be the station's samples, to the last one, that much late.
+        var rig = new SimRig(2, noise: 0);
+        rig.Nodes[0].TransmitCurve = new AudioCurve((0, 0), (20000, 0)).LinearPhase();
+        rig.Nodes[1].RecordInput = true;
+        float[] sent = [];
+        rig.Stations[0].TransmitRequest += e => sent = e.Samples.ToArray();
+        rig.RunTo(6);
+        rig.Send(1, 2, 1, priority: SendPriority.Expedited);
+        rig.Run(10);
+
+        SimTransmission burst = rig.Nodes[0].Transmissions.Should().ContainSingle().Which;
+        burst.Length.Should().Be(sent.Length + CurveFilter.Taps - 1, "the transmission lasts as long as what is radiated");
+        int from = (int)burst.Start + (CurveFilter.Taps / 2);
+        double worst = 0;
+        for (int i = 0; i < sent.Length; i++)
+        {
+            worst = Math.Max(worst, Math.Abs(rig.Nodes[1].Input[from + i] - sent[i]));
+        }
+
+        worst.Should().BeLessThan(1e-5, "no sample of the burst is cut off");
+        sent.AsSpan(sent.Length - (CurveFilter.Taps / 2)).ToArray().Max(Math.Abs).Should().BeGreaterThan(0.01f, "the samples an in-place filter lost carry signal");
+    }
+
+    [Fact]
+    public void A_Sound_Card_Floor_Is_Added_After_The_Receive_Filter_And_Gain()
+    {
+        // Nothing on the air and a receiver that cuts everything above 300 Hz and turns the rest down 40 dB: what it is given is the card's own noise, at its own level.
+        double Heard(double? floorDb)
+        {
+            var rig = new SimRig(2, noise: 0);
+            rig.Nodes[1].ReceiveLowPassHz = 300;
+            rig.Nodes[1].ReceiveGain = 0.01;
+            rig.Nodes[1].SoundCardFloorDbBelowFullScale = floorDb;
+            rig.Nodes[1].RecordInput = true;
+            rig.RunTo(2);
+            return Math.Sqrt(rig.Nodes[1].Input.Select(v => (double)v * v).Average());
+        }
+
+        Heard(null).Should().Be(0);
+        (20 * Math.Log10(Heard(60))).Should().BeApproximately(-60, 0.2);
+    }
+
     [Fact]
     public void The_Fm_Noise_Is_Flat_Below_300_Hz_And_Rises_20_dB_A_Decade_Above()
     {

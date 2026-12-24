@@ -282,7 +282,7 @@ Delivered is datagrams; throughput is application bytes a second at the host bou
 
 ## The unlike-radio cases
 
-Delivered of 39 each way, per seed, before (library 0.5.5) and with adaptive drive. The shaped trial pair is a sensitivity, with each end filtered twice, not a measured path.
+Delivered of 39 each way, per seed, before (library 0.5.5) and with adaptive drive. The shaped trial pair is a sensitivity, with each end filtered twice, not a measured path. The transmit-cut and shaped-pair tables were taken with simulator faults (M0LTE.OfdmFm#151): each filtered burst was cut short, and the pair's Reading transmit curve was about 30 dB low. Rerun on the current library with them fixed, the shaped pair delivers 284 and 282 of 312 with the drive off.
 
 ### Reading receive curve, one end
 

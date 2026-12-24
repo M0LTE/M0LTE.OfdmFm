@@ -99,6 +99,9 @@ internal sealed record UnlikeDirection(
     /// <summary>The top of the settled format's band, Hz, or 0 when the rate never settled.</summary>
     public double SettledTopHz() => SettledFormat < 0 ? 0 : StandardFormats.Describe(SettledFormat).TopHz;
 
+    /// <summary>The mean rate of the last twenty bursts, kbit/s, or 0 when none went.</summary>
+    public double TailMeanRate() => Formats.Length == 0 ? 0 : Formats.Split(',').TakeLast(20).Average(f => StandardFormats.Rate(int.Parse(f, CultureInfo.InvariantCulture)));
+
     public override string ToString() =>
         string.Create(CultureInfo.InvariantCulture, $"offered {Offered} refused {Refused} sent {Sent} delivered {Delivered} lost {Lost} queued {NeverSent} | bursts {Bursts} lost {LostBursts} [{LostIndices}] before settling {LostBeforeSettling} | settled {SettledRate:F1} kbit/s fmt {SettledFormat} from burst {SettledFrom} stayed {StayedSettled}; last 20 {TailLowRate:F1} to {TailHighRate:F1} kbit/s | first heard {FirstHeard:F2} s | recommended {RecommendRate:F1} kbit/s, estimate at 2k {EstimateLowDb:F0} dB 6.3k {EstimateHighDb:F0} dB | band to {BandTopHz:F0} Hz from {LowEdgeHz:F0} Hz");
 }
@@ -153,13 +156,17 @@ internal static class UnlikeRadioCase
                 break;
             case UnlikeCase.ReceiveCut3kOneEnd:
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReceiveCut3kBothEnds:
                 rig.Nodes[0].ReceiveLowPassHz = Cut3k;
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReceiveNarrowCurveOneEnd:
                 rig.Nodes[1].ReceiveCurve = NarrowCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.LostFirst150ms:
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
@@ -170,6 +177,7 @@ internal static class UnlikeRadioCase
             case UnlikeCase.ReceiveCut3kAndLostFirst150ms:
                 rig.Nodes[1].ReceiveLowPassHz = Cut3k;
                 rig.Nodes[1].KeyUpSamples = LostFirst150msSamples;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.TransmitCut3k:
                 rig.Nodes[1].TransmitLowPassHz = Cut3k;
@@ -177,18 +185,24 @@ internal static class UnlikeRadioCase
             case UnlikeCase.TrialReadingWinchester:
                 rig.Nodes[0].ReceiveCurve = ReadingCurve;
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.TrialReadingWinchesterShaped:
                 rig.Nodes[0].ReceiveCurve = ReadingCurve;
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
                 rig.Nodes[0].TransmitCurve = ReadingCurve;
                 rig.Nodes[1].TransmitCurve = WinchesterCurve;
+                Floor(rig.Nodes[0]);
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ReadingOneEnd:
                 rig.Nodes[1].ReceiveCurve = ReadingCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.WinchesterOneEnd:
                 rig.Nodes[1].ReceiveCurve = WinchesterCurve;
+                Floor(rig.Nodes[1]);
                 break;
             case UnlikeCase.ControlWithCarrierIndication:
                 rig.Nodes[0].CarrierDelaySamples = CarrierIndicationSamples;
@@ -204,10 +218,14 @@ internal static class UnlikeRadioCase
         }
     }
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds)
+    // A gentle receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151). A steep edge costs its ringing either way.
+    private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
+
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null)
     {
-        var rig = new SimRig(2, seed: seed, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive);
+        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb);
         Configure(rig, kind);
+        configure?.Invoke(rig);
         if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")
         {
             foreach (Station s in rig.Stations)

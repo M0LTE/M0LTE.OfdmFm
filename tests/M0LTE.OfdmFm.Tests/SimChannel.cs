@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.Intrinsics;
 using M0LTE.OfdmFm;
 
 namespace M0LTE.OfdmFm.Tests;
@@ -63,6 +64,12 @@ internal sealed class SimNode
 
     /// <summary>Linear gain of the receiver's audio (after its noise and filter).</summary>
     public double ReceiveGain { get; set; } = 1.0;
+
+    /// <summary>
+    /// The noise of the sound card and its input stage: white Gaussian noise whose rms is this many decibels below full scale (1.0), added to what the receiver passes after its filters and gain, so no receive filter takes it away.
+    /// Without it a receive filter lowers signal and noise together without limit, which no sound card allows. At a weak or medium signal the channel's own noise is far above it and it changes little; on a strong path (the unlike-radio cases) it is what makes a gentle filter at the receiver cost anything (a steep edge costs its ringing either way). Null (the default): none.
+    /// </summary>
+    public double? SoundCardFloorDbBelowFullScale { get; set; }
 
     /// <summary>The receiver's audio level per kHz of deviation: the fact the calibration calls an anchor when the host knows it (1000 units per kHz, say). 1.0, the default, leaves every earlier test exactly as it was, its radio one unit per kHz.</summary>
     public double ReceiveUnitsPerKhz { get; set; } = 1.0;
@@ -212,6 +219,7 @@ internal sealed class SimNode
     internal ImpulseSource? ImpulseStream;
     internal ForeignSource? ForeignStream;
     internal OpenReceiverNoise? OpenNoise;
+    internal SoundCardFloor? Floor;
 
     /// <summary>The impulses this receiver has been given so far, in order, when <see cref="Impulses"/> is set (ground truth for a test).</summary>
     public IReadOnlyList<ImpulsePulse> ImpulsePulses => (IReadOnlyList<ImpulsePulse>?)ImpulseStream?.Pulses ?? [];
@@ -321,7 +329,7 @@ internal sealed class SimLink
     /// <summary>Whole samples of propagation and audio delay.</summary>
     public int DelaySamples { get; set; }
 
-    /// <summary>The receiver's sample clock relative to the transmitter's, in parts per million (positive: the receiver's clock runs fast, as in <see cref="StreamBuilder"/>): the audio is resampled for it.</summary>
+    /// <summary>The transmitter's sample clock relative to the receiver's, in parts per million (positive: the transmitter's clock runs fast and the burst arrives shorter, as in <see cref="StreamBuilder"/>): the audio is resampled for it.</summary>
     public double Ppm { get; set; }
 
     /// <summary>Whether this transmitter's carrier counts for the receiver's carrier indication.</summary>
@@ -406,15 +414,23 @@ internal static class Biquads
 
 /// <summary>
 /// A measured audio response, for a radio whose passband is known from a bench sweep rather than guessed as a Butterworth corner: the gain in dB at
-/// frequencies in Hz, joined line by line in log frequency and continued at the last slope both ways, held at -120 dB as a floor. It is applied as a
-/// linear-phase FIR of <see cref="CurveFilter.Taps"/> taps, designed from the points, so it follows a curve of any shape and not only a corner.
-/// Points in Hz, in ascending order; the first at or below 1 Hz sets the gain at zero.
+/// frequencies in Hz, joined line by line in log frequency and continued at the last slope both ways, held at -120 dB as a floor. It is applied as an FIR
+/// of <see cref="CurveFilter.Taps"/> taps designed from the points, held to the curve's target at <see cref="CurveFilter.ReferenceHz"/>.
+/// <para>A level sweep says nothing about phase. The default is minimum phase, the usual assumption for an analogue filter; <see cref="LinearPhase"/> gives the same
+/// magnitude with linear phase, as a sensitivity. Points in Hz, in ascending order.</para>
 /// </summary>
 internal sealed class AudioCurve
 {
     private readonly (double Hz, double Db)[] _points;
+    private readonly bool _linearPhase;
+    private readonly Lazy<double[]> _taps;
 
     public AudioCurve(params (double Hz, double Db)[] points)
+        : this(points, linearPhase: false)
+    {
+    }
+
+    private AudioCurve((double Hz, double Db)[] points, bool linearPhase)
     {
         if (points.Length < 2)
         {
@@ -430,41 +446,78 @@ internal sealed class AudioCurve
         }
 
         _points = [.. points];
+        _linearPhase = linearPhase;
+        _taps = new Lazy<double[]>(() => CurveFilter.Design(_points, _linearPhase));
     }
 
     /// <summary>The points, as given.</summary>
     public IReadOnlyList<(double Hz, double Db)> Points => _points;
 
+    /// <summary>The same curve as a linear-phase filter: the response is <see cref="CurveFilter.Taps"/> / 2 samples late and rings as far before an edge as after it.</summary>
+    public AudioCurve LinearPhase() => new(_points, linearPhase: true);
+
     /// <summary>A filter that follows the curve, with its own state (one per receiver; a fresh one per transmission).</summary>
-    public CurveFilter Build() => new(_points);
+    public CurveFilter Build() => new(_taps.Value);
 }
 
 /// <summary>
-/// The FIR that follows an <see cref="AudioCurve"/>: 129 taps, linear phase, so about 1.3 ms of delay, and a response that meets the points of a
-/// measured radio to within a decibel or so (the first two Butterworth sections of a narrow radio are steeper than the window can follow, which the
-/// unit test tolerates). State carries across blocks, so a receiver's filter gives the same output whatever the block size.
+/// The FIR that follows an <see cref="AudioCurve"/>: <see cref="Taps"/> taps (about 21 ms). It meets a measured radio's points to about 2 dB where the curve is not steeper than the design window can follow
+/// (below 300 Hz on Reading's curve it is 10 dB short at 200 Hz; the unit tests pin both). A steep edge rings for longer than the 64-sample cyclic prefix, which is part of the impairment: a short filter would leave it out
+/// (M0LTE.OfdmFm#151). State carries across blocks, so a receiver's filter gives the same output whatever the block size.
 /// </summary>
 internal sealed class CurveFilter
 {
-    /// <summary>The taps: odd, so the delay is whole samples.</summary>
-    public const int Taps = 129;
+    /// <summary>The taps: odd, so that the linear-phase delay is whole samples.</summary>
+    public const int Taps = 1025;
 
-    private readonly double[] _taps;
-    private readonly float[] _history = new float[Taps];
+    /// <summary>The passband frequency the filter's gain is held to its curve's target at.</summary>
+    public const double ReferenceHz = 1000.0;
+
+    // the transform the minimum-phase design works on, and the taper at the end of its taps
+    private const int DesignPoints = 32768;
+    private const int Taper = 256;
+
+    private readonly double[] _taps;                               // newest sample first
+    private readonly double[] _history = new double[2 * Taps];     // each sample twice, so that the last Taps lie in a row
     private int _at;
 
-    public CurveFilter(IReadOnlyList<(double Hz, double Db)> points)
+    public CurveFilter(double[] taps) => _taps = taps;
+
+    public static double[] Design(IReadOnlyList<(double Hz, double Db)> points, bool linearPhase)
     {
-        _taps = Design(points);
+        double[] taps = Windowed(points);
+        if (!linearPhase)
+        {
+            taps = MinimumPhase(taps);
+        }
+
+        // The gain is set in the passband, where the window leaves the shape alone. Setting it at zero frequency (until M0LTE.OfdmFm#151, 23 December 2026) is wrong for a curve with a deep low cut:
+        // the window cannot go as low as the target there, and the whole passband was scaled down by the difference, about 30 dB for Reading's curve.
+        double re = 0;
+        double im = 0;
+        for (int i = 0; i < taps.Length; i++)
+        {
+            double angle = 2 * Math.PI * ReferenceHz * i / 48000;
+            re += taps[i] * Math.Cos(angle);
+            im -= taps[i] * Math.Sin(angle);
+        }
+
+        double scale = Math.Pow(10, Math.Max(Target(points, ReferenceHz), -120.0) / 20) / Math.Sqrt((re * re) + (im * im));
+        for (int i = 0; i < taps.Length; i++)
+        {
+            taps[i] *= scale;
+        }
+
+        return taps;
     }
 
-    private static double[] Design(IReadOnlyList<(double Hz, double Db)> points)
+    // the linear-phase design: the curve sampled at Taps frequencies, transformed, centred and windowed
+    private static double[] Windowed(IReadOnlyList<(double Hz, double Db)> points)
     {
         const int n = Taps;
         const int half = n / 2;
-        const int bins = half + 1;
         var spectrum = new double[n];
-        for (int k = 0; k < bins; k++)
+        for (int k = 0; k <= half; k++)
         {
             double hz = Math.Max(1.0, k * 48000.0 / n);
             spectrum[k] = Math.Pow(10, Math.Max(Target(points, hz), -120.0) / 20);
@@ -491,20 +544,93 @@ internal sealed class CurveFilter
             taps[at] = sum / n * window;
         }
 
-        // the gain at zero, so that a curve whose low end is not 0 dB keeps it
-        double dc = Math.Pow(10, Math.Max(Target(points, 0.0), -120.0) / 20);
-        double total = 0;
-        foreach (double v in taps)
+        return taps;
+    }
+
+    // the filter with the same magnitude and all its energy as early as it can be: the real cepstrum of the log magnitude, folded onto positive time
+    private static double[] MinimumPhase(double[] linear)
+    {
+        var re = new double[DesignPoints];
+        var im = new double[DesignPoints];
+        linear.CopyTo(re, 0);
+        Fft(re, im, inverse: false);
+        for (int k = 0; k < DesignPoints; k++)
         {
-            total += v;
+            re[k] = Math.Log(Math.Max(Math.Sqrt((re[k] * re[k]) + (im[k] * im[k])), 1e-6));
+            im[k] = 0;
         }
 
-        for (int i = 0; i < n; i++)
+        Fft(re, im, inverse: true);
+        for (int i = 1; i < DesignPoints / 2; i++)
         {
-            taps[i] *= dc / total;
+            re[i] *= 2;
+            re[DesignPoints - i] = 0;
+        }
+
+        Array.Clear(im);
+        Fft(re, im, inverse: false);
+        for (int k = 0; k < DesignPoints; k++)
+        {
+            double size = Math.Exp(re[k]);
+            (re[k], im[k]) = (size * Math.Cos(im[k]), size * Math.Sin(im[k]));
+        }
+
+        Fft(re, im, inverse: true);
+        double[] taps = re[..Taps];
+        for (int i = 0; i < Taper; i++)
+        {
+            taps[Taps - Taper + i] *= 0.5 + (0.5 * Math.Cos(Math.PI * (i + 1) / Taper));
         }
 
         return taps;
+    }
+
+    // radix 2, in place; the inverse divides by the length
+    private static void Fft(double[] re, double[] im, bool inverse)
+    {
+        int n = re.Length;
+        for (int i = 1, j = 0; i < n; i++)
+        {
+            int bit = n >> 1;
+            for (; (j & bit) != 0; bit >>= 1)
+            {
+                j ^= bit;
+            }
+
+            j |= bit;
+            if (i < j)
+            {
+                (re[i], re[j]) = (re[j], re[i]);
+                (im[i], im[j]) = (im[j], im[i]);
+            }
+        }
+
+        for (int size = 2; size <= n; size <<= 1)
+        {
+            for (int k = 0; k < size / 2; k++)
+            {
+                double angle = (inverse ? 2 : -2) * Math.PI * k / size;
+                double cos = Math.Cos(angle);
+                double sin = Math.Sin(angle);
+                for (int i = k; i < n; i += size)
+                {
+                    int j = i + (size / 2);
+                    double r = (re[j] * cos) - (im[j] * sin);
+                    double m = (re[j] * sin) + (im[j] * cos);
+                    (re[j], im[j]) = (re[i] - r, im[i] - m);
+                    (re[i], im[i]) = (re[i] + r, im[i] + m);
+                }
+            }
+        }
+
+        if (inverse)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                re[i] /= n;
+                im[i] /= n;
+            }
+        }
     }
 
     private static double Target(IReadOnlyList<(double Hz, double Db)> points, double hz)
@@ -541,16 +667,25 @@ internal sealed class CurveFilter
     {
         for (int i = 0; i < samples.Length; i++)
         {
+            // newest first: written backwards, so that the taps run forwards over it
+            _at = _at == 0 ? Taps - 1 : _at - 1;
             _history[_at] = samples[i];
-            double sum = 0;
-            int idx = _at;
-            for (int k = 0; k < Taps; k++)
+            _history[_at + Taps] = samples[i];
+
+            // four lanes on every machine, so that the sum is the same wherever it runs
+            Vector256<double> four = Vector256<double>.Zero;
+            int k = 0;
+            for (; k + 4 <= Taps; k += 4)
             {
-                sum += _taps[k] * _history[idx];
-                idx = idx == 0 ? Taps - 1 : idx - 1;
+                four += Vector256.Create<double>(_taps.AsSpan(k, 4)) * Vector256.Create<double>(_history.AsSpan(_at + k, 4));
             }
 
-            _at = _at + 1 == Taps ? 0 : _at + 1;
+            double sum = (four[0] + four[1]) + (four[2] + four[3]);
+            for (; k < Taps; k++)
+            {
+                sum += _taps[k] * _history[_at + k];
+            }
+
             samples[i] = (float)sum;
         }
     }
@@ -598,6 +733,23 @@ internal sealed class FmNoise
             double y = ((1 + Alpha) * x) - (Alpha * _previous);
             _previous = x;
             block[i] += (float)(y * _scale);
+        }
+    }
+}
+
+/// <summary>A sound card's noise floor (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>): white Gaussian noise from a seeded generator, drawn a sample at a time, so that any block size gives the same noise.</summary>
+internal sealed class SoundCardFloor(int seed, double dbBelowFullScale)
+{
+    private readonly Random _rng = new(seed);
+    private readonly double _rms = Math.Pow(10, -dbBelowFullScale / 20);
+
+    public void AddTo(Span<float> block)
+    {
+        for (int i = 0; i < block.Length; i++)
+        {
+            double u1 = 1 - _rng.NextDouble();
+            double u2 = _rng.NextDouble();
+            block[i] += (float)(_rms * Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2));
         }
     }
 }
@@ -842,6 +994,11 @@ internal sealed class SimChannel
             n.OpenNoise = new OpenReceiverNoise(unchecked((_seed * 7919) + (n.Index * 17) + 5), open.HissBandHz, _block);
         }
 
+        if (n.Floor is null && n.SoundCardFloorDbBelowFullScale is { } floorDb)
+        {
+            n.Floor = new SoundCardFloor(unchecked((_seed * 15485863) + (n.Index * 7907) + 41), floorDb);
+        }
+
         foreach (SimNode from in _nodes)
         {
             if (from != n && _links.TryGetValue((from.Index, n.Index), out SimLink? l) && l.Noise is null && l.NoiseRms > 0)
@@ -939,6 +1096,7 @@ internal sealed class SimChannel
             }
         }
 
+        n.Floor?.AddTo(block);
         if (n.ReceiveUnitsPerKhz != 1.0)
         {
             for (int i = 0; i < block.Length; i++)
@@ -1207,6 +1365,14 @@ internal sealed class SimChannel
             tx = AddMorse(tx, n.IdentificationTailSamples);
         }
 
+        // Room for the transmit filters' delay and ringing, so that the end of the burst is radiated and not cut off with the buffer (M0LTE.OfdmFm#151). The transmission is that much longer, so TransmitEnded comes
+        // that much later and the station stays muted until then: 10 ms with a 300 Hz high-pass, 21 ms with a curve.
+        int tail = TransmitTailSamples(n);
+        if (tail > 0)
+        {
+            Array.Resize(ref tx, tx.Length + tail);
+        }
+
         if (n.TransmitHighPassHz is { } hp)
         {
             new HighPass(hp).Process(tx);
@@ -1260,6 +1426,13 @@ internal sealed class SimChannel
             n.DeafUntil = Math.Max(n.DeafUntil, Clock + n.DeafSamples);
             n.Plans.Remove(plan.Id);
         });
+    }
+
+    /// <summary>The samples a node's transmit filters carry on for after their last input: the curve filter's taps, and for each Butterworth the time its slowest pole takes to fall 60 dB, 3 divided by the corner in seconds. Zero with no filter.</summary>
+    internal static int TransmitTailSamples(SimNode n)
+    {
+        static int Ringing(double? hz) => hz is { } corner ? (int)Math.Ceiling(3 * 48000 / corner) : 0;
+        return Ringing(n.TransmitHighPassHz) + Ringing(n.TransmitLowPassHz) + (n.TransmitCurve is null ? 0 : CurveFilter.Taps - 1);
     }
 
     /// <summary>The host's Morse after an identification burst, as the modem on another station sees it: nothing. The transmitter is keyed for <paramref name="tail"/> samples more and the others' receivers hear silence (the premise of the announced tail: Morse is not a signal the modem finds).</summary>
@@ -1331,9 +1504,10 @@ internal sealed class SimChannel
         }
     }
 
-    private static float[] Resample(float[] audio, double ppm, double gain)
+    internal static float[] Resample(float[] audio, double ppm, double gain)
     {
-        var heard = new float[audio.Length];
+        // a negative offset stretches the audio: the extra samples at the end are part of the burst and are heard too (M0LTE.OfdmFm#151)
+        var heard = new float[audio.Length + (int)Math.Ceiling(Math.Max(0, -ppm) * 1e-6 * audio.Length)];
         if (ppm == 0)
         {
             for (int i = 0; i < audio.Length; i++)
@@ -1344,12 +1518,12 @@ internal sealed class SimChannel
             return heard;
         }
 
-        var padded = new float[audio.Length + 300];
+        var padded = new float[heard.Length + 300];
         audio.CopyTo(padded, 0);
         double seconds = audio.Length / 48000.0;
         var output = new float[padded.Length];
         DelayResampler.Resample(padded, 0, padded.Length, [0.0, seconds], [0.0, ppm * 1e-6 * seconds], BurstRenderer.DefaultLeadSamples, output);
-        for (int i = 0; i < audio.Length; i++)
+        for (int i = 0; i < heard.Length; i++)
         {
             heard[i] = (float)(output[i] * gain);
         }

@@ -140,9 +140,9 @@ public class BurstFinderTests
         (JsonElement root, float[] all) = Vectors.Value;
         JsonElement c = root.GetProperty("cases").EnumerateArray().First(x => x.GetProperty("name").GetString() == "strong_mixed");
         float[] capture = all.AsSpan(c.GetProperty("offset").GetInt32(), c.GetProperty("samples").GetInt32()).ToArray();
-        List<BurstCandidate> normal = BurstFinder.Find(capture, FormatOpening.Full, out double used);
+        List<BurstCandidate> normal = BurstFinder.Find(PrototypeOpening.Layout, capture, FormatOpening.Full, out double used);
         used.Should().BeGreaterThanOrEqualTo(BurstFinder.DefaultLeast);
-        List<BurstCandidate> strict = BurstFinder.Find(capture, FormatOpening.Full, out double given, fixedThreshold: 0.5);
+        List<BurstCandidate> strict = BurstFinder.Find(PrototypeOpening.Layout, capture, FormatOpening.Full, out double given, fixedThreshold: 0.5);
         given.Should().Be(0.5);
         strict.Should().NotBeEmpty();
         strict.Count.Should().BeLessThan(normal.Count);

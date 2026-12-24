@@ -403,6 +403,70 @@ public class RulesOnOldFormatsTests
         nb.OpeningBarCount.Should().Be(0);
     }
 
+    [Fact]
+    public void Outages_On_A_Link_That_Recovers_Each_Time_Do_Not_Lengthen_The_Bars()
+    {
+        // Six outages of 70 s, each after twenty minutes of clean full-band traffic. The bar runs out before the opening is found again, so finding it then must start the count again too.
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        LinkNeighbour nb = View(station);
+        double t = 1.0;
+        for (int outage = 1; outage <= 6; outage++)
+        {
+            double clean = t + 1200;
+            for (; t < clean; t += 6)
+            {
+                int told = station.ReportFor(Sender)!.Value;
+                station.HeardOpening(Sender, StandardFormats.Describe(told).Opening, t);
+                station.HeardData(Sender, 1, told, true, Burst(_ => 55, told), t, LinkAdaptation.Footing(told));
+            }
+
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full, "outage {0}: the link is back on the full band", outage);
+            nb.OpeningBarCount.Should().Be(0, "outage {0}: the opening has been found since the last bar", outage);
+            t += 70;
+            if (station.AnswersNotHeard(Sender, t))
+            {
+                (nb.OpeningBarUntil - t).Should().BeApproximately(LinkAdaptation.OpeningBarSeconds, 1e-6, "outage {0}: no longer than the first", outage);
+            }
+        }
+    }
+
+    [Fact]
+    public void Finding_The_3_kHz_Opening_Does_Not_Shorten_The_Bars_On_A_Full_Band_Opening_That_Is_Never_Found()
+    {
+        LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
+        LinkNeighbour nb = View(station);
+        double t = 5.0;
+        foreach (double seconds in new[] { 600.0, 1200.0, 2400.0 })
+        {
+            station.AnswersNotHeard(Sender, t).Should().BeTrue();
+            nb.OpeningBarUntil.Should().Be(t + seconds);
+            KeepHeard(station, t + 1, t + (seconds / 2));
+            station.HeardOpening(Sender, FormatOpening.UpTo3000Hz, t + (seconds / 2) + 1);
+            KeepHeard(station, t + (seconds / 2) + 2, t + seconds + 1);
+            StandardFormats.Describe(station.ReportFor(Sender)!.Value).Opening.Should().Be(FormatOpening.Full);
+            t += seconds + 40;
+        }
+    }
+
+    [Fact]
+    public void The_Header_Requirement_Is_For_The_Header_And_Openings_It_Was_Measured_With()
+    {
+        // 177, 120 and 108 were measured with HeaderReachProbe for a 51-bit header on these tones and symbols. If any of these moves, measure again: do not change this test alone.
+        BurstHeaderCodec.HeaderBits.Should().Be(51);
+        foreach ((FormatOpening opening, int carriers, int symbols, int training, double need) in new[]
+        {
+            (FormatOpening.Full, 333, 1, 1, 177.0),
+            (FormatOpening.UpTo3000Hz, 120, 2, 3, 120.0),
+            (FormatOpening.UpTo1500Hz, 56, 3, 6, 108.0),
+        })
+        {
+            HeaderReader.OpeningCarriers(opening).Should().Be(carriers);
+            HeaderReader.HeaderSymbolCount(opening).Should().Be(symbols);
+            HeaderReader.TrainingSymbolCount(opening).Should().Be(training);
+            StandardFormats.HeaderNeed(opening).Should().Be(need);
+        }
+    }
+
     /// <summary>First-contact bursts from them every 200 s from <paramref name="from"/> to <paramref name="to"/>: the record is kept alive (it goes after ten minutes unheard) and the recommendation is worked out again.</summary>
     private static void KeepHeard(LinkAdaptation station, double from, double to)
     {

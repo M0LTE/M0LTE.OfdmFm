@@ -148,7 +148,7 @@ public class TraceTextTests
     public void A_query_was_answered() => TraceText.QueryAnswered("GB7RDG-1").Should().Be("Heard from GB7RDG-1: the query was answered");
 
     [Fact]
-    public void An_opening_asked_for_is_not_arriving() => TraceText.OpeningBarred("GB7RDG-1", true, 5.34).Should().Be("Nothing found from GB7RDG-1 with the full-band opening: recommending 5.34 kbit/s with a narrower one");
+    public void An_opening_asked_for_is_not_arriving() => TraceText.OpeningBarred("GB7RDG-1", true, 5.34).Should().Be("Nothing heard lately from GB7RDG-1 with the full-band opening: recommending 5.34 kbit/s with a narrower one");
 
     [Fact]
     public void Queries_given_up() => TraceText.QueryGaveUp("GB7RDG-1", 6).Should().Be("No answer from GB7RDG-1 to 6 queries: sending its traffic again");

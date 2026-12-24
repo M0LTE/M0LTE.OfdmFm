@@ -44,28 +44,17 @@ The present openings limit how far the rule can climb. A 2 kHz path's opening re
 
 ### The simulator proof
 
-`WideningSwitchTests` (gated, `SM_MASK_GATE=1`) runs two stations with steady traffic both ways for 240 s over seeds 1 to 8. Station 2's receiver starts behind a fourth-order low-pass at 1.5 kHz, which the band rule learns as 2 kHz; at 90 s it is replaced by a path level to 2 kHz and 10 dB down at 8 kHz. A second case keeps a brick wall just above 2.5 kHz all run, and a third is two wide radios.
+`WideningSwitchTests` (gated, `SM_MASK_GATE=1`) runs two stations with steady traffic both ways for 240 s over seeds 1 to 8. Station 2's receiver starts behind a brick wall just above 2.5 kHz, which the band rule learns as 2 kHz; at 90 s it is replaced by a path level to 2 kHz and 10 dB down at 8 kHz. A second case keeps the wall all run, and a third is two wide radios.
+
+Until the receive window fix (M0LTE.OfdmFm#152) the switched case started behind a fourth-order low-pass at 1.5 kHz, learned as 2 kHz. Such a gentle cut now carries 3 kHz on this path, so there was nothing to widen from. The wall still makes a 2 kHz path, through its ringing. No noise floor is set here: the wall costs the same with and without it.
 
 | Case, 8 seeds | Band before 90 s | Band at the end | Rate before to after | Changes recorded |
 |---|---|---|---|---|
-| switched, filtered to flat | 2000 Hz | 3000 Hz | 14.4 to 25.4 kbit/s | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 20 s, **2000 to 3000 Hz at 102 to 104 s** |
-| brick wall at 2.6 kHz | 2000 Hz | 2000 Hz | 16.3 kbit/s, unchanged | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 20 s |
+| switched, wall to flat | 2000 Hz | 3000 Hz | 14.4 to 25.4 kbit/s | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 25 s, **2000 to 3000 Hz at 102 to 104 s** |
+| wall all run | 2000 Hz | 2000 Hz | 14.4 to 16.3 kbit/s | 0 to 8000 Hz at 9 s, 8000 to 2000 Hz at 18 to 25 s |
 | wide control | 8000 Hz | 8000 Hz | 70.4 kbit/s, unchanged | 0 to 8000 Hz at 9 s |
 
-Every seed did the same, and every seed widened on the same burst count:
-
-| seed | switched at | widened at | rate before | rate after |
-|---|---|---|---|---|
-| 1 | 90 s | 103 s | 14.4 | 25.4 |
-| 2 | 90 s | 103 s | 14.4 | 25.4 |
-| 3 | 90 s | 103 s | 14.4 | 25.4 |
-| 4 | 90 s | 103 s | 14.4 | 25.4 |
-| 5 | 90 s | 102 s | 14.4 | 25.4 |
-| 6 | 90 s | 103 s | 14.4 | 25.4 |
-| 7 | 90 s | 104 s | 14.4 | 25.4 |
-| 8 | 90 s | 103 s | 14.4 | 25.4 |
-
-The early 0 to 8000 is the first burst being measured before any narrow one has taught the band; the 8000 to 2000 at 18 to 20 s is the first confirmed narrowing, one confirming burst later than before the guard. After the switch the widening comes 12 to 14 s later, once three decoded bursts at the 2 kHz format have shown the 3 kHz opening within reach, and the band stays at 3 kHz for the remaining 136 to 138 s. The recommendation follows the band as soon as a 3 kHz format holds. The cliff never widens because its 3 kHz carriers are more than 30 dB down, and its rate stays at 16.3 kbit/s.
+Every seed did the same. The early 0 to 8000 is the first burst being measured before any narrow one has taught the band. After the switch the widening comes 12 to 14 s later, once three decoded bursts at the 2 kHz format have shown the 3 kHz opening within reach, and the band stays at 3 kHz for the rest of the run. The wall never widens.
 
 At the time of the widening change the 17-scenario loss baseline (no measured curves, so the learned band stays at 8 kHz throughout) was unchanged: every scenario's delivered and overlapped totals were the same as before, 6855 delivered and 591 lost to another station over the 17, and the wide control still delivered 39/39 each way from the first burst. The unlike-radio cases were unchanged too, except one: a transmitter cut at 3 kHz improved by 6.4 percent in the direction towards the cut, from 202 to 215 delivered of 312 over eight seeds. No case fell. The narrowing guard's current figures against main are in "The narrowing guard's proof" below; the numbers here are the 0.4.2 record.
 
@@ -105,6 +94,8 @@ At the time of the widening change the 17-scenario loss baseline (no measured cu
 The vector replay in `LinkAdaptationTests` is unchanged: the prototype's calls, including `twostations_sim`, still give the same reports and estimates, with the one documented exception for the failed burst on unseen carriers. The band rule does not fire on that scenario's path, which is a 12 dB tilt with no step.
 
 ## What it did to the unlike-radio cases
+
+*The figures for cases with a filter on this page were taken with faults in the simulator; see [After the harness fix](#after-the-harness-fix-151) for current ones. They are kept as the record of each change.*
 
 The four cases of packet-net/pdn-soundmodem#978 were rerun over seeds 1 to 8 and compared with the same seeds before the change, which are the tables in [`unlike-radios.md`](unlike-radios.md). Delivered is out of 39 each way.
 
@@ -162,6 +153,43 @@ The transmitter cut gains the most: 193 to 252 delivered in the direction toward
 
 The widening proof still runs: `WideningSwitchTests` learns the filtered path as 2 kHz at 18 to 20 s (one confirming burst later than before), widens to 3 kHz at 102 to 104 s on every seed with one change and no flap, and the rate goes from 14.4 to 25.4 kbit/s. The brick wall stays at 2 kHz and the wide control at 8 kHz.
 
+## After the harness fix (#151)
+
+23 December 2026. Three faults in the simulator skewed the cases with a filter. The measured-curve filter set its level at zero frequency, so Reading's curve was about 30 dB low across its whole passband. A transmit filter ran in place, so its delay and ringing pushed the end of every burst off the buffer. And the filter had 129 taps, too few for Reading's cliff and most of its ringing. It now has 1025 taps, held to the curve at 1 kHz. A level sweep says nothing about phase; minimum phase is the default, as usual for an analogue filter, with linear phase quoted as a sensitivity. A receiver that filters now also has the sound card's noise after the filter (65 dB under a full-drive burst, an assumption), without which a gentle receive filter costs nothing (a steep edge costs its ringing either way). The modem is unchanged.
+
+Seeds 1 to 8, delivered of 624 both ways, then the mean rate of the last twenty bursts in kbit/s, station 1 to 2 / station 2 to 1. "Before" is the same library, with the receive window of #152, on the old harness.
+
+| Case | Before (main) | After | Linear phase | After, no noise floor |
+|---|---|---|---|---|
+| transmit cut at 3 kHz, far end wide | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 | 624, 70.4 / 25.4 |
+| trial pair, receive and transmit curves | 457, 10.0 / 10.7 | 566, 14.2 / 14.2 | 583, 14.4 / 14.4 | 567, 14.3 / 14.1 |
+| trial pair, receive curves, flat transmitters | 616, 70.4 / 25.4 | 600, 68.4 / 14.2 | 596, 61.5 / 14.4 | 600, 70.4 / 14.2 |
+| Reading receive curve, one end | 614, 25.4 / 70.4 | 611, 14.4 / 70.4 | 609, 14.4 / 70.4 | 606, 14.4 / 70.4 |
+| Winchester receive curve, one end | 624, 70.4 / 70.4 | 623, 65.7 / 70.4 | 600, 56.9 / 70.4 | 624, 70.4 / 70.4 |
+| narrow measured curve, one end | 624, 70.4 / 70.4 | 624, 56.9 / 70.4 | 624, 56.9 / 70.4 | 624, 70.4 / 70.4 |
+| receive cut at 3 kHz, one end | 624, 70.4 / 70.4 | 624, 43.3 / 70.4 | 624, 43.3 / 70.4 | 624, 70.4 / 70.4 |
+| receive cut at 3 kHz, both ends | 624, 70.4 / 70.4 | 624, 43.3 / 43.3 | 624, 43.3 / 43.3 | 624, 70.4 / 70.4 |
+| receive cut and first 150 ms lost | 563, 70.4 / 70.4 | 573, 43.3 / 70.4 | 573, 43.3 / 70.4 | 563, 70.4 / 70.4 |
+| first 150 ms lost, one end | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 | 571, 70.4 / 70.4 |
+| control | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 | 624, 70.4 / 70.4 |
+
+**The figures for gentle receive filters rest on the assumed floor.** The same cases with the floor 10 dB worse and 10 dB better (62 and 82 dB below full scale, against the 72 used), delivered of 624 and the mean rate as above. 72 dB is an assumption, not a measurement.
+
+| Case | Floor 62 dB | Floor 72 dB | Floor 82 dB |
+|---|---|---|---|
+| trial pair, receive and transmit curves | 568, 14.2 / 14.1 | 566, 14.2 / 14.2 | 565, 14.3 / 14.1 |
+| trial pair, receive curves, flat transmitters | 592, 49.0 / 14.4 | 600, 68.4 / 14.2 | 600, 70.4 / 14.2 |
+| Reading receive curve, one end | 614, 14.4 / 70.4 | 611, 14.4 / 70.4 | 606, 14.4 / 70.4 |
+| Winchester receive curve, one end | 624, 43.8 / 70.4 | 623, 65.7 / 70.4 | 624, 70.4 / 70.4 |
+| narrow measured curve, one end | 624, 43.3 / 70.4 | 624, 56.9 / 70.4 | 624, 65.4 / 70.4 |
+| receive cut at 3 kHz, one end | 614, 34.2 / 70.4 | 624, 43.3 / 70.4 | 624, 66.0 / 70.4 |
+| receive cut at 3 kHz, both ends | 610, 34.2 / 34.2 | 624, 43.3 / 43.3 | 624, 68.7 / 64.8 |
+| receive cut and first 150 ms lost | 561, 34.2 / 70.4 | 573, 43.3 / 70.4 | 564, 65.7 / 70.4 |
+
+Reading's steep edge costs the same whatever the floor. The gentle cuts and Winchester's tilt cost what the floor says they cost.
+
+Delivered hides most of it; look at the rates. A receiver that stops at Reading's cliff runs at 14 kbit/s, not 25. A 3 kHz receive cut runs at 43 kbit/s, not 70, on the assumed floor. The shaped pair delivers far more than the old harness allowed (566 against 457), from both the restored tail and the restored transmit level.
+
 ## What it does not fix
 
 The opening. A 2 kHz or 4 kHz format opens on the carriers up to 3 kHz; a 5 kHz format opens on the full band. Where the path is cut inside the opening, the header loses the carriers above the cut, and the occasional burst is lost even though the payload's band is fine. That is the four to six left on Reading, the two on the bench curve, and the five to twelve on the transmitter cut. A narrower opening for the 2, 3 and 4 kHz bands would fix all three, and would let the Reading end use 2 kHz rather than 1.5 kHz worth of payload. That is an on-air format change and is not in this pull request.
@@ -178,7 +206,7 @@ The four #978 cases are `UnlikeRadioReceiverCutTests` and `UnlikeRadioNarrowChan
 
 The "before" for the trial cases was run on main (`284eacf`) with the same harness and seeds; the "before" for the #978 cases is the per-seed tables in [`unlike-radios.md`](unlike-radios.md), which are 0.3.11. The per-seed after tables are below.
 
-The channel is an adder with FM-shaped noise: no capture, no impulses and no clock offset unless a case sets one, and the measured curves are 129-tap approximations. These figures compare rules, not absolute throughput on air.
+The channel is an adder with FM-shaped noise: no capture, no impulses and no clock offset unless a case sets one, and the measured curves are filters fitted to level sweeps (129 taps in the older tables, 1025 since 23 December 2026), their phase assumed. These figures compare rules, not absolute throughput on air.
 ## Results, every seed
 
 The #978 cases, after the change (the before per-seed tables are in [`unlike-radios.md`](unlike-radios.md)):

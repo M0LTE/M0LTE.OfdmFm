@@ -63,6 +63,22 @@ The highest total drive at other deviations, and the widest probe, by the same t
 
 A calibration can carry no more than 12.75 kHz. A station told that figure may deviate further, so its trace says the cap may not hold and to turn the audio down; until then it is held as if the figure were exact.
 
+**The proof.** `CapWalkProofTests` (`SM_MASK_GATE=1`, about six minutes a cap) sends a random walk of data at any of the 2048 formats the cap allows, with and without a drive offset, reports, identifications, soundings, and the widest probe behind each. The drives come from the functions the station uses, and every transmission is judged over its whole length and over its opening at the transmitter's true deviation. In 226,093 transmissions, seeds 1 to 8, none is over its cap and the closest is 0.44 kHz inside it. The widest in each cell, kHz, no guard, by deviation:
+
+| cap, kHz | 2 | 3 | 4.5 | 5.85 | 7 | 7.7 | 8.5 | 9.5 | 10 | 11.4 | 12.75 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8.5 | 7.09 | 7.64 | 7.48 | 7.49 | 7.23 | 7.09 | 6.98 | 6.96 | 7.29 | 7.39 | 7.32 |
+| 9 | 8.02 | 7.99 | 7.92 | 7.49 | 8.00 | 8.00 | 7.76 | 7.99 | 8.09 | 7.66 | 8.00 |
+| 10 | 8.92 | 8.60 | 8.87 | 8.53 | 8.87 | 8.74 | 8.60 | 8.57 | 9.00 | 8.20 | 8.31 |
+| 11 | 9.82 | 10.56 | 9.81 | 10.14 | 9.90 | 9.66 | 9.61 | 10.01 | 10.02 | 9.13 | 10.00 |
+| 12.5 | 9.82 | 11.53 | 11.86 | 10.98 | 11.04 | 11.51 | 11.30 | 10.65 | 11.20 | 11.34 | 11.31 |
+| 14 | 9.82 | 12.84 | 13.45 | 12.96 | 12.67 | 12.61 | 12.50 | 12.48 | 12.34 | 12.69 | 12.64 |
+| 16 | 9.82 | 12.84 | 15.33 | 15.16 | 14.95 | 14.89 | 14.61 | 14.89 | 14.57 | 14.74 | 14.17 |
+| 20 | 9.82 | 12.84 | 15.33 | 17.67 | 18.79 | 18.90 | 18.89 | 18.93 | 18.41 | 18.56 | 18.17 |
+| 25 | 9.82 | 12.84 | 15.33 | 17.67 | 19.89 | 21.27 | 22.88 | 23.40 | 24.19 | 23.20 | 23.38 |
+
+The 0.7 kHz bench guard is whole in all but 108 of them, all at 3 and 4.5 kHz of deviation. Two real stations on a walk of named formats, five deviations and eight seeds a cap, stay inside too. `CapWalkTests` is the short form that always runs.
+
 How far short slices scatter above the cap (#165, decided 23 December 2026): with the 1.05 kHz guard counted, at the drive the cap permits, a 50 ms slice reads up to 1.7 kHz over an 11 kHz cap and 0.7 over a 16 kHz one, a 100 ms slice 1.0 and 0.4, and half a second 0.3 and 0.1. Holding every 50 ms slice inside the cap would cost 1 to 2 dB of drive on most bands (`dev/onset-165.md`). The first training symbols were changed so that the start of a burst is not one of the wide slices.
 
 ## The Transmit item

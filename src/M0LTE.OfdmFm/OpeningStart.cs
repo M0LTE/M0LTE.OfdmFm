@@ -132,11 +132,11 @@ internal static class OpeningStart
         for (int k = 0; k < first; k++)
         {
             Observe(yRe, yIm, knownRe, knownIm, k, carriers, zRe, zIm);
-            double share = Share(zRe, zIm, sumRe, sumIm, members, carriers, out _);
+            double share = Share(zRe, zIm, sumRe, sumIm, members, carriers, out _, out double whole);
             missing += 1.0 - Math.Clamp(share, 0.0, 1.0);
 
             // Every symbol left out but the last must be absent, and with only one left out, that one: nothing, then a step.
-            if ((k < first - 1 || first == 1) && share >= AbsentLevel)
+            if ((k < first - 1 || first == 1) && whole >= AbsentLevel)
             {
                 absentBefore = false;
             }
@@ -191,8 +191,16 @@ internal static class OpeningStart
     }
 
     // The share of a symbol that is there, against the sum of the reference's members, and the spread the runs of carriers give it.
-    private static double Share(ReadOnlySpan<double> zRe, ReadOnlySpan<double> zIm, ReadOnlySpan<double> sumRe, ReadOnlySpan<double> sumIm, int members, int carriers, out double spread)
+    private static double Share(ReadOnlySpan<double> zRe, ReadOnlySpan<double> zIm, ReadOnlySpan<double> sumRe, ReadOnlySpan<double> sumIm, int members, int carriers, out double spread) =>
+        Share(zRe, zIm, sumRe, sumIm, members, carriers, out spread, out _);
+
+    // The same, with the share taken over the whole band in one sum as well. Run by run, a symbol that is not there still reads a little there, because each run's product is taken
+    // by size and noise has a size; over the whole band at once the noise averages down seven times further, which is what "absent" is judged by.
+    private static double Share(ReadOnlySpan<double> zRe, ReadOnlySpan<double> zIm, ReadOnlySpan<double> sumRe, ReadOnlySpan<double> sumIm, int members, int carriers, out double spread, out double whole)
     {
+        double wholeRe = 0;
+        double wholeIm = 0;
+        whole = 1.0;
         Span<double> num = stackalloc double[Groups];
         Span<double> den = stackalloc double[Groups];
         double numAll = 0;
@@ -215,6 +223,8 @@ internal static class OpeningStart
                 level += (sumRe[c] * sumRe[n]) + (sumIm[c] * sumIm[n]);
             }
 
+            wholeRe += pr;
+            wholeIm += pi;
             num[g] = Math.Sqrt((pr * pr) + (pi * pi)) / members;
             den[g] = level / ((double)members * members);
             numAll += num[g];
@@ -229,6 +239,7 @@ internal static class OpeningStart
         }
 
         double share = numAll / denAll;
+        whole = Math.Sqrt((wholeRe * wholeRe) + (wholeIm * wholeIm)) / members / denAll;
         double squares = 0;
         for (int g = 0; g < Groups; g++)
         {

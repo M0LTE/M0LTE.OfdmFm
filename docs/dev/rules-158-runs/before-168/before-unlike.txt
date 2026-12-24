@@ -1,0 +1,287 @@
+unlike radios, gain 1, cut 3000: Outcome { ToNarrowSent = 40, ToNarrowLost = 2,36, ToNarrowAbove3k = 39, ToNarrowLast = 127, ToWideSent = 40, ToWideLost = , ToWideAbove3k = 40, ToWideLast = 31, Estimate2k = 37, Estimate6k = 14, ReportsByWide = 0, ReportsByNarrow = 5, FailedHints = 2 }
+unlike radios, gain 0.1, cut 3000: Outcome { ToNarrowSent = 40, ToNarrowLost = , ToNarrowAbove3k = 39, ToNarrowLast = 94, ToWideSent = 40, ToWideLost = , ToWideAbove3k = 40, ToWideLast = 30, Estimate2k = 35, Estimate6k = 20, ReportsByWide = 0, ReportsByNarrow = 3, FailedHints = 0 }
+unlike radios, gain 0.03, cut 3000: Outcome { ToNarrowSent = 40, ToNarrowLost = 10,27,28, ToNarrowAbove3k = 39, ToNarrowLast = 92, ToWideSent = 40, ToWideLost = , ToWideAbove3k = 40, ToWideLast = 26, Estimate2k = 26, Estimate6k = 10, ReportsByWide = 0, ReportsByNarrow = 6, FailedHints = 3 }
+unlike radios, gain 1, cut 0: Outcome { ToNarrowSent = 40, ToNarrowLost = , ToNarrowAbove3k = 39, ToNarrowLast = 31, ToWideSent = 40, ToWideLost = , ToWideAbove3k = 40, ToWideLast = 31, Estimate2k = 56, Estimate6k = 49, ReportsByWide = 0, ReportsByNarrow = 1, FailedHints = 0 }
+# deaf 300 ms after transmitting, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 59 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# deaf 300 ms after transmitting, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 59 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# control, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut and first 150 ms lost, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 34 lost 0 [] before settling 0 | never settled stayed False; last 20 30.3 to 38.3 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 36 dB 6.3k 13 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 30 lost 9 queued 0 | bursts 39 lost 9 [0,8,9,10,11,12,13,14,15] before settling 9 | settled 70.4 kbit/s fmt 31 from burst 18 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 21.15 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+#     S2   13.03  No answer from S1 to the query: asking again, 1
+#     S1   15.83  No answer from S2 to the query: asking again, 1
+#     S2   17.35  No answer from S1 to the query: asking again, 2
+#     S1   71.58  No answer from S2 to the query: asking again, 1
+#     S1   74.40  No answer from S2 to the query: asking again, 2
+#     S1   79.42  No answer from S2 to the query: asking again, 3
+# receive cut and first 150 ms lost, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 36 lost 2 [12,20] before settling 2 | settled 34.2 kbit/s fmt 127 from burst 27 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 41 dB 6.3k 17 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 32 lost 7 queued 0 | bursts 38 lost 7 [0,7,8,9,10,11,12] before settling 7 | settled 70.4 kbit/s fmt 31 from burst 16 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# receive cut and first 150 ms lost, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 37 lost 0 [] before settling 0 | never settled stayed False; last 20 30.3 to 38.3 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 32 lost 7 queued 0 | bursts 38 lost 6 [0,1,8,9,10,11] before settling 6 | settled 70.4 kbit/s fmt 31 from burst 14 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 24.79 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 49 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# receive cut and first 150 ms lost, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 27 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 30.3 kbit/s, estimate at 2k 34 dB 6.3k 10 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [0] before settling 1 | settled 5.1 kbit/s fmt 146 from burst 8 stayed True; last 20 5.1 to 5.1 kbit/s | first heard 21.15 s | recommended 5.1 kbit/s, estimate at 2k -3 dB 6.3k 0 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut and first 150 ms lost, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 34 lost 0 [] before settling 0 | never settled stayed False; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 36 dB 6.3k 12 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 30 lost 9 queued 0 | bursts 38 lost 9 [0,6,7,8,9,10,11,12,13] before settling 9 | settled 70.4 kbit/s fmt 31 from burst 16 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# receive cut and first 150 ms lost, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 37 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 34.2 to 38.3 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 32 lost 7 queued 0 | bursts 39 lost 7 [0,1,7,8,9,10,11] before settling 7 | settled 70.4 kbit/s fmt 31 from burst 14 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 23.93 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# receive cut and first 150 ms lost, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 38 lost 2 [20,36] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 4 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 41 dB 6.3k 17 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 34 lost 5 queued 0 | bursts 39 lost 5 [0,8,9,10,11] before settling 5 | settled 70.4 kbit/s fmt 31 from burst 16 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# receive cut and first 150 ms lost, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 38 lost 2 [20,36] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 4 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 41 dB 6.3k 17 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 34 lost 5 queued 0 | bursts 39 lost 5 [0,8,9,10,11] before settling 5 | settled 70.4 kbit/s fmt 31 from burst 14 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# first 150 ms lost, one end, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 37 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 33 lost 6 queued 0 | bursts 39 lost 6 [0,8,9,10,11,12] before settling 6 | settled 70.4 kbit/s fmt 31 from burst 15 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 21.15 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 50 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+#     S2   13.03  No answer from S1 to the query: asking again, 1
+#     S1   15.83  No answer from S2 to the query: asking again, 1
+#     S2   17.35  No answer from S1 to the query: asking again, 2
+#     S1   71.58  No answer from S2 to the query: asking again, 1
+#     S1   74.40  No answer from S2 to the query: asking again, 2
+#     S1   79.42  No answer from S2 to the query: asking again, 3
+# first 150 ms lost, one end, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 38 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 34 lost 5 queued 0 | bursts 38 lost 4 [0,7,8,9] before settling 4 | settled 70.4 kbit/s fmt 31 from burst 12 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# first 150 ms lost, one end, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [0,1] before settling 2 | settled 5.1 kbit/s fmt 146 from burst 8 stayed True; last 20 5.1 to 5.1 kbit/s | first heard 23.93 s | recommended 5.1 kbit/s, estimate at 2k -3 dB 6.3k 0 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# first 150 ms lost, one end, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 34 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 30 lost 9 queued 0 | bursts 39 lost 9 [0,7,8,9,10,11,12,13,14] before settling 9 | settled 70.4 kbit/s fmt 31 from burst 17 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 21.15 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# first 150 ms lost, one end, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 58 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [0] before settling 1 | settled 5.1 kbit/s fmt 146 from burst 7 stayed True; last 20 5.1 to 5.1 kbit/s | first heard 22.08 s | recommended 5.1 kbit/s, estimate at 2k -3 dB 6.3k 0 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# first 150 ms lost, one end, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 34 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 29 lost 10 queued 0 | bursts 39 lost 10 [0,1,8,9,10,11,12,13,14,15] before settling 10 | settled 70.4 kbit/s fmt 31 from burst 18 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 23.93 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# first 150 ms lost, one end, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 38 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 59 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 34 lost 5 queued 0 | bursts 39 lost 5 [0,7,8,9,10] before settling 5 | settled 70.4 kbit/s fmt 31 from burst 17 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# first 150 ms lost, one end, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 34 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 30 lost 9 queued 0 | bursts 39 lost 9 [0,8,9,10,11,12,13,14,15] before settling 9 | settled 70.4 kbit/s fmt 31 from burst 18 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 22.08 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 176 ms
+# narrow measured curve, one end, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 8.93 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 27 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+#     S2   79.17  Heard S1 but could not decode it
+#     S2   79.20  Told S1 its burst was not decoded: it can send at 33.8 kbit/s
+#     S1   79.63  Told by S2: our burst was not decoded, we can send at 33.8 kbit/s
+#     S2  174.47  Heard S1 but could not decode it
+#     S2  174.47  Told S1 its burst was not decoded: it can send at 38.3 kbit/s
+#     S1  174.85  Told by S2: our burst was not decoded, we can send at 38.3 kbit/s
+# narrow measured curve, one end, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 9.86 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 27 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 9.86 s | recommended 43.3 kbit/s, estimate at 2k 40 dB 6.3k 26 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 8.93 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 27 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 8.93 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 27 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 9.86 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 26 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 9.86 s | recommended 43.3 kbit/s, estimate at 2k 39 dB 6.3k 26 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# narrow measured curve, one end, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 37 lost 2 queued 0 | bursts 39 lost 2 [12,28] before settling 2 | never settled stayed False; last 20 38.3 to 43.3 kbit/s | first heard 8.93 s | recommended 43.3 kbit/s, estimate at 2k 40 dB 6.3k 27 dB | band to 5000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 33 lost 6 queued 0 | bursts 39 lost 6 [0,1,2,4,26,29] before settling 6 | never settled stayed False; last 20 20.9 to 34.2 kbit/s | first heard 29.12 s | recommended 29.9 kbit/s, estimate at 2k 35 dB 6.3k 8 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+#     S1    9.55  Heard S2 but could not decode it
+#     S1    9.55  Told S2 its burst was not decoded: it can send at 48.5 kbit/s
+#     S2    9.93  Told by S1: our burst was not decoded, we can send at 48.5 kbit/s
+#     S1   17.44  Heard S2 but could not decode it
+#     S1   17.44  Told S2 its burst was not decoded: it can send at 34.2 kbit/s
+#     S2   17.90  Told by S1: our burst was not decoded, we can send at 34.2 kbit/s
+# transmit cut at 3 kHz, far end wide, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 3 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 30 lost 9 queued 0 | bursts 39 lost 9 [0,1,2,4,11,13,19,23,29] before settling 9 | never settled stayed False; last 20 23.6 to 30.3 kbit/s | first heard 27.57 s | recommended 30.3 kbit/s, estimate at 2k 34 dB 6.3k 9 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 49 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 32 lost 7 queued 0 | bursts 39 lost 7 [0,1,2,4,22,26,37] before settling 7 | never settled stayed False; last 20 23.6 to 33.8 kbit/s | first heard 27.49 s | recommended 20.9 kbit/s, estimate at 2k 26 dB 6.3k 4 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 31 lost 8 queued 0 | bursts 39 lost 8 [0,1,2,4,23,26,34,37] before settling 8 | never settled stayed False; last 20 23.6 to 33.8 kbit/s | first heard 27.49 s | recommended 23.6 kbit/s, estimate at 2k 36 dB 6.3k 10 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 4 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 32 lost 7 queued 0 | bursts 39 lost 7 [0,1,2,4,15,17,31] before settling 7 | never settled stayed False; last 20 23.6 to 30.3 kbit/s | first heard 30.35 s | recommended 29.9 kbit/s, estimate at 2k 33 dB 6.3k 9 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 2 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 34 lost 5 queued 0 | bursts 39 lost 5 [0,1,2,4,17] before settling 5 | never settled stayed False; last 20 23.6 to 29.9 kbit/s | first heard 27.49 s | recommended 29.9 kbit/s, estimate at 2k 34 dB 6.3k 9 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 4 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.86 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 33 lost 6 queued 0 | bursts 39 lost 6 [0,1,2,4,5,17] before settling 6 | never settled stayed False; last 20 20.9 to 29.9 kbit/s | first heard 30.35 s | recommended 23.6 kbit/s, estimate at 2k 30 dB 6.3k 9 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# transmit cut at 3 kHz, far end wide, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 4 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 8.93 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 33 lost 6 queued 0 | bursts 39 lost 6 [0,1,2,4,5,17] before settling 6 | never settled stayed False; last 20 20.9 to 29.9 kbit/s | first heard 27.49 s | recommended 23.3 kbit/s, estimate at 2k 28 dB 6.3k 7 dB | band to 5000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 9.55 s | recommended 34.2 kbit/s, estimate at 2k 36 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+#     S2  127.20  Heard S1 but could not decode it
+#     S2  127.20  Told S1 its burst was not decoded: it can send at 34.2 kbit/s
+#     S1  127.67  Told by S2: our burst was not decoded, we can send at 34.2 kbit/s
+# receive cut at 3 kHz, both ends, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 10.47 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 10.47 s | recommended 34.2 kbit/s, estimate at 2k 36 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 12 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 9.55 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 9.55 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 9.55 s | recommended 34.2 kbit/s, estimate at 2k 36 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 10.47 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, both ends, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 38 lost 1 queued 0 | bursts 39 lost 1 [20] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 11 stayed False; last 20 34.2 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 34 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 2 stayed True; last 20 34.2 to 34.2 kbit/s | first heard 9.55 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 14 dB | band to 4000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 1
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 2
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 44 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 3
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 54 dB 6.3k 48 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 4
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 5
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 56 dB 6.3k 49 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 6
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 46 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 7
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 9.86 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 10.47 s | recommended 70.4 kbit/s, estimate at 2k 55 dB 6.3k 47 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms
+# receive cut at 3 kHz, one end, seed 8
+#   1->2 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 34.2 kbit/s fmt 127 from burst 25 stayed True; last 20 30.3 to 34.2 kbit/s | first heard 8.93 s | recommended 34.2 kbit/s, estimate at 2k 35 dB 6.3k 11 dB | band to 4000 Hz from 0 Hz
+#   2->1 offered 39 refused 0 sent 39 delivered 39 lost 0 queued 0 | bursts 39 lost 0 [] before settling 0 | settled 70.4 kbit/s fmt 31 from burst 1 stayed True; last 20 70.4 to 70.4 kbit/s | first heard 9.55 s | recommended 70.4 kbit/s, estimate at 2k 57 dB 6.3k 45 dB | band to 8000 Hz from 0 Hz
+#   lead-in 1->2 88 ms, 2->1 88 ms

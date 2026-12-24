@@ -98,7 +98,9 @@ public class StationUnlikeRadioTests
         // is learned, nothing is lost (was 2), the last burst goes at format 31 (was 127), and one report and no hint are sent (was 5 and 2). The cut row now matches the control but for a decibel or two.
         // 23 December 2026, M0LTE.OfdmFm#151: re-recorded with the sound card's noise after the cut; was Outcome(40, "", 39, 31, 40, "", 40, 31, 55, 47, 0, 1, 0). The estimate is 16 dB lower at 6 kHz than at 2,
         // the last burst goes at format 95 (the 5 kHz band) and there are two reports. Nothing is lost.
-        { 1.0, 3000, new Outcome(40, "", 39, 95, 40, "", 40, 31, 53, 37, 0, 2, 0) },
+        // 24 December 2026, M0LTE.OfdmFm#158: the last burst goes at format 61 (44.4 kbit/s; was 95, 43.3), a 6.5 kHz format that holds on the carriers under the learned 5 kHz. The estimate reads 56 dB
+        // and 38 (was 53 and 37). Still nothing lost.
+        { 1.0, 3000, new Outcome(40, "", 39, 61, 40, "", 40, 31, 56, 38, 0, 2, 0) },
 
         // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
         // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).

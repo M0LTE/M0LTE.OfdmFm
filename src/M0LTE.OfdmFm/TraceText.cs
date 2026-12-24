@@ -433,6 +433,10 @@ internal static class TraceText
     /// <summary>A query was answered.</summary>
     internal static string QueryAnswered(string who) => $"Heard from {who}: the query was answered";
 
+    /// <summary>An opening this station asked a neighbour for has not arrived for a while (it may never have, or everything may have stopped), so it recommends formats that open narrower.</summary>
+    internal static string OpeningBarred(string who, bool fullBand, double kbit) =>
+        $"Nothing heard lately from {who} with the {(fullBand ? "full-band" : "3 kHz")} opening: recommending {Rate(kbit)} kbit/s with a narrower one";
+
     /// <summary>The last query went unanswered: stop asking and send the station's traffic again.</summary>
     internal static string QueryGaveUp(string who, int queries) => $"No answer from {who} to {queries.ToString(Inv)} queries: sending its traffic again";
 

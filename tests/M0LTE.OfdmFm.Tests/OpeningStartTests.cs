@@ -169,6 +169,21 @@ public class OpeningStartTests
     }
 
     [Fact]
+    public void Once_A_Burst_Has_Arrived_Whole_One_Short_Start_Does_Not_Hold_The_Short_Openings_Back()
+    {
+        var link = new LinkAdaptation(1);
+        link.HeardOpeningStart(2, mine: true, 2976, 1);
+        link.TryGetNeighbour(2, out LinkNeighbour? nb).Should().BeTrue();
+        nb!.OpeningCut.Should().Be(2976, "nothing of theirs has arrived whole yet: a slow key-up is short from the first burst");
+        link.HeardOpeningStart(2, mine: true, 0, 2);
+        nb.OpeningCut.Should().Be(0);
+        link.HeardOpeningStart(2, mine: true, 2976, 3);
+        nb.OpeningCut.Should().Be(0, "short once after a whole one: a fade or a hit");
+        link.HeardOpeningStart(2, mine: true, 2976, 4);
+        nb.OpeningCut.Should().Be(2976, "short twice running by the same amount: their key-up");
+    }
+
+    [Fact]
     public void A_Shortfall_Is_A_Key_Ups_Only_When_The_Burst_Before_Was_Short_By_As_Much()
     {
         var link = new LinkAdaptation(1);

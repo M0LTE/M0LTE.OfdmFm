@@ -193,6 +193,9 @@ public sealed class LinkNeighbour
 
     internal int CutBeforeOther { get; set; }
 
+    /// <summary>A burst of theirs to this station has arrived whole since the record began: from then on one short start no longer holds the short openings back, only two running.</summary>
+    internal bool WholeSeen { get; set; }
+
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
 
@@ -471,6 +474,7 @@ public sealed class LinkNeighbour
         OpeningCutOwn = false;
         CutBeforeOwn = 0;
         CutBeforeOther = 0;
+        WholeSeen = false;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -1247,19 +1251,30 @@ public sealed class LinkAdaptation
             nb.CutBeforeOther = cutSamples;
         }
 
-        HeardOpeningCut(nb, mine, cutSamples);
+        HeardOpeningCut(nb, mine, cutSamples, steady);
         return steady;
     }
 
     /// <summary>How far apart two bursts' shortfalls may be and still be one key-up's, samples (20 ms, the margin the lead-in is given over a key-up for the same spread).</summary>
     internal const int CutAgreeSamples = 960;
 
-    private static void HeardOpeningCut(LinkNeighbour nb, bool mine, int cutSamples)
+    // What the recommendation goes by. Until a burst of theirs to this station has arrived whole, one short start is enough to keep the short openings back: a slow key-up is short from
+    // the first burst, and a format whose opening it would take must not be the first thing recommended. Once one has arrived whole, a start that is short once is a fade or a hit and
+    // changes nothing; it takes two running, by the same amount. In deep flutter the single short start cost 20 datagrams in 530 before this (24 December 2026).
+    private static void HeardOpeningCut(LinkNeighbour nb, bool mine, int cutSamples, bool steady)
     {
         if (mine)
         {
-            nb.OpeningCut = cutSamples;
             nb.OpeningCutOwn = true;
+            if (cutSamples <= 0)
+            {
+                nb.OpeningCut = 0;
+                nb.WholeSeen = true;
+            }
+            else if (steady || !nb.WholeSeen)
+            {
+                nb.OpeningCut = cutSamples;
+            }
         }
         else if (!nb.OpeningCutOwn)
         {

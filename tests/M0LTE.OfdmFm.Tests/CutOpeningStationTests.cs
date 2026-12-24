@@ -25,6 +25,20 @@ public class CutOpeningStationTests
     }
 
     [Fact]
+    public void With_Traffic_One_Way_Only_The_Figure_Goes_In_Place_Of_A_Report_Once()
+    {
+        // The station that hears the cut bursts has nothing of its own to send, so no data burst of its own carries the Lead item: the report it is asked for goes as a data burst with no datagrams.
+        UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.LostFirst150ms, 1, trafficSeconds: 120, onlyFrom: 2);
+
+        run.Notices.Should().Be(1, "one burst carries the figure, and once the far end's bursts arrive whole there is nothing more to say");
+        run.LeadItems.Should().Be(1);
+        run.LeadTwoMs.Should().BeInRange(164, 176);
+        run.TwoToOne.LostBursts.Should().Be(0, "the first burst goes at first contact's long opening, which survives the cut, and nothing shorter is recommended until the lead-in has grown");
+        run.TwoToOne.TailHighRate.Should().Be(StandardFormats.Rate(31));
+        run.TwoToOne.Delivered.Should().Be(run.TwoToOne.Offered);
+    }
+
+    [Fact]
     public void A_Lengthening_That_Does_Not_Help_Is_Undone_And_Not_Tried_Again()
     {
         var station = new Station(new Random(1), runJobsInline: true);

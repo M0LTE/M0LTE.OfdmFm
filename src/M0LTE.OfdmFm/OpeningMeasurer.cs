@@ -106,7 +106,7 @@ internal sealed class OpeningMeasurer
             throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
         }
 
-        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
+        int symbols = Layout.OpeningSymbols(opening);
         if (start < 0 || capture.Length - start < symbols * SymbolSamples)
         {
             return false;
@@ -129,7 +129,7 @@ internal sealed class OpeningMeasurer
 
         _preparedOpening = opening;
         _delaysFound = false;
-        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
+        int symbols = Layout.OpeningSymbols(opening);
         BurstGrid.BuildOpening(Layout, opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         if (!double.IsNaN(driveDb))
         {

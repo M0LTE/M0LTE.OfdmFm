@@ -306,8 +306,8 @@ public class ChannelAccessTests
     [Fact]
     public void The_detection_latency_comes_from_the_detectors_sizes()
     {
-        // The 1.5 kHz opening: 4224 of lead, the header read's 19008 (over its reference of 6 symbols and one more, 14784), and the allowance for the next frame, 20097 (the step of the frames up to 0.8.2, longer than today's).
-        ChannelAccess.DetectionLatency.Should().Be(4224 + 19008 + 20097);
+        // The 1.5 kHz opening: 4224 of lead, the header read's 21120 (over its reference of 6 symbols and one more, 14784), and the allowance for the next frame, 20097 (the step of the frames up to 0.8.2, longer than today's).
+        ChannelAccess.DetectionLatency.Should().Be(4224 + 21120 + 20097);
         ChannelAccess.DetectorStepAllowance.Should().Be(20097);
         StreamingBurstDetector.Hop.Should().BeLessThan(ChannelAccess.DetectorStepAllowance);
         new AccessRig(1).Access.NoticeSamples.Should().Be(43329);

@@ -940,7 +940,7 @@ public sealed partial class Station
                 continue;
             }
 
-            if (c.Index + HeaderReader.OpeningSamples(c.Opening) > _boundary)
+            if (c.Index + ReceiveLayout.OpeningSamples(c.Opening) > _boundary)
             {
                 return false;
             }
@@ -1006,7 +1006,7 @@ public sealed partial class Station
         {
             // An unknown type under a known version still carries its length: the opening and the payload symbols it names.
             Note(c, header, NoteReason.UnsupportedKind);
-            HoldForBurst(c.Index + HeaderReader.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
+            HoldForBurst(c.Index + ReceiveLayout.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
             return;
         }
 
@@ -1030,11 +1030,11 @@ public sealed partial class Station
                 // A sounding header this version does not accept may be a later variant, so hold the channel for the
                 // length it names, as for a burst type this version does not know, rather than talking over it.
                 Note(c, header, NoteReason.Invalid);
-                HoldForBurst(c.Index + HeaderReader.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
+                HoldForBurst(c.Index + ReceiveLayout.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
                 return;
             }
 
-            length = HeaderReader.OpeningSamples(c.Opening) + Sounding.ToneSamples(header.BurstNumber);
+            length = ReceiveLayout.OpeningSamples(c.Opening) + Sounding.ToneSamples(header.BurstNumber);
         }
         else if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
@@ -1049,7 +1049,7 @@ public sealed partial class Station
         }
         else
         {
-            length = HeaderReader.OpeningSamples(c.Opening);
+            length = ReceiveLayout.OpeningSamples(c.Opening);
         }
 
         // A header with this station's own number, that it did not send, means another station holds it: this one moves (docs/station-numbers.md). Everything else is noted as heard from that number.
@@ -1961,7 +1961,7 @@ public sealed partial class Station
     private void RunHeaderRead(Candidate c)
     {
         // The opening is copied with the samples before the found start that a window may reach; the candidate's index stays the burst's start for everything else.
-        int n = HeaderReader.OpeningSamples(c.Opening);
+        int n = ReceiveLayout.OpeningSamples(c.Opening);
         long from = Math.Max(0, c.Index - ReceiveWindow.Furthest);
         int found = (int)(c.Index - from);
         Span<float> opening = _headerScratch.AsSpan(0, found + n);
@@ -2008,7 +2008,7 @@ public sealed partial class Station
             // the channel, so no receive path allocates for a sounding that is not theirs.
             if (_number != 0 && r.Header.Destination == _number)
             {
-                job.Sounding = SoundingMeasurement.Measure(capture, job.Pre, r.Header.BurstNumber, _receiveUnitsPerKhz);
+                job.Sounding = SoundingMeasurement.Measure(ReceiveLayout, capture, job.Pre, r.Header.BurstNumber, _receiveUnitsPerKhz);
             }
 
             job.Decoded = false;

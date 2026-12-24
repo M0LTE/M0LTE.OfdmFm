@@ -54,9 +54,6 @@ public sealed class BurstRenderer
     /// <summary>Samples are held to plus or minus this.</summary>
     internal const double PeakLimit = 0.95;
 
-
-    private static readonly OpeningShape[] Shapes = BuildShapes();
-
     private int _lead;
     private readonly double[] _gridRe;
     private readonly double[] _gridIm;
@@ -167,7 +164,7 @@ public sealed class BurstRenderer
     }
 
     /// <summary>The samples a sounding of this many ladder steps takes, lead-in included.</summary>
-    public int SoundingSamples(int steps) => _lead + Sounding.TotalSamples(steps);
+    public int SoundingSamples(int steps) => _lead + Layout.OpeningSamples(FormatOpening.UpTo1500Hz) + Sounding.ToneSamples(steps);
 
     /// <summary>
     /// Renders a sounding: the ordinary opening and header of <paramref name="header"/>'s format (which must be the
@@ -370,16 +367,14 @@ public sealed class BurstRenderer
         return Finish(body, samples);
     }
 
-    private static OpeningShape ShapeOf(FormatOpening opening)
+    private OpeningShape ShapeOf(FormatOpening opening)
     {
-        // Shapes is built in this order: full band, up to 3 kHz, up to 1.5 kHz.
-        return opening switch
+        if ((uint)opening > (uint)FormatOpening.UpTo1500Hz)
         {
-            FormatOpening.Full => Shapes[0],
-            FormatOpening.UpTo3000Hz => Shapes[1],
-            FormatOpening.UpTo1500Hz => Shapes[2],
-            _ => throw new ArgumentOutOfRangeException(nameof(opening)),
-        };
+            throw new ArgumentOutOfRangeException(nameof(opening));
+        }
+
+        return new OpeningShape(Layout.TrainingSymbols(opening), Layout.HeaderSymbols(opening), StandardFormats.OpeningCarriers(opening));
     }
 
     // The opening's grid, from the header's bits, times gain (see BurstGrid).
@@ -499,19 +494,6 @@ public sealed class BurstRenderer
 
         LimitedSamples = limited;
         return Write(body, samples);
-    }
-
-    private static OpeningShape[] BuildShapes()
-    {
-        // Training symbols, header symbols and the opening's carriers, from the format list's one table: full, up to 3000 Hz, up to 1500 Hz.
-        var shapes = new OpeningShape[3];
-        for (int i = 0; i < shapes.Length; i++)
-        {
-            var opening = (FormatOpening)i;
-            shapes[i] = new OpeningShape(StandardFormats.TrainingSymbolCount(opening), StandardFormats.HeaderSymbolCount(opening), StandardFormats.OpeningCarriers(opening));
-        }
-
-        return shapes;
     }
 
     private readonly record struct OpeningShape(int Training, int HeaderSymbols, int BandCarriers);

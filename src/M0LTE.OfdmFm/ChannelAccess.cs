@@ -253,7 +253,7 @@ internal sealed class ChannelAccess
     /// <summary>
     /// The longest a station can take to notice another station's transmission from burst detection alone, in samples from the first sample of the audio it started: the renderer's lead-in (silence before the
     /// first training sample), then for each opening the later of the reference plus a symbol (the correlation value and the symbol after it that settles the peak) and the opening that the header read needs,
-    /// then <see cref="DetectorStepAllowance"/> for the wait for the next frame to be correlated. The slowest opening is the 1.5 kHz one: 4224 plus 19008 plus 20097, 43329 samples (0.903 s).
+    /// then <see cref="DetectorStepAllowance"/> for the wait for the next frame to be correlated. The slowest opening is the 1.5 kHz one: 4224 plus 21120 plus 20097, 45441 samples (0.947 s).
     /// Step 2 measured 0.24 to 0.46 s after the opening ends, which this bounds. A slot at least this long means a station one slot behind another always hears it before its own turn.
     /// </summary>
     internal static readonly int DetectionLatency = ComputeDetectionLatency();

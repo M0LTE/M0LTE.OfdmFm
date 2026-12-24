@@ -9,7 +9,7 @@ public enum FormatOpening
     /// <summary>On the carriers up to 3000 Hz only, with a longer opening: three training symbols and two header symbols, against one of each. Top edges from 1.75 to 3 kHz (last bin 74 to 128).</summary>
     UpTo3000Hz = 1,
 
-    /// <summary>On the carriers up to 1500 Hz only, with a longer opening: five training symbols and four header symbols, against one of each. Top edges up to 1.5 kHz (last bin 64 or lower).</summary>
+    /// <summary>On the carriers up to 1500 Hz only, with a longer opening: six training symbols and four header symbols, against one of each. Top edges up to 1.5 kHz (last bin 64 or lower).</summary>
     UpTo1500Hz = 2,
 }
 
@@ -221,10 +221,10 @@ public static partial class StandardFormats
 
     // The one table of how long each opening is, in symbols: training, then header. Everything that needs a count (the renderer, the header reader and
     // its code, airtime, buffer sizes) takes it from here, so a change is made in this one place.
-    private static readonly int[] OpeningTrainingSymbols = { 1, 3, 5 };
+    private static readonly int[] OpeningTrainingSymbols = { 1, 3, 6 };
     private static readonly int[] OpeningHeaderSymbols = { 1, 2, 4 };
 
-    /// <summary>Training symbols an opening starts with: 1, 3 or 5.</summary>
+    /// <summary>Training symbols an opening starts with: 1, 3 or 6.</summary>
     internal static int TrainingSymbolCount(FormatOpening opening) => (uint)opening < (uint)OpeningTrainingSymbols.Length ? OpeningTrainingSymbols[(int)opening] : throw new ArgumentOutOfRangeException(nameof(opening));
 
     /// <summary>Header symbols an opening has: 1, 2 or 4.</summary>

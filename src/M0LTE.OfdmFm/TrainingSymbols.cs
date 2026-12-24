@@ -5,7 +5,7 @@ namespace M0LTE.OfdmFm;
 /// <summary>
 /// The known QPSK training symbols of <c>docs/adaptation-protocol.md</c>: six rows of 333 quadrant numbers
 /// (0 to 3) from the prototype's frozen table. Quadrant q is the point exp(j(pi/4 + q pi/2)). An opening uses the first
-/// 1, 3 or 5 rows, cut to its band; that cut is not made here.
+/// 1, 3 or 6 rows, cut to its band; that cut is not made here.
 /// </summary>
 /// <remarks>
 /// The table is the embedded resource <c>link-training.txt</c>, the prototype's file unchanged, parsed once on first

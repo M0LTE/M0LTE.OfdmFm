@@ -14,7 +14,7 @@ public readonly record struct BurstCandidate(int Index, double Peak);
 /// <para>The correlation of a weak burst is small in absolute terms, so unless a threshold is given a peak counts when it
 /// stands <see cref="DefaultFactor"/> times above the correlation's own median over the capture (what noise alone makes),
 /// and at least <see cref="DefaultLeast"/>. The caller's header check sorts the real bursts from the rest.</para>
-/// <para>The reference is the opening's training symbols (1, 3 or 5, as the station uses them: the opening's own count,
+/// <para>The reference is the opening's training symbols (1, 3 or 6, as the station uses them: the opening's own count,
 /// not the prototype function's bare default of 2) on the opening's carriers, at unit scale, each with its cyclic prefix.</para>
 /// <para>This is the offline form and allocates freely. The correlation, the energy under the reference window and the
 /// peak rule are separate internal steps so that a streaming form can use them.</para>

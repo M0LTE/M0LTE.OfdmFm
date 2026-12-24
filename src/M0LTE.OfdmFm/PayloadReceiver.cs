@@ -192,7 +192,7 @@ public sealed class PayloadReceiver
         }
 
         FormatOpening opening = StandardFormats.Describe(header.Format).Opening;
-        return (HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening) + header.PayloadSymbols) * SymbolSamples;
+        return layout.OpeningSamples(opening) + (header.PayloadSymbols * SymbolSamples);
     }
 
     /// <summary>The bytes of payload room a burst with this header has (what <see cref="Receive"/> needs a payload span of); -1 when the header is not one this receiver reads.</summary>

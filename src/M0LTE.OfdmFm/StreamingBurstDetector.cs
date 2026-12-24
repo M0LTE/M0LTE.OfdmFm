@@ -40,12 +40,8 @@ internal sealed class StreamingBurstDetector
     /// <summary>Samples per transform: the next power of two over the longest reference, for the shortest step between frames.</summary>
     public const int TransformSize = 16384;
 
-    // Symbols a frame overlaps the last by: at least the longest reference. The 1.5 kHz opening's is five symbols and was six; the overlap stays at six,
-    // because the step it leaves (77 ms) is what the detection latency and the slot length were settled on.
-    private const int OverlapSymbols = 6;
-
     /// <summary>New correlation values per frame, per opening: the transform size less the longest reference plus one.</summary>
-    public const int Hop = TransformSize - (OverlapSymbols * BurstRenderer.SymbolSamples) + 1;
+    public const int Hop = TransformSize - (6 * BurstRenderer.SymbolSamples) + 1;
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int Openings = 3;

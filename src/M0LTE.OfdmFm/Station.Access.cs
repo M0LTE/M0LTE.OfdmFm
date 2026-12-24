@@ -570,7 +570,7 @@ public sealed partial class Station
             _unconfirmed.RemoveAt(0);
         }
 
-        _unconfirmed.Add((c.Index, c.Index + HeaderReader.OpeningSamples(c.Opening) + ChannelAccess.UnconfirmedHold));
+        _unconfirmed.Add((c.Index, c.Index + ReceiveLayout.OpeningSamples(c.Opening) + ChannelAccess.UnconfirmedHold));
     }
 
     /// <summary>Applies the holds of the strong candidates that came to nothing, once none is left to judge, except those that are the shadow of a burst that read.</summary>

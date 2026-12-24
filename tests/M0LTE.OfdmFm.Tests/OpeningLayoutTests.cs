@@ -5,22 +5,25 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The 1.5 kHz opening of five training and four header symbols (M0LTE.OfdmFm#158), and that the six and three it replaced cannot be met on the air: only a
+/// The 1.5 kHz opening of six training and four header symbols (M0LTE.OfdmFm#158), and that the six and three it replaced cannot be met on the air: only a
 /// test makes that layout and only a test hands it over.
 /// </summary>
 public class OpeningLayoutTests
 {
     [Fact]
-    public void The_1500_Hz_Opening_Has_Five_Training_And_Four_Header_Symbols_And_The_Length_It_Had()
+    public void The_1500_Hz_Opening_Has_Six_Training_And_Four_Header_Symbols()
     {
         OpeningLayout now = OpeningLayout.Current;
         (int, int, int) Counts(OpeningLayout l, FormatOpening o) => (l.TrainingSymbols(o), l.HeaderSymbols(o), l.HeaderCodedBits(o));
         Counts(now, FormatOpening.Full).Should().Be((1, 1, 666));
         Counts(now, FormatOpening.UpTo3000Hz).Should().Be((3, 2, 480));
-        Counts(now, FormatOpening.UpTo1500Hz).Should().Be((5, 4, 448));
+        Counts(now, FormatOpening.UpTo1500Hz).Should().Be((6, 4, 448));
         Counts(PrototypeOpening.Layout, FormatOpening.UpTo1500Hz).Should().Be((6, 3, 336));
-        StandardFormats.OpeningSymbols(StandardFormats.FirstContact).Should().Be(9, "airtime, extents and ceilings do not move");
-        ((Action)(() => _ = new OpeningLayout([1, 3, 6], [1, 2, 4]))).Should().Throw<ArgumentException>("a layout may not change an opening's length");
+        StandardFormats.OpeningSymbols(StandardFormats.FirstContact).Should().Be(10);
+        PrototypeOpening.Layout.OpeningSymbols(FormatOpening.UpTo1500Hz).Should().Be(9);
+        PrototypeOpening.Layout.OpeningSamples(FormatOpening.UpTo1500Hz).Should().Be(9 * BurstRenderer.SymbolSamples);
+        Station.CeilingSymbolsFor(StandardFormats.FirstContact).Should().Be(44, "a full burst at first contact carries what it did");
+        ((Action)(() => _ = new OpeningLayout([1, 3, 7], [1, 2, 4]))).Should().Throw<ArgumentException>("buffers are sized for today's opening");
     }
 
     [Theory]

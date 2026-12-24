@@ -157,7 +157,7 @@ public class HeaderReaderTests
     {
         HeaderReader.OpeningSamples(FormatOpening.Full).Should().Be(2 * 2112);
         HeaderReader.OpeningSamples(FormatOpening.UpTo3000Hz).Should().Be(5 * 2112);
-        HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz).Should().Be(9 * 2112);
+        HeaderReader.OpeningSamples(FormatOpening.UpTo1500Hz).Should().Be(10 * 2112);
         HeaderReader.OpeningCarriers(FormatOpening.Full).Should().Be(333);
         HeaderReader.OpeningCarriers(FormatOpening.UpTo3000Hz).Should().Be(120);
         HeaderReader.OpeningCarriers(FormatOpening.UpTo1500Hz).Should().Be(56);

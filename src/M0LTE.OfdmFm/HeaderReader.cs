@@ -86,7 +86,7 @@ public sealed class HeaderReader
     /// <summary>The carriers an opening uses, from the lowest: 333, 120 or 56.</summary>
     public static int OpeningCarriers(FormatOpening opening) => ShapeOf(opening).Carriers;
 
-    /// <summary>Training symbols an opening starts with: 1, 3 or 5.</summary>
+    /// <summary>Training symbols an opening starts with: 1, 3 or 6.</summary>
     public static int TrainingSymbolCount(FormatOpening opening) => ShapeOf(opening).Training;
 
     /// <summary>Header symbols an opening has: 1, 2 or 4.</summary>

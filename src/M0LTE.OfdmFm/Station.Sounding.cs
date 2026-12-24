@@ -427,7 +427,7 @@ public sealed partial class Station
         {
             if (TryAnchor(measurement.AudioAtFullScale / theirKhz, Math.Min(15, n.TheirAnchorHops + 1), fromSounding: true))
             {
-                measurement = SoundingMeasurement.Measure(CaptureOf(job), job.Pre, steps, _receiveUnitsPerKhz);
+                measurement = SoundingMeasurement.Measure(ReceiveLayout, CaptureOf(job), job.Pre, steps, _receiveUnitsPerKhz);
             }
         }
 

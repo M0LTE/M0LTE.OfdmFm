@@ -7,7 +7,8 @@ namespace M0LTE.OfdmFm;
 /// <remarks>
 /// The library has one layout, <see cref="Current"/>, and everything uses it unless told otherwise. Another can only be built and handed over by
 /// a test, for the prototype's vectors and for recordings of radios made before an opening changed; nothing heard on the air selects one. An
-/// opening's length and carriers are the same in every layout, so airtime, extents and buffers do not depend on it.
+/// opening's carriers are the same in every layout; its length need not be, so whatever works on a burst takes the length from the layout. Buffers
+/// are sized for <see cref="Current"/>, which no layout may exceed.
 /// </remarks>
 internal sealed class OpeningLayout
 {
@@ -25,10 +26,10 @@ internal sealed class OpeningLayout
         for (int o = 0; o < 3; o++)
         {
             var opening = (FormatOpening)o;
-            if (training[o] < 1 || header[o] < 1 || training[o] + header[o] != StandardFormats.TrainingSymbolCount(opening) + StandardFormats.HeaderSymbolCount(opening)
+            if (training[o] < 1 || header[o] < 1 || training[o] + header[o] > StandardFormats.TrainingSymbolCount(opening) + StandardFormats.HeaderSymbolCount(opening)
                 || header[o] > StandardFormats.MaxHeaderSymbols)
             {
-                throw new ArgumentException($"The {opening} opening must keep its length.");
+                throw new ArgumentException($"The {opening} opening may not be longer than today's.");
             }
         }
 
@@ -51,6 +52,12 @@ internal sealed class OpeningLayout
 
     /// <summary>Header symbols an opening has.</summary>
     public int HeaderSymbols(FormatOpening opening) => _header[(int)opening];
+
+    /// <summary>Symbols an opening has: training and header.</summary>
+    public int OpeningSymbols(FormatOpening opening) => _training[(int)opening] + _header[(int)opening];
+
+    /// <summary>Samples an opening takes, from its first training sample.</summary>
+    public int OpeningSamples(FormatOpening opening) => OpeningSymbols(opening) * BurstRenderer.SymbolSamples;
 
     /// <summary>Coded bits an opening's header takes: two a carrier over its header symbols.</summary>
     public int HeaderCodedBits(FormatOpening opening) => 2 * StandardFormats.OpeningCarriers(opening) * _header[(int)opening];

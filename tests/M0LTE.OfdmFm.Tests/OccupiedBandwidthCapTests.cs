@@ -121,7 +121,7 @@ public class OccupiedBandwidthCapTests
             {
                 FormatOpening.Full => 2,
                 FormatOpening.UpTo3000Hz => 5,
-                _ => 9,
+                _ => 10,
             }, "format {0}'s training and header symbols", n);
         }
     }

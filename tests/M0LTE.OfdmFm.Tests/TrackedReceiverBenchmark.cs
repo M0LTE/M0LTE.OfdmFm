@@ -24,7 +24,7 @@ public class TrackedReceiverBenchmark
         Run("dense: format 27, 8 bits, full band, 52 symbols", 27, 52, 250, 40, 48, reps);
 
         // The longest burst at a low rate on the 1.5 kHz opening: 252 symbols of BPSK.
-        Run("long: format 192, 1 bit, 1.5 kHz opening, 252 symbols", 192, 252, -200, 15, 12, Math.Max(2, reps / 4));
+        Run("long: first contact, 1 bit, 1.5 kHz opening, 252 symbols", StandardFormats.FirstContact, 252, -200, 15, 12, Math.Max(2, reps / 4));
         Say($"load average {File.ReadAllText("/proc/loadavg").Trim()} (after)");
     }
 
@@ -48,8 +48,8 @@ public class TrackedReceiverBenchmark
             foreach ((int format, int symbols, double ppm, double drift, double snr) in new (int, int, double, double, double)[]
             {
                 (27, 52, 250, 40, 48), (27, 52, -300, -50, 40), (27, 52, 120, 0, 36), (27, 52, 0, 0, 55), (27, 28, 300, 30, 34),
-                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (96, 36, 180, 25, 22), (192, 252, -200, 15, 12), (192, 120, 300, -40, 4),
-                (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
+                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (FirstList.Old(96), 36, 180, 25, 22), (FirstList.Old(192), 252, -200, 15, 12), (FirstList.Old(192), 120, 300, -40, 4),
+                (FirstList.Old(160), 100, 90, 0, 14), (FirstList.Old(96), 60, -250, 35, 10),
             })
             {
                 TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
@@ -85,8 +85,8 @@ public class TrackedReceiverBenchmark
             foreach ((int format, int symbols, double ppm, double drift, double snr) in new (int, int, double, double, double)[]
             {
                 (27, 52, 250, 40, 48), (27, 52, -300, -50, 40), (27, 52, 120, 0, 36), (27, 52, 0, 0, 55), (27, 28, 300, 30, 34),
-                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (96, 36, 180, 25, 22), (192, 252, -200, 15, 12), (192, 120, 300, -40, 4),
-                (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
+                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (FirstList.Old(96), 36, 180, 25, 22), (FirstList.Old(192), 252, -200, 15, 12), (FirstList.Old(192), 120, 300, -40, 4),
+                (FirstList.Old(160), 100, 90, 0, 14), (FirstList.Old(96), 60, -250, 35, 10),
             })
             {
                 TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
@@ -121,8 +121,8 @@ public class TrackedReceiverBenchmark
             foreach ((int format, int symbols, double ppm, double drift, double snr) in new (int, int, double, double, double)[]
             {
                 (27, 52, 250, 40, 48), (27, 52, -300, -50, 40), (27, 52, 120, 0, 36), (27, 52, 0, 0, 55), (27, 28, 300, 30, 34),
-                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (96, 36, 180, 25, 22), (192, 252, -200, 15, 12), (192, 120, 300, -40, 4),
-                (160, 100, 90, 0, 14), (96, 60, -250, 35, 10),
+                (26, 40, -150, 20, 30), (28, 52, 200, 10, 60), (FirstList.Old(96), 36, 180, 25, 22), (FirstList.Old(192), 252, -200, 15, 12), (FirstList.Old(192), 120, 300, -40, 4),
+                (FirstList.Old(160), 100, 90, 0, 14), (FirstList.Old(96), 60, -250, 35, 10),
             })
             {
                 TestBurst burst = TestBurst.Data(1, 0, format, [TestBurst.Datagram(7, Math.Min(1200, PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 4))], symbols: symbols);
@@ -139,8 +139,8 @@ public class TrackedReceiverBenchmark
 
     private static string DescribePasses(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver { PassLog = new List<PassResiduals>() };
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(header), PassLog = new List<PassResiduals>() };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, PrototypeOpening.For(header))];
         receiver.Receive(capture, start, header, headerBits, payload);
         string passes = string.Join(";", (receiver.PassLog ?? []).Select(p => $"{p.Attempt}:{p.Pass}:" + string.Join(",", p.Values.Select(v => BitConverter.DoubleToInt64Bits(v).ToString("x16", CultureInfo.InvariantCulture)))));
         return string.Join("|", name, $"passes={passes}");
@@ -148,8 +148,8 @@ public class TrackedReceiverBenchmark
 
     private static string DescribeRounds(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver { RoundLog = new List<RoundOutcome>() };
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(header), RoundLog = new List<RoundOutcome>() };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, PrototypeOpening.For(header))];
         PayloadReceiveResult r = receiver.Receive(capture, start, header, headerBits, payload);
         string rounds = string.Join(";", (receiver.RoundLog ?? []).Select(FormatRound));
         return string.Join("|", name, $"accepted={r.Accepted}", $"check={r.CheckPassed}", $"all={r.AllBlocksSatisfied}", $"passes={receiver.Passes}",
@@ -165,8 +165,8 @@ public class TrackedReceiverBenchmark
 
     private static string Describe(string name, float[] capture, int start, in BurstHeader header, byte[] headerBits)
     {
-        var receiver = new TrackedReceiver();
-        var payload = new byte[PayloadReceiver.PayloadRoom(header)];
+        var receiver = new TrackedReceiver { Layout = PrototypeOpening.For(header) };
+        var payload = new byte[PayloadReceiver.PayloadRoomIf(header, PrototypeOpening.For(header))];
         PayloadReceiveResult r = receiver.Receive(capture, start, header, headerBits, payload);
         string Bits(ReadOnlySpan<double> v)
         {

@@ -42,7 +42,7 @@ public class AdaptiveDriveProofLadderTests
                 var bits = new List<string>();
                 for (int rung = 20; rung <= 31; rung++)
                 {
-                    int format = (band * StandardFormats.Rungs) + rung;
+                    int format = FirstList.Of(band, rung);
                     float[] audio = PeakHandlingLab.RenderDriven(format, symbols: 4, offset);
                     var seedBits = new char[8];
                     int decoded = 0;

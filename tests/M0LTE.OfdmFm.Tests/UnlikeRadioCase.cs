@@ -221,9 +221,9 @@ internal static class UnlikeRadioCase
     // A gentle receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151). A steep edge costs its ringing either way.
     private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, Func<double, bool>? quiet = null, Action<SimRig, double>? tick = null)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, Func<double, bool>? quiet = null, Action<SimRig, double>? tick = null, int[]? numbers = null)
     {
-        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb);
+        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb, numbers: numbers);
         Configure(rig, kind);
         configure?.Invoke(rig);
         if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")
@@ -318,8 +318,8 @@ internal static class UnlikeRadioCase
             rig.Nodes[1].PeakOccupiedBandwidthKhz,
             rig.Nodes[0].PeakOccupiedWindowKhz,
             rig.Nodes[1].PeakOccupiedWindowKhz,
-            rig.Stations[0].LeadFor(2) / 48.0,
-            rig.Stations[1].LeadFor(1) / 48.0);
+            rig.Stations[0].LeadFor(numbers?[1] ?? 2) / 48.0,
+            rig.Stations[1].LeadFor(numbers?[0] ?? 1) / 48.0);
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)

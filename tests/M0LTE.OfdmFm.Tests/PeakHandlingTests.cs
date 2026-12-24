@@ -29,9 +29,9 @@ public class PeakHandlingTests
     }
 
     [Theory]
-    [InlineData(122)]
-    [InlineData(188)]
-    [InlineData(90)]
+    [InlineData(186)] // was 122 in the first list
+    [InlineData(380)] // was 188 in the first list
+    [InlineData(122)] // was 90 in the first list
     [InlineData(31)]
     public void The_Payload_Is_Louder_And_The_Peak_Is_Still_The_Limit(int format)
     {
@@ -50,8 +50,8 @@ public class PeakHandlingTests
     }
 
     [Theory]
-    [InlineData(122)]
-    [InlineData(188)]
+    [InlineData(186)] // was 122 in the first list
+    [InlineData(380)] // was 188 in the first list
     [InlineData(31)]
     public void Nothing_New_Leaves_The_Opening_Band(int format)
     {
@@ -64,9 +64,9 @@ public class PeakHandlingTests
     }
 
     [Theory]
-    [InlineData(192)]
-    [InlineData(190)]
-    [InlineData(122)]
+    [InlineData(416)] // was 192 in the first list
+    [InlineData(382)] // was 190 in the first list
+    [InlineData(186)] // was 122 in the first list
     [InlineData(24)]
     public void A_Burst_Still_Reads_And_Receives(int format)
     {
@@ -90,7 +90,7 @@ public class PeakHandlingTests
     {
         var before = new BurstRenderer();
         var after = new BurstRenderer { PeakHandling = TransmitPeakHandling.ClipFilterAll };
-        BurstHeader header = BurstHeader.Report(1, 2, 122, failed: false);
+        BurstHeader header = BurstHeader.Report(1, 2, FirstList.Old(122), failed: false);
         float[] a = new float[before.ReportSamples(FormatOpening.Full)];
         float[] b = new float[a.Length];
         before.RenderReport(header, FormatOpening.Full, 0.0, a);

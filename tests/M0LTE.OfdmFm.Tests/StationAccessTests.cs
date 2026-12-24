@@ -172,7 +172,7 @@ public class StationAccessTests
     public void A_strong_candidate_whose_header_will_not_read_is_busy_for_its_opening_and_a_second_more(int block)
     {
         var builder = new StreamBuilder().Silence(6.0);
-        Placed placed = builder.Add(TestBurst.Report(7, 1, 80, false, FormatOpening.Full));
+        Placed placed = builder.Add(TestBurst.Report(7, 1, FirstList.Old(80), false, FormatOpening.Full));
         builder.Silence(4.0);
         float[] stream = builder.ToArray();
 
@@ -257,7 +257,7 @@ public class StationAccessTests
     public void With_a_carrier_indication_reading_clear_a_strong_candidate_whose_header_will_not_read_holds_nothing(int block)
     {
         var builder = new StreamBuilder().Silence(6.0);
-        Placed placed = builder.Add(TestBurst.Report(7, 1, 80, false, FormatOpening.Full));
+        Placed placed = builder.Add(TestBurst.Report(7, 1, FirstList.Old(80), false, FormatOpening.Full));
         builder.Silence(4.0);
         float[] stream = builder.ToArray();
 
@@ -315,7 +315,7 @@ public class StationAccessTests
         Station station = Make();
         var driver = new StreamDriver(station);
         var bits = new byte[BurstHeaderCodec.HeaderBits];
-        var ident = new BurstHeader(0, (BurstKind)4, 5, 0, 12, 40, 0);
+        var ident = new BurstHeader(1, (BurstKind)4, 5, 0, 12, 40, 0);
         driver.PushTo(Start, Blocks(block));
         long index = Start - 3000;
         driver.At(Start + 100, () => station.TakeInHeader(index, FormatOpening.Full, ident, bits));
@@ -332,7 +332,7 @@ public class StationAccessTests
         Station station = Make();
         var driver = new StreamDriver(station);
         var bits = new byte[BurstHeaderCodec.HeaderBits];
-        var sounding = new BurstHeader(0, BurstKind.Sounding, 5, 0, StandardFormats.FirstContact, 20, 5);
+        var sounding = new BurstHeader(1, BurstKind.Sounding, 5, 0, StandardFormats.FirstContact, 20, 5);
         driver.PushTo(Start, Blocks(block));
         long index = Start - 3000;
         driver.At(Start + 100, () => station.TakeInHeader(index, FormatOpening.UpTo1500Hz, sounding, bits));
@@ -405,7 +405,7 @@ public class StationAccessTests
         long txStart = Start;
         long txEnd = txStart + 60000;
         var builder = new StreamBuilder();
-        TestBurst report = TestBurst.Report(7, 1, 80, false, FormatOpening.Full);
+        TestBurst report = TestBurst.Report(7, 1, FirstList.Old(80), false, FormatOpening.Full);
         PlaceAt(builder, report, txStart - 1000);
         PlaceAt(builder, report, txStart + 15000);
         PlaceAt(builder, report, txEnd + 300);
@@ -565,7 +565,7 @@ public class StationAccessTests
     public void Expedited_traffic_after_a_lone_report_for_the_station_is_not_held()
     {
         var builder = new StreamBuilder().Silence(6.0);
-        builder.Add(TestBurst.Report(7, 1, 80, false, FormatOpening.Full));
+        builder.Add(TestBurst.Report(7, 1, FirstList.Old(80), false, FormatOpening.Full));
         builder.Silence(5.0);
         float[] stream = builder.ToArray();
         Station station = Make();
@@ -588,7 +588,7 @@ public class StationAccessTests
     {
         int seed = Enumerable.Range(1, 200).First(s => new Random(s).Next(2) == slots);
         var builder = new StreamBuilder().Silence(6.0);
-        Placed placed = builder.Add(TestBurst.Report(7, 1, 80, false, FormatOpening.Full));
+        Placed placed = builder.Add(TestBurst.Report(7, 1, FirstList.Old(80), false, FormatOpening.Full));
         builder.Silence(5.0);
         float[] stream = builder.ToArray();
 
@@ -614,7 +614,7 @@ public class StationAccessTests
     public void A_report_for_another_station_reserves_that_stations_reply_turn()
     {
         var builder = new StreamBuilder().Silence(6.0);
-        builder.Add(TestBurst.Report(7, 9, 80, false, FormatOpening.Full));
+        builder.Add(TestBurst.Report(7, 9, FirstList.Old(80), false, FormatOpening.Full));
         builder.Silence(5.0);
         float[] stream = builder.ToArray();
         int seed = Enumerable.Range(1, 200).First(s => new Random(s).Next(2) == 0);

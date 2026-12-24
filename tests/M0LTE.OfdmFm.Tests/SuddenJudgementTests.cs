@@ -11,14 +11,14 @@ namespace M0LTE.OfdmFm.Tests;
 public class SuddenJudgementTests
 {
     /// <summary>The formats measured: first contact, one in the middle (QPSK on the 3 kHz band, the middle opening) and a dense one.</summary>
-    private static readonly int[] Formats = [StandardFormats.FirstContact, 140, 124];
+    private static readonly int[] Formats = [StandardFormats.FirstContact, FirstList.Old(140), FirstList.Old(124)];
 
     /// <summary>
     /// Each format's threshold as <see cref="SuddenBench.Threshold"/> measures it, per-carrier signal to noise in dB: the gated test measures them again and checks they still are these. The always-on tests
     /// put their noisy bursts 40 dB above them.
     /// </summary>
     // 17 December 2026, M0LTE.OfdmFm#109: format 140 is 1.5 dB (was 2.0). It measured 2.0 up to f8789cd (#77) and measures 1.5 from 14be55b (#81) (24-tap delay kernel, single-precision demapper): the half-decode point of 32 bursts moved down one 0.5 dB step, so the receiver needs a little less signal. The other two formats are unchanged.
-    private static readonly Dictionary<int, double> Thresholds = new() { [StandardFormats.FirstContact] = -4.5, [140] = 1.5, [124] = 25.0 };
+    private static readonly Dictionary<int, double> Thresholds = new() { [StandardFormats.FirstContact] = -4.5, [FirstList.Old(140)] = 1.5, [FirstList.Old(124)] = 25.0 };
 
     /// <summary>
     /// The prototype's rule (<c>modem.sudden</c>), which the receiver used until #898, kept here only to measure against: an earlier part whose median miss is under 1.5 times the opening's plus 0.5, and a later part whose
@@ -60,13 +60,14 @@ public class SuddenJudgementTests
     /// <summary>Receives each of <paramref name="jobs"/> (kind, level over the threshold or <see cref="SuddenBench.SimClean"/>, fraction, interferer dB, index) at <paramref name="format"/>, over the cores.</summary>
     private static List<Trial> Run(int format, double threshold, IEnumerable<(string Kind, double Level, double Fraction, double RelativeDb, int K)> jobs)
     {
+        int noise = FirstList.ToOld(format); // seeds the bursts and the noise, as it did before formats were renumbered
         var trials = new ConcurrentBag<Trial>();
         Parallel.ForEach(jobs, () => new TrackedReceiver(), (j, _, receiver) =>
         {
-            TestBurst a = SuddenBench.Burst(format, 2, (format * 100_000) + j.K);
-            TestBurst? b = j.Kind == "collide" ? SuddenBench.Burst(format, 3, (format * 100_000) + 50_000 + j.K, 64, 64) : null;
+            TestBurst a = SuddenBench.Burst(format, 2, (noise * 100_000) + j.K);
+            TestBurst? b = j.Kind == "collide" ? SuddenBench.Burst(format, 3, (noise * 100_000) + 50_000 + j.K, 64, 64) : null;
             double snr = double.IsPositiveInfinity(j.Level) ? j.Level : threshold + j.Level;
-            (float[] capture, int start) = SuddenBench.Capture(a, snr, (format * 7919) + (j.K * 31) + (int)(j.Level * 10) + 1, b, j.Fraction, j.RelativeDb);
+            (float[] capture, int start) = SuddenBench.Capture(a, snr, (noise * 7919) + (j.K * 31) + (int)(j.Level * 10) + 1, b, j.Fraction, j.RelativeDb);
             SuddenBench.Heard h = SuddenBench.Receive(receiver, a, capture, start);
             trials.Add(new Trial(format, j.Kind, j.Level, j.Fraction, j.RelativeDb, h.Decoded, PrototypeRule(h.Miss, h.Known), PayloadReceiver.IsSudden(h.Miss, h.Known)));
             return receiver;

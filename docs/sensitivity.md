@@ -4,6 +4,13 @@
 
 Everything here is modelled. No radio was used to make these figures. They come from the library's own format rule, and from a simulation of an FM link. The bench figures near the end are older measurements, used only as a plausibility check.
 
+**Format numbers.** These figures were made before formats were renumbered on 23 December 2026, and name them by the old numbers, 32 x band + rung. The tool below prints today's. The formats themselves are the same:
+
+| Band, kHz | 8 | 6.5 | 5 | 4 | 3 | 2 | 1.5 | 1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Old number of its slowest format | 0 | 32 | 64 | 96 | 128 | 160 | 192 | 224 |
+| Today's number | 0 | 32 | 96 | 160 | 224 | 352 | 416 | 480 |
+
 The squelch must be open. These levels are near or below where a squelch may close, and a closed squelch would lose the burst whatever the modem can do.
 
 Levels from the simulation are rounded to 0.5 dB and are uncertain by about 0.5 dB. A difference under 0.5 dB is shown as "level".
@@ -387,7 +394,7 @@ Needs the .NET 10 SDK. From the repository root:
 dotnet run -c Release --project tools/Sensitivity -- table                 # Part A, a few seconds
 dotnet run -c Release --project tools/Sensitivity -- floor                 # the noise floor
 dotnet run -c Release --project tools/Sensitivity -- reach --threads 10    # Part B, CSV, about 100 minutes
-dotnet run -c Release --project tools/Sensitivity -- reach --only "ofdm-192|data-5k|128,afsk1200-il2p|data-5k|128"    # one or two lines
+dotnet run -c Release --project tools/Sensitivity -- reach --only "ofdm-416|data-5k|128,afsk1200-il2p|data-5k|128"    # one or two lines
 ```
 
 The time is for a 12-core desktop processor. The CSV lists every point as level:decoded/sent. The same seeds give the same figures on the same machine. The tool is not in the solution, so ordinary builds and tests do not run it.

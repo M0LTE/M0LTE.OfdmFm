@@ -8,7 +8,7 @@ namespace M0LTE.OfdmFm;
 /// </summary>
 internal sealed class OpeningMeasurer
 {
-    private const int MaxOpeningSymbols = 9;
+    private static readonly int MaxOpeningSymbols = StandardFormats.MaxOpeningSymbols;
 
     private readonly OpeningTransform _transform = new(MaxOpeningSymbols);
     private readonly QuadraticSmoother[] _smooth5 = new QuadraticSmoother[3];
@@ -25,7 +25,7 @@ internal sealed class OpeningMeasurer
     private readonly double[] _qErr = new double[Carriers];
     private readonly double[] _qErrMedian = new double[Carriers];
     private readonly byte[] _scratchLoading = new byte[Carriers];
-    private readonly byte[] _headerCoded = new byte[666];
+    private readonly byte[] _headerCoded = new byte[StandardFormats.MaxHeaderCodedBits];
     private readonly double[] _fftRe = new double[BurstRenderer.FftSize];
     private readonly double[] _fftIm = new double[BurstRenderer.FftSize];
     private readonly double[] _body = new double[MaxOpeningSymbols * SymbolSamples];
@@ -36,7 +36,7 @@ internal sealed class OpeningMeasurer
 
     // The delay found for each header symbol by the first measurement after Prepare. It is the delay of a header symbol against the training, which moving the window does not change
     // (the channel estimate carries the window's shift for both), so the measurements of the same burst at other starts use it and skip the 321-step search, which is most of the cost.
-    private readonly double[] _preparedDelays = new double[3];
+    private readonly double[] _preparedDelays = new double[StandardFormats.MaxHeaderSymbols];
     private bool _delaysFound;
 
     /// <summary>What each tone of the opening left over in the last measurement, before the smoothing across tones: the header symbols' mean squared miss against the known symbols, in the known symbols' units. For measurements of the measurement.</summary>
@@ -56,6 +56,9 @@ internal sealed class OpeningMeasurer
 
     /// <summary>Imaginary parts, as <see cref="KnownReal"/>.</summary>
     internal ReadOnlySpan<double> KnownImaginary => _knownIm;
+
+    /// <summary>How the openings it measures divide: the one on the air unless a test sets another.</summary>
+    internal OpeningLayout Layout { get; set; } = OpeningLayout.Current;
 
     internal OpeningMeasurer()
     {
@@ -81,10 +84,16 @@ internal sealed class OpeningMeasurer
         }
 
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        return MeasureOpening(capture, start, spec.Opening, spec.DriveDb, headerBits, quality);
+        int headerBitCount = BurstHeaderCodec.BitCount(header);
+        if (headerBits.Length < headerBitCount)
+        {
+            throw new ArgumentException("Need the header's bits.", nameof(headerBits));
+        }
+
+        return MeasureOpening(capture, start, spec.Opening, spec.DriveDb, headerBits[..headerBitCount], quality);
     }
 
-    /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent).</summary>
+    /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent). The header's bits are exactly its 55 (or the 51 of version 0).</summary>
     internal bool MeasureOpening(ReadOnlySpan<float> capture, int start, FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits, Span<double> quality)
     {
         if (quality.Length < Carriers)
@@ -92,12 +101,12 @@ internal sealed class OpeningMeasurer
             throw new ArgumentException("Need room for 333 values.", nameof(quality));
         }
 
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        if (headerBits.Length is not (BurstHeaderCodec.HeaderBits or BurstHeaderCodec.Version0HeaderBits))
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
         }
 
-        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
+        int symbols = Layout.OpeningSymbols(opening);
         if (start < 0 || capture.Length - start < symbols * SymbolSamples)
         {
             return false;
@@ -113,15 +122,15 @@ internal sealed class OpeningMeasurer
     /// </summary>
     internal void Prepare(FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits)
     {
-        if (headerBits.Length < BurstHeaderCodec.HeaderBits)
+        if (headerBits.Length is not (BurstHeaderCodec.HeaderBits or BurstHeaderCodec.Version0HeaderBits))
         {
-            throw new ArgumentException("Need the header's 51 bits.", nameof(headerBits));
+            throw new ArgumentException("Need the header's 55 bits.", nameof(headerBits));
         }
 
         _preparedOpening = opening;
         _delaysFound = false;
-        int symbols = HeaderReader.TrainingSymbolCount(opening) + HeaderReader.HeaderSymbolCount(opening);
-        BurstGrid.BuildOpening(opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
+        int symbols = Layout.OpeningSymbols(opening);
+        BurstGrid.BuildOpening(Layout, opening, headerBits, 1.0, _knownRe, _knownIm, _scratchLoading, _headerCoded);
         if (!double.IsNaN(driveDb))
         {
             Limit(_knownRe, _knownIm, symbols, driveDb);
@@ -141,8 +150,8 @@ internal sealed class OpeningMeasurer
         }
 
         FormatOpening opening = _preparedOpening;
-        int t = HeaderReader.TrainingSymbolCount(opening);
-        int h = HeaderReader.HeaderSymbolCount(opening);
+        int t = Layout.TrainingSymbols(opening);
+        int h = Layout.HeaderSymbols(opening);
         int nb = HeaderReader.OpeningCarriers(opening);
         int symbols = t + h;
         if (start < 0 || capture.Length - start < symbols * SymbolSamples)

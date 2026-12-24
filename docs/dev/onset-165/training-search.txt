@@ -1,0 +1,7 @@
+[0mTRAINING row 0 seed 101710 over 0.094 | draws: least -0.187 hundredth 0.028 tenth 0.243 middle 0.547 most 2.941 | crest 10.8/9.5/9.5 middle 10.9/10.3/9.8 | sidelobe 0.075/0.100/0.118 middle 0.078/0.116/0.123
+TRAINING row 1 seed 201498 over 0.123 | draws: least 0.071 hundredth 0.133 tenth 0.375 middle 0.680 most 2.777 | crest 9.2/9.0 middle 10.3/9.8 | sidelobe 0.108/0.126 middle 0.111/0.142
+TRAINING row 2 seed 300006 over 0.375 | draws: least 0.352 hundredth 0.375 tenth 0.375 middle 0.563 most 2.824 | crest 9.3/8.1 middle 10.3/9.8 | sidelobe 0.111/0.125 middle 0.111/0.131
+TRAINING row 3 seed 400043 over 0.133 | draws: least 0.133 hundredth 0.133 tenth 0.133 middle 0.363 most 3.668 | crest 9.6 middle 9.8 | sidelobe 0.112 middle 0.120
+TRAINING row 4 seed 500011 over 0.469 | draws: least 0.469 hundredth 0.469 tenth 0.480 middle 0.550 most 3.035 | crest 9.2 middle 9.8 | sidelobe 0.109 middle 0.113
+TRAINING row 5 seed 600014 over 0.352 | draws: least 0.352 hundredth 0.352 tenth 0.352 middle 0.504 most 2.824 | crest 9.4 middle 9.8 | sidelobe 0.108 middle 0.110
+TRAINING seeds 101710, 201498, 300006, 400043, 500011, 600014

@@ -92,12 +92,18 @@ internal sealed class StreamingBurstDetector
 
     /// <summary>A detector with the running threshold (<paramref name="fixedThreshold"/> null) or a fixed one for tests and tools.</summary>
     public StreamingBurstDetector(double? fixedThreshold = null)
+        : this(OpeningLayout.Current, fixedThreshold)
+    {
+    }
+
+    /// <summary>As the public form, for bursts whose openings have another <paramref name="layout"/>.</summary>
+    internal StreamingBurstDetector(OpeningLayout layout, double? fixedThreshold = null)
     {
         _fixed = fixedThreshold;
         _floor = fixedThreshold ?? BurstFinder.DefaultLeast;
         for (int o = 0; o < Openings; o++)
         {
-            _channels[o] = new Channel(this, (FormatOpening)o);
+            _channels[o] = new Channel(this, layout, (FormatOpening)o);
         }
     }
 
@@ -417,11 +423,11 @@ internal sealed class StreamingBurstDetector
 
         private bool _paused;
 
-        public Channel(StreamingBurstDetector owner, FormatOpening opening)
+        public Channel(StreamingBurstDetector owner, OpeningLayout layout, FormatOpening opening)
         {
             _owner = owner;
             _opening = opening;
-            double[] reference = BurstFinder.Reference(opening);
+            double[] reference = BurstFinder.Reference(opening, layout);
             Length = reference.Length;
             double energy = 0;
             foreach (double x in reference)

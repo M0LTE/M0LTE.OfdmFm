@@ -105,7 +105,7 @@ public class RulesOnOldFormatsTests
                 int best = -1;
                 long bestRate = 0;
                 double bestMargin = 0;
-                for (int n = 0; n < StandardFormats.Count; n++)
+                foreach (int n in FirstList.All)
                 {
                     double m = StandardFormats.MarginDb(n, quality);
                     long rate = StandardFormats.RateInThousandths(n);
@@ -135,7 +135,7 @@ public class RulesOnOldFormatsTests
         StandardFormats.Describe(withHeader).Opening.Should().NotBe(FormatOpening.Full);
         StandardFormats.HeaderHolds(withHeader, wall, 0.0, StandardFormats.Describe(withHeader).DriveDb).Should().BeTrue();
         StandardFormats.Rate(withHeader).Should().BeLessThanOrEqualTo(StandardFormats.Rate(payloadOnly), "the header rule only ever takes formats away");
-        for (int n = 0; n < 4 * StandardFormats.Rungs; n++)
+        foreach (int n in FirstList.All.Take(4 * StandardFormats.Rungs))
         {
             StandardFormats.HeaderHolds(n, wall, 0.0, StandardFormats.Describe(n).DriveDb).Should().BeFalse("77 carriers of 333 carry at most 154 bits of a full-band header symbol, format {0}", n);
         }
@@ -168,7 +168,7 @@ public class RulesOnOldFormatsTests
     public void The_Header_Is_Given_A_Fixed_3_dB_Whatever_The_Margin()
     {
         // On a flat path, the level at which each opening's header just holds is 3 dB over the level at which it just carries what it needs, and the payload's margin does not come into it.
-        foreach (int n in new[] { 0, 4 * StandardFormats.Rungs, StandardFormats.FirstContact })
+        foreach (int n in new[] { 0, FirstList.Of(4, 0), StandardFormats.FirstContact })
         {
             FormatSpec s = StandardFormats.Describe(n);
             double lift = (double)Carriers / HeaderReader.OpeningCarriers(s.Opening) * Math.Pow(10, s.DriveDb / 10);
@@ -234,7 +234,7 @@ public class RulesOnOldFormatsTests
                 continue;
             }
 
-            spec.Band.Should().BeGreaterThanOrEqualTo(4, "a format that opens on the full band is never recommended across a wall at 2 kHz, level {0}", level);
+            spec.FirstListBand.Should().BeGreaterThanOrEqualTo(4, "a format that opens on the full band is never recommended across a wall at 2 kHz, level {0}", level);
 
             // what it is recommended on: the estimate with every carrier above the learned top counted as nothing
             double[] below = new double[Carriers];
@@ -246,7 +246,7 @@ public class RulesOnOldFormatsTests
             StandardFormats.MarginDb(format, below).Should().BeGreaterThanOrEqualTo(nb.Margin, "it holds with the carriers above 2 kHz counted as nothing, level {0}", level);
             int within = StandardFormats.Recommend(below, nb.Margin, 0.0, null, 5, TransmitLimits.Unknown, headerMustHold: true);
             StandardFormats.Rate(format).Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(within), "never slower than the learned band alone allows, level {0}", level);
-            if (spec.Band == 4)
+            if (spec.FirstListBand == 4)
             {
                 used3k++;
                 StandardFormats.Rate(format).Should().BeGreaterThan(StandardFormats.Rate(within), "the 3 kHz band is taken only where it is faster, level {0}", level);
@@ -305,11 +305,11 @@ public class RulesOnOldFormatsTests
         // The sender may use no band that opens as the learned one does, which leaves the wider ones, and the path under the wall is good enough for their slow formats. A wider opening does not get
         // through the wall, so the answer is still a format that opens no wider.
         FormatOpening learned = learnedHz > 1500 ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
-        Span<byte> packed = stackalloc byte[TransmitLimits.BandBytes];
-        for (int band = 0; band < LinkAdaptation.BandTops.Length; band++)
+        Span<byte> packed = stackalloc byte[TransmitLimits.TopBytes];
+        for (int top = 0; top < StandardFormats.Tops; top++)
         {
-            bool opensAsLearned = LinkAdaptation.OpeningOfBand(band) == learned;
-            packed[band / 2] |= (byte)((opensAsLearned ? TransmitLimits.NotUsed : TransmitLimits.Highest) << (band % 2 == 0 ? 4 : 0));
+            bool opensAsLearned = StandardFormats.OpeningOfTop(top) == learned;
+            packed[top / 2] |= (byte)((opensAsLearned ? TransmitLimits.NotUsed : TransmitLimits.Highest) << (top % 2 == 0 ? 4 : 0));
         }
 
         LinkAdaptation station = ToldAFullBandFormatFromFirstContactAlone(out _);
@@ -330,7 +330,7 @@ public class RulesOnOldFormatsTests
     public void The_Last_Query_Opens_One_Step_Narrower_Than_Any_Format_It_Is_Asked_From()
     {
         var station = new LinkAdaptation(1);
-        for (int format = 0; format < 256; format++)
+        for (int format = 0; format < StandardFormats.Count; format++)
         {
             FormatOpening opens = StandardFormats.Describe(format).Opening;
             FormatOpening expected = opens == FormatOpening.Full ? FormatOpening.UpTo3000Hz : FormatOpening.UpTo1500Hz;
@@ -683,13 +683,13 @@ public class RulesOnOldFormatsTests
     [Fact]
     public void The_Header_Requirement_Is_For_The_Header_And_Openings_It_Was_Measured_With()
     {
-        // 177, 120 and 108 were measured with HeaderReachProbe for a 51-bit header on these tones and symbols. If any of these moves, measure again: do not change this test alone.
-        BurstHeaderCodec.HeaderBits.Should().Be(51);
+        // 180, 121 and 120 were measured with HeaderReachProbe for the 55-bit header on these tones and symbols (24 December 2026; 177, 120 and 108 for 51 bits and three header symbols up to 1.5 kHz). If any of these moves, measure again: do not change this test alone.
+        BurstHeaderCodec.HeaderBits.Should().Be(55);
         foreach ((FormatOpening opening, int carriers, int symbols, int training, double need) in new[]
         {
-            (FormatOpening.Full, 333, 1, 1, 177.0),
-            (FormatOpening.UpTo3000Hz, 120, 2, 3, 120.0),
-            (FormatOpening.UpTo1500Hz, 56, 3, 6, 108.0),
+            (FormatOpening.Full, 333, 1, 1, 180.0),
+            (FormatOpening.UpTo3000Hz, 120, 2, 3, 121.0),
+            (FormatOpening.UpTo1500Hz, 56, 4, 6, 120.0),
         })
         {
             HeaderReader.OpeningCarriers(opening).Should().Be(carriers);
@@ -833,7 +833,7 @@ public class RulesOnOldFormatsTests
     public void Only_The_Last_Query_Before_Giving_Up_Opens_A_Step_Narrower()
     {
         var station = new LinkAdaptation(1);
-        int full = 3 * StandardFormats.Rungs + 18;
+        int full = FirstList.Of(3, 18);
         for (int attempt = 1; attempt < Station.QueryAttemptsMax; attempt++)
         {
             station.QueryFormat(full, attempt).Should().Be(full, "every query but the last opens as the data would: a slow-keying neighbour's lead-in grows on lost answers, and goes first");
@@ -841,11 +841,11 @@ public class RulesOnOldFormatsTests
 
         StandardFormats.Describe(station.QueryFormat(full, Station.QueryAttemptsMax)).Opening.Should().Be(FormatOpening.UpTo3000Hz);
 
-        int mid = 5 * StandardFormats.Rungs + 20;
+        int mid = FirstList.Of(5, 20);
         station.QueryFormat(mid, 5).Should().Be(mid);
         station.QueryFormat(mid, 6).Should().Be(StandardFormats.FirstContact, "a step narrower than the 3 kHz opening is the first-contact format");
 
-        int narrow = 6 * StandardFormats.Rungs + 9;
+        int narrow = FirstList.Of(6, 9);
         station.QueryFormat(narrow, 1).Should().Be(narrow);
         station.QueryFormat(narrow, 6).Should().Be(narrow, "it already opens as first contact does");
     }

@@ -18,8 +18,8 @@ internal static class ProbeFormats
     /// <summary>A format: its tones (from, to exclusive), information bits a tone, constellation bits, drive, rate in kbit/s, and its three fields.</summary>
     public sealed record Format(int From, int To, double Eta, int Bits, double Drive, double Rate, int Low, int Top, int Step)
     {
-        /// <summary>The present library's number for it, or -1 if it is not one of the 256.</summary>
-        public int OldNumber => Low == 0 && OldBand[Top] >= 0 ? (OldBand[Top] * 32) + Step : -1;
+        /// <summary>The library's number for it, or -1 if it is not one of the 256 the recommender chooses among.</summary>
+        public int LibraryNumber => Low == 0 && OldBand[Top] >= 0 ? StandardFormats.Number(Low, Top, Step) : -1;
     }
 
     private static readonly Lazy<Format[]> All = new(() =>
@@ -92,7 +92,7 @@ internal static class ProbeFormats
     {
         foreach (Format f in All.Value)
         {
-            if ((old && f.OldNumber < 0) || f.To - 1 > lastTone)
+            if ((old && f.LibraryNumber < 0) || f.To - 1 > lastTone)
             {
                 continue;
             }

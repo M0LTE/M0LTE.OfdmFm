@@ -215,7 +215,7 @@ public class IdentificationPayloadTests
         byte[] payload = Packed("M0LTE-1", 0x0123, new ExtensionItem(0x7F, new byte[] { 0xAA, 0xBB, 0xCC }));
         int symbols = PayloadCodec.SymbolsFor(StandardFormats.FirstContact, payload.Length)!.Value;
         BurstHeader header = BurstHeader.Identification(7, StandardFormats.FirstContact, symbols, 5);
-        header.Should().Be(new BurstHeader(0, BurstKind.Identification, 7, 0, 192, symbols, 5));
+        header.Should().Be(new BurstHeader(1, BurstKind.Identification, 7, 0, FirstList.Old(192), symbols, 5));
 
         var renderer = new BurstRenderer();
         float[] audio = new float[renderer.SamplesFor(StandardFormats.FirstContact, symbols)];
@@ -243,9 +243,9 @@ public class IdentificationPayloadTests
         byte[] payload = Packed("M0LTE", 0);
         int symbols = PayloadCodec.SymbolsFor(StandardFormats.FirstContact, payload.Length)!.Value;
         float[] audio = new float[renderer.SamplesFor(StandardFormats.FirstContact, symbols)];
-        ((Action)(() => renderer.RenderData(new BurstHeader(0, BurstKind.Identification, 1, 5, StandardFormats.FirstContact, symbols, 0), payload, audio))).Should().Throw<ArgumentException>();
-        ((Action)(() => renderer.RenderData(BurstHeader.Report(1, 2, 100, false), payload, audio))).Should().Throw<ArgumentException>();
-        ((Action)(() => renderer.RenderData(new BurstHeader(1, BurstKind.Identification, 1, 0, StandardFormats.FirstContact, symbols, 0), payload, audio))).Should().Throw<ArgumentException>();
+        ((Action)(() => renderer.RenderData(new BurstHeader(1, BurstKind.Identification, 1, 5, StandardFormats.FirstContact, symbols, 0), payload, audio))).Should().Throw<ArgumentException>();
+        ((Action)(() => renderer.RenderData(BurstHeader.Report(1, 2, FirstList.Old(100), false), payload, audio))).Should().Throw<ArgumentException>();
+        ((Action)(() => renderer.RenderData(new BurstHeader(2, BurstKind.Identification, 1, 0, StandardFormats.FirstContact, symbols, 0), payload, audio))).Should().Throw<ArgumentException>();
         renderer.RenderData(BurstHeader.Identification(1, StandardFormats.FirstContact, symbols, 0), payload, audio).Should().Be(audio.Length);
     }
 

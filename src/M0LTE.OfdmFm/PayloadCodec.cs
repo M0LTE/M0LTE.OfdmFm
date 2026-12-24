@@ -2,7 +2,7 @@ namespace M0LTE.OfdmFm;
 
 /// <summary>What a data burst's prelude says. A burst to everyone has none.</summary>
 /// <param name="Wanted">"Report wanted".</param>
-/// <param name="Recommended">The format recommended to the destination (0 to 255), or null when none is given.</param>
+/// <param name="Recommended">The format recommended to the destination (0 to 2047), or null when none is given.</param>
 /// <param name="Failed">"Failed".</param>
 /// <param name="Capability">The sender's 16-bit capability word, or null when it is not sent.</param>
 public readonly record struct PayloadPrelude(bool Wanted, int? Recommended, bool Failed, int? Capability);
@@ -99,6 +99,9 @@ public static class PayloadCodec
     private const int Given = 0x20;
     private const int FailedFlag = 0x10;
     private const int HasExtension = 0x08;
+
+    // The flag byte's three low bits: the top three bits of the 11-bit recommended format, whose low eight are the prelude's second byte.
+    private const int RecommendedHigh = 0x07;
 
     /// <summary>The most bytes of items an extension block holds (its length is one byte).</summary>
     public const int MaxExtensionBytes = 255;
@@ -262,7 +265,7 @@ public static class PayloadCodec
         }
         else if (prelude is { } pre)
         {
-            if (pre.Recommended is < 0 or > 255 || pre.Capability is < 0 or > 65535)
+            if (pre.Recommended is < 0 or >= StandardFormats.Count || pre.Capability is < 0 or > 65535)
             {
                 throw new ArgumentOutOfRangeException(nameof(prelude));
             }
@@ -273,7 +276,7 @@ public static class PayloadCodec
                 return -1;
             }
 
-            destination[0] = (byte)((pre.Wanted ? Wanted : 0) | (pre.Capability is not null ? HasCapability : 0) | (pre.Recommended is not null ? Given : 0) | (pre.Failed ? FailedFlag : 0) | (block > 0 ? HasExtension : 0));
+            destination[0] = (byte)((pre.Wanted ? Wanted : 0) | (pre.Capability is not null ? HasCapability : 0) | (pre.Recommended is not null ? Given : 0) | (pre.Failed ? FailedFlag : 0) | (block > 0 ? HasExtension : 0) | (((pre.Recommended ?? 0) >> 8) & RecommendedHigh));
             destination[1] = (byte)(pre.Recommended ?? 0);
             p = 2;
             if (pre.Capability is { } cap)
@@ -329,7 +332,8 @@ public static class PayloadCodec
     /// As <see cref="TryUnpack(ReadOnlySpan{byte}, bool, out PayloadPrelude, out DatagramReader)"/>, also exposing the
     /// extension block's items (none when the prelude does not flag a block; for a burst to everyone, the items of its leading block). The datagram
     /// reader always begins at the length byte plus that length, so a block of malformed items cannot move it; a
-    /// block that runs past the end of the payload leaves no datagrams. Spare prelude bits are ignored.
+    /// block that runs past the end of the payload leaves no datagrams. The prelude has no spare bits: the flag byte's low three are the top
+    /// three bits of the recommended format, and are read only when a format is given.
     /// </summary>
     public static bool TryUnpack(ReadOnlySpan<byte> payload, bool toEveryone, out PayloadPrelude prelude, out ExtensionReader extensions, out DatagramReader datagrams)
     {
@@ -377,7 +381,7 @@ public static class PayloadCodec
             position += 1 + n;
         }
 
-        prelude = new PayloadPrelude((flags & Wanted) != 0, (flags & Given) != 0 ? payload[1] : null, (flags & FailedFlag) != 0, cap);
+        prelude = new PayloadPrelude((flags & Wanted) != 0, (flags & Given) != 0 ? ((flags & RecommendedHigh) << 8) | payload[1] : null, (flags & FailedFlag) != 0, cap);
         datagrams = new DatagramReader(payload, position);
         return true;
     }

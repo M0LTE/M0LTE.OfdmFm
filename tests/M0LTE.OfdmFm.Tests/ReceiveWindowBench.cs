@@ -239,7 +239,7 @@ public class ReceiveWindowBench
     public void Single_bursts()
     {
         Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
-        int[] formats = Ints("SM_WINDOW_FORMATS", "20,26,152,185,192");
+        int[] formats = Ints("SM_WINDOW_FORMATS", "20,26,248,377,416");
         double[] levels = Doubles("SM_WINDOW_LEVELS", "20,35,50");
         Hostile.Say("WINDOW case | level | format | found | start error | read | samples early | decoded | lowest 600-1800 | " + string.Join(" | ", Regions.Select(r => r.Name)));
         var receiver = new TrackedReceiver();
@@ -291,7 +291,7 @@ public class ReceiveWindowBench
     public void Offset_sweep()
     {
         Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
-        int[] formats = Ints("SM_WINDOW_FORMATS", "20,152,192");
+        int[] formats = Ints("SM_WINDOW_FORMATS", "20,248,416");
         double[] levels = Doubles("SM_WINDOW_LEVELS", "35,50");
         int[] offsets = Ints("SM_WINDOW_OFFSETS", "-48,-40,-32,-28,-24,-20,-16,-12,-8,-4,0,4,8,16");
         Hostile.Say("SWEEP case | level | format | start error | region | " + string.Join(" | ", offsets.Select(o => o.ToString(CultureInfo.InvariantCulture))));
@@ -356,7 +356,7 @@ public class ReceiveWindowBench
     /// <summary>
     /// Seeds 1 to 8: for a window chosen burst by burst instead of a fixed slack. At each candidate (samples before the found start) the opening's mean quality, which a
     /// receiver could measure before the payload, and the payload's mean quality, which is what the choice is for. Then what each rule would have picked and got: the fixed
-    /// slack, the candidate whose opening reads best, and the fixed slack unless another candidate's opening reads better by a margin. Formats 0, 20, 128, 144 and 192 are sent 6 dB
+    /// slack, the candidate whose opening reads best, and the fixed slack unless another candidate's opening reads better by a margin. Formats 0, 20, 224, 240 and 416 are sent 6 dB
     /// over full drive, where the opening's reading stops near 24 to 29 dB and the best-opening rule goes wrong; 152 and 216 are at 3 dB over and 26 at full drive, where it works. A station
     /// uses the best opening for the second group and the fixed slack for the first (<see cref="ReceiveWindow.Chosen"/>).
     /// </summary>
@@ -368,7 +368,7 @@ public class ReceiveWindowBench
         double margin = Doubles("SM_WINDOW_MARGIN", "1.0")[0];
         (double Level, int[] Formats)[] plan =
         [
-            (5, [0, 128, 192]), (12, [0, 128, 192]), (20, [20, 144, 152, 192, 216]), (35, [20, 26, 144, 152, 192, 216]), (50, [20, 26, 144, 152, 192, 216]),
+            (5, [0, 224, 416]), (12, [0, 224, 416]), (20, [20, 240, 248, 416, 440]), (35, [20, 26, 240, 248, 416, 440]), (50, [20, 26, 240, 248, 416, 440]),
         ];
         Hostile.Say("CHOICE case | level | format | start error | what | " + string.Join(" | ", candidates.Select(c => $"{c} early")) + " | fixed | best opening | fixed unless better by margin | picks (best opening) | picks (margin)");
         var receiver = new TrackedReceiver();
@@ -662,7 +662,7 @@ public class ReceiveWindowBench
         Hostile.Say("COST format | header read ms | window choice ms | receive of 16 symbols ms | choice as a share of the receive");
         var reader = new HeaderReader();
         var receiver = new TrackedReceiver();
-        foreach (int format in new[] { 26, 152, 216 })
+        foreach (int format in new[] { 26, 248, 440 })
         {
             FormatSpec spec = StandardFormats.Describe(format);
             TestBurst burst = SuddenBench.Burst(format, 2, 900_001, 16, 16);
@@ -714,7 +714,7 @@ public class ReceiveWindowBench
     public void Reach()
     {
         Assert.SkipWhen(!Enabled, "set SM_WINDOW_BENCH=1");
-        int[] formats = Ints("SM_WINDOW_FORMATS", "0,128,192,24,152");
+        int[] formats = Ints("SM_WINDOW_FORMATS", "0,224,416,24,248");
         int trials = int.TryParse(Environment.GetEnvironmentVariable("SM_WINDOW_TRIALS"), out int n) ? n : 2000;
         Hostile.Say("REACH format | what | S/N dB | trials | found | before | after | only before | only after");
         foreach (int format in formats)

@@ -152,7 +152,7 @@ public partial class StreamingBurstDetectorTests
         int[] blocks = fixedThreshold ? [4800, 1, 37, 480, 100000, 0] : [4800, 1, 37, 480, 100000, 0, audio.Length];
         foreach (int block in blocks)
         {
-            var d = new StreamingBurstDetector(fixedThreshold ? 0.1 : null);
+            var d = new StreamingBurstDetector(PrototypeOpening.Layout, fixedThreshold ? 0.1 : null);
             List<DetectedBurst> got = Run(d, audio, block);
             d.Lost.Should().Be(0, $"blocks of {block}");
             double[] thresholds = Enum.GetValues<FormatOpening>().Select(d.ThresholdOf).ToArray();
@@ -178,7 +178,7 @@ public partial class StreamingBurstDetectorTests
     {
         var renderer = new BurstRenderer();
         float[] burst = new float[renderer.ReportSamples(opening)];
-        renderer.RenderReport(BurstHeader.Report(5, 6, 100, false), opening, 0.0, burst);
+        renderer.RenderReport(BurstHeader.Report(5, 6, FirstList.Old(100), false), opening, 0.0, burst);
         lead = renderer.LeadSamples;
         return burst;
     }

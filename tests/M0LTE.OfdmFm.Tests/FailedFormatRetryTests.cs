@@ -171,7 +171,7 @@ public class FailedFormatRetryTests
         // 8.77 kbit/s has worked; the rate just under 9.8 decoded once and failed twice (weaker-path failures, which hold nothing), the once in the last 30 s. The hold after 9.8 fails is the slower, 8.77, which keeps 9.73 out too.
         int r98 = FailedFormatRetryBenchReplayTests.FormatOf("9.8");
         int r877 = FailedFormatRetryBenchReplayTests.FormatOf("8.77");
-        int lucky = Enumerable.Range(0, StandardFormats.Count).Where(n => StandardFormats.Rate(n) < StandardFormats.Rate(r98) && StandardFormats.Rate(n) > StandardFormats.Rate(r877)).OrderByDescending(StandardFormats.Rate).First();
+        int lucky = FirstList.All.Where(n => StandardFormats.Rate(n) < StandardFormats.Rate(r98) && StandardFormats.Rate(n) > StandardFormats.Rate(r877)).OrderByDescending(StandardFormats.Rate).First();
         double[] q = Flat(12);
         var station = new LinkAdaptation(1);
         double t = 0;
@@ -847,7 +847,7 @@ public class FailedFormatRetryBenchReplayTests
     /// <summary>The format a trace's rate names: the one format with that rate as the trace prints it, the 4 kHz band's where two share it (6.84 kbit/s).</summary>
     internal static int FormatOf(string rate)
     {
-        int[] matches = [.. Enumerable.Range(0, StandardFormats.Count).Where(n => Printed(StandardFormats.Rate(n)) == rate)];
+        int[] matches = [.. FirstList.All.Where(n => Printed(StandardFormats.Rate(n)) == rate)];
         matches.Should().NotBeEmpty($"a format prints as {rate} kbit/s");
         return matches.OrderBy(n => Math.Abs(StandardFormats.Describe(n).TopHz - 4000)).First();
     }

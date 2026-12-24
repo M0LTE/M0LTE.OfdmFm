@@ -16,7 +16,7 @@ public class ProbeAgreementTests
         // As the station will do it: the burst found by the finder, read from the slack before that, the probe taken from the end the payload's tracking reached.
         // A flat path, so that nothing rings; formats of each opening and drive at levels where they decode. Where a filter's ringing is the limit no figure is asked,
         // because the two are sent at different powers and ringing goes with the signal.
-        (int Format, double Level)[] cases = [(192, 8), (192, 20), (202, 8), (215, 20), (138, 8), (138, 20), (151, 20), (159, 35), (10, 20), (20, 20), (23, 35), (31, 50)];
+        (int Format, double Level)[] cases = [.. new (int, double)[] { (192, 8), (192, 20), (202, 8), (215, 20), (138, 8), (138, 20), (151, 20), (159, 35), (10, 20), (20, 20), (23, 35), (31, 50) }.Select(c => (FirstList.Old(c.Item1), c.Item2))]; // named by the first list's numbers, which also seed the noise
         var channel = new ProbeChannel("flat", receiverLowPass: true);
         var receiver = new TrackedReceiver();
         var measurer = new ProbeMeasurer();
@@ -33,7 +33,7 @@ public class ProbeAgreementTests
             {
                 TestBurst burst = SuddenBench.Burst(format, 2, 900_000 + seed, 8, 16);
                 (float[] clean, int burstStart, int _) = channel.Clean(burst, 6, 333, 100);
-                float[] heard = channel.Heard(clean, level, (1000 * format) + seed);
+                float[] heard = channel.Heard(clean, level, (1000 * FirstList.ToOld(format)) + seed);
                 int at = ProbeChannel.Found(heard, spec.Opening, burstStart) ?? burstStart;
                 if (!SuddenBench.Receive(receiver, burst, heard, at - ProbeMeasurer.WindowSlack).Decoded)
                 {

@@ -40,7 +40,7 @@ public class LinkAdaptationTests
                     LinkReport? got = station.HeardData(
                         args.GetProperty("sender").GetInt32(),
                         args.GetProperty("dest").GetInt32(),
-                        args.GetProperty("format").GetInt32(),
+                        args.GetProperty("format").OldFormat(),
                         args.GetProperty("decoded").GetBoolean(),
                         quality,
                         args.GetProperty("now").GetDouble(),
@@ -53,15 +53,15 @@ public class LinkAdaptationTests
                 }
 
                 case "report_for":
-                    station.ReportFor(args.GetProperty("dest").GetInt32()).Should().Be(OptionalInt(ret), "the recommendation returned by {0}", at);
+                    station.ReportFor(args.GetProperty("dest").GetInt32()).Should().Be(OptionalFormat(ret), "the recommendation returned by {0}", at);
                     break;
                 case "heard_report":
-                    station.HeardReport(args.GetProperty("sender").GetInt32(), OptionalInt(args.GetProperty("recommended")), args.GetProperty("failed").GetBoolean(), args.GetProperty("now").GetDouble());
+                    station.HeardReport(args.GetProperty("sender").GetInt32(), OptionalFormat(args.GetProperty("recommended")), args.GetProperty("failed").GetBoolean(), args.GetProperty("now").GetDouble());
                     break;
                 case "choose":
                 {
                     LinkChoice got = station.Choose(args.GetProperty("dest").GetInt32(), args.GetProperty("now").GetDouble());
-                    got.Format.Should().Be(ret[0].GetInt32(), "the format chosen by {0}", at);
+                    got.Format.Should().Be(ret[0].OldFormat(), "the format chosen by {0}", at);
                     got.ReportWanted.Should().Be(ret[1].GetBoolean(), "report wanted from {0}", at);
                     break;
                 }
@@ -148,11 +148,11 @@ public class LinkAdaptationTests
         LinkAdaptation.Footing(0).Should().Be(6.0);
         LinkAdaptation.Footing(0, opening: true).Should().Be(6.0);
         // 1.5 kHz band bottom rung: the payload uses fewer carriers than the full band, and so does its opening
-        int n = 6 * StandardFormats.Rungs;
+        int n = FirstList.Of(6, 0);
         LinkAdaptation.Footing(n).Should().BeApproximately((10 * Math.Log10(333.0 / StandardFormats.Describe(n).Carriers)) + 6.0, 1e-12);
         LinkAdaptation.Footing(n, opening: true).Should().Be(LinkAdaptation.Footing(n));
         // a 2 kHz band format opens on the carriers up to 3 kHz
-        int m = 5 * StandardFormats.Rungs;
+        int m = FirstList.Of(5, 0);
         LinkAdaptation.Footing(m, opening: true).Should().BeLessThan(LinkAdaptation.Footing(m) + 1e-12);
         LinkAdaptation.Footing(m, opening: true).Should().NotBe(LinkAdaptation.Footing(m));
     }
@@ -252,16 +252,16 @@ public class LinkAdaptationTests
         station.TryGetNeighbour(who, out LinkNeighbour? nb).Should().BeTrue("a record is held for {0} after {1}", who, at);
         JsonElement s = call.GetProperty("state");
         nb!.Margin.Should().Be(s.GetProperty("margin").GetDouble(), "margin after {0}", at);
-        nb.Recommended.Should().Be(OptionalInt(s.GetProperty("recommended")), "recommended after {0}", at);
-        nb.Pending.Should().Be(OptionalInt(s.GetProperty("pending")), "pending after {0}", at);
+        nb.Recommended.Should().Be(OptionalFormat(s.GetProperty("recommended")), "recommended after {0}", at);
+        nb.Pending.Should().Be(OptionalFormat(s.GetProperty("pending")), "pending after {0}", at);
         nb.LastHeard.Should().Be(OptionalDouble(s.GetProperty("last_heard")), "last heard after {0}", at);
-        nb.Told.Should().Be(OptionalInt(s.GetProperty("told")), "told after {0}", at);
-        nb.Cap.Should().Be(OptionalInt(s.GetProperty("cap")), "cap after {0}", at);
+        nb.Told.Should().Be(OptionalFormat(s.GetProperty("told")), "told after {0}", at);
+        nb.Cap.Should().Be(OptionalFormat(s.GetProperty("cap")), "cap after {0}", at);
         nb.Good.Should().Be(s.GetProperty("good").GetInt32(), "good after {0}", at);
         nb.Measures.Should().Be(s.GetProperty("measures").GetInt32(), "measures after {0}", at);
         nb.MeasuredAt.Should().Be(OptionalDouble(s.GetProperty("measured_at")), "measured at after {0}", at);
         JsonElement report = s.GetProperty("report");
-        nb.ReportFormat.Should().Be(report.ValueKind == JsonValueKind.Null ? null : report[0].GetInt32(), "report format after {0}", at);
+        nb.ReportFormat.Should().Be(report.ValueKind == JsonValueKind.Null ? null : report[0].OldFormat(), "report format after {0}", at);
         nb.ReportTime.Should().Be(report.ValueKind == JsonValueKind.Null ? null : report[1].GetDouble(), "report time after {0}", at);
         nb.Silences.Should().Be(s.GetProperty("silences").GetInt32(), "silences after {0}", at);
         nb.Unanswered.Should().Be(s.GetProperty("unanswered").GetInt32(), "unanswered after {0}", at);
@@ -310,8 +310,11 @@ public class LinkAdaptationTests
 
     private static int? OptionalInt(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetInt32();
 
+    // A format in the prototype's vectors: recorded in the first list's numbering, read as today's (FirstList).
+    private static int? OptionalFormat(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.OldFormat();
+
     private static double? OptionalDouble(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetDouble();
 
     private static LinkReport? OptionalReport(JsonElement e) =>
-        e.ValueKind == JsonValueKind.Null ? null : new LinkReport(OptionalInt(e[0]), e[1].GetBoolean());
+        e.ValueKind == JsonValueKind.Null ? null : new LinkReport(OptionalFormat(e[0]), e[1].GetBoolean());
 }

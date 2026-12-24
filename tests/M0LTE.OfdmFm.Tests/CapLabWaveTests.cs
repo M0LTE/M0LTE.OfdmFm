@@ -23,7 +23,7 @@ public class CapLabWaveTests
     [InlineData(6, 31, 1, true, 4)]
     public void The_lab_renders_the_library_formats_sample_for_sample(int band, int rung, int drive, bool clipFilter, int symbols = 16)
     {
-        int format = (band * StandardFormats.Rungs) + rung;
+        int format = FirstList.Of(band, rung);
         FormatSpec spec = StandardFormats.Describe(format);
         var renderer = new BurstRenderer();
         if (clipFilter)

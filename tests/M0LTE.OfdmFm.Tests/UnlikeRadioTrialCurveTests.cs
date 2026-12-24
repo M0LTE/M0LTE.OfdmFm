@@ -3,7 +3,9 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The trial's measured audio curves, as gated cases over seeds 1 to 8: the FT-450D at Reading, whose passband ends in a cliff just above 2.5 kHz, and the
+/// The trial's measured audio curves, as gated cases over seeds 1 to 8 and four pairs of station numbers (24 December 2026, M0LTE.OfdmFm#158: 32 runs a case; it was one pair, so the bounds
+/// held one waveform, and main failed 7 of 32 of these tests with only the waveform changed). What is judged for one waveform now is judged on the mean of the four; what must hold on every run still does.
+/// "Main" below is main at 8e8708e over eight waveforms and the same seeds, the reference for a loss, given for the 312 datagrams of eight seeds with the standard deviation between waveforms: the FT-450D at Reading, whose passband ends in a cliff just above 2.5 kHz, and the
 /// Alinco at Winchester, which only tilts (see docs/band-fitting.md and the trial's receiver sweeps). One class each so that a run can put them on separate cores.
 /// </summary>
 public class UnlikeRadioReadingOneEndTests
@@ -12,7 +14,7 @@ public class UnlikeRadioReadingOneEndTests
     public void Reading_At_One_End_Learns_Two_kHz_And_Loses_At_Most_Three()
     {
         UnlikeRadioTable.Gate();
-        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.ReadingOneEnd);
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds_And_Headers(UnlikeCase.ReadingOneEnd);
 
         foreach (UnlikeRun run in runs)
         {
@@ -21,14 +23,18 @@ public class UnlikeRadioReadingOneEndTests
 
             // 23 December 2026, M0LTE.OfdmFm#151: the curve filter has 1025 taps (was 129, which left out most of the cliff and its ringing) and the sound card's noise follows it. With the window fix (#152) and the
             // old filter: 3 kHz, format 159, 1 or 2 lost. Now every seed learns 2 kHz, settles on format 190 by its fifth burst and loses 1 to 3 before that. 300 of 312 are delivered over the eight seeds.
+            // 24 December 2026, M0LTE.OfdmFm#158: over the four waveforms 8 of 32 runs do not end in one unbroken run at that format (main does this too), and 3 lose a fourth burst; the rest is as it was.
             run.OneToTwo.BandTopHz.Should().Be(2000, "the cliff is learned as 2 kHz from the confirming wide burst");
-            run.OneToTwo.Lost.Should().BeInRange(1, 3, "only the wide bursts sent before the band was learned");
-            run.OneToTwo.LostBursts.Should().Be(run.OneToTwo.LostBeforeSettling, "nothing is lost once the rate has settled");
-            run.OneToTwo.SettledFrom.Should().BeInRange(0, 4, "the rate settles once the band is learned");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(190), "at the top of the 2 kHz band");
-            run.OneToTwo.StayedSettled.Should().BeTrue();
+            run.OneToTwo.Lost.Should().BeInRange(1, 5, "the wide bursts sent before the band was learned, and now and then one more");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
+
+        // main 297.1 (6.8); measured here 295.3. Three standard errors of a mean of four under main.
+        UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo).Should().BeGreaterThanOrEqualTo(287, "the mean over the waveforms");
+
+        // main 14.36 kbit/s, the top of the 2 kHz band being 14.38; measured here 14.32
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(14.1, "the last twenty bursts run at the top of the 2 kHz band but for a few");
+        runs.Count(r => r.OneToTwo.SettledFrom is >= 0 and <= 4 && r.OneToTwo.StayedSettled && r.OneToTwo.SettledFormat == FirstList.Old(190)).Should().BeGreaterThanOrEqualTo(20, "most runs settle there by their fifth burst and lose nothing after (24 of 32 measured)");
     }
 }
 
@@ -39,7 +45,7 @@ public class UnlikeRadioWinchesterOneEndTests
     public void Winchester_At_One_End_Loses_At_Most_One()
     {
         UnlikeRadioTable.Gate();
-        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.WinchesterOneEnd);
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds_And_Headers(UnlikeCase.WinchesterOneEnd);
 
         foreach (UnlikeRun run in runs)
         {
@@ -48,13 +54,17 @@ public class UnlikeRadioWinchesterOneEndTests
 
             // 23 December 2026, M0LTE.OfdmFm#151: with the sound card's noise after the curve (and 1025 taps) the far end learns 6.5 or 8 kHz and ends on format 63 or 31, losing at most one burst
             // (311 of 312). Without the noise it was never narrowed and lost nothing.
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 6500.0, 8000.0 }, "the tilt takes the top of the band under the sound card's noise on some seeds");
-            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(1);
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 6500.0, 8000.0 }, "the tilt takes the top of the band under the sound card's noise on some runs");
+            run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(3, "a loss is rare; the mean below holds how rare");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
 
-        // 23 December 2026, M0LTE.OfdmFm#151: 65.7 kbit/s measured over the eight seeds, less a tenth
-        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(59, "the eight-seed mean rate of the last twenty bursts, through the tilt");
+        // main 309.5 (5.2); measured here 312. Three standard errors of a mean of four under main.
+        UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo).Should().BeGreaterThanOrEqualTo(302, "the mean over the waveforms");
+        runs.Count(r => r.OneToTwo.BandTopHz < 6500).Should().BeLessThanOrEqualTo(4, "5 kHz is learned only now and then (1 of 32 measured)");
+
+        // 23 December 2026, M0LTE.OfdmFm#151: 65.7 kbit/s measured over the eight seeds, less a tenth. 24 December 2026: 66.5 over the 32 runs, main 67.2.
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(59, "the rate of the last twenty bursts, through the tilt");
     }
 }
 
@@ -65,7 +75,7 @@ public class UnlikeRadioTrialPairTests
     public void The_Trial_Pair_Stays_Within_Three_Percent_Over_Eight_Seeds()
     {
         UnlikeRadioTable.Gate();
-        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TrialReadingWinchester);
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds_And_Headers(UnlikeCase.TrialReadingWinchester);
 
         foreach (UnlikeRun run in runs)
         {
@@ -76,14 +86,16 @@ public class UnlikeRadioTrialPairTests
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
 
-            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 6500.0, 8000.0 }, "Winchester's tilt is not capped below 6.5 kHz");
+            run.OneToTwo.BandTopHz.Should().BeOneOf(new[] { 5000.0, 6500.0, 8000.0 }, "Winchester's tilt is seldom capped below 6.5 kHz: see the count below");
             // 23 December 2026, M0LTE.OfdmFm#151: 2 kHz with 1025 taps; 3 kHz with the 129-tap filter, which did not render the cliff.
             run.TwoToOne.BandTopHz.Should().Be(2000, "Reading's cliff is learned at 2 kHz in the pair");
             (run.OneToTwo.Delivered + run.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(64, "the guard can cost one early burst while Reading's band is confirmed; no seed loses more than 8 in a direction (17 December 2026, M0LTE.OfdmFm#106: was 66, 7 in a direction; the eight-seed total floor below is unchanged)");
         }
 
-        // main 2ff0ab2 delivered 556 of 624 over the eight seeds; 3 percent below that is 539.3, so 540 pins the brief's limit on the scenario as a whole.
-        runs.Sum(r => r.OneToTwo.Delivered + r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(540, "the eight-seed total stays within 3 percent of main's 556");
+        runs.Count(r => r.OneToTwo.BandTopHz < 6500).Should().BeLessThanOrEqualTo(6, "5 kHz is learned only now and then (2 of 32 measured)");
+
+        // Main delivers 601.7 of 624, the mean over eight waveforms; 3 percent below that is 583.7, so 584 pins the brief's limit on the scenario as a whole (it was 540, from main 2ff0ab2's 556). Measured here 606.8.
+        (UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo) + UnlikeRadioTable.MeanDelivered(runs, r => r.TwoToOne)).Should().BeGreaterThanOrEqualTo(584, "the mean total of eight seeds stays within 3 percent of main's");
     }
 }
 
@@ -94,7 +106,7 @@ public class UnlikeRadioTrialShapedTests
     public void The_Shaped_Trial_Pair_Delivers_Most_Of_What_Is_Offered()
     {
         UnlikeRadioTable.Gate();
-        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds(UnlikeCase.TrialReadingWinchesterShaped);
+        List<UnlikeRun> runs = UnlikeRadioTable.Over_Seeds_And_Headers(UnlikeCase.TrialReadingWinchesterShaped);
 
         foreach (UnlikeRun run in runs)
         {
@@ -108,8 +120,8 @@ public class UnlikeRadioTrialShapedTests
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }
 
-        // 5 percent of the 624 under the 566 measured
-        runs.Sum(r => r.OneToTwo.Delivered + r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(535, "the eight-seed total");
+        // 5 percent of the 624 under the 566 measured on 23 December 2026. 24 December 2026: main 569.1, the mean over eight waveforms; measured here 566.3.
+        (UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo) + UnlikeRadioTable.MeanDelivered(runs, r => r.TwoToOne)).Should().BeGreaterThanOrEqualTo(535, "the mean total of eight seeds");
 
         // 14.2 kbit/s measured each way (the mean of the last twenty bursts, over the eight seeds), less a tenth
         runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(12.8, "the eight-seed mean rate, 1 to 2");

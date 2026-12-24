@@ -130,9 +130,9 @@ public class ReceiverStagesBenchmark
         if (StandardFormats.Describe(header.Format).ConstellationBits > 2)
         {
             FormatSpec spec = StandardFormats.Describe(header.Format);
-            var gridRe = new double[(9 + StandardFormats.MaxSymbols) * BurstRenderer.Carriers];
+            var gridRe = new double[(StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols) * BurstRenderer.Carriers];
             var gridIm = new double[gridRe.Length];
-            var body = new double[(9 + StandardFormats.MaxSymbols) * Symbol];
+            var body = new double[(StandardFormats.MaxOpeningSymbols + StandardFormats.MaxSymbols) * Symbol];
             var fftRe = new double[BurstRenderer.FftSize];
             var fftIm = new double[BurstRenderer.FftSize];
             var loading = new byte[BurstRenderer.Carriers];
@@ -143,7 +143,7 @@ public class ReceiverStagesBenchmark
                 int band = HeaderReader.OpeningCarriers(spec.Opening);
                 int known = plain.KnownSymbols;
                 double gain = Math.Sqrt((double)spec.Carriers / band);
-                BurstGrid.BuildOpening(spec.Opening, headerBits, gain, gridRe, gridIm, loading, headerCoded);
+                BurstGrid.BuildOpening(OpeningLayout.Current, spec.Opening, headerBits, gain, gridRe, gridIm, loading, headerCoded);
                 plain.DecidedReal.CopyTo(gridRe.AsSpan(known * BurstRenderer.Carriers));
                 plain.DecidedImaginary.CopyTo(gridIm.AsSpan(known * BurstRenderer.Carriers));
                 BurstGrid.Transform(gridRe, gridIm, n, fftRe, fftIm, body);
@@ -307,7 +307,7 @@ public class ReceiverStagesBenchmark
 
     private static void Openings(int reps)
     {
-        foreach ((FormatOpening opening, int format) in new[] { (FormatOpening.Full, 27), (FormatOpening.UpTo3000Hz, 4 * 32), (FormatOpening.UpTo1500Hz, StandardFormats.FirstContact) })
+        foreach ((FormatOpening opening, int format) in new[] { (FormatOpening.Full, 27), (FormatOpening.UpTo3000Hz, FirstList.Of(4, 0)), (FormatOpening.UpTo1500Hz, StandardFormats.FirstContact) })
         {
             Case c = new("opening", format, 8, 0, 0, 40);
             (TestBurst burst, float[] capture, int start, _, _) = Make(c);

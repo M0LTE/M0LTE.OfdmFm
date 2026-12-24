@@ -34,7 +34,7 @@ public class CalibrationCapTests
         b.OwnDeviationKhz.Should().NotBeNull();
         b.OwnDeviationKhz!.Value.Should().BeApproximately(5.2, 0.2);
         TransmitLimits measured = OccupiedBandwidth.LimitsFor(11.0, b.OwnDeviationKhz.Value);
-        for (int band = 0; band < 8; band++)
+        for (int band = 0; band < StandardFormats.Tops; band++)
         {
             b.OwnTransmitLimits.MaxDrive(band).Should().Be(measured.MaxDrive(band), "the cap uses the measured kHz");
         }
@@ -43,7 +43,7 @@ public class CalibrationCapTests
         rig.Send(2, 1, 2, reportWanted: true);
         rig.Run(30);
         TransmitLimits atA = a.TransmitLimitsOf(b.StationNumber);
-        for (int band = 0; band < 8; band++)
+        for (int band = 0; band < StandardFormats.Tops; band++)
         {
             atA.MaxDrive(band).Should().Be(b.OwnTransmitLimits.MaxDrive(band), "the limits are re-announced in the Transmit item");
         }
@@ -71,7 +71,7 @@ public class CalibrationCapTests
 
         b.OwnDeviationKhz.Should().BeNull("nobody measured it, and soundings are suspended");
         TransmitLimits assumed = OccupiedBandwidth.LimitsFor(11.0, OccupiedBandwidth.AssumedPeakDeviationKhz);
-        for (int band = 0; band < 8; band++)
+        for (int band = 0; band < StandardFormats.Tops; band++)
         {
             b.OwnTransmitLimits.MaxDrive(band).Should().Be(assumed.MaxDrive(band), "the cap assumes 5.85 kHz until the transmitter is calibrated");
         }
@@ -95,7 +95,7 @@ public class CalibrationCapTests
 
         TransmitLimits atB = rig.Stations[1].TransmitLimitsOf(a.StationNumber);
         atB.Known.Should().BeTrue("the item carries the figure");
-        for (int band = 0; band < 8; band++)
+        for (int band = 0; band < StandardFormats.Tops; band++)
         {
             atB.MaxDrive(band).Should().Be(TransmitLimits.Highest, "no cap leaves every band at the highest drive, not the unknown set's zero");
         }

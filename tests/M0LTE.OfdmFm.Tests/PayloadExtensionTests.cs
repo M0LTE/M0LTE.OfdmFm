@@ -141,14 +141,15 @@ public class PayloadExtensionTests
     }
 
     [Fact]
-    public void Spare_Prelude_Bits_Are_Ignored()
+    public void The_Preludes_Three_Low_Bits_Are_The_Top_Of_The_Recommended_Format()
     {
-        foreach (int spare in new[] { 0x01, 0x02, 0x04, 0x07 })
+        // Header version 1 (M0LTE.OfdmFm#158): the three bits that were spare, and ignored, carry the top three bits of the 11-bit format.
+        foreach (int high in new[] { 0x00, 0x01, 0x02, 0x04, 0x07 })
         {
             byte[] p = Convert.FromHexString("A0" + "21" + "00021122");
-            p[0] |= (byte)spare;
+            p[0] |= (byte)high;
             PayloadCodec.TryUnpack(p, false, out var pre, out ExtensionReader ext, out DatagramReader reader).Should().BeTrue();
-            pre.Should().Be(new PayloadPrelude(true, 0x21, false, null));
+            pre.Should().Be(new PayloadPrelude(true, (high << 8) | 0x21, false, null));
             ext.TryNext(out _, out _).Should().BeFalse();
             reader.TryNext(out var g).Should().BeTrue();
             Convert.ToHexString(g).Should().Be("1122");
@@ -230,7 +231,7 @@ public class PayloadExtensionTests
         int size = PayloadCodec.ExtensionBlockSize([Item(1, "AABB")]);
         size.Should().Be(5);
         PayloadCodec.ExtensionBlockSize([]).Should().Be(0);
-        foreach (int fmt in new[] { 192, 24, 5 * 32 + 20 })
+        foreach (int fmt in new[] { FirstList.Old(192), 24, FirstList.Of(5, 20) })
         {
             PayloadCodec.Capacity(fmt, 40, 0).Should().Be(PayloadCodec.Capacity(fmt, 40));
             PayloadCodec.Capacity(fmt, 40, size).Should().Be(PayloadCodec.Capacity(fmt, 40) - 5);
@@ -245,7 +246,7 @@ public class PayloadExtensionTests
     public void Round_Trips_Through_The_Scrambler_And_The_Check()
     {
         var rng = new Random(5);
-        foreach (int fmt in new[] { 192, 24, 5 * 32 + 20 })
+        foreach (int fmt in new[] { FirstList.Old(192), 24, FirstList.Of(5, 20) })
         {
             var items = new[] { Item(0x7F, "AABBCC"), Item(3, ""), Item(250, "0102030405060708") };
             var grams = Grams("0102030405", "FF");
@@ -298,8 +299,8 @@ public class PayloadExtensionTests
     {
         for (int low = 0; low < 8; low++)
         {
-            new BurstHeader(0, BurstKind.Report, 1, 2, 40, 0, low).Failed.Should().BeFalse();
-            new BurstHeader(0, BurstKind.Report, 1, 2, 40, 0, 8 | low).Failed.Should().BeTrue();
+            new BurstHeader(1, BurstKind.Report, 1, 2, 40, 0, low).Failed.Should().BeFalse();
+            new BurstHeader(1, BurstKind.Report, 1, 2, 40, 0, 8 | low).Failed.Should().BeTrue();
         }
     }
 

@@ -19,7 +19,7 @@ public class CapTableLabTests
         {
             foreach (int rung in new[] { 31, 0 })
             {
-                int format = (band * StandardFormats.Rungs) + rung;
+                int format = FirstList.Of(band, rung);
                 FormatSpec spec = StandardFormats.Describe(format);
                 for (int extra = -30; extra <= 9; extra += 3)
                 {
@@ -272,7 +272,7 @@ public class CapTableLabTests
                 int band = Array.IndexOf(CapLabWave.OldBandTop, top);
                 int lastBin = CapLabWave.TopLastBins[top];
                 _khz[top] = CapLabWave.Drives.Select(d => band >= 0
-                    ? OccupiedBandwidth.KhzAt(band, OccupiedBandwidth.RmsDeviationKhz(d, 5.85)) - OccupiedBandwidth.TotalGuardKhz
+                    ? OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], OccupiedBandwidth.RmsDeviationKhz(d, 5.85)) - OccupiedBandwidth.TotalGuardKhz
                     : PeakHandlingLab.FmOccupiedKhz(lab.Burst(CapLabWave.FirstBin, lastBin, 31, d, 64, 1, 0, HeaderFormat(lastBin, 31)))).ToArray();
             }
         }
@@ -297,7 +297,8 @@ public class CapTableLabTests
         }
 
         /// <summary>The figure the cap would use: the larger of the top's row and its opening's row.</summary>
-        public double Cap(int top, double driveDb) => Math.Max(At(top, driveDb), At(top <= 6 ? 0 : top <= 12 ? 7 : 13, driveDb));
+        public double Cap(int top, double driveDb, double deviationKhz = 5.85) =>
+            Math.Max(At(top, driveDb, deviationKhz), At(top <= 6 ? 0 : top <= 12 ? 7 : 13, driveDb, deviationKhz));
     }
 
     // Rows are appended a top at a time, so a run that stops part way carries on from the tops already written.
@@ -348,8 +349,8 @@ public class CapTableLabTests
     internal static int HeaderFormat(int lastBin, int rung) => CapLabWave.OpeningOf(lastBin) switch
     {
         FormatOpening.Full => rung,
-        FormatOpening.UpTo3000Hz => (4 * StandardFormats.Rungs) + rung,
-        _ => (6 * StandardFormats.Rungs) + rung,
+        FormatOpening.UpTo3000Hz => FirstList.Of(4, rung),
+        _ => FirstList.Of(6, rung),
     };
 
     internal static string Csv(FormattableString row) => row.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -10,13 +10,13 @@ public class PeakHandlingLabTests
 {
     private static readonly (int Format, string Name)[] Formats =
     [
-        (190, "2 kHz top"),
-        (188, "2 kHz 11k"),
-        (158, "3 kHz top"),
-        (124, "4 kHz top"),
-        (122, "4 kHz 18k"),
-        (90, "5 kHz top"),
-        (62, "6.5 kHz top"),
+        (FirstList.Old(190), "2 kHz top"),
+        (FirstList.Old(188), "2 kHz 11k"),
+        (FirstList.Old(158), "3 kHz top"),
+        (FirstList.Old(124), "4 kHz top"),
+        (FirstList.Old(122), "4 kHz 18k"),
+        (FirstList.Old(90), "5 kHz top"),
+        (FirstList.Old(62), "6.5 kHz top"),
         (31, "8 kHz top"),
     ];
 

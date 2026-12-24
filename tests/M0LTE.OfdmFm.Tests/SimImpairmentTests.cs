@@ -361,7 +361,7 @@ public class SimImpairmentTests
     [Fact]
     public void The_Reference_Level_Is_The_Level_Of_A_Burst_At_Gain_1()
     {
-        foreach (int format in new[] { 192, 140, 100, 12, 0 })
+        foreach (int format in new[] { FirstList.Old(192), FirstList.Old(140), FirstList.Old(100), 12, 0 })
         {
             TestBurst b = TestBurst.Data(2, 1, format, [TestBurst.Datagram(1, 100)]);
             double sum = 0;

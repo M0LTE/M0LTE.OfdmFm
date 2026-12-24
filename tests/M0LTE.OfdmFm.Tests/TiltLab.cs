@@ -198,7 +198,7 @@ internal static class TiltLab
     /// <summary>How many of seeds 1 to 8 decode a rung, and their bits.</summary>
     public static (int Count, string Bits) Rung(int band, int rung, Slope slope, Method method)
     {
-        int format = (band * StandardFormats.Rungs) + rung;
+        int format = FirstList.Of(band, rung);
         (float[] audio, _) = Transmit(format, 4, slope, method);
         int count = 0;
         var bits = new char[8];
@@ -232,7 +232,7 @@ internal static class TiltLab
     /// <summary>The median measured quality in the lower, middle and upper third of the band, averaged over the seeds that decoded, at one rung.</summary>
     public static (double Low, double Middle, double High, int Seeds) Profile(int band, int rung, Slope slope, Method method)
     {
-        int format = (band * StandardFormats.Rungs) + rung;
+        int format = FirstList.Of(band, rung);
         (float[] audio, _) = Transmit(format, 4, slope, method);
         double low = 0;
         double middle = 0;

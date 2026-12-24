@@ -40,15 +40,15 @@ public class OpeningFallbackSimTests
             // 24 December 2026: the floors here and below were the least the eight seeds delivered, with nothing to spare. The new header changes every burst's waveform, and with it which seed does
             // worst, so what is held is the mean of the eight, against main's, and for each seed only that the link does not die (M0LTE.OfdmFm#158). The other direction delivers all 39 while the
             // link is stuck, so its floor is a price of the fallback, not a fix.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(18, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(20, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(33, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(33, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
         }
 
-        // main delivers 26.5 and 29.4 of 39
-        runs.Average(r => r.OneToTwo.Delivered).Should().BeGreaterThanOrEqualTo(24.5, "the walled direction, the mean of the seeds");
-        runs.Average(r => r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(27, "the other direction, the mean of the seeds");
+        // 35.6 and 37 of 39 measured; before the burst search went through each opening's band (M0LTE.OfdmFm#174) main delivered 26.5 and 29.4
+        runs.Average(r => r.OneToTwo.Delivered).Should().BeGreaterThanOrEqualTo(34.5, "the walled direction, the mean of the seeds");
+        runs.Average(r => r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(36, "the other direction, the mean of the seeds");
     }
 
     [Fact]
@@ -66,14 +66,14 @@ public class OpeningFallbackSimTests
             // without the fallback the walled direction is dead until the record is forgotten ten minutes later: 40 to 70 delivered
             // 24 December 2026, later: 117, was 126. An ask that goes unfound now counts only once they have been heard again, so that a second outage cannot bar a good link (the gap test below); a real
             // wall takes one more round of queries to show itself, about 78 s.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(90, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
-            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(135, "seed {0}: and so does the other", i + 1);
+            // 24 December 2026, with the burst search through each opening's band (M0LTE.OfdmFm#174): 148, was 117. The bursts are found again through the wall, so the walled direction hardly stops (1191 of 1192 over the
+            // eight seeds, was 1010). The other direction, which now shares the channel with it all the way, delivers 141 to 147 (143 to 148 before; 1153 of 1200 over the eight, was 1169).
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(148, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
+            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(141, "seed {0}: and so does the other", i + 1);
             walled.Formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", i + 1));
         }
 
-        // main delivers 126.3 and 146.1; measured with the new header 130.8 and 145.6
-        seeds.Average(s => s[0].Delivered).Should().BeGreaterThanOrEqualTo(120, "the walled direction, the mean of the seeds");
-        seeds.Average(s => s[1].Delivered).Should().BeGreaterThanOrEqualTo(143, "the other direction, the mean of the seeds");
+        // 24 December 2026, with header version 1 as well: the walled direction 148.8 of 149, the mean over eight seeds and four waveforms, and the same on main; the other 143 to 148.
     }
 
     [Fact]
@@ -107,11 +107,11 @@ public class OpeningFallbackSimTests
         foreach (OutageBench.Way[] seed in seeds)
         {
             seed[0].Offered.Should().Be(149);
-            seed[0].Delivered.Should().BeGreaterThanOrEqualTo(90, "no seed's direction dies");
+            seed[0].Delivered.Should().BeGreaterThanOrEqualTo(145, "no seed's direction dies");
         }
 
-        // 24 December 2026: was 114 on every seed, the least of the eight; main's mean is 125.9
-        seeds.Average(s => s[0].Delivered).Should().BeGreaterThanOrEqualTo(118, "the mean of the seeds");
+        // 24 December 2026: 148.6 over four waveforms, main 148.7, both with the burst search through each opening's band (M0LTE.OfdmFm#174); it was 114 on every seed before that. The least of 32 runs is 146.
+        seeds.Average(s => s[0].Delivered).Should().BeGreaterThanOrEqualTo(147, "the mean of the seeds");
     }
 
     [Fact]

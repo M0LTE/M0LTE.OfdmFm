@@ -4,36 +4,80 @@ using M0LTE.OfdmFm;
 namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
-/// The stuck link of M0LTE.OfdmFm#152, point 3, in the simulator: a wall at one transmitter (the Reading curve), wide receive audio, a medium signal. Before the fallback that changes the opening,
-/// every one of the eight seeds delivered one datagram of 39 in the walled direction (six of eight before the receive window of #168): the far end recommended a 4 kHz format from the first-contact burst alone, never found its full-band opening through
-/// the wall, and said so to nobody. Gated behind SM_MASK_GATE=1. It fails, not skips, if the curve filter ever loses its passband again (#151).
+/// What giving up an opening is for, and what it must not do, in the simulator (M0LTE.OfdmFm#152, point 3; #166). A wall at one transmitter can hide the full-band opening. If it was there from the
+/// start, the far end recommends a full-band format from the first-contact burst alone and never finds it; if it appears later, nothing more is found from that station. Either way nothing fails, no
+/// failure rule acts, and the walled direction is dead. An outage looks the same from the receiving end while it lasts, and must cost nothing once it is over.
+/// Gated behind SM_MASK_GATE=1.
 /// </summary>
 public class OpeningFallbackSimTests
 {
-    // 0.004 rms of the simulator's noise puts a carrier at 1 kHz of a full-band burst at full drive at 60.36 dB: this is 5 dB.
-    private static readonly double Level5 = 0.004 * Math.Pow(10, (60.36 - 5.0) / 20);
+    private static OutageBench.Way[][] Seeds(string name)
+    {
+        var ways = new OutageBench.Way[8][];
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => ways[i] = OutageBench.One(OutageBench.Named(name), i + 1).Ways);
+        return ways;
+    }
+
+    // 0.004 rms of the simulator's noise puts a carrier at 1 kHz of a full-band burst at full drive at 60.36 dB: this is 7 dB, the middle of the levels, 6 to 9 dB, at which every seed sticks without
+    // the fallback. The test was first written at 5 dB, where they stuck on the short curve filter that #167 replaced (24 December 2026).
+    private static readonly double Level7 = 0.004 * Math.Pow(10, (60.36 - 7.0) / 20);
 
     [Fact]
-    public void A_Wall_That_Hides_The_Full_Band_Opening_No_Longer_Sticks_The_Link_On_Any_Seed()
+    public void A_Wall_That_Hides_The_Full_Band_Opening_From_The_Start_Does_Not_Stick_The_Link_On_Any_Seed()
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of four minutes of steady traffic");
         ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant");
         var runs = new UnlikeRun[8];
         Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
-            runs[i] = UnlikeRadioCase.Run(UnlikeCase.Control, i + 1, noise: Level5, configure: rig => rig.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve));
+            runs[i] = UnlikeRadioCase.Run(UnlikeCase.Control, i + 1, noise: Level7, configure: rig => rig.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve));
         foreach (UnlikeRun run in runs)
         {
             UnlikeDirection walled = run.OneToTwo;
-            Hostile.Say($"wall at the transmitter, wide receive audio, level 5, seed {run.Seed}: 1->2 {walled}");
-            Hostile.Say($"wall at the transmitter, wide receive audio, level 5, seed {run.Seed}: 2->1 {run.TwoToOne}");
+            Hostile.Say($"wall from the start, level 7, seed {run.Seed}: 1->2 {walled}");
+            Hostile.Say($"wall from the start, level 7, seed {run.Seed}: 2->1 {run.TwoToOne}");
             walled.Offered.Should().Be(39);
 
-            // 24 December 2026: each floor is the least the eight seeds deliver, with nothing to spare, since a run repeats exactly. The other direction delivered all 39 while the link was stuck, so its
-            // floor (first written as 28, a guess made before the test had run) is a price of the fallback, not a fix. Both were set on the borrowed filter: set them again when #167 lands.
-            walled.Delivered.Should().BeGreaterThanOrEqualTo(27, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
-            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(23, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
+            // 24 December 2026: the floors here and below are the least the eight seeds deliver, with nothing to spare, since a run repeats exactly. The other direction delivers all 39 while the
+            // link is stuck, so its floor is a price of the fallback, not a fix.
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(24, "seed {0}: the walled direction carries its traffic once the queries have run their course, about a minute in (stuck, it delivered 1 of 39)", run.Seed);
+            run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(26, "seed {0}: and so does the other, whose datagrams wait while its queries go unanswered", run.Seed);
             int[] formats = walled.Formats.Split(',').Select(int.Parse).ToArray();
             formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", run.Seed));
+        }
+    }
+
+    [Fact]
+    public void A_Wall_That_Appears_On_A_Working_Link_Costs_A_Few_Minutes_And_Not_The_Direction()
+    {
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of a quarter of an hour");
+        ReadingCurveGainAt1kHzDb().Should().BeGreaterThan(-6, "the curve filter must hold its passband (M0LTE.OfdmFm#151), or this is a 30 dB weaker path and not the case meant");
+        OutageBench.Way[][] seeds = Seeds("wall-5");
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            OutageBench.Way walled = seeds[i][0];
+            Hostile.Say($"wall appears, level 5, seed {i + 1}: 1->2 {walled.Delivered} of {walled.Offered}, 2->1 {seeds[i][1].Delivered} of {seeds[i][1].Offered}");
+            walled.Offered.Should().Be(149);
+
+            // without the fallback the walled direction is dead until the record is forgotten ten minutes later: 40 to 70 delivered
+            walled.Delivered.Should().BeGreaterThanOrEqualTo(126, "seed {0}: the walled direction carries on at an opening that gets through", i + 1);
+            seeds[i][1].Delivered.Should().BeGreaterThanOrEqualTo(141, "seed {0}: and so does the other", i + 1);
+            walled.Formats.TakeLast(10).Should().AllSatisfy(f => StandardFormats.Describe(f).Opening.Should().NotBe(FormatOpening.Full, "seed {0}: the link ends on formats whose opening gets through the wall", i + 1));
+        }
+    }
+
+    [Fact]
+    public void An_Outage_On_A_Good_Link_Costs_Nothing_Once_It_Is_Over()
+    {
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: eight seeds of a quarter of an hour");
+        OutageBench.Way[][] seeds = Seeds("both-200");
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            foreach (OutageBench.Way way in seeds[i])
+            {
+                way.Back.Should().BeInRange(0, 20, "seed {0}: back at its old rate with its first bursts", i + 1);
+                way.Slower.Should().Be(0, "seed {0}: nothing goes at a lower rate first", i + 1);
+                way.Delivered.Should().Be(way.Offered, "seed {0}", i + 1);
+            }
         }
     }
 

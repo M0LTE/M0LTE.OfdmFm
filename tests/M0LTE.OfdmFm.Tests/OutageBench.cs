@@ -15,7 +15,12 @@ public class OutageBench
     private const double Watch = 900;
 
     // Name, the outages (start, length), whether 1->2 and 2->1 go, whether station 2 offers traffic, and the level of a path on which a wall appears at station 1's transmitter instead: the Reading curve, or a low-pass at CutHz; Busy puts the traffic measured on 144.800 MHz, 13 percent of the time, at both receivers.
-    private sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel, double CutHz = 0, bool Busy = false);
+    internal sealed record Case(string Name, (double At, double For)[] Outages, bool OneToTwo, bool TwoToOne, bool BothSend, double? WallLevel, double CutHz = 0, bool Busy = false);
+
+    /// <summary>What one direction did after the change: its rate before, seconds until it was back (-1 never), mean and last rate since, delivered and offered since, delivered and offered in all, bursts at a lower rate before it was back, and the formats since.</summary>
+    internal sealed record Way(double Before, double Back, double Mean, double Last, int Delivered, int Offered, int DeliveredInAll, int OfferedInAll, int Slower, int[] Formats);
+
+    internal static Case Named(string name) => Cases.Single(c => c.Name == name);
 
     private static readonly Case[] Cases =
     [
@@ -53,14 +58,27 @@ public class OutageBench
         var lines = new ConcurrentBag<string>();
         Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
         {
-            string line = One(job.c, job.seed);
+            string line = Line(job.c, job.seed);
             lines.Add(line);
             Hostile.Say(line);
         });
         Assert.Equal(jobs.Count, lines.Count);
     }
 
-    private static string One(Case c, int seed)
+    private static string Line(Case c, int seed)
+    {
+        (Way[] ways, string leftOut) = One(c, seed);
+        string text = string.Create(CultureInfo.InvariantCulture, $"OUTAGE {c.Name} seed {seed}");
+        for (int i = 0; i < ways.Length; i++)
+        {
+            Way w = ways[i];
+            text += string.Create(CultureInfo.InvariantCulture, $" | {i + 1}->{2 - i} before {w.Before:F1} back {w.Back:F0} mean {w.Mean:F1} last {w.Last:F1} since {w.Delivered}/{w.Offered} all {w.DeliveredInAll}/{w.OfferedInAll} slower {w.Slower}");
+        }
+
+        return text + $" | left out [{leftOut}]";
+    }
+
+    internal static (Way[] Ways, string LeftOut) One(Case c, int seed)
     {
         double noise = c.WallLevel is double level ? 0.004 * Math.Pow(10, (60.36 - level) / 20) : 0.004;
         using var rig = new SimRig(2, seed: seed, noise: noise);
@@ -132,12 +150,12 @@ public class OutageBench
         }
 
         rig.RunTo(end + 40);
-        string text = string.Create(CultureInfo.InvariantCulture, $"OUTAGE {c.Name} seed {seed}");
+        var ways = new List<Way>();
         foreach (int from in c.BothSend ? new[] { 1, 2 } : [1])
         {
             SimNode sender = rig.Nodes[from - 1];
             SimNode receiver = rig.Nodes[2 - from];
-            var bursts = sender.Transmitted.GroupBy(x => x.Item1).Select(g => (At: g.Key / 48000.0, Rate: StandardFormats.Rate(g.First().Item2.Format!.Value))).OrderBy(b => b.At).ToList();
+            var bursts = sender.Transmitted.GroupBy(x => x.Item1).Select(g => (At: g.Key / 48000.0, Rate: StandardFormats.Rate(g.First().Item2.Format!.Value), Format: g.First().Item2.Format!.Value)).OrderBy(b => b.At).ToList();
             double[] was = [.. bursts.Where(b => b.At < change).TakeLast(9).Select(b => b.Rate).Order()];
             double before = was.Length == 0 ? 0 : was[was.Length / 2];
             var after = bursts.Where(b => b.At > back).ToList();
@@ -157,9 +175,9 @@ public class OutageBench
             bool Arrived(int d) => got.Any(x => x.AsSpan().SequenceEqual(SimRig.Datagram(d, 30)));
             var since = offered.Where(o => o.From == from && o.At > back).ToList();
             var all = offered.Where(o => o.From == from && o.At > change).ToList();
-            text += string.Create(CultureInfo.InvariantCulture, $" | {from}->{3 - from} before {before:F1} back {when:F0} mean {mean:F1} last {(after.Count == 0 ? 0 : after[^1].Rate):F1} since {since.Count(o => Arrived(o.Tag))}/{since.Count} all {all.Count(o => Arrived(o.Tag))}/{all.Count} slower {slower}");
+            ways.Add(new Way(before, when, mean, after.Count == 0 ? 0 : after[^1].Rate, since.Count(o => Arrived(o.Tag)), since.Count, all.Count(o => Arrived(o.Tag)), all.Count, slower, [.. after.Select(b => b.Format)]));
         }
 
-        return text + $" | barred [{string.Join(" ", barred)}]";
+        return ([.. ways], string.Join(" ", barred));
     }
 }

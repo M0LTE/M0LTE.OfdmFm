@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace M0LTE.OfdmFm;
 
 /// <summary>A burst start found by the streaming detector.</summary>
@@ -311,17 +314,18 @@ internal sealed class StreamingBurstDetector
         if (a.Next <= a.LastStart || b.Next <= b.LastStart)
         {
             // Z = P_a + i P_b with P = C * conj(R): the inverse has corr_a in its real part and corr_b in its imaginary part.
-            double[] ar = a.RefRe, ai = a.RefIm, br = b.RefRe, bi = b.RefIm;
-            for (int k = 0; k < TransformSize; k++)
+            ReadOnlySpan<Vector<double>> ar = Wide(a.RefRe), ai = Wide(a.RefIm), br = Wide(b.RefRe), bi = Wide(b.RefIm), c = Wide(sre), d = Wide(sim);
+            Span<Vector<double>> zr = Wide(wre), zi = Wide(wim);
+            for (int k = 0; k < zr.Length; k++)
             {
-                double cr = sre[k];
-                double ci = sim[k];
-                double par = (cr * ar[k]) + (ci * ai[k]);
-                double pai = (ci * ar[k]) - (cr * ai[k]);
-                double pbr = (cr * br[k]) + (ci * bi[k]);
-                double pbi = (ci * br[k]) - (cr * bi[k]);
-                wre[k] = par - pbi;
-                wim[k] = pai + pbr;
+                Vector<double> cr = c[k];
+                Vector<double> ci = d[k];
+                Vector<double> par = (cr * ar[k]) + (ci * ai[k]);
+                Vector<double> pai = (ci * ar[k]) - (cr * ai[k]);
+                Vector<double> pbr = (cr * br[k]) + (ci * bi[k]);
+                Vector<double> pbi = (ci * br[k]) - (cr * bi[k]);
+                zr[k] = par - pbi;
+                zi[k] = pai + pbr;
             }
 
             _fft.InverseUnscaled(wre, wim);
@@ -333,13 +337,14 @@ internal sealed class StreamingBurstDetector
         if (c3.Next <= c3.LastStart)
         {
             // The correlation in the real part and the opening's band-passed audio in the imaginary part.
-            double[] rr = c3.RefRe, ri = c3.RefIm, gain = c3.Gain;
-            for (int k = 0; k < TransformSize; k++)
+            ReadOnlySpan<Vector<double>> rr = Wide(c3.RefRe), ri = Wide(c3.RefIm), gain = Wide(c3.Gain), c = Wide(sre), d = Wide(sim);
+            Span<Vector<double>> zr = Wide(wre), zi = Wide(wim);
+            for (int k = 0; k < zr.Length; k++)
             {
-                double cr = sre[k];
-                double ci = sim[k];
-                wre[k] = (cr * rr[k]) + (ci * ri[k]) - (ci * gain[k]);
-                wim[k] = (ci * rr[k]) - (cr * ri[k]) + (cr * gain[k]);
+                Vector<double> cr = c[k];
+                Vector<double> ci = d[k];
+                zr[k] = (cr * rr[k]) + (ci * ri[k]) - (ci * gain[k]);
+                zi[k] = (ci * rr[k]) - (cr * ri[k]) + (cr * gain[k]);
             }
 
             _fft.InverseUnscaled(wre, wim);
@@ -361,19 +366,22 @@ internal sealed class StreamingBurstDetector
         double[] sim = _spectrumIm;
         double[] zre = _bandRe;
         double[] zim = _bandIm;
-        double[] ga = first.Gain;
-        double[] gb = second.Gain;
-        for (int k = 0; k < TransformSize; k++)
+        ReadOnlySpan<Vector<double>> ga = Wide(first.Gain), gb = Wide(second.Gain), c = Wide(sre), d = Wide(sim);
+        Span<Vector<double>> zr = Wide(zre), zi = Wide(zim);
+        for (int k = 0; k < zr.Length; k++)
         {
             // Z = A + iB
-            zre[k] = (sre[k] * ga[k]) - (sim[k] * gb[k]);
-            zim[k] = (sim[k] * ga[k]) + (sre[k] * gb[k]);
+            zr[k] = (c[k] * ga[k]) - (d[k] * gb[k]);
+            zi[k] = (d[k] * ga[k]) + (c[k] * gb[k]);
         }
 
         _fft.InverseUnscaled(zre, zim);
         first.Accumulate(zre);
         second.Accumulate(zim);
     }
+
+    // As many values at a time as the processor works on: the same operations in the same order on each, so the same results to the last bit.
+    private static Span<Vector<double>> Wide(double[] values) => MemoryMarshal.Cast<double, Vector<double>>(values.AsSpan());
 
     private void Enqueue(FormatOpening opening, long index, double peak)
     {
@@ -450,6 +458,9 @@ internal sealed class StreamingBurstDetector
         private readonly double[] _cumulativeLow = new double[TransformSize + 1];
         private double _silence;
 
+        // The values of the window starts a frame gives.
+        private readonly double[] _values = new double[TransformSize];
+
         public void Accumulate(double[] filtered)
         {
             double[] cum = _cumulative;
@@ -497,13 +508,31 @@ internal sealed class StreamingBurstDetector
             int m = (int)(Next - frameStart);
             int end = (int)(LastStart - frameStart);
             double scale = _scale;
-            for (; m <= end; m++)
-            {
-                double energy = (cumulative[m + length] - cumulative[m]) + (cumulativeLow[m + length] - cumulativeLow[m]);
-                double c = raw[m];
 
-                // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale. A window of silence reads 0.
-                double value = energy < silence ? 0.0 : Math.Abs(c) * scale / Math.Sqrt(energy);
+            // |c| * scale / sqrt(energy): the transform's 1/N and the reference's energy are in the scale. A window of silence reads 0.
+            int count = end - m + 1;
+            Span<double> values = _values.AsSpan(0, count);
+            int width = Vector<double>.Count;
+            int at = 0;
+            var wideScale = new Vector<double>(scale);
+            var wideSilence = new Vector<double>(silence);
+            for (; at + width <= count; at += width)
+            {
+                int w = m + at;
+                Vector<double> energy = (new Vector<double>(cumulative, w + length) - new Vector<double>(cumulative, w)) + (new Vector<double>(cumulativeLow, w + length) - new Vector<double>(cumulativeLow, w));
+                Vector<double> value = Vector.Abs(new Vector<double>(raw, w)) * wideScale / Vector.SquareRoot(energy);
+                Vector.ConditionalSelect(Vector.LessThan(energy, wideSilence), Vector<double>.Zero, value).CopyTo(values[at..]);
+            }
+
+            for (; at < count; at++)
+            {
+                int w = m + at;
+                double energy = (cumulative[w + length] - cumulative[w]) + (cumulativeLow[w + length] - cumulativeLow[w]);
+                values[at] = energy < silence ? 0.0 : Math.Abs(raw[w]) * scale / Math.Sqrt(energy);
+            }
+
+            foreach (double value in values)
+            {
                 if (value > largest)
                 {
                     largest = value;

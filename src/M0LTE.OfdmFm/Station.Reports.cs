@@ -730,7 +730,7 @@ public sealed partial class Station
             total = _renderer.SamplesFor(choice.Format, symbols);
             _freeAudio.Push(audio);
             audio = RentAudio(total);
-            ClampRenderer(choice.Format);
+            ClampRenderer(choice.Format, out _reportHeldTo);
             _renderer.RenderData(BurstHeader.Data(_number, dest, choice.Format, symbols, number), _payload.AsSpan(0, length), audio);
             LeadNoticesSent++;
         }

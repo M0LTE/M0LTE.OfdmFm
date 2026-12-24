@@ -1259,6 +1259,21 @@ internal sealed class SimChannel
         }
     }
 
+    /// <summary>The samples of the opening of the burst that starts at <paramref name="start"/>, or 0 when no header reads there (the host's own audio).</summary>
+    private static int OpeningOf(float[] audio, int start)
+    {
+        var reader = new HeaderReader();
+        foreach (FormatOpening opening in Enum.GetValues<FormatOpening>())
+        {
+            if (reader.TryRead(audio, start, opening, out _))
+            {
+                return HeaderReader.OpeningSamples(opening);
+            }
+        }
+
+        return 0;
+    }
+
     private void Start(SimNode n, Plan plan)
     {
         if (plan.Cancelled)
@@ -1327,15 +1342,18 @@ internal sealed class SimChannel
                 samples[i] = tx[i];
             }
 
+            // The silent lead-in is an unmodulated carrier: counted in, it would make the burst read narrower than it is.
+            int lead = Math.Max(0, Array.FindIndex(samples, v => v != 0));
+            samples = samples[lead..];
+            lead = 0;
             double whole = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0);
             n.PeakOccupiedBandwidthKhz = Math.Max(n.PeakOccupiedBandwidthKhz, whole);
             n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, whole);
 
             // The opening is the widest window of a burst: the cap must hold over it too. Its length is the format's opening shape.
-            int format = n.ModemSent.Count > modemSentBefore ? n.ModemSent[^1].Format : StandardFormats.FirstContact;
-            int lead = BurstRenderer.DefaultLeadSamples;
-            int opening = StandardFormats.OpeningSymbols(format) * BurstRenderer.SymbolSamples;
-            if (lead + opening <= samples.Length)
+            // Read from the burst's own header, so that it is right for a data burst at any format.
+            int opening = OpeningOf(tx, tx.Length - samples.Length);
+            if (opening > 0 && lead + opening <= samples.Length)
             {
                 double openingKhz = PeakHandlingLab.FmOccupiedKhz(samples, deviationKhz * 1000.0, lead, opening);
                 n.PeakOccupiedWindowKhz = Math.Max(n.PeakOccupiedWindowKhz, openingKhz);

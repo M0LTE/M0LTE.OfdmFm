@@ -156,26 +156,29 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// Whatever the station has built and not put on air carries the old number: take each back, put what it held where it came from, and let the rules build it again when they grant the request. A burst on air is left: it is the audio layer's now.
+    /// What the station has built and not put on air carries what no longer holds (an old number, or more drive than the cap now allows): take each back, put what it held where it came from, and let the rules build it again when they grant the request. A burst on air is left: it is the audio layer's now.
     /// </summary>
-    private void DiscardBuiltBursts()
+    /// <param name="cappedOnly">Only what was held to a looser cap than today's; otherwise everything, because the number changed.</param>
+    private void DiscardBuiltBursts(bool cappedOnly = false)
     {
-        if (_burst.Built && !_burst.Started)
+        string why = cappedOnly ? TraceWords.DiscardCap : TraceWords.DiscardNumber;
+        AccessCause cause = cappedOnly ? AccessCause.CapTightened : AccessCause.NumberChanged;
+        if (_burst.Built && !_burst.Started && (!cappedOnly || CapTighterThan(_burstHeldTo)))
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardBurst));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardBurst, why));
             }
 
-            RestoreBurstToQueue();
+            RestoreBurstToQueue(cause: cause);
             EnsureDataRequest();
         }
 
-        if (_report.Built && !_report.Started)
+        if (_report.Built && !_report.Started && (!cappedOnly || CapTighterThan(_reportHeldTo)))
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(_report.Announcement ? TraceWords.DiscardAnnouncement : TraceWords.DiscardReport));
+                Detail(TraceText.BuiltDiscarded(_report.Announcement ? TraceWords.DiscardAnnouncement : TraceWords.DiscardReport, why));
             }
 
             if (_report.Announcement)
@@ -200,17 +203,17 @@ public sealed partial class Station
             FreeReportAudio();
             if (_reportRequest is { } report)
             {
-                _access.TakeBack(report);
+                _access.TakeBack(report, cause);
             }
 
             EnsureReportRequest();
         }
 
-        if (_identBuilt && _identRequest is { State: not ChannelAccess.RequestState.Started } ident)
+        if (_identBuilt && (!cappedOnly || CapTighterThan(_identHeldTo)) && _identRequest is { State: not ChannelAccess.RequestState.Started } ident)
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardIdentification));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardIdentification, why));
             }
 
             if (_identAudio is { } audio)
@@ -220,29 +223,36 @@ public sealed partial class Station
 
             _identAudio = null;
             _identBuilt = false;
-            _access.TakeBack(ident);
+            _access.TakeBack(ident, cause);
         }
 
-        DiscardSounding();
-        DiscardCalibration();
+        if (!cappedOnly || CapTighterThan(_soundingHeldTo))
+        {
+            DiscardSounding(cause);
+        }
 
-        if (_clashBuilt && _clashRequest is { State: not ChannelAccess.RequestState.Started } clash)
+        if (!cappedOnly || CapTighterThan(_calibrationHeldTo))
+        {
+            DiscardCalibration(cause);
+        }
+
+        if (_clashBuilt && (!cappedOnly || CapTighterThan(_clashHeldTo)) && _clashRequest is { State: not ChannelAccess.RequestState.Started } clash)
         {
             if (WantsDetail())
             {
-                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardNotice));
+                Detail(TraceText.BuiltDiscarded(TraceWords.DiscardNotice, why));
             }
 
             // The Clash names the number, not this station: it is built again as it was.
             _clashesOwed.Insert(0, (_clashNumber, _clashId, SampleCount));
             DiscardClash();
-            _access.TakeBack(clash);
+            _access.TakeBack(clash, cause);
             EnsureClashRequest();
         }
     }
 
     /// <summary>Takes a built burst that is not on the air back: its datagrams go to the front of their queue in order, its audio is freed and its request is taken back from the audio layer.</summary>
-    private void RestoreBurstToQueue(bool takeBack = true)
+    private void RestoreBurstToQueue(bool takeBack = true, AccessCause cause = AccessCause.NumberChanged)
     {
         AddressQueue q = _burst.Queue!;
         for (int i = _burst.Items.Count - 1; i >= 0; i--)
@@ -262,7 +272,7 @@ public sealed partial class Station
         _burst.Built = false;
         if (takeBack && _data is { } data)
         {
-            _access.TakeBack(data);
+            _access.TakeBack(data, cause);
         }
     }
 
@@ -555,7 +565,7 @@ public sealed partial class Station
         _renderer.LeadSamples = BurstRenderer.DefaultLeadSamples;
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, out _clashHeldTo);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Identification(_number, format, symbols, burstNumber), _payload.AsSpan(0, length), audio);
         _clashAudio = audio;

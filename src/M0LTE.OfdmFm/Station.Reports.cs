@@ -704,7 +704,7 @@ public sealed partial class Station
         BurstHeader header = slot.Kind == OwedKind.Query
             ? BurstHeader.Query(_number, dest, format)
             : BurstHeader.Report(_number, dest, format, slot.Kind == OwedKind.Failed, slot.NotHeld);
-        ClampRenderer(choice.Format);
+        ClampRenderer(choice.Format, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderReport(header, spec.Opening, spec.DriveDb, audio);
         _report.Built = true;
@@ -770,7 +770,7 @@ public sealed partial class Station
         _renderer.LeadSamples = LeadFor(a.Station);
         int total = _renderer.SamplesFor(format, symbols);
         float[] audio = RentAudio(total);
-        ClampRenderer(format);
+        ClampRenderer(format, out _reportHeldTo);
         _renderer.DriveOffsetDb = 0;
         _renderer.RenderData(BurstHeader.Data(_number, a.Station, format, symbols, number), _payload.AsSpan(0, length), audio);
         _report.Built = true;

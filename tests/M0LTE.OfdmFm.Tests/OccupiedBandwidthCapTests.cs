@@ -356,7 +356,13 @@ public class OccupiedBandwidthCapTests
                 {
                     FormatSpec spec = StandardFormats.Describe(n);
                     double? drive = OccupiedBandwidth.DriveLimit(n, limits, cap, peak);
-                    if (spec.Low == 0)
+                    if (!limits.TopUsable(spec.Top) && n != StandardFormats.MostRobust)
+                    {
+                        drive.Should().BeNull("format {0}'s top is not used", n);
+                        continue;
+                    }
+
+                    if (spec.Low == 0 && (n != StandardFormats.MostRobust || limits.TopUsable(spec.Top)))
                     {
                         drive.Should().Be(limits.DriveFor(n), "format {0} starts at the first tone: its top's limit is its own", n);
                         continue;
@@ -366,7 +372,7 @@ public class OccupiedBandwidthCapTests
                     drive.Should().NotBeNull();
                     drive!.Value.Should().BeLessThanOrEqualTo(most, "format {0} never goes harder than its top's limit", n);
                     double rms = OccupiedBandwidth.RmsDeviationKhz(drive.Value, peak);
-                    (OccupiedBandwidth.KhzAt(spec.Top, rms) + 0.25).Should().BeLessThanOrEqualTo(cap, "format {0}'s payload, the measured excess included, is inside {1} kHz", n, cap);
+                    (OccupiedBandwidth.KhzAt(spec.Top, rms) + (spec.Low > 0 ? 0.25 : 0.0)).Should().BeLessThanOrEqualTo(cap, "format {0}'s payload, the measured excess included, is inside {1} kHz", n, cap);
                     OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(spec.Top), rms).Should().BeLessThanOrEqualTo(cap, "format {0}'s opening is inside {1} kHz", n, cap);
                     if (drive.Value < most)
                     {
@@ -385,7 +391,6 @@ public class OccupiedBandwidthCapTests
     [InlineData(null, 13, 0, -1.0)] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
     [InlineData(11.0, 7, 0, 1.0)] // the 3 kHz top is allowed 2 dB from the first tone
     [InlineData(11.0, 7, 31, 0.0)]
-    [InlineData(11.0, 0, 0, -4.0)] // a top the cap does not use at all
     [InlineData(16.0, 7, 0, 6.0)]
     public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double driveDb)
     {
@@ -404,6 +409,232 @@ public class OccupiedBandwidthCapTests
             rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
         }
     }
+
+    [Fact]
+    public void A_format_the_host_names_outside_the_cap_is_refused_and_nothing_is_queued()
+    {
+        foreach (double cap in new[] { OccupiedBandwidth.MinimumCapKhz, 9.0, 11.0, 12.5, 14.0, 16.0, 20.0 })
+        {
+            var rig = new SimRig(2, occupiedBandwidthKhz: cap);
+            Station station = rig.Stations[0];
+            for (int top = 0; top < StandardFormats.Tops; top++)
+            {
+                int format = StandardFormats.Number(1, top, 0);
+                Func<SendResult> send = () => station.Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(top), format: format);
+                if (station.OwnTransmitLimits.TopUsable(top))
+                {
+                    send.Should().NotThrow().Which.Should().Be(SendResult.Accepted);
+                    station.Cancel(new HostTag(top)).Should().Be(1);
+                    continue;
+                }
+
+                string message = send.Should().Throw<ArgumentException>().WithParameterName("format").Which.Message;
+                message.Should().StartWith($"Format {format} (").And.Contain("does not fit the").And.NotContain("\n");
+                station.Cancel(new HostTag(top)).Should().Be(0, "nothing was queued");
+            }
+
+            // A narrower top is never refused when a wider one is allowed, so "or less" in the message is true.
+            Enumerable.Range(0, StandardFormats.Tops).Select(station.OwnTransmitLimits.TopUsable).Should().BeInAscendingOrder();
+        }
+    }
+
+    [Fact]
+    public void With_no_cap_a_host_may_name_any_format()
+    {
+        var rig = new SimRig(2);
+        rig.Stations[0].Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: 0).Should().Be(SendResult.Accepted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_named_format_that_stops_fitting_while_it_waits_is_dropped_and_the_rest_still_go(bool byCalibration)
+    {
+        // The 3 kHz top fits 11 kHz at the assumed deviation, and neither 9 kHz nor a measured 10 kHz of deviation.
+        var rig = new SimRig(2, occupiedBandwidthKhz: 11);
+        Station station = rig.Stations[0];
+        rig.Nodes[0].CapMeterPeakDeviationKhz = byCalibration ? 10.0 : PeakDeviationKhz;
+        var dropped = new List<DroppedEvent>();
+        var lines = new List<string>();
+        station.Dropped += dropped.Add;
+        station.TraceLevel = TraceLevel.Flow;
+        station.Trace += e => lines.Add(e.Text);
+        int named = StandardFormats.Number(0, 7, 0);
+        station.Send(SimRig.Datagram(1, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(1), format: named).Should().Be(SendResult.Accepted);
+        station.Send(SimRig.Datagram(2, 30), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(2), format: StandardFormats.MostRobust).Should().Be(SendResult.Accepted);
+        double cap = 11;
+        if (byCalibration)
+        {
+            station.TellOwnDeviationForTest(63, 10.0);
+        }
+        else
+        {
+            station.OccupiedBandwidthKhz = cap = 9;
+        }
+
+        station.OwnTransmitLimits.TopUsable(7).Should().BeFalse();
+        rig.Run(60);
+        dropped.Should().ContainSingle().Which.Should().Be(new DroppedEvent(new HostTag(1), DropReason.NoLongerFits));
+        lines.Should().ContainSingle(l => l.StartsWith("Dropped a datagram for ", StringComparison.Ordinal) && l.EndsWith($"format {named} no longer fits the {cap} kHz cap", StringComparison.Ordinal));
+        rig.Nodes[0].Transmitted.Should().ContainSingle().Which.Event.Tag.Should().Be(new HostTag(2));
+        rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap);
+    }
+
+    // M0LTE.OfdmFm#176. The cap is checked against the assumed deviation when it is set; a calibration that arrives later can leave less than that allowed for, or no top at
+    // all, and the station still sends its first contacts, reports, identifications and soundings. Not asked here: caps of 14 and 16 kHz
+    // above 7 kHz of deviation, where the table itself reads low (M0LTE.OfdmFm#164).
+    [Theory]
+    [InlineData(8.5, 3.0)]
+    [InlineData(8.5, 5.85)]
+    [InlineData(8.5, 7.0)]
+    [InlineData(9.0, 7.0)]
+    [InlineData(9.0, 8.5)]
+    [InlineData(11.0, 5.85)]
+    [InlineData(11.0, 7.0)]
+    [InlineData(8.5, 10.0)]
+    [InlineData(9.0, 10.0)]
+    [InlineData(10.0, 10.0)]
+    [InlineData(11.0, 8.5)]
+    [InlineData(11.0, 10.0)]
+    [InlineData(12.5, 10.0)]
+    [InlineData(16.0, 5.85)]
+    public void Everything_a_capped_station_sends_is_inside_its_cap_once_its_deviation_is_known(double cap, double deviation)
+    {
+        var rig = new SimRig(2, occupiedBandwidthKhz: cap);
+        for (int i = 0; i < 2; i++)
+        {
+            rig.Nodes[i].CapMeterPeakDeviationKhz = deviation;
+            rig.Stations[i].SoundingsSuspended = false;
+            rig.Stations[i].IdentificationSuspended = false;
+        }
+
+        // The calibration comes before the first burst here; the test below has it come between a burst's building and its going on the air.
+        rig.RunTo(2);
+        for (int i = 0; i < 2; i++)
+        {
+            rig.Stations[i].TellOwnDeviationForTest(63, deviation);
+        }
+
+        for (int k = 0; k < 6; k++)
+        {
+            rig.RunTo(6 + (k * 40));
+            rig.Send(1, 2, k, reportWanted: true).Should().Be(SendResult.Accepted);
+            rig.RunTo(20 + (k * 40));
+            rig.Send(2, 1, 50 + k, reportWanted: true).Should().Be(SendResult.Accepted);
+        }
+
+        rig.RunTo(300);
+        ModemSentKind[] kinds = [.. rig.Nodes.SelectMany(n => n.ModemSent).Select(m => m.Kind).Distinct()];
+        kinds.Should().Contain([ModemSentKind.Report, ModemSentKind.Identification, ModemSentKind.Sounding, ModemSentKind.Calibration]);
+        foreach (SimNode node in rig.Nodes)
+        {
+            node.Transmitted.Should().NotBeEmpty();
+            Hostile.Say($"CAPKINDS cap={cap} deviation={deviation} whole={node.PeakOccupiedBandwidthKhz:F2} window={node.PeakOccupiedWindowKhz:F2} kinds={string.Join(",", kinds)}");
+            node.PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap);
+            node.PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap);
+        }
+    }
+
+    [Theory]
+    [InlineData("datagrams")]
+    [InlineData("a report")]
+    [InlineData("identification")]
+    [InlineData("sounding")]
+    public void A_burst_built_before_a_calibration_leaves_it_less_drive_is_built_again(string what)
+    {
+        // The audio layer refuses the burst, so it is held built; the calibration arrives; it goes out held to the cap by the new figure.
+        const double Cap = 9.0;
+        const double Deviation = 7.0;
+        var rig = new SimRig(2, block: 480, occupiedBandwidthKhz: Cap);
+        SimNode a = rig.Nodes[0];
+        Station station = rig.Stations[0];
+        var lines = new List<string>();
+        station.TraceLevel = TraceLevel.Detail;
+        station.Trace += e => lines.Add(e.Text);
+        a.CapMeterPeakDeviationKhz = Deviation;
+        station.IdentificationSuspended = what != "identification";
+        station.SoundingsSuspended = what != "sounding";
+        bool IsBuilt() => what == "sounding" ? station.LastSoundingSteps > 0 : lines.Any(l => l.StartsWith($"Clear to send {what}", StringComparison.Ordinal));
+        bool refused = false;
+        a.RefuseRequest = _ => !refused && (refused = IsBuilt());
+        rig.RunTo(6);
+        (what is "a report" or "sounding" ? rig.Send(2, 1, 1, reportWanted: true) : rig.Send(1, 2, 1, reportWanted: true)).Should().Be(SendResult.Accepted);
+        for (int k = 0; k < 6000 && !refused; k++)
+        {
+            rig.Run(0.02);
+        }
+
+        refused.Should().BeTrue("the burst was built and refused");
+        int sentBefore = a.ModemSent.Count + a.Transmitted.Count;
+        station.TellOwnDeviationForTest(63, Deviation);
+        OccupiedBandwidth.DriveLimit(StandardFormats.MostRobust, station.OwnTransmitLimits, Cap, Deviation).Should().BeLessThan(0);
+        a.PeakOccupiedBandwidthKhz = 0;
+        a.PeakOccupiedWindowKhz = 0;
+        rig.Run(60);
+        (a.ModemSent.Count + a.Transmitted.Count).Should().BeGreaterThan(sentBefore, "it went in the end");
+        if (what != "sounding")
+        {
+            lines.Should().Contain(l => l.EndsWith("the cap now allows it less, building it again", StringComparison.Ordinal));
+        }
+
+        lines.Last(l => l.StartsWith("Drive ", StringComparison.Ordinal)).Should().Contain("clamped to -");
+        a.PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, Cap);
+        a.PeakOccupiedWindowKhz.Should().BeInRange(1.0, Cap);
+    }
+
+    [Fact]
+    public void A_capped_soundings_opening_is_held_to_the_cap_and_its_measurement_is_the_same()
+    {
+        // The receiver measures a sounding's tone, whose levels are fixed; nothing reads the level of its opening.
+        const double Units = 1.0 / PeakDeviationKhz;
+        BurstHeader header = BurstHeader.SoundingBurst(1, 2, Sounding.FirstSoundingSteps);
+        SoundingMeasurement Measured(double? limit, out double drive)
+        {
+            var renderer = new BurstRenderer(0) { MaxDriveDb = limit };
+            var audio = new float[renderer.SoundingSamples(Sounding.FirstSoundingSteps)];
+            renderer.RenderSounding(header, audio);
+            drive = renderer.LastDriveDb;
+            new HeaderReader().TryRead(audio, 0, FormatOpening.UpTo1500Hz, out BurstHeader read).Should().BeTrue();
+            read.Should().Be(header);
+            return SoundingMeasurement.Measure(audio, 0, Sounding.FirstSoundingSteps, Units);
+        }
+
+        SoundingMeasurement free = Measured(null, out double own);
+        own.Should().Be(6.0);
+        foreach (double limit in new[] { 2.0, -4.0 })
+        {
+            SoundingMeasurement held = Measured(limit, out double drive);
+            drive.Should().Be(limit);
+            held.PeakDeviationKhz.Should().Be(free.PeakDeviationKhz);
+            held.OnsetDbfs.Should().Be(free.OnsetDbfs);
+            held.LinearityDb.Should().Be(free.LinearityDb);
+        }
+    }
+
+    [Fact]
+    public void Every_burst_the_station_renders_is_clamped_first()
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "src", "M0LTE.OfdmFm");
+        int renders = 0;
+        string[] own = ["BurstRenderer.cs", "ProbeRenderer.cs"];
+        foreach (string file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).Where(f => !own.Contains(Path.GetFileName(f)) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+        {
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                // Whatever renders: the station's own renderer, another one, or the probe's.
+                if (!lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"\.Render\w*\("))
+                {
+                    renders++;
+                    lines[Math.Max(0, i - 3)..i].Should().Contain(l => l.Contains("ClampRenderer(", StringComparison.Ordinal), $"{Path.GetFileName(file)} line {i + 1}");
+                }
+            }
+        }
+
+        renders.Should().Be(8, "data, trial, report, announcement, identification, notice, sounding and calibration");
+    }
+
+    private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 
     [Fact]
     public void A_capped_station_is_heard_with_its_limits()

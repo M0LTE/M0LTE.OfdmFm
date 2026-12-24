@@ -47,8 +47,8 @@ public class LinkStateTuneablesTests
 
                     if (extras)
                     {
-                        // The cap makes the Transmit item due, and the owed Calibration and Tune items join it. The packer must drop them rather than carry fewer frames.
-                        station.OccupiedBandwidthKhz = 11;
+                        // The cap, wide enough for every format named here, makes the Transmit item due, and the owed Calibration and Tune items join it. The packer must drop them rather than carry fewer frames.
+                        station.OccupiedBandwidthKhz = 20;
                         station.OweCalibrationForTest(2);
                         station.DriveEnabled = true;
                         station.TellNeighbourDeviationForTest(2, 5.2);

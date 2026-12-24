@@ -80,6 +80,9 @@ internal enum AccessCause
     /// <summary>The station's number changed, so what was built is built again.</summary>
     NumberChanged,
 
+    /// <summary>The cap now allows what was built less, so it is built again.</summary>
+    CapTightened,
+
     /// <summary>The audio layer would not key it.</summary>
     Refused,
 
@@ -656,10 +659,10 @@ internal sealed class ChannelAccess
     internal bool StraightOn => _straightOnFrom >= 0 && ClearSince == _straightOnFrom;
 
     /// <summary>
-    /// Takes back a request handed to the audio layer and not keyed, whatever the channel is doing, and queues it again: what it carries is stale (the station's number changed). The rules then run, and may hand it over again at once.
+    /// Takes back a request handed to the audio layer and not keyed, whatever the channel is doing, and queues it again: what it carries is stale (<paramref name="cause"/>: the station's number changed, or its cap tightened). The rules then run, and may hand it over again at once.
     /// Nothing happens for a request that is not granted.
     /// </summary>
-    public void TakeBack(Request request)
+    public void TakeBack(Request request, AccessCause cause = AccessCause.NumberChanged)
     {
         if (request.State != RequestState.Granted || !ReferenceEquals(_active, request))
         {
@@ -671,7 +674,7 @@ internal sealed class ChannelAccess
         Insert(request);
         _withdraw(request);
         _raise?.Invoke(new AccessEvent(request.Id, AccessStage.Withdrawn, _clock.Now));
-        Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, request, _clock.Now, Cause: AccessCause.NumberChanged));
+        Note?.Invoke(new AccessNote(AccessNoteKind.Withdrawn, request, _clock.Now, Cause: cause));
         Update();
     }
 

@@ -299,20 +299,27 @@ public class OpenReceiverTests
     [Fact]
     public void The_model_hiss_gives_the_recorded_false_candidate_rate()
     {
-        // The model's hiss, at rest (warm), gives a few candidates a minute as the bench's open receivers did (4 to 13), and its threshold stands at the recordings' (about 0.16).
-        var channel = new SimChannel(4800, 1);
-        var s = new Station(new Random(1), runJobsInline: true);
-        SimNode n = channel.Add(s, "L");
-        n.OpenReceiver = Open;
-        channel.Run(5 * Second);
-        long atWarm = s.CandidatesSeen;
-        channel.Run(35 * Second);
-        long rest = s.CandidatesSeen - atWarm;
-        double ratePerMinute = rest / 30.0 * 60;
-        double threshold = s.DetectorThreshold(FormatOpening.Full);
-        Hostile.Say($"model hiss at rest: {ratePerMinute:0} candidates a minute, threshold {threshold:0.000}");
+        // The model's hiss, at rest (warm), gives a few candidates a minute as the bench's open receivers did (4 to 13), and its threshold stands where the median of flat noise puts it.
+        // Eight seeds together: at five a minute, half a minute of one seed holds none about one time in twelve, and did for seed 1 when the search began to be taken through each opening's band (2026-12-23).
+        long rest = 0;
+        double lowest = double.MaxValue;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var channel = new SimChannel(4800, seed);
+            var s = new Station(new Random(seed), runJobsInline: true);
+            SimNode n = channel.Add(s, "L");
+            n.OpenReceiver = Open;
+            channel.Run(5 * Second);
+            long atWarm = s.CandidatesSeen;
+            channel.Run(35 * Second);
+            rest += s.CandidatesSeen - atWarm;
+            lowest = Math.Min(lowest, s.DetectorThreshold(FormatOpening.Full));
+        }
+
+        double ratePerMinute = rest / 4.0;
+        Hostile.Say($"model hiss at rest: {ratePerMinute:0.0} candidates a minute over seeds 1 to 8, lowest threshold {lowest:0.000}");
         ratePerMinute.Should().BeInRange(1, 30, "the model's hiss is the bench's: a few candidates a minute at rest");
-        threshold.Should().BeGreaterThan(HealthyThreshold, "the model's hiss warms the estimate to the recordings' threshold");
+        lowest.Should().BeGreaterThan(HealthyThreshold, "the model's hiss warms the estimate to the recordings' threshold");
     }
 
     [Fact]

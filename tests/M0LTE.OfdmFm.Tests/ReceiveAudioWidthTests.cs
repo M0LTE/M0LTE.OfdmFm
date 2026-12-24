@@ -45,16 +45,6 @@ public abstract class ReceiveAudioWidthBase
     private const int Margin = 16;
     private const int LeastPerSeed = 30;
 
-    /// <summary>Asserts that nothing is heard either way on any seed: with wide audio the weak level is beyond reach.</summary>
-    private protected static void NothingHeard(List<UnlikeRun> runs)
-    {
-        foreach (UnlikeRun run in runs)
-        {
-            run.OneToTwo.Delivered.Should().Be(0);
-            run.TwoToOne.Delivered.Should().Be(0);
-        }
-    }
-
     /// <summary>Runs the case at the three levels and returns, for each, the eight seeds' figures for station 1 to station 2, the direction through the transmitter named.</summary>
     private protected static Dictionary<double, List<UnlikeRun>> Table(TransmitterCase transmitter, bool bandLimited)
     {
@@ -121,7 +111,8 @@ public class ReceiveAudioWideFlatTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: false);
-        NothingHeard(table[Weak]);
+        // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): was nothing heard either way on any seed. The noise above the opening's band no longer hides a burst.
+        Holds(table[Weak], measured: 297);
         Holds(table[Medium], measured: 283);
         Holds(table[Strong], measured: 311, bandTopHz: 8000);
     }
@@ -145,7 +136,8 @@ public class ReceiveAudioWideHighPassTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: false);
-        NothingHeard(table[Weak]);
+        // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): was nothing heard either way on any seed. The noise above the opening's band no longer hides a burst.
+        Holds(table[Weak], measured: 298);
         Holds(table[Medium], measured: 286);
         Holds(table[Strong], measured: 271, bandTopHz: 8000);
     }
@@ -169,12 +161,11 @@ public class ReceiveAudioWideReadingTests : ReceiveAudioWidthBase
     public void Table_By_Level()
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: false);
-        NothingHeard(table[Weak]);
+        // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): was nothing heard either way on any seed. The noise above the opening's band no longer hides a burst.
+        Holds(table[Weak], measured: 298);
 
-        // At the medium level with wide audio nothing is asserted: the link is partly stuck (19 to 26 of 39 a seed; 1 to 22 before the window fix, M0LTE.OfdmFm#152). The wide noise hides the second burst and the advice behind
-        // it is renewed: the first-contact burst (format 192) decodes; station 2 has measured nothing above 1.5 kHz but recommends a format in the 8 kHz band; through Reading's transmit curve that burst is not even
-        // detected, so station 2 counts no failure; and each of station 2's queries repeats the advice, which station 1 takes as fresh and clears its silence. See M0LTE.OfdmFm#139 (the optimistic first
-        // estimate) and the pull request M0LTE.OfdmFm#166 (rule 4).
+        // The same day, the medium level: was not asserted, as the link was partly stuck (183 of 312; the wide noise hid the bursts behind the advice, M0LTE.OfdmFm#166 rule 4). The bursts are found now.
+        Holds(table[Medium], measured: 308, bandTopHz: 2000);
         Holds(table[Strong], measured: 303, bandTopHz: 2000);
     }
 }

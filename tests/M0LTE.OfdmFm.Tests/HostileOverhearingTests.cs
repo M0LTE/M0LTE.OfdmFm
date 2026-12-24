@@ -23,13 +23,14 @@ public class HostileOverhearingTests
     [Fact]
     public void A_Burst_For_Everyone_Reaches_Every_Listener_That_Can_Hear_It_And_Nobody_Reports_Anything()
     {
-        // 24 December 2026, M0LTE.OfdmFm#153: the listener that cannot hear was at -68 dB. With receive audio ending at 8 kHz it hears to -72 dB on seeds 1 to 8 and not from -74 down, so it is put at -80.
-        double[] gains = [0, -40, -60, -80];
+        // The listener 68 dB down hears it since the search is taken through the opening's band (2026-12-23, M0LTE.OfdmFm#158): its header and payload always would have read, but it was never found. In the
+        // same run one 76 dB down hears it too and one 80 dB down does not; the last here is well past that.
+        double[] gains = [0, -40, -60, -68, -90];
         HostileScenarios.Broadcast r = HostileScenarios.BroadcastTo(HostileScenarios.Default, 1, gains);
         Hostile.Say(HostileScenarios.Describe(r));
         r.Format.Should().Be(StandardFormats.FirstContact, "a burst for everyone goes at the first-contact format");
-        r.Decoded.Should().Equal(true, true, true, false);
-        r.Copies.Should().Equal(1, 1, 1, 0);
+        r.Decoded.Should().Equal(true, true, true, true, false);
+        r.Copies.Should().Equal(1, 1, 1, 1, 0);
         r.PathReportsAt.Should().OnlyContain(c => c == 0, "nothing is owed for a burst for everyone, whoever heard it and however well");
         r.ModemSentAt.Should().OnlyContain(c => c == 0, "no lone report, from the listener that could not decode either");
         r.Hints.Should().Be(0);

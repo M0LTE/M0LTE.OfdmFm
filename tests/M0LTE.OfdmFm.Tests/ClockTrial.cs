@@ -43,7 +43,7 @@ public class ClockTrial
 
     private static int BytesFor(int format, int symbols) => PayloadCodec.Capacity(format, symbols) - PayloadCodec.AddressBlockSize(1, false) - 6;
 
-    private static Row Path(string what, int format, double above, int perSeed = 15) => new($"path-{what} {format} +{above}", seed =>
+    private static Row Path(string what, int format, double above, int perSeed = 15, int symbols = 52) => new($"{(symbols == 52 ? "path" : "long")}-{what} {format} +{above}", seed =>
     {
         var all = new List<float>();
         var bursts = new List<(int, TestBurst)>();
@@ -51,9 +51,9 @@ public class ClockTrial
         for (int n = 0; n < perSeed; n++)
         {
             int k = (seed * 1000) + n;
-            var datagram = new byte[BytesFor(FirstList.Old(format), 52)];
+            var datagram = new byte[BytesFor(FirstList.Old(format), symbols)];
             new Random((k * 1000) + format).NextBytes(datagram);
-            TestBurst burst = TestBurst.Data(2, 1, FirstList.Old(format), [datagram], symbols: 52);
+            TestBurst burst = TestBurst.Data(2, 1, FirstList.Old(format), [datagram], symbols: symbols);
             var rng = new Random(k + 17);
             double ppm = 200 * (rng.NextDouble() - 0.5);
             double corner = (24 + (n % 16)) * Sym / 48000.0;
@@ -184,6 +184,13 @@ public class ClockTrial
         {
             yield return Path(what, f, above);
         }
+
+        // The longest bursts, for what one that cannot be read costs: too weak by a little and by a lot, a moving echo, and a stronger burst on top.
+        foreach ((string what, double above) in new[] { ("clean", -1.0), ("clean", -3), ("clean", -10), ("echo10-1", 5), ("over6", 5) })
+        foreach (int f in new[] { 0, 10, 14, 142, 206 })
+        {
+            yield return Path(what, f, above, perSeed: 2, symbols: 252);
+        }
     }
 
     [Fact]
@@ -197,6 +204,7 @@ public class ClockTrial
             var marks = new string[9];
             long passes = 0;
             long ticks = 0;
+            var worst = new long[9];
             int bursts = 0;
             Parallel.For(1, 9, new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Env("TRIAL_THREADS", "4"), CultureInfo.InvariantCulture) }, seed =>
             {
@@ -207,7 +215,9 @@ public class ClockTrial
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     mark[i] = SuddenBench.Receive(receiver, made[i].Burst, audio, made[i].Start).Decoded ? receiver.FirstCheckStage switch { "steady filter" => '2', "old follower" => '3', _ => '1' } : '0';
-                    Interlocked.Add(ref ticks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+                    long took = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+                    Interlocked.Add(ref ticks, took);
+                    worst[seed] = Math.Max(worst[seed], took);
                     Interlocked.Add(ref passes, receiver.SymbolPasses);
                 }
 
@@ -215,7 +225,7 @@ public class ClockTrial
                 Interlocked.Add(ref bursts, made.Count);
             });
             string all = string.Concat(marks);
-            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"ROW {row.Name} | {bursts} | {all.Count(c => c != '0')} | {(double)passes / bursts:F1} | {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / bursts:F0} | {all}"));
+            Hostile.Say(string.Create(CultureInfo.InvariantCulture, $"ROW {row.Name} | {bursts} | {all.Count(c => c != '0')} | {(double)passes / bursts:F1} | {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / bursts:F0} | {all} | worst {worst.Max() * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms"));
         }
     }
 }

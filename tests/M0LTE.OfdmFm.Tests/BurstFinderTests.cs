@@ -38,7 +38,7 @@ public class BurstFinderTests
             {
                 var opening = (FormatOpening)r.GetProperty("opening").GetInt32();
                 r.GetProperty("symbols").GetInt32().Should().Be(PrototypeOpening.Layout.TrainingSymbols(opening));
-                List<BurstCandidate> got = BurstFinder.Find(PrototypeOpening.Layout, capture, opening, out double threshold);
+                List<BurstCandidate> got = BurstFinder.FindWholeBand(PrototypeOpening.Layout, capture, opening, out double threshold);
                 var expected = new List<(int Index, double Peak)>();
                 foreach (JsonElement p in r.GetProperty("found").EnumerateArray())
                 {

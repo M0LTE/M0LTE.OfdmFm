@@ -2,6 +2,31 @@
 
 Measured 23 December 2026 for M0LTE.OfdmFm#158 ("the header must hold too"), with `HeaderReachProbe` in the test project.
 
+## Measured again for the 55-bit header (24 December 2026)
+
+**The recommender now uses 180 for the full band, 121 up to 3 kHz and 120 up to 1.5 kHz**: the largest figure for each opening below, rounded up. Header version 1 (55 bits), four header symbols in the 1.5 kHz opening and the training symbols of #165, 1000 reads a level, otherwise as described under "How it was measured". The 1.5 kHz sum rises because it is taken over four symbols: the tone level it needs falls, by 1.0 to 1.1 dB in either noise. Everything after this section is the first measurement, for 51 bits and three symbols.
+
+| Noise | Opening | Drive | Tones | Header symbols | Sum | Mean tone at that point |
+|---|---|---|---|---|---|---|
+| white | full band | 0 dB | 333 | 1 | 170.3 | -3.78 dB |
+| white | full band | 3 dB | 333 | 1 | 172.2 | -3.69 dB |
+| white | full band | 6 dB | 333 | 1 | 179.4 | -3.36 dB |
+| white | up to 3 kHz | 0 dB | 120 | 2 | 111.7 | -4.32 dB |
+| white | up to 3 kHz | 3 dB | 120 | 2 | 114.1 | -4.22 dB |
+| white | up to 3 kHz | 6 dB | 120 | 2 | 120.1 | -3.94 dB |
+| white | up to 1.5 kHz | 0 dB | 56 | 4 | 106.4 | -4.22 dB |
+| white | up to 1.5 kHz | 3 dB | 56 | 4 | 108.4 | -4.13 dB |
+| white | up to 1.5 kHz | 6 dB | 56 | 4 | 111.9 | -3.96 dB |
+| rising | full band | 0 dB | 333 | 1 | 119.0 | -8.74 dB |
+| rising | full band | 3 dB | 333 | 1 | 119.2 | -8.73 dB |
+| rising | full band | 6 dB | 333 | 1 | 126.0 | -8.29 dB |
+| rising | up to 3 kHz | 0 dB | 120 | 2 | 107.7 | -6.30 dB |
+| rising | up to 3 kHz | 3 dB | 120 | 2 | 108.9 | -6.22 dB |
+| rising | up to 3 kHz | 6 dB | 120 | 2 | 112.7 | -5.99 dB |
+| rising | up to 1.5 kHz | 0 dB | 56 | 4 | 112.7 | -4.77 dB |
+| rising | up to 1.5 kHz | 3 dB | 56 | 4 | 112.5 | -4.78 dB |
+| rising | up to 1.5 kHz | 6 dB | 56 | 4 | 119.3 | -4.43 dB |
+
 ## Why
 
 A burst whose header is not read is not heard at all: no report names it and no margin moves. So a format is recommended only if its opening, by the estimate of the path, carries the header with 3 dB in hand. "Carries" is a sum: the two-bit row of the bits table at each of the opening's tones (the header is sent two bits a tone), over the opening's tones, times its header symbols. This page is where the figure each opening is held to comes from.

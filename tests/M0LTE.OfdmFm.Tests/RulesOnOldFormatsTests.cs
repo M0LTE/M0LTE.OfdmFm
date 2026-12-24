@@ -105,7 +105,7 @@ public class RulesOnOldFormatsTests
                 int best = -1;
                 long bestRate = 0;
                 double bestMargin = 0;
-                for (int n = 0; n < StandardFormats.Count; n++)
+                foreach (int n in FirstList.All)
                 {
                     double m = StandardFormats.MarginDb(n, quality);
                     long rate = StandardFormats.RateInThousandths(n);
@@ -677,13 +677,13 @@ public class RulesOnOldFormatsTests
     [Fact]
     public void The_Header_Requirement_Is_For_The_Header_And_Openings_It_Was_Measured_With()
     {
-        // 180, 120 and 113 were measured with HeaderReachProbe for a 55-bit header on these tones and symbols. If any of these moves, measure again: do not change this test alone.
+        // 180, 121 and 120 were measured with HeaderReachProbe for the 55-bit header on these tones and symbols (24 December 2026; 177, 120 and 108 for 51 bits and three header symbols up to 1.5 kHz). If any of these moves, measure again: do not change this test alone.
         BurstHeaderCodec.HeaderBits.Should().Be(55);
         foreach ((FormatOpening opening, int carriers, int symbols, int training, double need) in new[]
         {
             (FormatOpening.Full, 333, 1, 1, 180.0),
-            (FormatOpening.UpTo3000Hz, 120, 2, 3, 120.0),
-            (FormatOpening.UpTo1500Hz, 56, 4, 6, 113.0),
+            (FormatOpening.UpTo3000Hz, 120, 2, 3, 121.0),
+            (FormatOpening.UpTo1500Hz, 56, 4, 6, 120.0),
         })
         {
             HeaderReader.OpeningCarriers(opening).Should().Be(carriers);

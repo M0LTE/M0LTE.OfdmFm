@@ -52,6 +52,9 @@ public class UnlikeRadioWinchesterOneEndTests
             run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(1);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
+
+        // 23 December 2026, M0LTE.OfdmFm#151: 65.7 kbit/s measured over the eight seeds, less a tenth
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(59, "the eight-seed mean rate of the last twenty bursts, through the tilt");
     }
 }
 
@@ -107,5 +110,9 @@ public class UnlikeRadioTrialShapedTests
 
         // 5 percent of the 624 under the 566 measured
         runs.Sum(r => r.OneToTwo.Delivered + r.TwoToOne.Delivered).Should().BeGreaterThanOrEqualTo(535, "the eight-seed total");
+
+        // 14.2 kbit/s measured each way (the mean of the last twenty bursts, over the eight seeds), less a tenth
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(12.8, "the eight-seed mean rate, 1 to 2");
+        runs.Average(r => r.TwoToOne.TailMeanRate()).Should().BeGreaterThanOrEqualTo(12.8, "the eight-seed mean rate, 2 to 1");
     }
 }

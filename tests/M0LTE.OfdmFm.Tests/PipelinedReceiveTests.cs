@@ -213,16 +213,26 @@ public class PipelinedReceiveTests
     [Fact]
     public void Drift_recovery_attempts_2_and_3_match_the_serial_reference_under_random_schedules()
     {
-        TrackedCase c = TrackedVectors.Cases.Value[22];
-        string expected = SerialSnapshot(c.Capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
+        // 23 December 2026 (M0LTE.OfdmFm#158): this used vector case 22, a QPSK burst under the noise, which came to recovery only because the old follower wandered on it. The
+        // clock filter settles on that burst at once, so the test now takes a 16-QAM one (denser payloads keep the old follower), its clock 600 ppm further off and noise over it.
+        TrackedCase c = TrackedVectors.Cases.Value[10];
+        var capture = new float[c.Capture.Length];
+        DelayResampler.Resample(c.Capture, 0, capture.Length, [0.0, 10.0], [0.0, 10.0 * 600e-6], 0, capture);
+        var noise = new Random(16);
+        for (int i = 0; i < capture.Length; i++)
+        {
+            capture[i] += (float)(4 * (noise.NextDouble() - 0.5));
+        }
+
+        string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out PayloadReceiveResult serialResult, out _, out List<RoundOutcome> rounds, out _, out _);
         serialResult.CheckPassed.Should().BeFalse();
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 2);
         rounds.Should().Contain(r => r.Kind == RoundKind.SymbolLoopCheck && r.Attempt == 3);
         rounds.Where(r => r.Kind == RoundKind.SymbolPass && r.Attempt == 1).Max(r => r.LargestResidual).Should().BeGreaterThan(400e-6);
-        OneShot(c).Should().Be(expected);
+        OneShot(c, capture).Should().Be(expected);
         for (int seed = 0; seed < 8; seed++)
         {
-            Streamed(c, seed, randomSchedule: true).Should().Be(expected, $"seed {seed}");
+            Streamed(c, capture, seed, randomSchedule: true).Should().Be(expected, $"seed {seed}");
         }
     }
 
@@ -236,7 +246,7 @@ public class PipelinedReceiveTests
             capture[c.Start + 100] = bad;
             capture[c.Start + (4 * BurstRenderer.SymbolSamples) + 500] = bad;
             string expected = SerialSnapshot(capture, c.Start, c.Header, c.HeaderBits, PayloadReceiver.PayloadRoomIf(c.Header, PrototypeOpening.Layout), out _, out SerialTrackedReference serial, out _, out _, out _);
-            serial.SymbolPasses.Should().Be(TrackedReceiver.MaxSymbolPasses, bad.ToString());
+            serial.SymbolPasses.Should().Be(3 * TrackedReceiver.MaxSymbolPasses, $"{bad}: a BPSK burst nothing reads has the clock filters, the steadiest alone and the old follower tried on it (24 December 2026, M0LTE.OfdmFm#158; one attempt before)");
             OneShot(c, capture).Should().Be(expected, $"one-shot {bad}");
             for (int seed = 0; seed < 4; seed++)
             {

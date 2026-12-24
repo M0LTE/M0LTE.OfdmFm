@@ -250,11 +250,13 @@ public sealed partial class Station
         nb.LeadSeenLast = lead;
         nb.LeadSeenMin = Math.Min(nb.LeadSeenMin, lead);
         nb.LeadSeenCount++;
+        nb.LeadWholeRun = 0;
     }
 
     /// <summary>
-    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against. If the figures kept for the next Lead item say the start of its
-    /// bursts was missing, this one says otherwise, and they are dropped: a start cut by a slow key-up is cut every time, so one whole opening after a cut one means something else took it.
+    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against. Three such running drop the figures kept for the next
+    /// Lead item that say the start of its bursts was missing: whatever took those starts is no longer doing so. One or two do not, because a key-up that varies from one
+    /// transmission to the next leaves some starts whole between the ones it cuts.
     /// </summary>
     private void NoteLeadWhole(int sender)
     {
@@ -263,6 +265,12 @@ public sealed partial class Station
             return;
         }
 
+        if (++nb.LeadWholeRun < LeadWindow)
+        {
+            return;
+        }
+
+        nb.LeadWholeRun = 0;
         nb.LeadSeenMin = int.MaxValue;
         nb.LeadSeenCount = 0;
     }

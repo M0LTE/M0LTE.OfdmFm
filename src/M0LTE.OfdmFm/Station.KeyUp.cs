@@ -138,6 +138,20 @@ public sealed partial class Station
         int lead = edge < 0 ? int.MinValue : (int)(start - edge);
         bool mine = _number != 0 && dest == _number;
         bool timed = lead != int.MinValue && Math.Abs(lead) <= KeyUpWindow;
+        if (mine && timed && sender is >= 1 and <= 63)
+        {
+            // A receiver that opens late lets its audio through some time after the carrier it reports. What that time is shows on a cut burst: the lead the edge gives and the part
+            // of the opening that was lost, together. It is taken off every lead timed against the edge from then on, so that a whole burst is not read as lead to spare and the
+            // lead-in the cut asked for is not taken back by the next figure.
+            LinkNeighbour late = _link.NeighbourAt(sender, ClockSeconds(SampleCount));
+            if (cutSamples > 0)
+            {
+                late.LeadEdgeLate = Math.Max(late.LeadEdgeLate, lead + cutSamples);
+            }
+
+            lead -= late.LeadEdgeLate;
+        }
+
         if (mine && cutSamples > 0)
         {
             // The opening itself says the lead-in was too short: the part of it that did not arrive is a lead below nothing by that much (M0LTE.OfdmFm#133). It stands in for the

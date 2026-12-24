@@ -237,6 +237,12 @@ public sealed class LinkNeighbour
 
     internal int CutBeforeOther { get; set; }
 
+    /// <summary>How long after its carrier indication this station's receiver lets their audio through, samples, as their cut bursts have shown; 0 until one has. Taken off every lead timed against the carrier edge.</summary>
+    internal int LeadEdgeLate { get; set; }
+
+    /// <summary>Whole bursts of theirs to this station running, with no carrier edge to time them against: three drop the figures kept for the next Lead item that say the start was missing.</summary>
+    internal int LeadWholeRun { get; set; }
+
     /// <summary>A burst of theirs to this station has arrived whole since the record began: from then on one short start no longer holds the short openings back, only two running.</summary>
     internal bool WholeSeen { get; set; }
 
@@ -549,6 +555,8 @@ public sealed class LinkNeighbour
         CutBeforeOwn = 0;
         CutBeforeOther = 0;
         WholeSeen = false;
+        LeadEdgeLate = 0;
+        LeadWholeRun = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;

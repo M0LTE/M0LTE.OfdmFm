@@ -201,8 +201,8 @@ public sealed partial class Station
         public int FirstWhole;
         public int CutSamples;
 
-        /// <summary>The shortfall agrees with the burst before from the same sender, so it is a key-up's and is left out of what the burst says about the path. True for a whole opening.</summary>
-        public bool CutSteady = true;
+        /// <summary>The start was cut as a key-up cuts it, and so was the burst before from the same sender: it is left out of what the burst says about the path.</summary>
+        public bool CutSteady;
         public LinkAddress From;
         public bool Finished;
         public volatile BurstState State;
@@ -1128,8 +1128,9 @@ public sealed partial class Station
         record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.ReadBack = _headerBack;
-        record.CutSteady = cutSteady;
-        record.FirstWhole = cutSteady ? _headerFirstWhole : 0;
+        // The receiver leaves a start out only on this verdict: a cut with a key-up's shape, on a burst whose predecessor was cut too. Left to itself it would judge each burst alone.
+        record.CutSteady = cutSteady && _headerFirstWhole > 0;
+        record.FirstWhole = record.CutSteady ? _headerFirstWhole : 0;
         record.CutSamples = _headerCutSamples;
         if (_headerFirstWhole > 0)
         {

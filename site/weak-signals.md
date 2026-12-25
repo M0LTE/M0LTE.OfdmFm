@@ -44,17 +44,17 @@ This has not yet been measured side by side on real radios. The figures below ar
 
 | Modem rate | Against ordinary AX.25 packet | Against packet with IL2P |
 | --- | --- | --- |
-| 0.25 kbit/s (first contact) | 7 dB less signal needed | about 5 dB less |
-| 0.55 kbit/s | 7 dB less | about 5 dB less |
-| 2.7 kbit/s | 4 dB less | 1.5 dB less |
-| 4.2 kbit/s | about 3 dB less | about the same |
-| 8.7 kbit/s | about the same | 2 dB more |
+| 0.25 kbit/s (first contact) | 8.5 to 9 dB less signal needed | about 6.5 dB less |
+| 0.55 kbit/s | 7 dB less | 4.5 to 5 dB less |
+| 2.7 kbit/s | 4.5 dB less | 2 to 2.5 dB less |
+| 4.2 kbit/s | 3 dB less | 0.5 to 1 dB less |
+| 8.7 kbit/s | about the same | 2 to 2.5 dB more |
 | 23 kbit/s | about 10 dB more | about 13 dB more |
-| 62 kbit/s | about 33 dB more | about 35 dB more |
+| 62 kbit/s | about 32 dB more | 34 to 34.5 dB more |
 
 What that means:
 
-- **Reach.** The slowest formats get through with about 7 dB less signal than ordinary packet, and about 5 dB less than packet with IL2P error correction.
+- **Reach.** The slowest formats get through with about 7 to 9 dB less signal than ordinary packet, and about 4.5 to 6.5 dB less than packet with IL2P error correction.
 - **At that limit it is slow:** under 400 bit/s, and under 200 for a first contact. What it buys there is reach, not speed.
 - **Where ordinary packet only just works,** the modem runs at about 9 kbit/s.
 - **The fast rates need a strong signal.** That is the trade the modem makes for you, burst by burst.

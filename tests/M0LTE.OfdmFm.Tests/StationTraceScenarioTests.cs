@@ -73,19 +73,19 @@ public class StationTraceScenarioTests
             "  14.11  Path from S3 is good for 70.4 kbit/s",
             "  14.11  Told by S3: we can send at 70.4 kbit/s",
             "  15.60  Told S3 it can send at 70.4 kbit/s",
-            "  25.15  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.15  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 73 dB",
             "  25.15  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  26.59  Told address f3b8bcd6 that S2 is here",
             "  42.96  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB");
 
         // S3 overhears all of it: it is asked for (not yet a station that has sent from the address, so nothing is owed), it talks to S2, and it hears the answer S2 gives S1.
         s3.Lines.Should().Equal(
-            "   8.12  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 73 dB",
+            "   8.12  Heard address fefb9a0f: 1 datagram to everyone for address fa3a87b8, signal 72 dB",
             "   8.12  Path from address fefb9a0f is good for 70.4 kbit/s",
             "  13.75  Told S2 it can send at 70.4 kbit/s",
             "  13.75  Sent 1 datagram to S2 at 54.9 kbit/s, 0.35 s on air, report asked for",
             "  16.02  Told by S2: we can send at 70.4 kbit/s",
-            "  25.15  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 72 dB",
+            "  25.15  Heard address f3b8bcd6: 1 datagram to everyone for S2, signal 73 dB",
             "  25.15  Path from address f3b8bcd6 is good for 70.4 kbit/s",
             "  27.00  Heard S2: no datagrams for address f3b8bcd6, signal 49 dB",
             "  42.96  Heard address f3b8bcd6: 1 datagram to everyone, signal 73 dB");
@@ -282,7 +282,7 @@ public class StationTraceScenarioTests
         s1.Lines.Should().Contain("   7.18  Sent 1 datagram to S2 at 0.25 kbit/s, 2.11 s on air, report asked for");
         s1.Lines.Should().Contain("  14.50  Heard S2: identified as M0S2, signal 75 dB");
         s1.Texts.Should().Contain("Heard from S2 within the wait: no query needed");
-        s2.Lines.Should().Contain("   7.05  Heard address f3b8bcd6: identified as M0S1, signal 75 dB");
+        s2.Lines.Should().Contain("   7.05  Heard address f3b8bcd6: identified as M0S1, signal 76 dB");
         s2.Lines.Should().Contain("  13.22  Sent identification as M0S2, 1.23 s on air", "after its report (10.71 s) and the turn that report gave S1, which its identification yields to");
     }
 

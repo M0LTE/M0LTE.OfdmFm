@@ -103,36 +103,64 @@ public class CutOpeningStationTests
     }
 
     [Fact]
-    public void The_Shorter_Lead_In_Is_Tried_Again_On_A_Query_And_Kept_If_It_Is_Answered()
-    {
-        var station = new Station(new Random(1), runJobsInline: true);
-        LinkNeighbour nb = station.Adaptation.NeighbourAt(2, 0);
-        nb.LeadBurstsSent = Station.LeadWindow;
-        station.TakeLeadFigure(2, -2880, 1);
-        int longer = nb.LeadSamples;
+    public void A_Slow_Key_Up_With_Traffic_Both_Ways_Keeps_Its_Lead_In_Past_Five_Minutes() => LeadInLasts(seed: 1, seconds: 420, marks: [300]);
 
-        station.LeadTrialDue(2, 1 + Station.LeadTrialFirstSeconds - 1).Should().BeFalse("not yet");
-        station.LeadTrialDue(2, 1 + Station.LeadTrialFirstSeconds + 1).Should().BeTrue("five minutes on, a query goes at the lead-in from before");
-        station.StartLeadTrialForTest(2);
-        station.LeadTrialUnanswered(2, 400);
-        nb.LeadSamples.Should().Be(longer, "the query went unanswered: the lead-in stays");
-        station.LeadTrialDue(2, 400 + (2 * Station.LeadTrialFirstSeconds) - 1).Should().BeFalse("the next trial waits twice as long");
-        station.LeadTrialDue(2, 400 + (2 * Station.LeadTrialFirstSeconds) + 1).Should().BeTrue();
-        station.StartLeadTrialForTest(2);
-        station.LeadTrialAnswered(2);
-        nb.LeadSamples.Should().Be(BurstRenderer.DefaultLeadSamples, "the query was answered: the shorter lead-in works, and is kept");
-        station.LeadTrialDue(2, 50000).Should().BeFalse();
-        station.LeadTrials.Should().Be(2);
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_Slow_Key_Up_With_Traffic_Both_Ways_Keeps_Its_Lead_In_For_Fifteen_Minutes(int seed)
+    {
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_MASK_GATE") != "1", "set SM_MASK_GATE=1: fifteen minutes of traffic both ways with one station losing its first 150 ms, four seeds");
+        LeadInLasts(seed, seconds: 900, marks: [300, 600]);
+    }
+
+    // Until 25 December 2026 the shorter lead-in was tried again on a query five minutes after a lengthening, any burst from the far end was taken for its answer, and the lead-in went back to
+    // 88 ms at about 340 s on four seeds of four, with bursts lost until it had grown again.
+    private static void LeadInLasts(int seed, double seconds, double[] marks)
+    {
+        SimRig? rig = null;
+        var leads = new List<(double At, double Ms)>();
+        UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.LostFirst150ms, seed, trafficSeconds: seconds, configure: r => rig = r, tick: (r, at) => leads.Add((at, r.Stations[1].LeadFor(1) / 48.0)));
+
+        // By a minute in the far end has said how much was missing and the lead-in covers it.
+        leads.Where(l => l.At >= 60).Should().OnlyContain(l => l.Ms >= 164 && l.Ms <= 176, "the lead-in covers the key-up from the first minute to the end");
+        run.LeadTwoMs.Should().BeInRange(164, 176);
+        run.Lengthened.Should().Be(1, "once is enough");
+        run.Shortened.Should().Be(0);
+
+        List<(double At, int Format)> bursts = [.. rig!.Nodes[1].Transmitted.GroupBy(t => t.Clock).OrderBy(g => g.Key).Select(g => (g.Key / 48000.0, g.First().Event.Format!.Value))];
+        int[] lost = run.TwoToOne.LostIndices.Length == 0 ? [] : [.. run.TwoToOne.LostIndices.Split(',').Select(i => int.Parse(i, System.Globalization.CultureInfo.InvariantCulture))];
+        lost.Should().OnlyContain(i => bursts[i].At < 60, "only bursts sent before the lead-in had grown are lost");
+        foreach (double mark in marks)
+        {
+            List<(double At, int Format)> after = [.. bursts.Where(b => b.At >= mark && b.At < mark + 120)];
+            after.Should().HaveCountGreaterThan(10);
+            after.Should().OnlyContain(b => b.Format == FirstList.Old(31), "the link stays at the top rate after {0} s", mark);
+        }
+
+        run.OneToTwo.LostBursts.Should().BeLessThanOrEqualTo(1);
     }
 
     [Fact]
-    public void A_Lengthening_Of_Less_Than_A_Symbol_Is_Not_Put_On_Trial()
+    public void A_Cut_That_Persists_Is_Told_Again_Until_It_Is_Acted_On()
     {
-        var station = new Station(new Random(1), runJobsInline: true);
-        LinkNeighbour nb = station.Adaptation.NeighbourAt(2, 0);
-        nb.LeadBurstsSent = Station.LeadWindow;
-        station.TakeLeadFigure(2, -576, 1);
-        nb.LeadSamples.Should().Be(BurstRenderer.DefaultLeadSamples + 576 + Station.LeadMarginSamples);
-        station.LeadTrialDue(2, 100000).Should().BeFalse("a full-band query that had lost 32 ms of its lead-in would be read all the same, and prove nothing");
+        // For its first 200 s the slow station leaves such figures alone, as it does for ten minutes after one that did not help. The figure goes twice in that time and is not acted on; if it
+        // then never went again, the link would sit at the slow formats for good.
+        double before = 0;
+        UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.LostFirst150ms, 1, trafficSeconds: 330, tick: (rig, at) =>
+        {
+            rig.Stations[1].Adaptation.NeighbourAt(1, at).LeadCutBarredUntil = 200;
+            if (at < 200)
+            {
+                before = rig.Stations[1].LeadFor(1) / 48.0;
+            }
+        });
+
+        before.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "nothing was acted on in the first 200 s");
+        run.LeadItems.Should().BeInRange(3, 6, "twice, then once a minute at most until the lead-in grows");
+        run.LeadTwoMs.Should().BeInRange(164, 176);
+        run.TwoToOne.TailHighRate.Should().Be(StandardFormats.Rate(FirstList.Old(31)));
     }
 }

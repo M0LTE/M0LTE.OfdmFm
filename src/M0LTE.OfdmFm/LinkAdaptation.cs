@@ -186,10 +186,13 @@ public sealed class LinkNeighbour
 
     internal int LeadSeenLast { get; set; }
 
-    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again.</summary>
+    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again, unless it is below nothing, when it goes again a minute apart.</summary>
     internal int LeadSentValue { get; set; }
 
     internal int LeadSentRepeats { get; set; }
+
+    /// <summary>When a Lead item last went to them, seconds.</summary>
+    internal double LeadSentAt { get; set; }
 
     /// <summary>Answers to them lost in a row, as their queries showed, with no sign between that they heard this station: three grow the lead-in.</summary>
     internal int LeadMisses { get; set; }
@@ -210,18 +213,6 @@ public sealed class LinkNeighbour
 
     /// <summary>A lengthening on a figure below nothing did not help and was undone: such figures from them are left alone until this time, seconds. Kept with <see cref="LeadSamples"/>.</summary>
     internal double LeadCutBarredUntil { get; set; }
-
-    /// <summary>
-    /// The lead-in before the far end's figures lengthened it, or 0: tried again now and then on a report, when the next trial is due and how long the wait has grown to, seconds, and
-    /// whether a trial is out and unanswered. Kept with <see cref="LeadSamples"/>.
-    /// </summary>
-    internal int LeadShort { get; set; }
-
-    internal double LeadTrialAt { get; set; }
-
-    internal double LeadTrialWait { get; set; }
-
-    internal bool LeadTrialPending { get; set; }
 
     /// <summary>
     /// How much of the opening of their latest burst to this station did not arrive, samples (0: all of it did). Until a burst of theirs to this station has been read, the figure is from
@@ -547,6 +538,7 @@ public sealed class LinkNeighbour
         LeadSeenLast = 0;
         LeadSentValue = -1000;
         LeadSentRepeats = 0;
+        LeadSentAt = 0;
         LeadMisses = 0;
         LeadMissAt = 0;
         LeadMarginOwed = false;

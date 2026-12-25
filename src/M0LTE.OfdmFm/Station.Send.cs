@@ -1683,7 +1683,6 @@ public sealed partial class Station
                     NoteAnswersNotHeard(dest, ClockSeconds(due), null);
                 }
 
-                LeadTrialUnanswered(dest, ClockSeconds(due));
                 OweQuery(dest, due, attempt + 1);
                 SilenceCounted?.Invoke(dest, attempt + 1);
                 if (WantsFlow())

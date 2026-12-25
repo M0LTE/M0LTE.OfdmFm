@@ -150,7 +150,7 @@ public class CutOpeningProbe
             }
         });
 
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTX {shown} seed {seed} lengthened {run.Lengthened} shortened {run.Shortened} notices {run.Notices} items {run.LeadItems} short {run.ShortStarts} trials {run.Trials}"));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"CUTX {shown} seed {seed} lengthened {run.Lengthened} shortened {run.Shortened} notices {run.Notices} items {run.LeadItems} short {run.ShortStarts}"));
         Console.WriteLine(Line(shown, seed, "2->1", run.TwoToOne, run.LeadTwoMs, run.CutOpeningsOne));
         Console.WriteLine(Line(shown, seed, "1->2", run.OneToTwo, run.LeadOneMs, run.CutOpeningsTwo));
     }

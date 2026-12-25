@@ -124,10 +124,8 @@ internal sealed record UnlikeRun(UnlikeCase Case, int Seed, UnlikeDirection OneT
 
     public int LeadItems { get; init; }
 
-    /// <summary>Over both stations: openings read that were short at the start but not as a key-up leaves them, and reports sent at a shorter lead-in on trial.</summary>
+    /// <summary>Over both stations: openings read that were short at the start but not as a key-up leaves them.</summary>
     public int ShortStarts { get; init; }
-
-    public int Trials { get; init; }
 }
 
 /// <summary>
@@ -312,7 +310,7 @@ internal static class UnlikeRadioCase
 
             tag++;
             int datagram = (from * 1000) + tag;
-            SendResult result = rig.Send(from, to, datagram);
+            SendResult result = rig.Stations[from - 1].Send(Contents(datagram), SimRig.Address(to), SimRig.Address(from), LinkProtocol.NoLayer3, new HostTag(datagram));
             if (result == SendResult.Accepted)
             {
                 offered[from - 1][datagram] = true;
@@ -354,8 +352,16 @@ internal static class UnlikeRadioCase
             Notices = rig.Stations.Sum(x => x.LeadNoticesSent),
             LeadItems = rig.Stations.Sum(x => x.LeadItemsSent),
             ShortStarts = rig.Stations.Sum(x => x.ShortStarts),
-            Trials = rig.Stations.Sum(x => x.LeadTrials),
         };
+    }
+
+    // The rig's contents repeat every 256 datagrams, which a run of more than about twelve minutes reaches: from there on the first byte is changed, so that a datagram that did not arrive is
+    // never counted as delivered because an earlier one looked the same. The first 256 are as they always were.
+    private static byte[] Contents(int datagram)
+    {
+        byte[] data = SimRig.Datagram(datagram, 30);
+        data[0] ^= (byte)((datagram % 1000) >> 8);
+        return data;
     }
 
     private static UnlikeDirection Direction(SimRig rig, int fromIndex, int toIndex, Dictionary<int, bool> offered, int refused)
@@ -369,7 +375,7 @@ internal static class UnlikeRadioCase
         var delivered = new HashSet<int>();
         foreach (int datagram in offered.Keys)
         {
-            if (to.Received.Any(r => r.Data.AsSpan().SequenceEqual(SimRig.Datagram(datagram, 30))))
+            if (to.Received.Any(r => r.Data.AsSpan().SequenceEqual(Contents(datagram))))
             {
                 delivered.Add(datagram);
             }

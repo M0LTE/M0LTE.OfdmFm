@@ -72,6 +72,9 @@ public sealed partial class Station
     /// <summary>How long after hearing a neighbour's request its query still says the answer was lost, samples (75 s): the longest query wait, a minute, and its spread, with room.</summary>
     internal const long LeadAskWindowSamples = 75L * 48000;
 
+    /// <summary>How long after a figure below nothing has gone twice it may go again, seconds: a minute, while the starts still arrive cut.</summary>
+    internal const double LeadCutRepeatSeconds = 60.0;
+
     private readonly byte[] _leadItemValue = new byte[1];
     private readonly long[] _askHeardAt = NewSampleMarks();
     private readonly long[] _sentToAt = NewSampleMarks();
@@ -223,8 +226,6 @@ public sealed partial class Station
         {
             nb.LeadBurstsSent++;
         }
-
-        ConsiderLeadTrial(dest, ClockSeconds(SampleCount));
     }
 
     /// <summary>
@@ -277,7 +278,8 @@ public sealed partial class Station
 
     /// <summary>
     /// The Lead item's value for <paramref name="dest"/>, or null when none is due: <see cref="LeadWindow"/> of its bursts have been measured since the last item, their smallest lead says the sender should change
-    /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A station that never sees a carrier edge measures nothing and sends none.
+    /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A figure below nothing
+    /// goes again after that, <see cref="LeadCutRepeatSeconds"/> apart, for as long as the starts arrive cut. A station that never sees a carrier edge measures nothing and sends none.
     /// </summary>
     private byte? LeadDue(int dest)
     {
@@ -293,7 +295,14 @@ public sealed partial class Station
         }
 
         byte value = unchecked((byte)(sbyte)Math.Clamp((int)Math.Round(seen / (double)LeadUnitSamples), sbyte.MinValue, sbyte.MaxValue));
-        return SameLeadValue(nb, value) && nb.LeadSentRepeats >= 2 ? null : value;
+        if (!SameLeadValue(nb, value) || nb.LeadSentRepeats < 2)
+        {
+            return value;
+        }
+
+        // Three more starts have arrived cut since the figure last went, so the sender has not acted on it: both sendings were lost, or it was leaving such figures alone at the time, or it
+        // has restarted since. Nothing else would tell it, so it is told again, a minute apart at least.
+        return seen < 0 && ClockSeconds(SampleCount) - nb.LeadSentAt >= LeadCutRepeatSeconds ? value : null;
     }
 
     /// <summary>
@@ -315,7 +324,7 @@ public sealed partial class Station
     /// <summary>
     /// The figure to send <paramref name="dest"/> in a burst of its own, or null: a Lead item is due and says the start of that station's bursts is not arriving. Such a figure does not
     /// wait for traffic to ride on, because a station with nothing to send would never deliver it and the far end would stay on the slow formats whose opening survives its key-up. It
-    /// goes in place of a report the far end asked for, so it adds no transmission; and since a figure goes twice and then not again, a far end that does not act on it hears it twice.
+    /// goes in place of a report the far end asked for, so it adds no transmission; and a far end that does not act on it hears it twice and then once a minute at most.
     /// </summary>
     private byte? LeadNoticeDue(int dest) => LeadDue(dest) is byte value && unchecked((sbyte)value) < 0 ? value : null;
 
@@ -326,6 +335,7 @@ public sealed partial class Station
         _leadItemValue[0] = value;
         nb.LeadSentRepeats = SameLeadValue(nb, value) ? nb.LeadSentRepeats + 1 : 1;
         nb.LeadSentValue = value;
+        nb.LeadSentAt = ClockSeconds(SampleCount);
         nb.LeadSeenMin = int.MaxValue;
         nb.LeadSeenCount = 0;
         LeadItemsSent++;
@@ -384,7 +394,6 @@ public sealed partial class Station
                 {
                     nb.LeadCutBarredUntil = now + LeadCutBarSeconds;
                     nb.LeadMarginOwed = false;
-                    nb.LeadShort = 0;
                     SetLead(sender, nb, before, seen, margin: false);
                     return;
                 }
@@ -405,18 +414,6 @@ public sealed partial class Station
             {
                 nb.LeadBeforeCut = nb.LeadSamples;
                 nb.LeadCutSeen = seen;
-                if (nb.LeadShort == 0)
-                {
-                    // What the lead-in was before the far end's figures lengthened it: tried again now and then (LeadTrialDue), so that it is never left long on belief alone.
-                    nb.LeadShort = nb.LeadSamples;
-                    nb.LeadTrialWait = LeadTrialFirstSeconds;
-                }
-
-                nb.LeadTrialAt = now + nb.LeadTrialWait;
-            }
-            else if (seen >= 0)
-            {
-                nb.LeadShort = 0;
             }
 
             SetLead(sender, nb, lead, seen, margin: false);
@@ -426,92 +423,7 @@ public sealed partial class Station
     /// <summary>How long figures below nothing from a neighbour are left alone after a lengthening on one did not help, seconds: ten minutes, as the other bars last.</summary>
     internal const double LeadCutBarSeconds = 600.0;
 
-    /// <summary>How long after a lengthening on the far end's figure the shorter lead-in is first tried again, seconds: five minutes. Each trial that fails doubles the wait, to a day at most.</summary>
-    internal const double LeadTrialFirstSeconds = 300.0;
-
-    internal const double LeadTrialLongestSeconds = 86400.0;
-
-    /// <summary>
-    /// A data burst has gone to <paramref name="dest"/>. If the far end's figures lengthened the lead-in for it by a symbol or more and a trial is due, a query is owed that will go at
-    /// the lead-in from before (<see cref="LeadForQuery"/>). A lengthening rests on what the far end measured, and nothing a receiver without a carrier edge sees says a lead-in is
-    /// longer than it need be; so the shorter one is tried now and then, on the burst that can best afford to fail: a query is a header and no more, and one that goes unanswered is
-    /// asked again two seconds later at the lead-in in use. Answered, the shorter lead-in works and is kept. Unanswered, the lead-in stays and the next trial waits twice as long.
-    /// </summary>
-    private void ConsiderLeadTrial(int dest, double now)
-    {
-        if (!LeadTrialDue(dest, now) || _queryAttempt[dest] != 0 || QueriesSuspended)
-        {
-            return;
-        }
-
-        _leadTrialQuery[dest] = true;
-        OweQuery(dest, SampleCount, 1);
-    }
-
-    /// <summary>Whether the shorter lead-in for <paramref name="dest"/> is due a trial.</summary>
-    internal bool LeadTrialDue(int dest, double now) =>
-        dest is >= 1 and <= 63 && _link.TryGetNeighbour(dest, out LinkNeighbour? nb) && nb is not null && !nb.LeadTrialPending
-        && nb.LeadShort != 0 && nb.LeadSamples - nb.LeadShort >= LeadStepSamples && now >= nb.LeadTrialAt;
-
-    private readonly bool[] _leadTrialQuery = new bool[64];
-
-    /// <summary>The lead-in for a query to <paramref name="dest"/>: the one kept for it, or the shorter one when this query is the trial of it.</summary>
-    private int LeadForQuery(int dest, int attempt)
-    {
-        if (!_leadTrialQuery[dest] || attempt != 1 || !_link.TryGetNeighbour(dest, out LinkNeighbour? nb) || nb is null || nb.LeadShort == 0)
-        {
-            _leadTrialQuery[dest] = false;
-            return LeadFor(dest);
-        }
-
-        _leadTrialQuery[dest] = false;
-        nb.LeadTrialPending = true;
-        LeadTrials++;
-        return nb.LeadShort;
-    }
-
-    /// <summary>The query sent to <paramref name="who"/> at the shorter lead-in was answered: the shorter lead-in works, and is kept.</summary>
-    internal void LeadTrialAnswered(int who)
-    {
-        if (who is < 1 or > 63 || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
-        {
-            return;
-        }
-
-        nb.LeadTrialPending = false;
-        int lead = nb.LeadShort;
-        nb.LeadShort = 0;
-        nb.LeadBeforeCut = 0;
-        if (lead != 0 && lead < nb.LeadSamples)
-        {
-            SetLead(who, nb, lead, null, margin: false, trial: true);
-        }
-    }
-
-    /// <summary>The query sent to <paramref name="who"/> at the shorter lead-in went unanswered: the lead-in stays, and the next trial waits twice as long.</summary>
-    internal void LeadTrialUnanswered(int who, double now)
-    {
-        if (who is < 1 or > 63 || !_link.TryGetNeighbour(who, out LinkNeighbour? nb) || nb is null || !nb.LeadTrialPending)
-        {
-            return;
-        }
-
-        nb.LeadTrialPending = false;
-        nb.LeadTrialWait = Math.Min(LeadTrialLongestSeconds, nb.LeadTrialWait * 2);
-        nb.LeadTrialAt = now + nb.LeadTrialWait;
-    }
-
-    /// <summary>For a test: marks the trial of the shorter lead-in for <paramref name="dest"/> as sent, as a query at it does.</summary>
-    internal void StartLeadTrialForTest(int dest)
-    {
-        _leadTrialQuery[dest] = true;
-        LeadForQuery(dest, 1);
-    }
-
-    /// <summary>Queries sent at the shorter lead-in on trial since the station started. For tests.</summary>
-    internal int LeadTrials { get; private set; }
-
-    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin, bool trial = false)
+    private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin)
     {
         if (lead > nb.LeadSamples)
         {
@@ -527,7 +439,7 @@ public sealed partial class Station
         if (WantsFlow())
         {
             string name = StationName(who);
-            Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : trial ? TraceText.LeadTrialKept(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
+            Flow(seen is int s ? TraceText.LeadMeasured(name, lead / 48.0, s / 48.0) : margin ? TraceText.LeadMargin(name, lead / 48.0) : TraceText.LeadLengthened(name, lead / 48.0));
         }
     }
 }

@@ -37,7 +37,6 @@ public class TraceCatalogueTests
             (nameof(TraceText.KeyUpLead), TraceLevel.Detail, TraceText.KeyUpLead("GB7RDG-1", null)),
             (nameof(TraceText.LeadLengthened), TraceLevel.Flow, TraceText.LeadLengthened("GB7RDG-1", 132)),
             (nameof(TraceText.LeadMargin), TraceLevel.Flow, TraceText.LeadMargin("GB7RDG-1", 176)),
-            (nameof(TraceText.LeadTrialKept), TraceLevel.Flow, TraceText.LeadTrialKept("GB7RDG-1", 88)),
             (nameof(TraceText.LeadMeasured), TraceLevel.Flow, TraceText.LeadMeasured("GB7RDG-1", 72, 40)),
             (nameof(TraceText.Told), TraceLevel.Flow, TraceText.Told("GB7RDG-1", 70.4, false)),
             (nameof(TraceText.Told), TraceLevel.Flow, TraceText.Told("GB7RDG-1", 12.5, true)),

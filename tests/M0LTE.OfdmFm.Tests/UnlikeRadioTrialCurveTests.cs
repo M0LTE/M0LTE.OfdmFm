@@ -24,7 +24,7 @@ public class UnlikeRadioReadingOneEndTests
             // 23 December 2026, M0LTE.OfdmFm#151: the curve filter has 1025 taps (was 129, which left out most of the cliff and its ringing) and the sound card's noise follows it. With the window fix (#152) and the
             // old filter: 3 kHz, format 159, 1 or 2 lost. Now every seed learns 2 kHz, settles on format 190 by its fifth burst and loses 1 to 3 before that. 300 of 312 are delivered over the eight seeds.
             // 24 December 2026, M0LTE.OfdmFm#158: over the four waveforms 8 of 32 runs do not end in one unbroken run at that format (main does this too), and 3 lose a fourth burst; the rest is as it was.
-            // 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): was 2 kHz and 14.4 kbit/s. The cliff allows 2.5 or 2.75 kHz above a low edge of 398 Hz, at 19.0 or 21.3 kbit/s. Lost: none on 3 runs, 1 on 17, 2 on 8, 3 or 4 on 4.
+            // 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): was 2 kHz and 14.4 kbit/s. The cliff allows 2.75 kHz above a low edge of 398 Hz, at 21.3 kbit/s. Lost: none on 17 runs, 1 on 7, 2 on 3, 3 on 5.
             run.OneToTwo.BandTopHz.Should().BeInRange(2500, 2750, "the cliff is found by the probe");
             run.OneToTwo.Lost.Should().BeInRange(0, 5, "a burst now and then at the edge of what the path carries");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
@@ -33,7 +33,7 @@ public class UnlikeRadioReadingOneEndTests
         // main 297.1 (6.8); measured here 295.3. Three standard errors of a mean of four under main.
         UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo).Should().BeGreaterThanOrEqualTo(287, "the mean over the waveforms");
 
-        // main 14.36 kbit/s, the top of the 2 kHz band being 14.38; measured here 14.32. 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): 20.93 measured, no run under 19.0; 3 of 32 still move between two rates at the end.
+        // main 14.36 kbit/s, the top of the 2 kHz band being 14.38; measured here 14.32. 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): 21.28 measured, no run under 20.9; 4 of 32 still move between two rates at the end.
         runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(20.5, "the last twenty bursts run well over what a 2 kHz band carries");
         runs.Min(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(18.5, "on every run");
     }

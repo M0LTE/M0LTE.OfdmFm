@@ -131,8 +131,7 @@ public class StationUnlikeRadioTests
         // 6 kHz (was 26 and 10), the last burst goes at format 26 (was 92), the same as the other direction, with one report and no hint (was 6 and 3).
         // 23 December 2026, M0LTE.OfdmFm#151: re-recorded with the noise after the cut; only the estimate at 6 kHz moved, 18 to 17.
         // 24 December 2026, M0LTE.OfdmFm#158: now the mean over four waveforms; 1 and 0 of 160 lost. The figures of one waveform before it: new Outcome(40, "", 39, 26, 40, "", 40, 26, 25, 17, 0, 1, 0).
-        // 24 December 2026, M0LTE.OfdmFm#158, all 2048 formats and a margin over what the decoder needs: one rung slower both ways (was 26 and 26).
-        { 0.03, 3000, new Expectation(25, 25, 4, 25, 17.75) },
+        { 0.03, 3000, new Expectation(26, 26, 4, 25, 17.75) },
 
         // The control: no cut, a good path: nothing lost either way, and the same ceiling of formats.
         // 28 November 2026, #899: the narrow station's estimate is 56 dB at 2 kHz and 49 at 6 kHz (was 54 and 46); nothing is lost.

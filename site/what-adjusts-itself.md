@@ -10,15 +10,15 @@ Almost everything about a link is worked out by the modem, separately for each s
 | Setting | How |
 | --- | --- |
 | Data rate | The receiving station measures each burst and tells the sender what it can take. A failed burst steps the rate down at once; clean bursts step it back up. It aims to lose about one burst in fifty |
-| Audio band, top edge | One of sixteen tops from 1 to 8 kHz, learned from the probe at first contact and from later bursts and probes. A radio that passes nothing above 3 kHz is found out within a couple of bursts |
-| Audio band, bottom edge | One of four low edges from 211 to 492 Hz. A low cut around 300 Hz is found the same way, and tones below it are left out of the rate decision |
-| Key-up allowance (TXDELAY) | The lead-in at the start of each burst. Starts at 88 ms; if the receiver finds the start of your burst clipped, your station lengthens it, up to 300 ms. 72 to 300 ms |
-| Burst length | Follows the rate. The opening and payload are no longer than about 2.5 seconds; a probe adds up to 0.26 s when one follows |
+| Audio band, top edge | One of sixteen tops from 1 to 8 kHz, learned from the probe at first contact and from later bursts. A radio that passes nothing above 3 kHz is found out within a couple of bursts |
+| Audio band, bottom edge | One of four low edges from 211 to 492 Hz. A low cut in the audio path is found the same way, and the modem keeps its data above it |
+| Key-up allowance (TXDELAY) | The lead-in at the start of each burst. Starts at 88 ms; lengthened if the start of your bursts arrives clipped or replies to you go missing, trimmed when the other station can time your carrier. 72 to 300 ms |
+| Burst length | Follows the rate. About 2.5 seconds at most, and 0.26 s more when a probe follows, unless a single datagram needs longer |
 | When to transmit | It listens first, waits a short random time, and gives the station just spoken to the first turn |
-| Carrier detection | Read from the receiver's own hiss, with the squelch open. No squelch or carrier wiring is needed, and the floor follows the receive level |
-| Receive audio level | Set at start from the receiver's hiss by `pdn-ofdm` and the daemon |
+| Carrier detection | Read from the receiver's own hiss, with the squelch open. No carrier wiring is needed |
+| Receive audio level | Set at start from the receiver's hiss, by `pdn-ofdm` and the daemon |
 | Sample-clock difference | Two sound cards never run at quite the same rate. The receiver follows the difference through each burst |
-| The bandwidth limit, once you set it | Applied to every transmission, at the transmit deviation the station knows of, including a probe and the Morse identification, and told to the other station, so it only asks for rates that fit |
+| The bandwidth limit, once you set it | Applied to every transmission, the Morse identification included, and told to the other station, so it only asks for rates that fit |
 | Identification | With your first transmission, then every 15 minutes while active |
 
 Nothing here is saved between runs. A station that restarts learns again within a few exchanges. What it knows about a station it has not heard for ten minutes is forgotten.
@@ -49,7 +49,6 @@ So over KISS your software's own timers apply. Set them generously, because a fi
 
 ## Fixed, for now
 
-- A first contact always goes at 0.25 kbit/s with an 88 ms key-up allowance to start with.
-- A station can start on any of the four low edges and sixteen top edges. There is no band setting for you to choose.
+- A first contact always goes at 0.25 kbit/s with an 88 ms key-up allowance.
 - Every tone in use carries the same amount of data. The modem picks how many tones to use and how much each carries, but does not yet load them individually.
 - There is no correction for a moving station, which is why mobile use is not supported yet.

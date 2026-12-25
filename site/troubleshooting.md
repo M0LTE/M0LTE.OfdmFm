@@ -34,7 +34,7 @@ Work out which half of the path is failing. Watch the listening station while th
 
 **The listener shows `not for this station`.** Your `--to` does not match its `--call`.
 
-**With `--detail`, a line says `a version this station does not know`.** The two ends run different versions. Update both. Version 0.9.0 has a new on-air format and cannot talk to 0.8.x, so both ends must be running 0.9.0 or newer.
+**With `--detail`, a line says `a version this station does not know`.** The two ends run different versions. Update both. 0.9.0 and 0.8.x cannot talk to each other.
 
 ## It works but it is slow
 
@@ -42,15 +42,19 @@ Work out which half of the path is failing. Watch the listening station while th
 - **Look at each direction.** The status line shows `out` and `back` separately. A slow direction points at one transmitter or one receiver.
 - **Speaker and microphone connections** limit the audio band, and the rate with it. A data port is faster.
 - **Transmit deviation.** Both too high and too low cost speed. Set it with `pdn-ofdm tone` (see [Set up your radio](radio-setup.html)).
-- **A radio that is slow to key up** can lose the start of its bursts. The receiver detects a clipped start and the sender lengthens its lead-in by itself. A start clipped by less than about 100 ms is not cured; if one direction stays slow, tell us.
+- **A radio that is slow to key up** can lose the start of its bursts. The receiver notices a clipped start and the sender lengthens its lead-in by itself, except when less than about 100 ms is missing. If one direction stays slow, tell us.
 
 ## The channel looks busy when it is quiet
 
 With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, the receive audio is too quiet, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
 
-If the start-up line says `Receive level left as set ... too quiet` or `too loud`, the receiver's hiss is outside the range the sound card's capture control can set. Check the squelch is open and the audio lead is connected.
-
 A channel line with a high `unreadable` figure means something else is on the frequency.
+
+## The receive level is not set
+
+- **`No receiver noise heard: open the squelch, or check the audio lead`**: do that and start again.
+- **`Receive level not set: ...`**: something other than steady hiss was coming in. Start again on a clear channel.
+- **`Receive level: hiss is too quiet ...`** or **`too loud`**: the sound card's capture control could not make up the difference. Turn the radio's receive audio up or down.
 
 ## The transmitter stays keyed
 

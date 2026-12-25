@@ -11,7 +11,7 @@ Three things to set before you transmit, and one that is optional. The modem set
 
 Turn the squelch fully open, so you hear constant hiss when nobody is transmitting. Leave it there.
 
-The modem listens to that hiss. When it drops, a carrier has arrived, and the modem knows the channel is in use well before it could decode anything. You do not need to wire a squelch or carrier signal to your interface. With the squelch closed the modem cannot hear the hiss, and it misses the start of every burst.
+The modem listens to that hiss. When it drops, a carrier has arrived, and the modem knows the channel is in use well before it could decode anything. You do not need to wire a squelch or carrier signal to your interface. With the squelch closed the start of every burst is clipped and the link is slower and less polite.
 
 If your radio has a tone squelch (CTCSS or DCS) on receive, turn that off too.
 
@@ -23,15 +23,15 @@ No single transmission from the modem lasts that long, so the timer never gets i
 
 ## 3. On a 12.5 kHz channel, limit the bandwidth
 
-This one is optional. With no limit the modem uses the full width of a 25 kHz channel, so on 25 kHz spacing skip this step. To fit a 12.5 kHz channel, add this to every station command (everything except `pdn-ofdm tone`, which has no bandwidth limit):
+This one is optional. With no limit the modem uses the full width of a 25 kHz channel, so on 25 kHz spacing skip this step. To fit a 12.5 kHz channel, add this to every command except `pdn-ofdm tone`:
 
 ```
 --occupied-bandwidth-khz 11
 ```
 
-The figure is the width of your transmitted signal, not the channel spacing: 11 fits a 12.5 kHz channel. The modem then keeps every transmission inside it, at the transmit deviation it knows of, and tells the other station, so both ends choose rates that fit. The Morse identification is held to the limit too.
+The figure is the width of your transmitted signal, not the channel spacing: 11 fits a 12.5 kHz channel. The modem then holds every transmission to it, the Morse identification included, and tells the other station, so both ends choose rates that fit.
 
-When you set a limit the tool says it is "unverified". That is expected: the modem assumes a typical transmitter, 5.85 kHz peak deviation at full scale, until another station has measured yours. Until then the limit only holds if your transmit deviation is right, so set your deviation (below).
+When you set a limit the tool says it is "unverified". That is expected: the modem assumes a typical transmitter, 5.85 kHz peak deviation at full scale, until another station has measured yours. Until then the limit only holds if your transmit deviation is right, so set it (below).
 
 ## 4. Set the transmit deviation
 
@@ -43,15 +43,15 @@ Deviation is how far your audio swings the transmitter's frequency: how loud you
 pdn-ofdm tone --device plughw:CARD=Device,DEV=0 --ptt cm108:/dev/hidraw0 --call G4ABC-1 --channel 25
 ```
 
-Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another rated deviation. The tone runs for 20 seconds by default (`--seconds` takes 1 to 25). Watch the carrier on an SDR waterfall or through a narrow CW filter. Raise the radio or sound card level from low until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel. It sends your callsign in Morse first when one is due. It takes no `--occupied-bandwidth-khz`.
+Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another peak deviation. The tool does not listen first, so check the channel is clear. It sends your callsign in Morse when one is due, then the tone for 20 seconds (`--seconds` takes 1 to 25). Watch the carrier on an SDR waterfall or through a narrow CW filter. Raise the radio or sound card level from low until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel.
 
-Set the level with the mixer first. The `--level` option trims the modem's bursts and the Morse identification together in decibels if the mixer's steps are too coarse (from -30 to +0.4 dB). It is not a substitute for the mixer.
+Set the level with the mixer first. The `--level` option scales everything sent, in decibels, if the mixer's steps are too coarse (from -30 to +0.4 dB).
 
 Write down the mixer settings that work. Different radios need very different levels.
 
 ## Receive level
 
-You do not set the receive level. When `pdn-ofdm` starts, it sets the sound card's capture level from the receiver's hiss and prints what it set. It waits a few seconds first while it listens. The daemon does the same unless you have set a capture level yourself.
+You do not set the receive level. When `pdn-ofdm` starts, it listens to the receiver's hiss for a few seconds, up to about 20, sets the sound card's capture level from it and prints what it set. Start it with the squelch open and the channel clear. The daemon does the same, unless you have set a capture level in its config or on its page.
 
 ## What you do not set
 

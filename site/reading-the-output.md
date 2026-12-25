@@ -13,8 +13,8 @@ Every line starts with the time in UTC. Most are the modem saying what it just d
 | `ptt: cm108 /dev/hidraw0 (gpio 3)` | The PTT it opened |
 | `Listening as M0XYZ-1, answering pings` | `listen` is ready. `receive only` means no `--ptt` was given |
 | `Mixer on hw:1: AGC off and mic boost off` | What it switched off on the sound card. No line means the card has neither |
-| `Transmit level 0.0 dB ...` | Your `--level` setting. It scales the bursts and the Morse identification together |
-| `Receive level set: capture 14 dB (hiss at -24 dBFS)` | The capture level it set from the receiver's hiss at start. It may say `Receive level good` or `Receive level left as set` instead |
+| `Transmit level 0.0 dB ...` | Your `--level` setting. It scales everything sent |
+| `Receive level set: capture 14 dB (hiss at -24 dBFS)` | The capture level it set from the receiver's hiss at start. `Receive level good` means it was already right. Any other `Receive level` line says what stopped it: see [Troubleshooting](troubleshooting.html) |
 | `Took station number 17` | The modem picked its own short on-air number. Nothing for you to do |
 | `Occupied bandwidth cap 11 kHz, unverified: ...` | Your limit is in force. "Unverified" is normal until another station has measured your transmitter |
 
@@ -27,7 +27,7 @@ Every line starts with the time in UTC. Most are the modem saying what it just d
 | `Sent 1 datagram to everyone for M0XYZ-1 at 0.25 kbit/s` | A first contact. The modem does not yet know where M0XYZ-1 is, so it calls at the slowest rate |
 | `Heard M0XYZ-1: 1 datagram, signal 24 dB` | A burst (one transmission) arrived and decoded. Signal is the quality of what was received: higher is better |
 | `Heard M0XYZ-1 but could not decode it` | A burst arrived and could not be read |
-| `Probe from M0XYZ-1: 333 of 333 tones found, open to 8000 Hz` | With `--detail`: the short probe after a burst was measured. It found this many tones, and the path is open to this top edge |
+| `Probe from M0XYZ-1: 333 of 333 tones found, open to 8000 Hz` | With `--detail`: what a probe, the short test signal behind some bursts, showed. The audio path is open up to that frequency |
 | `Path from M0XYZ-1 is good for 8.8 kbit/s` | What you measured on their signal |
 | `Told M0XYZ-1 it can send at 8.8 kbit/s` | You passed that on to them |
 | `Told by M0XYZ-1: we can send at 9.8 kbit/s` | They told you what they can receive from you |

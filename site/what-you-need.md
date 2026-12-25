@@ -42,4 +42,4 @@ Voice-operated keying (VOX) is not suitable.
 
 ## Someone at the other end
 
-Both stations run the same software at the same version. Version 0.9.0 has a new on-air format and does not work with 0.8.x, so upgrade both ends together. If you are testing alone, two radios on a bench with dummy loads, or attenuators between them, work well.
+Both stations run the same software at the same version. If you are testing alone, two radios on a bench with dummy loads, or attenuators between them, work well.

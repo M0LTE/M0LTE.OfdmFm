@@ -248,7 +248,7 @@ public class StationTraceScenarioTests
             "  64.08  Something else landed on the burst from S1: not used to judge the path",
             "  64.08  Told S1 its burst was not decoded: it can send at 37.9 kbit/s");
         s2.Texts.Should().Contain("Owing S1 a report: its burst was not decoded");
-        s2.LinesAt(TraceLevel.Flow).Should().Contain("   9.24  Path from address f3b8bcd6 is good for 37.9 kbit/s", "the first burst and its probe set the rate");
+        s2.LinesAt(TraceLevel.Flow).Should().Contain("  21.17  Path from S1 is good for 37.9 kbit/s (was 33.5)", "a decoded burst raised the rate");
         s1.LinesAt(TraceLevel.Flow).Should().Contain("  64.47  Told by S2: our burst was not decoded, we can send at 37.9 kbit/s");
         s1.Texts.Should().Contain("Told the host that its burst to S2 was not decoded: 1 datagram");
         s1.Texts.Should().NotContain(t => t.StartsWith("Holding ordinary traffic", StringComparison.Ordinal), "the report gave S1 the turn instead of holding it off");

@@ -89,7 +89,7 @@ public class ProbeStationTests
         report.ProbeFollows.Should().BeTrue("nothing has said that station 1 has had one");
         LinkNeighbour nb = View(rig, 1, 2);
         nb.ReportFormat.Should().Be(report.Format);
-        nb.Measures.Should().Be(1);
+        nb.Measures.Should().Be(0, "that counts bursts with a payload");
         StandardFormats.Rate(nb.Recommended!.Value).Should().BeGreaterThan(20, "a report alone could not have said how good the way back is");
     }
 

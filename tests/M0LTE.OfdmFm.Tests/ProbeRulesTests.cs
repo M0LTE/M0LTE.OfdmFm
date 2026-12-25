@@ -179,7 +179,66 @@ public class ProbeRulesTests
         var station = new LinkAdaptation(1);
         FirstContact(station, _ => 20, 0, probe: _ => 24);
         View(station).EstimateDb[30].Should().BeApproximately(20, 1e-9, "the payload used it");
-        View(station).EstimateDb[200].Should().BeApproximately(24, 1e-9, "only the probe reached it");
+        // 25 December 2026, M0LTE.OfdmFm#193: was the probe's 24. Past what a payload has shown, a probe says no more than the estimate would with no probe.
+        View(station).EstimateDb[200].Should().BeApproximately(PastPayload(20, 200), 1e-6, "only the probe reached it, and it does not make the path look better than the payload does");
+    }
+
+    // What the estimate takes a tone for past the highest one a first-contact payload uses: 20 dB a decade down from there, and 3 dB of caution.
+    private static double PastPayload(double level, int carrier) =>
+        level - (20 * Math.Log10(Hz(carrier) / Hz(StandardFormats.Describe(StandardFormats.FirstContact).Carriers - 1))) - LinkAdaptation.CoarseDb;
+
+    [Fact]
+    public void A_Probe_Lowers_The_Estimate_And_Never_Raises_It()
+    {
+        // Under impulse noise every query and first contact after a loss brought a probe, and each put the rate straight back up (M0LTE.OfdmFm#193).
+        var station = new LinkAdaptation(1);
+        FirstContact(station, _ => 12, 0);
+        for (int i = 1; i <= 4; i++)
+        {
+            Decoded(station, View(station).Recommended!.Value, _ => 12, 10 * i);
+        }
+
+        double[] before = View(station).EstimateDb.ToArray();
+        int measures = View(station).Measures;
+        double rate = StandardFormats.Rate(View(station).Recommended!.Value);
+        station.HeardProbe(Sender, new ProbeReading(Probe(_ => 30), Bound), 45);
+        station.HeardProbe(Sender, new ProbeReading(Probe(_ => 30), Bound), 50);
+        View(station).EstimateDb.ToArray().Zip(before, (now, was) => now - was).Should().OnlyContain(rise => rise <= 1e-9);
+        View(station).Measures.Should().Be(measures, "the first measurements of a neighbour raise its recommendation at once, and a probe by itself is not one");
+        StandardFormats.Rate(View(station).Recommended!.Value).Should().BeLessThanOrEqualTo(rate);
+
+        station.HeardProbe(Sender, new ProbeReading(Probe(_ => 4), Bound), 55);
+        station.HeardProbe(Sender, new ProbeReading(Probe(_ => 4), Bound), 60);
+        StandardFormats.Rate(View(station).Recommended!.Value).Should().BeLessThan(0.75 * rate, "it does lower it");
+    }
+
+    [Fact]
+    public void Tones_Known_Only_From_A_Probe_Follow_The_Payloads_Up()
+    {
+        // a path that was weak at first contact and is 15 dB better from then on: no probe need say so
+        var station = new LinkAdaptation(1);
+        FirstContact(station, _ => 3, 0);
+        double weak = StandardFormats.Rate(View(station).Recommended!.Value);
+        for (int i = 1; i <= 12; i++)
+        {
+            Decoded(station, View(station).Recommended!.Value, _ => 18, 10 * i);
+        }
+
+        var fresh = new LinkAdaptation(1);
+        FirstContact(fresh, _ => 18, 0);
+        StandardFormats.Rate(View(station).Recommended!.Value).Should().BeGreaterThan(3 * weak).And.BeGreaterThanOrEqualTo(0.9 * StandardFormats.Rate(View(fresh).Recommended!.Value));
+    }
+
+    [Fact]
+    public void Extra_Drive_Is_Not_Tried_On_A_Path_A_Probe_Has_Shown_To_End_In_A_Wall()
+    {
+        var walled = new LinkAdaptation(1);
+        FirstContact(walled, hz => hz <= 2510 ? 30 : -30, 0);
+        View(walled).TopEdge.Should().Be(0);
+        LinkAdaptation.HasLearnedEdge(View(walled)).Should().BeTrue("one probe has shown it, though a second has yet to agree");
+        var open = new LinkAdaptation(1);
+        FirstContact(open, _ => 30, 0);
+        LinkAdaptation.HasLearnedEdge(View(open)).Should().BeFalse();
     }
 
     [Fact]
@@ -202,7 +261,7 @@ public class ProbeRulesTests
 
         var fresh = new LinkAdaptation(1);
         FirstContact(fresh, _ => 4, 0, decoded: false, probe: _ => 25);
-        View(fresh).EstimateDb[200].Should().BeApproximately(25 - LinkAdaptation.CoarseDb, 1e-9);
+        View(fresh).EstimateDb[200].Should().BeLessThan(View(fresh).EstimateDb[50] - LinkAdaptation.CoarseDb, "past what the failed burst's opening showed it says no more than that would").And.BeGreaterThan(-30);
     }
 
     [Theory]

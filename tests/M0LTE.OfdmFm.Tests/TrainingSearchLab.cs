@@ -148,7 +148,7 @@ public class TrainingSearchLab
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_TRAINING_LAB") != "1", "set SM_TRAINING_LAB=1 to search for training symbols");
         var lab = new CapLabWave();
-        var table = new CapTableLabTests.LabRows(lab);
+        var table = new CapTableLabTests.LabRows();
         double[][] followers = Enumerable.Range(1, 3).Select(i => Array.ConvertAll(Row((uint)(900000 + i)), v => (double)v)).ToArray();
         var chosen = new List<byte[]>();
         var seeds = new List<uint>();

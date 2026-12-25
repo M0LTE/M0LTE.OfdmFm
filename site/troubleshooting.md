@@ -24,9 +24,9 @@ Work out which half of the path is failing. Watch the listening station while th
 
 - Is your radio actually transmitting? Watch its TX light or listen on another receiver. You should hear a burst of rushing noise.
 - Is the listener's squelch open? You should hear hiss on its radio.
-- Are the audio levels reasonable at both ends? See [Set up your radio](radio-setup.html).
+- Is the transmit deviation set? See [Set up your radio](radio-setup.html).
 
-**The listener shows `Heard ... but could not decode it`.** It hears you but cannot read you. Usual causes: transmit level far too high or too low, a channel too narrow for the signal (set `--occupied-bandwidth-khz 11` on a 12.5 kHz channel), or a weak path.
+**The listener shows `Heard ... but could not decode it`.** It hears you but cannot read you. Usual causes: transmit deviation far too high or too low, a channel too narrow for the signal (set `--occupied-bandwidth-khz 11` on a 12.5 kHz channel), or a weak path.
 
 **The listener shows `Ping 1 from G4ABC-1 ...: answering` but you see no reply.** The fault is in the other direction: its transmit or your receive. Check the same things the other way round.
 
@@ -34,19 +34,21 @@ Work out which half of the path is failing. Watch the listening station while th
 
 **The listener shows `not for this station`.** Your `--to` does not match its `--call`.
 
-**With `--detail`, a line says `a version this station does not know`.** The two ends run different versions. Update both.
+**With `--detail`, a line says `a version this station does not know`.** The two ends run different versions. Update both. Version 0.9.0 has a new on-air format and cannot talk to 0.8.x, so both ends must be running 0.9.0 or newer.
 
 ## It works but it is slow
 
 - **Give it time.** A link starts at 0.25 kbit/s and climbs. Judge it after a minute or two of `traffic`, not after five pings.
 - **Look at each direction.** The status line shows `out` and `back` separately. A slow direction points at one transmitter or one receiver.
 - **Speaker and microphone connections** limit the audio band, and the rate with it. A data port is faster.
-- **Transmit level.** Both too high and too low cost speed. Try a step either way.
-- **A radio that is slow to key up** can lose the start of its bursts. The modem learns to allow for this, but it learns best when the other station's squelch is open. If one direction stays slow with a handheld, tell us.
+- **Transmit deviation.** Both too high and too low cost speed. Set it with `pdn-ofdm tone` (see [Set up your radio](radio-setup.html)).
+- **A radio that is slow to key up** can lose the start of its bursts. The receiver detects a clipped start and the sender lengthens its lead-in by itself. A start clipped by less than about 100 ms is not cured; if one direction stays slow, tell us.
 
 ## The channel looks busy when it is quiet
 
-With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, the capture level is too low, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
+With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, the receive audio is too quiet, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
+
+If the start-up line says `Receive level left as set ... too quiet` or `too loud`, the receiver's hiss is outside the range the sound card's capture control can set. Check the squelch is open and the audio lead is connected.
 
 A channel line with a high `unreadable` figure means something else is on the frequency.
 

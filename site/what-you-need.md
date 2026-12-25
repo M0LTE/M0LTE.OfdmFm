@@ -38,8 +38,8 @@ Voice-operated keying (VOX) is not suitable.
 
 - A frequency where wideband data is permitted, and a path to the other station that does not go through a repeater.
 - The modem identifies your station by itself: in a data burst with its first transmission and then every fifteen minutes while it is active, and in Morse at most once an hour. You are responsible for checking that this meets your licence.
-- Know your channel spacing. By default the modem uses the full width of a 25 kHz channel. An optional limit fits it to a 12.5 kHz one. See [Set up your radio](radio-setup.html).
+- Know your channel spacing. By default the modem uses the audio band your radio passes, up to the full width of a 25 kHz channel. On 12.5 kHz spacing, set the optional 11 kHz limit. See [Set up your radio](radio-setup.html).
 
 ## Someone at the other end
 
-Both stations run the same software at the same version. If you are testing alone, two radios on a bench with dummy loads, or attenuators between them, work well.
+Both stations run the same software at the same version. Version 0.9.0 has a new on-air format and does not work with 0.8.x, so upgrade both ends together. If you are testing alone, two radios on a bench with dummy loads, or attenuators between them, work well.

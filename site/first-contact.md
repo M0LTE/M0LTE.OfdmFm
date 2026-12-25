@@ -36,9 +36,9 @@ The listener shows each ping as it arrives:
 The pinging station shows something like this, with your own times and figures:
 
 ```
-12:00:05.80  Sent identification as G4ABC-1, 1.36 s on air
+12:00:05.80  Sent identification as G4ABC-1, 1.5 s on air
 12:00:13.25  Identified in Morse as G4ABC-1
-12:00:13.39  Sent 1 datagram to everyone for M0XYZ-1 at 0.25 kbit/s, 2.24 s on air
+12:00:13.39  Sent 1 datagram to everyone for M0XYZ-1 at 0.25 kbit/s, 2.29 s on air
 12:00:24.98  Heard M0XYZ-1: 1 datagram, signal 24 dB
 12:00:24.98  ping 1 of 5: 32 bytes, 24.98 s round trip, out 3.6 kbit/s, back not known yet
 12:00:27.90  ping 2 of 5: 32 bytes, 2.92 s round trip, out 5.1 kbit/s, back 5.1 kbit/s
@@ -48,7 +48,7 @@ The pinging station shows something like this, with your own times and figures:
 
 What is happening:
 
-- **The first ping is slow, about 25 seconds.** Both stations identify first, and the first exchange goes at 0.25 kbit/s so that it gets through on any path. This is normal. If you ran the tool in the last fifteen minutes it does not identify again, so the identification lines are missing and the first ping is quicker.
+- **The first ping is slow, about 25 seconds.** Both stations identify first, and the first exchange goes at 0.25 kbit/s so that it gets through on any path. A short probe follows the first burst, so the far station measures the audio band straight away; the receiver prints what it found in the `Probe` line with `--detail`. This is normal. If you ran the tool in the last fifteen minutes it does not identify again, so the identification lines are missing and the first ping is quicker.
 - **Then it speeds up.** Each station tells the other what rate it can receive. `out` is the rate the other station has asked you to send at; `back` is the rate you have asked of it. The two directions are learned separately and often differ.
 - **The last line** gives the rate the link supports both ways.
 

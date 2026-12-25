@@ -117,8 +117,9 @@ public class UnlikeRadioTrialShapedTests
             // and the sound card's noise after the receive curves, both ends learn 2 kHz and each direction delivers 33 to 37 of 39 a seed: 284 and 282 of 312 over the eight.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(30);
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(30);
-            run.OneToTwo.BandTopHz.Should().Be(2000);
-            run.TwoToOne.BandTopHz.Should().Be(2000);
+            // 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): was 2 kHz both ways at 14.2 kbit/s; 2.5 or 2.75 kHz now, at about 18, and a few more delivered.
+            run.OneToTwo.BandTopHz.Should().BeInRange(2500, 2750);
+            run.TwoToOne.BandTopHz.Should().BeInRange(2500, 2750);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
             run.TwoToOne.Duplicates.Should().Be(0, "nothing arrives twice");
         }

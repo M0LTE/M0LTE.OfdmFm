@@ -9,15 +9,20 @@ Version 0.9.0 brings a new on-air format. It is not compatible with 0.8.x, so bo
 
 - **The modem fits the radio.** Formats are now a low edge (4 choices), a top edge (16 choices) and a rate step (32), 2048 in all. The modem finds the audio band each radio really passes, at the bottom as well as the top. There is no band setting.
 - **A probe at first contact.** A short probe follows each identification, and other bursts now and then. The station that hears it measures the whole audio band at once.
-- **Weak signals.** In simulation, the slow formats are read a few dB further down than in 0.8.x.
+- **Weak signals.** In simulation, the slow formats' payloads are read 4 dB or more further down than in 0.8.x. A whole burst gains less, because the header now gives out first: first contact works 1.5 to 2 dB weaker, and the next slowest format is unchanged. [Weak signals](weak-signals.html) has the figures against 1200 baud packet.
 - **Slow key-up.** If a radio clips the start of a transmission, the receiver detects it and tells the sender how much was missing. The sender lengthens its lead-in by itself.
 - **Steadier carrier sense.** The modem still hears a carrier arrive from the drop in receiver hiss, with no wiring. It now follows a change in receive level, and learns the hiss even when it starts on a busy channel.
 - **The occupied-bandwidth cap holds.** When you set the limit, the modem holds every transmission to it whatever your transmitter's measured deviation. In `pdn-ofdm` and the daemon that includes the Morse identification.
 - **Fewer levels to set.** The receive level sets itself at start in `pdn-ofdm` and the daemon. You set transmit deviation with `pdn-ofdm tone`: see [Set up your radio](radio-setup.html).
 
-## One bench check
+## Bench checks
 
-One bench check on two Tait TM8110 radios through attenuators at about -100 dBm gave 33.5 kbit/s both ways on an open 8 kHz audio path, and 19.8 kbit/s under an 11 kHz cap. Everything else is simulation so far.
+Two short runs on two Tait TM8110 radios joined through attenuators, each end on a Raspberry Pi 4. The first was on the released 0.9.0; the second on a build two fixes before it:
+
+- **About -78 dBm:** both directions settled at about 61 kbit/s within a minute, on the audio band from 300 or 400 Hz up to 8 kHz. 202 of 206 datagrams arrived.
+- **About -100 dBm:** 33.5 kbit/s both ways, and 19.8 kbit/s under an 11 kHz cap.
+
+The fastest format, 70 kbit/s, was not chosen in either run. Everything else is simulation so far. There is a longer write-up in [the release post](https://m0lte.uk/posts/ofdm-fm-0-9/).
 
 ## Known limits
 

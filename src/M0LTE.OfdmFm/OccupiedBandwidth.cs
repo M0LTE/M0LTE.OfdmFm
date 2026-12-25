@@ -4,7 +4,7 @@ namespace M0LTE.OfdmFm;
 /// A station's transmit limits for each top edge, as the Transmit item carries them: for each of the sixteen top edges of the standard formats, the
 /// highest total drive in decibels the station will use there, or <see cref="NotUsed"/> when it will not use that top at all. Total drive is a
 /// format's own drive plus any advised offset, so a top's limit is what the occupied-bandwidth cap leaves it. A limit is for a
-/// payload that starts at the first tone. One that starts higher is a little wider, so its sender may hold it lower still (<see cref="OccupiedBandwidth.DriveLimit"/>).
+/// payload that starts at the first tone. One that starts higher can be a little wider, so its sender may hold it lower still (<see cref="OccupiedBandwidth.DriveLimit"/>).
 /// </summary>
 internal readonly struct TransmitLimits
 {
@@ -126,15 +126,16 @@ internal readonly struct TransmitLimits
 }
 
 /// <summary>
-/// The occupied-bandwidth table and the cap arithmetic: the 99 percent power bandwidth of a burst against its standard band and its root mean
-/// square deviation, from an FM model over the whole burst with the opening included, plus a guard for how far the model read under the bench.
+/// The occupied-bandwidth tables and the cap arithmetic: the 99 percent power bandwidth of a burst for each low edge, top edge, total drive and
+/// peak deviation of the transmitter, from an FM model over the whole burst with the opening included, plus a guard for how far the model read under the bench.
 /// The cap is defined over the whole burst and over its opening, not over every short slice of them, which scatter above the long figure. A burst
 /// is therefore also measured over its opening on its own band, the widest part of it.
 /// <para>
-/// The table's points are measured at 5.85 kHz of full-scale peak deviation, which is the figure the model was checked against. A station that
-/// has not calibrated its transmitter assumes that figure and the trace says the cap is unverified. The bandwidth grows with the root mean
-/// square deviation, so a calibrated peak deviation moves the lookup along the same curve. The drive points are one decibel apart, because the
-/// peak limit makes the root mean square level less than the nominal one at the higher drives.
+/// A burst's width depends on its drive and on the transmitter's deviation separately, not only on their product: above drive 0 the peak limit cuts the
+/// burst's peaks, so a transmitter with more deviation reaches the same root mean square with taller peaks and a wider signal (M0LTE.OfdmFm#164). So the table
+/// is measured at every whole drive and at sixteen deviations up to <see cref="HighestDeviationKhz"/>, the most a calibration can carry. Below drive 0 nothing is cut, and
+/// a burst is as wide as one at drive 0 from a transmitter with that much less deviation. A station that has not calibrated its transmitter assumes
+/// <see cref="AssumedPeakDeviationKhz"/>, the figure the model was checked against, and the trace says the cap is unverified.
 /// </para>
 /// </summary>
 internal static class OccupiedBandwidth
@@ -143,104 +144,39 @@ internal static class OccupiedBandwidth
     public const double GuardKhz = 0.7;
 
     /// <summary>
-    /// The spread between formats at one band and drive: the table is measured with one burst of each band, and another format can read a little wider at
-    /// the same drive. The cap proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard.
+    /// The spread between bursts at one format's edges and drive: the table is the largest of eight bursts, and another payload, rung, length or header can read a little wider. The cap
+    /// proof found up to 0.33 kHz in the simulator, with the measured audio responses of a pair of radios, so the table carries 0.35 kHz for it on top of the bench guard. That is at
+    /// <see cref="AssumedPeakDeviationKhz"/> and below; above it the allowance grows as the deviation does, as the whole signal does. It is
+    /// not a bound: the openings of a few bursts in the cap walk read further over the table, by 0.6 kHz at 3 kHz of deviation and 1.1 at 12.75, and are covered by the bench guard.
     /// </summary>
     public const double FormatSpreadKhz = 0.35;
 
     /// <summary>The guard and the format spread together, kHz.</summary>
     public const double TotalGuardKhz = GuardKhz + FormatSpreadKhz;
 
-    /// <summary>
-    /// What a raised low edge adds to the payload band's figure, kHz. PROVISIONAL (23 December 2026, M0LTE.OfdmFm#158): cutting tones off the bottom widens
-    /// a burst a little, by 0.20 kHz on average and 0.25 at most over the table's own point in 96 trials a point (M0LTE.OfdmFm#160, simulation, a flat
-    /// transmitter), where the format spread above leaves about 0.1 too little for it. The largest is added whole until measured tables are wired in.
-    /// </summary>
-    public const double RaisedLowEdgeKhz = 0.25;
-
-    /// <summary>The full-scale peak deviation the table was measured at and a station without a calibration assumes, kHz.</summary>
+    /// <summary>The full-scale peak deviation a station without a calibration assumes, kHz.</summary>
     public const double AssumedPeakDeviationKhz = 5.85;
 
-    /// <summary>The root mean square level of a burst at full drive before the peak limit, as a fraction of full scale: -12.8 dB.</summary>
-    private static readonly double RmsAtFullDrive = Math.Pow(10, -12.8 / 20);
+    /// <summary>The highest peak deviation a calibration can carry, kHz: a neighbour that measures more sends this. A figure this high therefore means "this or more".</summary>
+    public const double HighestDeviationKhz = 12.75;
 
-    /// <summary>The measured root mean square of a rendered burst at total drives 0 to 9: the same figure at every band to three places. Above drive 0 the peak limit takes it below the nominal level.</summary>
-    private static readonly double[] RmsAtDrive =
-    {
-        0.229075, 0.256965, 0.288128, 0.322614, 0.360189, 0.400311, 0.442012, 0.484162, 0.525774, 0.565872,
-    };
+    /// <summary>Whole drives the table has a row for: 0 to 9 dB.</summary>
+    private const int Drives = TransmitLimits.Highest + 1;
 
-    // The body's root mean square, opening included, at the total drives the table was measured at (every decibel from 0 to 9, and every third
-    // decibel below 0 over the format's own drive), and the 99 percent occupied bandwidth in kHz at 5.85 kHz peak deviation. The points are the
-    // top rung of each band; the bottom rung of the same band agrees within 0.1 kHz. Measured by CapTableLabTests. One row for each of the eight tops
-    // the first list of formats had (8, 6.5, 5, 4, 3, 2, 1.5 and 1 kHz), which are the only tops measured so far.
-    private static readonly double[] Rms =
-    {
-        0.020417, 0.028840, 0.040738, 0.057544, 0.081283, 0.114815, 0.162181,
-        0.229075, 0.256965, 0.288128, 0.322614, 0.360189, 0.400311, 0.442012, 0.484162, 0.525774, 0.565872,
-    };
+    // The deviations the table has a column for, kHz.
+    private static readonly double[] Deviations = [1, 2, 3, 4, 5, 5.85, 6.5, 7, 7.5, 8, 8.5, 9, 10, 11, 12, HighestDeviationKhz];
 
-    private static readonly double[][] Khz =
-    {
-        [0.047, 0.691, 1.336, 2.484, 4.336, 6.902, 9.750, 12.352, 13.125, 13.852, 14.566, 15.293, 16.113, 17.016, 17.906, 18.762, 19.582],
-        [0.434, 0.844, 1.605, 2.848, 4.688, 6.973, 9.211, 11.098, 11.695, 12.328, 13.066, 13.969, 14.930, 15.879, 16.770, 17.555, 18.246],
-        [0.562, 1.055, 1.910, 3.223, 4.898, 6.668, 8.191, 9.645, 10.266, 11.109, 12.012, 12.996, 13.922, 14.801, 15.586, 16.219, 16.793],
-        [0.680, 1.266, 2.180, 3.445, 4.840, 6.141, 7.289, 8.824, 9.609, 10.500, 11.449, 12.363, 13.254, 14.074, 14.777, 15.352, 15.844],
-        [0.867, 1.535, 2.438, 3.480, 4.453, 5.309, 6.305, 8.203, 8.977, 9.844, 10.734, 11.648, 12.504, 13.242, 13.898, 14.391, 14.812],
-        [1.125, 1.746, 2.449, 3.117, 3.680, 4.465, 5.777, 7.629, 8.402, 9.270, 10.184, 11.109, 11.918, 12.621, 13.137, 13.547, 13.863],
-        [1.266, 1.781, 2.273, 2.695, 3.199, 4.160, 5.473, 7.371, 8.168, 9.059, 9.973, 10.852, 11.602, 12.211, 12.680, 13.031, 13.301],
-        [1.277, 1.605, 1.875, 2.320, 2.953, 3.879, 5.227, 7.160, 7.992, 8.871, 9.832, 10.699, 11.402, 11.918, 12.281, 12.562, 12.785],
-    };
+    // kHz without the guard, [low edge, top edge, drive, deviation]: the largest of eight bursts of 64 symbols (CapDeviationLabTests).
+    private static readonly Lazy<float[]> Bursts = new(() => Load("link-bandwidth.txt", StandardFormats.Lows * StandardFormats.Tops * Drives), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    // kHz without the guard, [top edge, deviation]: the probe's own, the widest of its whole and of every one symbol, two symbol and 50 ms window (CapProbeLabTests).
+    private static readonly Lazy<float[]> Probes = new(() => Load("link-probe-bandwidth.txt", StandardFormats.Tops), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>The full-scale peak deviations the tables have a column for, kHz.</summary>
+    internal static ReadOnlySpan<double> DeviationsKhz => Deviations;
 
     /// <summary>The narrowest occupied bandwidth any burst can have, kHz: the 1.5 kHz band's first-contact format at drive 0, with the guard. A cap below it cannot be met.</summary>
-    public static double MinimumCapKhz => KhzAt(StandardFormats.Describe(StandardFormats.FirstContact).Top, RmsDeviationKhz(0.0, AssumedPeakDeviationKhz));
-
-    /// <summary>
-    /// The row of the measured table a top edge reads. A top the first list had reads its own row. PROVISIONAL (23 December 2026, M0LTE.OfdmFm#158): the
-    /// eight new tops (5.75, 4.5, 3.5, 2.75, 2.5, 2.25, 1.75 and 1.25 kHz) have not been through the lab method that produced the table, so each reads
-    /// the row of the next wider measured top, which is the wider figure at every drive the limits are worked out for (0 dB and up). No station chooses a
-    /// format at a new top yet. Replace with measured rows before one does.
-    /// </summary>
-    internal static int MeasuredRow(int top)
-    {
-        if ((uint)top >= StandardFormats.Tops)
-        {
-            throw new ArgumentOutOfRangeException(nameof(top));
-        }
-
-        int t = top;
-        while (StandardFormats.FirstListBandOfTop(t) < 0)
-        {
-            t--;
-        }
-
-        return StandardFormats.FirstListBandOfTop(t);
-    }
-
-    /// <summary>Whether a top edge's occupied bandwidth is a measured row of its own, or borrowed from the next wider measured top (see <see cref="MeasuredRow"/>).</summary>
-    internal static bool IsMeasured(int top) => StandardFormats.FirstListBandOfTop(top) >= 0;
-
-    /// <summary>The root mean square deviation of a burst at <paramref name="driveDb"/> over full drive, kHz: the peak deviation times the burst's measured root mean square, which the peak limit takes below the nominal level above drive 0.</summary>
-    public static double RmsDeviationKhz(double driveDb, double peakDeviationKhz)
-    {
-        double ratio;
-        if (driveDb <= 0)
-        {
-            ratio = RmsAtFullDrive * Math.Pow(10, driveDb / 20);
-        }
-        else if (driveDb >= RmsAtDrive.Length - 1)
-        {
-            ratio = RmsAtDrive[^1];
-        }
-        else
-        {
-            int at = (int)Math.Floor(driveDb);
-            double f = driveDb - at;
-            ratio = RmsAtDrive[at] + (f * (RmsAtDrive[at + 1] - RmsAtDrive[at]));
-        }
-
-        return peakDeviationKhz * ratio;
-    }
+    public static double MinimumCapKhz => KhzAt(StandardFormats.Describe(StandardFormats.FirstContact).Top, 0.0, AssumedPeakDeviationKhz);
 
     /// <summary>
     /// The top edge whose band a burst's opening is sent on: the opening shape's own carriers, which are wider than the payload's for every top but the 8, 3
@@ -258,13 +194,10 @@ internal static class OccupiedBandwidth
     /// The 99 percent occupied bandwidth of a burst at top edge <paramref name="top"/> at a total drive, guard included, kHz: the larger of the payload band's
     /// figure and the figure for the band its opening is sent on. The cap is defined over the whole burst and over its opening, the widest part of it;
     /// the whole-burst figure alone lets a full-band opening through under a narrower payload band. A payload that starts above the first tone
-    /// (<paramref name="low"/> over 0) has <see cref="RaisedLowEdgeKhz"/> added; its opening still starts at the first tone.
+    /// (<paramref name="low"/> over 0) has rows of its own; its opening still starts at the first tone.
     /// </summary>
-    public static double BurstKhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0)
-    {
-        double rms = RmsDeviationKhz(driveDb, peakDeviationKhz);
-        return Math.Max(KhzAt(top, rms) + (low > 0 ? RaisedLowEdgeKhz : 0.0), KhzAt(OpeningTop(top), rms));
-    }
+    public static double BurstKhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0) =>
+        Math.Max(KhzAt(top, driveDb, peakDeviationKhz, low), KhzAt(OpeningTop(top), driveDb, peakDeviationKhz));
 
     /// <summary>
     /// The highest drive a capped station may render <paramref name="format"/> at: its own drive held to its top's limit in <paramref name="limits"/>, and
@@ -284,6 +217,13 @@ internal static class OccupiedBandwidth
         return DriveWithin(format, limit ?? 0.0, capKhz, peakDeviationKhz);
     }
 
+    /// <summary>
+    /// The drive a capped station holds a burst of <paramref name="format"/> to, whoever chose the format: <see cref="DriveLimit"/>, or, for a format whose top is not used and which nothing
+    /// should have chosen, the highest whole drive from 0 down at which it fits.
+    /// </summary>
+    public static double SendDrive(int format, in TransmitLimits limits, double capKhz, double peakDeviationKhz) =>
+        DriveLimit(format, limits, capKhz, peakDeviationKhz) ?? DriveWithin(format, 0.0, capKhz, peakDeviationKhz);
+
     /// <summary>The highest drive a whole number of decibels below <paramref name="driveDb"/>, or that drive itself, at which <paramref name="format"/>'s own figure fits the cap.</summary>
     public static double DriveWithin(int format, double driveDb, double capKhz, double peakDeviationKhz)
     {
@@ -297,36 +237,100 @@ internal static class OccupiedBandwidth
         return drive;
     }
 
-    /// <summary>The 99 percent occupied bandwidth of a burst at top edge <paramref name="top"/> at a root mean square deviation, with the guard, kHz. A top with no measured row of its own reads the next wider one's (see <see cref="MeasuredRow"/>).</summary>
-    public static double KhzAt(int top, double rmsDeviationKhz)
+    /// <summary>The 99 percent occupied bandwidth of a payload from low edge <paramref name="low"/> to top edge <paramref name="top"/> at a total drive, for a transmitter with this full-scale peak deviation, with the guard and the spread, kHz.</summary>
+    public static double KhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0)
     {
-        double x = rmsDeviationKhz / AssumedPeakDeviationKhz;
-        double[] points = Khz[MeasuredRow(top)];
-        if (x <= 0)
+        // Less drive below 0 is the same as less deviation, for the spread as for the width.
+        double deviation = peakDeviationKhz * Math.Pow(10, Math.Min(driveDb, 0.0) / 20);
+        return MeasuredKhzAt(top, driveDb, peakDeviationKhz, low) + GuardKhz + (FormatSpreadKhz * Math.Max(1.0, deviation / AssumedPeakDeviationKhz));
+    }
+
+    /// <summary>The table's own figure, without the guard or the spread, kHz.</summary>
+    internal static double MeasuredKhzAt(int top, double driveDb, double peakDeviationKhz, int low = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)top, (uint)StandardFormats.Tops, nameof(top));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)low, (uint)StandardFormats.Lows, nameof(low));
+        if (driveDb < 0)
         {
-            return TotalGuardKhz;
+            peakDeviationKhz *= Math.Pow(10, driveDb / 20);
+            driveDb = 0;
         }
 
-        if (x <= Rms[0])
+        int drive = Math.Min((int)driveDb, Drives - 1);
+        int row = (((low * StandardFormats.Tops) + top) * Drives) + drive;
+        double khz = At(Bursts.Value, row, peakDeviationKhz);
+        double part = driveDb - drive;
+        return part > 0 && drive < Drives - 1 ? khz + (part * (At(Bursts.Value, row + 1, peakDeviationKhz) - khz)) : khz;
+    }
+
+    /// <summary>
+    /// The 99 percent occupied bandwidth of a probe on the tones up to top edge <paramref name="top"/>, for a transmitter with this full-scale peak deviation, with the guard, kHz: the widest of
+    /// the whole probe and of any short window of it. A payload's row is not a bound on a probe, whose level is fixed for each tone.
+    /// </summary>
+    public static double ProbeKhzAt(int top, double peakDeviationKhz)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)top, (uint)StandardFormats.Tops, nameof(top));
+        return At(Probes.Value, top, peakDeviationKhz) + TotalGuardKhz;
+    }
+
+    /// <summary>
+    /// The widest top edge a probe may reach under a cap, or null when none fits and no probe is to be sent. A probe behind a burst is judged with it as one transmission, which is
+    /// no wider than the wider of the two, so this is the limit behind any burst.
+    /// </summary>
+    public static int? WidestProbe(double capKhz, double peakDeviationKhz)
+    {
+        for (int top = 0; top < StandardFormats.Tops; top++)
         {
-            return (points[0] * x / Rms[0]) + TotalGuardKhz;
+            if (ProbeKhzAt(top, peakDeviationKhz) <= capKhz)
+            {
+                return top;
+            }
         }
 
-        int last = Rms.Length - 1;
-        if (x >= Rms[last])
+        return null;
+    }
+
+    // A row of a table at a deviation: straight lines between the columns, to zero below the first, and on along the last line above the last.
+    private static double At(float[] table, int row, double deviationKhz)
+    {
+        ReadOnlySpan<float> khz = table.AsSpan(row * Deviations.Length, Deviations.Length);
+        if (deviationKhz <= Deviations[0])
         {
-            double slope = (points[last] - points[last - 1]) / (Rms[last] - Rms[last - 1]);
-            return points[last] + (slope * (x - Rms[last])) + TotalGuardKhz;
+            return khz[0] * Math.Max(0.0, deviationKhz) / Deviations[0];
         }
 
         int i = 0;
-        while (i < last && Rms[i + 1] < x)
+        while (i < Deviations.Length - 2 && Deviations[i + 1] < deviationKhz)
         {
             i++;
         }
 
-        double f = (x - Rms[i]) / (Rms[i + 1] - Rms[i]);
-        return points[i] + (f * (points[i + 1] - points[i])) + TotalGuardKhz;
+        double f = (deviationKhz - Deviations[i]) / (Deviations[i + 1] - Deviations[i]);
+        return khz[i] + (f * (khz[i + 1] - khz[i]));
+    }
+
+    // Lines of figures in table order, one for each row; lines that start with # are notes.
+    private static float[] Load(string name, int rows)
+    {
+        using Stream stream = typeof(OccupiedBandwidth).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"The table {name} is missing.");
+        using var reader = new StreamReader(stream);
+        var khz = new float[rows * Deviations.Length];
+        int n = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            foreach (string figure in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                khz[n++] = float.Parse(figure, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        return n == khz.Length ? khz : throw new InvalidOperationException($"The table {name} has {n} figures, not {khz.Length}.");
     }
 
     /// <summary>
@@ -390,28 +394,70 @@ internal static class OccupiedBandwidth
     }
 
     /// <summary>
-    /// The widest top edge a probe may reach under a cap, or null when none fits and no probe is to be sent. A probe has the level of a full-band burst's tones on however many it is sent on.
-    /// PROVISIONAL (24 December 2026, M0LTE.OfdmFm#158): read from the payload table's row at drive 0 with 0.7 kHz over it, the most the lab found a short window of a probe over that row. To be
-    /// replaced by the probe's own table.
+    /// The highest peak level of a tone, decibels to full scale and never over 0, at which it fits a cap with <see cref="GuardKhz"/> in hand. A steady tone's spectrum is lines at multiples of its
+    /// frequency, worked out exactly here. It is never cut at full scale, so its width follows level times deviation alone. Keying only adds carrier, which is narrower.
     /// </summary>
-    public static int? WidestProbe(double capKhz, double peakDeviationKhz)
+    public static double LoudestToneDbfs(double toneHz, double capKhz, double peakDeviationKhz)
     {
-        for (int top = 0; top < StandardFormats.Tops; top++)
+        double toneKhz = toneHz / 1000.0;
+        double fullScale = peakDeviationKhz / toneKhz;
+        int pairs = (int)Math.Min(Math.Max(0.0, capKhz - GuardKhz) / (2 * toneKhz), Math.Ceiling(fullScale) + 10);
+        if (Inside(fullScale))
         {
-            if (KhzAt(top, RmsDeviationKhz(0.0, peakDeviationKhz)) + 0.7 <= capKhz)
-            {
-                return top;
-            }
+            return 0.0;
         }
 
-        return null;
+        // The power inside falls steadily as the index rises from 0 to one more than the pairs, where well over 1 percent is outside.
+        double low = 0;
+        double high = Math.Min(fullScale, pairs + 1.0);
+        for (int i = 0; i < 24; i++)
+        {
+            double middle = (low + high) / 2;
+            (low, high) = Inside(middle) ? (middle, high) : (low, middle);
+        }
+
+        return 20 * Math.Log10(low / fullScale);
+
+        // Whether the carrier and this many pairs of lines hold 99 percent of the power at a modulation index: the sum of the squared Bessel functions.
+        bool Inside(double index)
+        {
+            int points = (2 * (pairs + (int)Math.Ceiling(index))) + 64;
+            double inside = 0;
+            for (int line = 0; line <= pairs; line++)
+            {
+                double j = 0;
+                for (int i = 0; i < points; i++)
+                {
+                    double at = 2 * Math.PI * i / points;
+                    j += Math.Cos((line * at) - (index * Math.Sin(at)));
+                }
+
+                j /= points;
+                inside += (line == 0 ? 1 : 2) * j * j;
+            }
+
+            // A hair over 99 percent, so that the answer does not sit on the edge where the next pair of lines counts.
+            return inside >= 0.9905;
+        }
+    }
+
+    /// <summary>The ladder steps a sounding may carry under a cap: the most, up to <paramref name="most"/>, whose tone and multitone fit it on their own, or 0 when none does.</summary>
+    public static int SoundingSteps(int most, double capKhz, double peakDeviationKhz)
+    {
+        int steps = most;
+        while (steps > 0 && SoundingToneKhz(steps, peakDeviationKhz) > capKhz)
+        {
+            steps--;
+        }
+
+        return steps;
     }
 
     /// <summary>
     /// The limits a cap leaves at a peak deviation: for each top edge the highest whole total drive whose occupied bandwidth, guard included,
     /// is no more than the cap, measured over the whole burst and over its opening, or <see cref="TransmitLimits.NotUsed"/> when even drive 0 does
-    /// not fit. The opening is on a wider band than the payload for most tops, so it sets the limit there. The eight tops with no measured row have the
-    /// limit of the next wider measured top (see <see cref="MeasuredRow"/>). They are for payloads that start at the first tone: see <see cref="DriveLimit"/> for the rest.
+    /// not fit. The opening is on a wider band than the payload for most tops, so it sets the limit there. They are for payloads that start at the first tone: see
+    /// <see cref="DriveLimit"/> for the rest.
     /// </summary>
     public static TransmitLimits LimitsFor(double capKhz, double peakDeviationKhz)
     {

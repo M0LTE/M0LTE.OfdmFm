@@ -406,6 +406,7 @@ namespace M0LTE.OfdmFm
         public int Cancel(Packet.ModemHost.HostTag tag) { }
         public int Cancel(Packet.ModemHost.LinkAddress address) { }
         public void DeliverResults() { }
+        public double LoudestToneDbfs(double toneHz) { }
         public void Push(System.ReadOnlySpan<float> samples) { }
         public bool RunOne() { }
         public int RunPending() { }

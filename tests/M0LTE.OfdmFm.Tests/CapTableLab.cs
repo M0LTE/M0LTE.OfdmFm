@@ -153,7 +153,7 @@ public class CapTableLabTests
         const int Trials = 96;
         int[] drives = [-6, 0, 2, 3, 6, 9];
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new LabRows(lab.Value!);
+        var rows = new LabRows();
         using var file = new ResumableCsv(
             "spread.csv", "firstBin,lastBin,topHz,driveDb,trials,khzMin,khzMean,khzMax,overRow,openingOver,onsetOver,short4Over,short8to16Over,long252Over");
         for (int top = 0; top < 16; top++)
@@ -210,7 +210,7 @@ public class CapTableLabTests
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_LAB") != "1", "set SM_CAP_LAB=1 to measure the occupied-bandwidth tables");
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new LabRows(lab.Value!);
+        var rows = new LabRows();
         using var file = new ResumableCsv("clipfilter.csv", "firstBin,lastBin,topHz,driveDb,symbols,trials,khzMax,over,trialsOver004");
         for (int top = 0; top < 16; top++)
         {
@@ -256,45 +256,11 @@ public class CapTableLabTests
         return rung;
     }
 
-    /// <summary>
-    /// The proposed sixteen rows without the guard: the present table's own figures for its eight bands, and for the new tops the same method
-    /// rendered here (top rung, 211 Hz, one burst).
-    /// </summary>
+    /// <summary>The cap's own rows without the guard, for payloads from the first tone.</summary>
     internal sealed class LabRows
     {
-        private readonly double[] _x = CapLabWave.Drives.Select(d => OccupiedBandwidth.RmsDeviationKhz(d, 5.85) / 5.85).ToArray();
-        private readonly double[][] _khz = new double[16][];
-
-        public LabRows(CapLabWave lab)
-        {
-            for (int top = 0; top < 16; top++)
-            {
-                int band = Array.IndexOf(CapLabWave.OldBandTop, top);
-                int lastBin = CapLabWave.TopLastBins[top];
-                _khz[top] = CapLabWave.Drives.Select(d => band >= 0
-                    ? OccupiedBandwidth.KhzAt(FirstList.TopOfBand[band], OccupiedBandwidth.RmsDeviationKhz(d, 5.85)) - OccupiedBandwidth.TotalGuardKhz
-                    : PeakHandlingLab.FmOccupiedKhz(lab.Burst(CapLabWave.FirstBin, lastBin, 31, d, 64, 1, 0, HeaderFormat(lastBin, 31)))).ToArray();
-            }
-        }
-
         /// <summary>The top's own row at a drive, for a transmitter of this full-scale peak deviation.</summary>
-        public double At(int top, double driveDb, double deviationKhz = 5.85)
-        {
-            double x = OccupiedBandwidth.RmsDeviationKhz(driveDb, deviationKhz) / 5.85;
-            double[] y = _khz[top];
-            if (x <= _x[0])
-            {
-                return y[0] * x / _x[0];
-            }
-
-            int i = 0;
-            while (i < _x.Length - 2 && _x[i + 1] < x)
-            {
-                i++;
-            }
-
-            return y[i] + ((x - _x[i]) / (_x[i + 1] - _x[i]) * (y[i + 1] - y[i]));
-        }
+        public double At(int top, double driveDb, double deviationKhz = 5.85) => OccupiedBandwidth.MeasuredKhzAt(top, driveDb, deviationKhz);
 
         /// <summary>The figure the cap would use: the larger of the top's row and its opening's row.</summary>
         public double Cap(int top, double driveDb, double deviationKhz = 5.85) =>

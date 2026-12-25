@@ -354,7 +354,7 @@ public sealed class BurstRenderer
             return WithProbe(header, Finish(body, samples), samples);
         }
 
-        ApplyClipFilter(body, shape.BandCarriers, out int limited);
+        ApplyClipFilter(body, shape.BandCarriers, MaxDriveDb is null ? double.PositiveInfinity : RmsFull * Math.Pow(10, drive / 20), out int limited);
         LimitedSamples = limited;
         return WithProbe(header, Write(body, samples), samples);
     }
@@ -421,8 +421,9 @@ public sealed class BurstRenderer
 
     // Holds each symbol to the band's carriers after clipping, and copies the filtered tail into the cyclic prefix.
     // The clip is at the peak limit, the filter keeps only the bins the opening already occupies, and the processed part is finally
-    // scaled to the peak limit, so the burst's spectrum is the one it had and its average level is what the peaks allow.
-    private void ApplyClipFilter(Span<double> body, int bandCarriers, out int limited)
+    // scaled to the peak limit, so the burst's spectrum is the one it had and its average level is what the peaks allow. Under a cap it is never scaled past
+    // the level its drive names: a short burst whose peaks come out low would otherwise end louder, and wider, than the cap allowed for (M0LTE.OfdmFm#160).
+    private void ApplyClipFilter(Span<double> body, int bandCarriers, double mostRms, out int limited)
     {
         limited = 0;
         int symbols = _gridSymbols;
@@ -488,7 +489,7 @@ public sealed class BurstRenderer
 
         if (peak > 0)
         {
-            double scale = PeakLimit / peak;
+            double scale = Math.Min(PeakLimit / peak, mostRms / Math.Sqrt(BurstGrid.SumOfSquares(body) / body.Length));
             for (int i = 0; i < body.Length; i++)
             {
                 body[i] *= scale;

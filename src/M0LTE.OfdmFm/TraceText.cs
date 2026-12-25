@@ -486,6 +486,10 @@ internal static class TraceText
     internal static string CapMeasured(double khz, double peakDeviationKhz) =>
         $"Occupied bandwidth cap of {KhzText(khz)} kHz is verified: {KhzText(peakDeviationKhz)} kHz peak deviation at full scale from calibration";
 
+    /// <summary>A calibration arrived with the highest deviation it can carry, so the true one may be higher and the cap cannot be relied on (Flow).</summary>
+    internal static string CapNotHeld(double khz, double peakDeviationKhz) =>
+        $"Occupied bandwidth cap of {KhzText(khz)} kHz may not hold: deviation is {KhzText(peakDeviationKhz)} kHz or more, turn the transmit audio down";
+
     /// <summary>A burst was rendered below its format's drive because the cap's band limit is lower (Detail).</summary>
     internal static string DriveClamped(double formatDb, double toDb, int top, double capKhz) =>
         $"Drive {DbText(formatDb)} dB clamped to {DbText(toDb)} dB by the {KhzText(capKhz)} kHz cap in the {BandText(top)} kHz band";

@@ -10,7 +10,7 @@ namespace M0LTE.OfdmFm.Tests;
 /// </summary>
 public class CapProbeLabTests
 {
-    private delegate int RenderProbe(int symbols, int tones, Span<float> samples);
+    internal delegate int RenderProbe(int symbols, int tones, Span<float> samples);
 
     private const int Sym = BurstRenderer.SymbolSamples;
     private const int FiftyMs = 2400;
@@ -25,7 +25,7 @@ public class CapProbeLabTests
         return method?.CreateDelegate<RenderProbe>();
     }
 
-    private static double[] Probe(RenderProbe render, int symbols, int tones)
+    internal static double[] Probe(RenderProbe render, int symbols, int tones)
     {
         var audio = new float[symbols * Sym];
         render(symbols, tones, audio);
@@ -96,7 +96,7 @@ public class CapProbeLabTests
         return 2.0 * (half - 1) * BurstRenderer.SampleRate / size / 1000.0;
     }
 
-    private static double Widest(double[] body, double deviation, int length) => Widest(body, deviation, length, 0, body.Length - length);
+    internal static double Widest(double[] body, double deviation, int length) => Widest(body, deviation, length, 0, body.Length - length);
 
     [Fact]
     public void Measure_the_real_probe()
@@ -104,7 +104,7 @@ public class CapProbeLabTests
         Assert.SkipWhen(Environment.GetEnvironmentVariable("SM_CAP_LAB") != "1", "set SM_CAP_LAB=1 to measure the probe");
         RenderProbe? render = Renderer();
         Assert.SkipWhen(render is null, "this build has no ProbeRenderer: use tools/occupied-bandwidth-158/probe-lab.sh");
-        var rows = new CapTableLabTests.LabRows(new CapLabWave());
+        var rows = new CapTableLabTests.LabRows();
         var options = new ParallelOptions { MaxDegreeOfParallelism = 5 };
 
         // The probe alone: the whole of it, the widest window of each length at any start, and the design's lookup (the row at the probe's drive).
@@ -256,7 +256,7 @@ public class CapProbeLabTests
         double[] sample = Probe(render, 6, 120);
         Assert.Equal(PeakHandlingLab.FmOccupiedKhz(sample, 5850, 132, 2400), Window(sample, 5850, 132, 2400));
         Assert.Equal(PeakHandlingLab.FmOccupiedKhz(sample, 3000, 0, 2 * Sym), Window(sample, 3000, 0, 2 * Sym));
-        var rows = new CapTableLabTests.LabRows(new CapLabWave());
+        var rows = new CapTableLabTests.LabRows();
         int[] lengths = [Sym, 2 * Sym, FiftyMs];
 
         var reports = new List<(FormatOpening Opening, int Drive, double[] Body)>();

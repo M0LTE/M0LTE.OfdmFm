@@ -127,6 +127,7 @@ public class SimChannelTests
         // A flat linear-phase curve is half the filter's taps of delay and nothing else, so what the other station is given must be the station's samples, to the last one, that much late.
         var rig = new SimRig(2, noise: 0);
         rig.Nodes[0].TransmitCurve = new AudioCurve((0, 0), (20000, 0)).LinearPhase();
+        rig.Nodes[1].ReceiveAudioTopHz = null; // samples are compared, so nothing at the receiver
         rig.Nodes[1].RecordInput = true;
         float[] sent = [];
         rig.Stations[0].TransmitRequest += e => sent = e.Samples.ToArray();
@@ -145,6 +146,24 @@ public class SimChannelTests
 
         worst.Should().BeLessThan(1e-5, "no sample of the burst is cut off");
         sent.AsSpan(sent.Length - (CurveFilter.Taps / 2)).ToArray().Max(Math.Abs).Should().BeGreaterThan(0.01f, "the samples an in-place filter lost carry signal");
+    }
+
+    [Fact]
+    public void A_Receivers_Audio_Ends_At_8_kHz_Unless_It_Is_Set_Wide()
+    {
+        // M0LTE.OfdmFm#153: the noise the channel adds, as the station is given it.
+        double Above(double? topHz)
+        {
+            var rig = new SimRig(2);
+            rig.Nodes[1].ReceiveAudioTopHz = topHz;
+            rig.Nodes[1].RecordInput = true;
+            rig.RunTo(3);
+            float[] input = [.. rig.Nodes[1].Input];
+            return 10 * Math.Log10(input.Sum(v => (double)v * v) / input.Length);
+        }
+
+        new SimRig(2).Nodes[1].ReceiveAudioTopHz.Should().Be(8000, "the default");
+        (Above(null) - Above(8000)).Should().BeApproximately(11.5, 1.5, "nearly all the noise's power is above a radio's audio");
     }
 
     [Fact]
@@ -319,8 +338,9 @@ public class SimChannelTests
         rig.Nodes[1].Received.Should().HaveCount(1);
         long end = rig.Nodes[0].Transmissions[0].Start + rig.Nodes[0].Transmissions[0].Length;
         long reply = rig.Nodes[1].Transmissions[0].Start;
-        reply.Should().Be(end + ChannelAccess.FirstSlotClear, "the first slot");
-        (reply + BurstRenderer.DefaultLeadSamples - end).Should().Be(6624).And.BeGreaterThan(Station.MuteAfterOwnTransmission);
+        // 24 December 2026, M0LTE.OfdmFm#153: 2 samples later than the burst's end on air, the delay of the receiver's 8 kHz audio filter (was end + FirstSlotClear).
+        reply.Should().Be(end + SimNode.DefaultAudioDelaySamples + ChannelAccess.FirstSlotClear, "the first slot");
+        (reply + BurstRenderer.DefaultLeadSamples - end).Should().Be(6626).And.BeGreaterThan(Station.MuteAfterOwnTransmission);
         rig.Nodes[0].Received.Should().ContainSingle("the reply in the first slot is heard").Which.Data.Should().Equal(SimRig.Datagram(2, 30));
         rig.Nodes[0].Received[0].Clock.Should().BeGreaterThan(reply);
     }

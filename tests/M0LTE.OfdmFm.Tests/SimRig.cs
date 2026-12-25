@@ -12,10 +12,6 @@ internal sealed class SimRig : IDisposable
     /// <summary>The first-contact format's rate, bit/s.</summary>
     public static readonly double FirstContactRate = StandardFormats.Rate(StandardFormats.FirstContact) * 1000.0;
 
-    /// <summary>Where <c>bandLimitedReceiveAudio</c> cuts each receiver's audio, Hz (4th order Butterworth). The simulator's FM-shaped noise otherwise rises to 24 kHz, which no radio's audio does, and which moves the
-    /// edge of reach by about 10 dB (M0LTE.OfdmFm#153). Off by default: the earlier figures were all taken with wide audio.</summary>
-    public const double ReceiveAudioTopHz = 8000.0;
-
     /// <summary>
     /// A realistic <c>soundCardFloorDb</c> (<see cref="SimNode.SoundCardFloorDbBelowFullScale"/>): 72 dB below full scale. A full-drive burst arrives at 0.44 rms at path gain 1 (<see cref="SimChannel.ReferenceRms"/>), 7 dB below full scale,
     /// so the floor is 65 dB under it. A 16-bit card is good for about 98 dB and a USB radio interface of the CM108 kind is rated near 90; a station loses 20 dB or so of that to headroom and level setting, and input stages and cabling add hum and hiss.
@@ -23,7 +19,7 @@ internal sealed class SimRig : IDisposable
     /// </summary>
     public const double SoundCardFloorDb = 72.0;
 
-    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false, bool queries = true, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null)
+    public SimRig(int stations, int block = 4800, int seed = 1, double noise = 0.004, double gain = 1.0, bool connect = true, Func<int, int, bool>? locates = null, Func<int, bool>? identified = null, int[]? numbers = null, uint[]? ids = null, bool randomNumbers = false, bool queries = true, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, bool wideReceiveAudio = false, double? soundCardFloorDb = null)
     {
         Channel = new SimChannel(block, seed);
         for (int i = 1; i <= stations; i++)
@@ -75,9 +71,9 @@ internal sealed class SimRig : IDisposable
             Stations.Add(s);
             Nodes.Add(Channel.Add(s, $"S{i}"));
             Nodes[^1].SoundCardFloorDbBelowFullScale = soundCardFloorDb;
-            if (bandLimitedReceiveAudio)
+            if (wideReceiveAudio)
             {
-                Nodes[^1].ReceiveLowPassHz = ReceiveAudioTopHz;
+                Nodes[^1].ReceiveAudioTopHz = null;
             }
         }
 

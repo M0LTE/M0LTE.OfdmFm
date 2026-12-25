@@ -221,9 +221,9 @@ internal static class UnlikeRadioCase
     // A gentle receive filter with no noise after it takes signal and noise alike and costs nothing, which no sound card allows (M0LTE.OfdmFm#151). A steep edge costs its ringing either way.
     private static void Floor(SimNode node) => node.SoundCardFloorDbBelowFullScale = SimRig.SoundCardFloorDb;
 
-    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool bandLimitedReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, Func<double, bool>? quiet = null, Action<SimRig, double>? tick = null, int[]? numbers = null)
+    public static UnlikeRun Run(UnlikeCase kind, int seed, double? occupiedBandwidthKhz = null, Func<int, bool>? ignoresTransmitLimits = null, bool drive = false, double trafficSeconds = TrafficSeconds, double noise = 0.004, bool wideReceiveAudio = false, double? soundCardFloorDb = null, Action<SimRig>? configure = null, Func<double, bool>? quiet = null, Action<SimRig, double>? tick = null, int[]? numbers = null)
     {
-        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, bandLimitedReceiveAudio: bandLimitedReceiveAudio, soundCardFloorDb: soundCardFloorDb, numbers: numbers);
+        var rig = new SimRig(2, seed: seed, noise: noise, occupiedBandwidthKhz: occupiedBandwidthKhz, ignoresTransmitLimits: ignoresTransmitLimits, drive: drive, wideReceiveAudio: wideReceiveAudio, soundCardFloorDb: soundCardFloorDb, numbers: numbers);
         Configure(rig, kind);
         configure?.Invoke(rig);
         if (Environment.GetEnvironmentVariable("SM_NO_DRIVE") == "1")

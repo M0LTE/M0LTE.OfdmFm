@@ -65,7 +65,8 @@ public abstract class ReplyWaitGridBase
         {
             if (e.Kind == ModemSentKind.Report)
             {
-                reports.Add((b.Station.SampleCount, b.Station.ModemSentSince));
+                // the station dates the burst's end through its audio filter, 2 samples after it left the air, which is what the sender records
+                reports.Add((b.Station.SampleCount, b.Station.ModemSentSince - SimNode.DefaultAudioDelaySamples));
             }
         };
 

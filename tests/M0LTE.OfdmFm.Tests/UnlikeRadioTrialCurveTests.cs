@@ -65,8 +65,8 @@ public class UnlikeRadioWinchesterOneEndTests
         runs.Count(r => r.OneToTwo.BandTopHz < 6500).Should().BeLessThanOrEqualTo(4, "5 kHz is learned only now and then (1 of 32 measured)");
 
         // 23 December 2026, M0LTE.OfdmFm#151: 65.7 kbit/s measured over the eight seeds, less a tenth. 24 December 2026: 66.5 over the 32 runs, main 67.2.
-        // 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): was 59. The probe takes the knee for an edge at 6.5 kHz on every run, where the opening used to say 8 kHz on most, so the direction runs at 56.9 kbit/s, a seventh slower, and loses nothing (312 of 312).
-        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(51, "the rate of the last twenty bursts, through the tilt");
+        // 25 December 2026, M0LTE.OfdmFm#158: 70.4 on all 32 runs. An edge is a wall now, and the curve's knee is none.
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(63, "the rate of the last twenty bursts, through the tilt");
     }
 }
 

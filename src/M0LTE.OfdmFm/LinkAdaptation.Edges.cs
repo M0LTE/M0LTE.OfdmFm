@@ -24,16 +24,12 @@ public sealed partial class LinkAdaptation
     private const double MinBeyondDropDb = 3.0;
 
     /// <summary>
-    /// How much lower the tones beyond must be than the top's own, dB. They are 1.2 to 1.4 times as high, over which a tilt of 6 or 12 dB an octave falls 2.4 or 4.8 dB and never reaches this; a
-    /// filter's corner does.
+    /// How much lower the tones beyond must be than the top's own, dB: a wall, and not a slope however steep. They are 1.2 to 1.4 times as high. The recommendation counts every tone at the level it was
+    /// measured at, so an edge has only to close what is behind a wall, where what little comes through is ringing. It was 6 dB: a receiver measured to fall 20 dB an octave drops 8 dB here with 25 dB
+    /// still on its last tones, and was held a fifth slower than they carry. At 12 and 15 dB a receiver with a cliff is let past it when the cliff's far side is only a little under the signal, and loses
+    /// bursts there (M0LTE.OfdmFm#158).
     /// </summary>
-    private const double MinStepDb = 6.0;
-
-    /// <summary>
-    /// The same for a probe, dB: a wall, and not a slope however steep. The recommendation counts every tone at the level the probe gave it, so a probe has only to close what is behind a wall, where
-    /// what little comes through is ringing. A receiver measured to fall 20 dB an octave drops 8 dB here and still had 25 dB on its last tones; a measured cliff drops 30 (M0LTE.OfdmFm#158).
-    /// </summary>
-    private const double WallStepDb = 15.0;
+    private const double MinStepDb = 10.0;
 
     /// <summary>How far below the passband the lowest tones may be before they are cut off, dB, and how far below it a low edge's own first tones may be to be the one taken.</summary>
     private const double LowCutDb = 15.0;
@@ -159,7 +155,7 @@ public sealed partial class LinkAdaptation
 
     private void ProposeTop(LinkNeighbour nb, ReadOnlySpan<double> db, int top, double level, double now, bool fromProbe)
     {
-        if (IsEdge(db, top, level, fromProbe ? WallStepDb : MinStepDb))
+        if (IsEdge(db, top, level))
         {
             NarrowTop(nb, top, now, fromProbe);
         }
@@ -472,7 +468,7 @@ public sealed partial class LinkAdaptation
             return StandardFormats.Tops - 1;
         }
 
-        while (top > 0 && double.IsFinite(TopLevel(db, top - 1)) && !IsEdge(db, top, level, WallStepDb) && !IsEdge(db, top - 1, level, WallStepDb))
+        while (top > 0 && double.IsFinite(TopLevel(db, top - 1)) && !IsEdge(db, top, level) && !IsEdge(db, top - 1, level))
         {
             top--;
         }
@@ -481,10 +477,10 @@ public sealed partial class LinkAdaptation
     }
 
     /// <summary>Whether the tones beyond a top fall away from it by a step. False when too few of them were measured to say.</summary>
-    private bool IsEdge(ReadOnlySpan<double> db, int top, double level, double stepDb)
+    private bool IsEdge(ReadOnlySpan<double> db, int top, double level)
     {
         double beyond = top == 0 ? double.NaN : BeyondLevel(db, top);
-        return beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - stepDb;
+        return beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - MinStepDb;
     }
 
     // ---- levels ----

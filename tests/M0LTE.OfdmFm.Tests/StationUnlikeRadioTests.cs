@@ -158,7 +158,15 @@ public class StationUnlikeRadioTests
         {
             (o.ToNarrowSent, o.ToWideSent, o.ToNarrowAbove3k, o.ToWideAbove3k).Should().Be((40, 40, 39, 40), "every datagram goes, and all but the first contact above 3 kHz");
             // 24 December 2026, M0LTE.OfdmFm#158 with #174 in: at 20 dB down one waveform of the four ends a rung slower, at format 29, after its loss
-            o.ToNarrowLast.Should().BeOneOf([expected.ToNarrowLast, StandardFormats.Slower(expected.ToNarrowLast, 1)], "the format this direction ends at, or a rung under it");
+            // 24 December 2026: the rung's allowance is for that row alone; the other rows end at their format on every waveform.
+            if (gain == 0.1)
+            {
+                o.ToNarrowLast.Should().BeOneOf([expected.ToNarrowLast, StandardFormats.Slower(expected.ToNarrowLast, 1)], "the format this direction ends at, or a rung under it");
+            }
+            else
+            {
+                o.ToNarrowLast.Should().Be(expected.ToNarrowLast, "the format this direction ends at");
+            }
             o.ToWideLast.Should().Be(expected.ToWideLast, "the format the other direction ends at");
             o.FailedHints.Should().Be(Lost(o.ToNarrowLost), "each loss is named in a hint");
         }

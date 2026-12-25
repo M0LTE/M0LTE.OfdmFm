@@ -216,6 +216,18 @@ internal sealed partial class PayloadPass
         }
 
         double trust = Math.Min(best > typical ? typical / best : 1, liked.Trust);
+        bool cut = k < _firstWhole;
+        if (cut)
+        {
+            // A symbol of a start that a key-up cut off (M0LTE.OfdmFm#133): there is nothing in it to time. The filters run on through it untouched.
+            trust = 0;
+            foreach (ClockTrack t in Tracks)
+            {
+                t.Moved = 0;
+                t.Worth = 0;
+            }
+        }
+
         foreach (ClockTrack t in Tracks)
         {
             Take(t, k, trust);
@@ -231,7 +243,11 @@ internal sealed partial class PayloadPass
         }
 
         ClockTrack chosen = _tracks[_chosen];
-        Insert(_misfits, ref _misfitCount, chosen.Misfit);
+        if (!cut)
+        {
+            Insert(_misfits, ref _misfitCount, chosen.Misfit);
+        }
+
         if (isKnown)
         {
             _openingMisfit = Middle(_misfits, _misfitCount);

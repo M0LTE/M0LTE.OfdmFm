@@ -706,7 +706,7 @@ public class OccupiedBandwidthCapTests
             }
         }
 
-        renders.Should().Be(8, "data, trial, report, announcement, identification, notice, sounding and calibration");
+        renders.Should().Be(9, "data, trial, report, the lead figure sent in a report's place (M0LTE.OfdmFm#133), announcement, identification, notice, sounding and calibration");
     }
 
     private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;

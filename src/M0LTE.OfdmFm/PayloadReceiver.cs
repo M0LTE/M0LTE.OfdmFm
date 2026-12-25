@@ -211,6 +211,19 @@ public sealed class PayloadReceiver
     /// <summary>Symbols the opening has (training and header) for the last burst: the first payload symbol's index in <see cref="Delays"/> and <see cref="Miss"/>.</summary>
     public int KnownSymbols => _current.KnownSymbols;
 
+    /// <summary>The first training symbol of the last burst's opening that arrived whole: 0 for a whole opening (see <see cref="OpeningStart"/>).</summary>
+    internal int FirstWholeSymbol => _current.FirstWholeSymbol;
+
+    /// <summary>How much of the last burst's opening did not arrive, samples; 0 for a whole opening.</summary>
+    internal int CutSamples => _current.CutSamples;
+
+    /// <summary>
+    /// Whether a start that did not arrive is left out of what the next receive and opening measurement learn (the default). A station turns it off for a burst whose shortfall does not
+    /// agree with the burst before from the same sender: a transmitter slow to key cuts every start by the same amount, and a start that is short once is a fade or a hit, which is the
+    /// path's own and stays in the figures.
+    /// </summary>
+    internal bool LeaveOutCutStart { get; set; } = true;
+
     /// <summary>The delay found for each symbol of the last burst, the opening's first, in seconds: what was left in the symbol as the capture gave it, and was taken out. On 16-QAM and denser, the accumulated delay after that symbol's ladder search and refinements (the next symbol starts from it plus the running drift); on BPSK and QPSK, the clock filter's delay for the symbol once the whole burst has been read. A positive value means the symbol's carriers were turned forward by that much to meet the channel.</summary>
     internal ReadOnlySpan<double> Delays => _current.Delays;
 
@@ -324,7 +337,20 @@ public sealed class PayloadReceiver
     /// peak limit left of it. False, with nothing written, when the header names no format or the capture does not hold the opening.
     /// </summary>
     public bool MeasureOpening(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality) =>
-        _opening.MeasureOpening(capture, start, header, headerBits, quality);
+        MeasureOpeningAs(capture, start, header, headerBits, quality);
+
+    private bool MeasureOpeningAs(ReadOnlySpan<float> capture, int start, in BurstHeader header, ReadOnlySpan<byte> headerBits, Span<double> quality)
+    {
+        _opening.LeaveOutCutStart = LeaveOutCutStart;
+        try
+        {
+            return _opening.MeasureOpening(capture, start, header, headerBits, quality);
+        }
+        finally
+        {
+            _opening.LeaveOutCutStart = true;
+        }
+    }
 
     /// <summary>As <see cref="MeasureOpening(ReadOnlySpan{float}, int, in BurstHeader, ReadOnlySpan{byte}, Span{double})"/> for an opening and a drive (decibels over full drive; NaN for none, the opening measured as sent).</summary>
     public bool MeasureOpening(ReadOnlySpan<float> capture, int start, FormatOpening opening, double driveDb, ReadOnlySpan<byte> headerBits, Span<double> quality) =>

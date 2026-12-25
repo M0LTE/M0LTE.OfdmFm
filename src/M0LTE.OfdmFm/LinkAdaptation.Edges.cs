@@ -29,6 +29,12 @@ public sealed partial class LinkAdaptation
     /// </summary>
     private const double MinStepDb = 6.0;
 
+    /// <summary>
+    /// The same for a probe, dB: a wall, and not a slope however steep. The recommendation counts every tone at the level the probe gave it, so a probe has only to close what is behind a wall, where
+    /// what little comes through is ringing. A receiver measured to fall 20 dB an octave drops 8 dB here and still had 25 dB on its last tones; a measured cliff drops 30 (M0LTE.OfdmFm#158).
+    /// </summary>
+    private const double WallStepDb = 15.0;
+
     /// <summary>How far below the passband the lowest tones may be before they are cut off, dB, and how far below it a low edge's own first tones may be to be the one taken.</summary>
     private const double LowCutDb = 15.0;
     private const double LowEdgeWithinDb = 12.0;
@@ -100,7 +106,9 @@ public sealed partial class LinkAdaptation
     private static StandardFormats.Choosing AllowedFrom(LinkNeighbour nb, double now)
     {
         int widest = Math.Max(WidestTopOpening(StandardFormats.OpeningOfTop(nb.TopEdge)), nb.ProbeTop);
-        int leftOut = OpeningsLeftOut(nb, now);
+
+        // an opening their key-up would leave no whole training symbol of would not be found, and nothing would say why (M0LTE.OfdmFm#133)
+        int leftOut = Math.Max(OpeningsLeftOut(nb, now), FirstOpeningAfterCut(nb.OpeningCut));
         if (leftOut != 0)
         {
             widest = Math.Max(widest, WidestTopOpening((FormatOpening)leftOut));
@@ -151,7 +159,7 @@ public sealed partial class LinkAdaptation
 
     private void ProposeTop(LinkNeighbour nb, ReadOnlySpan<double> db, int top, double level, double now, bool fromProbe)
     {
-        if (IsEdge(db, top, level))
+        if (IsEdge(db, top, level, fromProbe ? WallStepDb : MinStepDb))
         {
             NarrowTop(nb, top, now, fromProbe);
         }
@@ -388,13 +396,10 @@ public sealed partial class LinkAdaptation
         nb.ProbeTop = WidestOpen(shown, level);
 
         // what a payload has just been read on is there, whatever a probe near its limit of detection made of it; past a learned edge that is no evidence, since such a format holds on the tones under it
-        for (int t = nb.TopEdge; t < nb.ProbeTop; t++)
+        int inUse = TopInUse(nb, now);
+        if (inUse >= 0 && inUse < nb.ProbeTop)
         {
-            if (now - nb.TopDecodedAt[t] <= FreshSeconds)
-            {
-                nb.ProbeTop = t;
-                break;
-            }
+            nb.ProbeTop = inUse;
         }
 
         // learned edges: only when the passband itself was seen
@@ -441,8 +446,22 @@ public sealed partial class LinkAdaptation
         nb.ProbeLowerLow = lower ? nb.LowEdge - 1 : -1;
     }
 
+    /// <summary>The widest top, from the learned edge down, that a payload has decoded on in the last <see cref="FreshSeconds"/>, or -1.</summary>
+    private static int TopInUse(LinkNeighbour nb, double now)
+    {
+        for (int t = nb.TopEdge; t < StandardFormats.Tops; t++)
+        {
+            if (now - nb.TopDecodedAt[t] <= FreshSeconds)
+            {
+                return t;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>
-    /// The widest top a probe shows open: its own last tones are within reach of the passband, or were at least detected with no edge under them. The noise of an FM receiver rises with frequency, and
+    /// The widest top a probe shows open: its own last tones are within reach of the passband, or were at least detected with no wall under them. The noise of an FM receiver rises with frequency, and
     /// on a path that passes everything 8 kHz is some 14 dB down for that alone; what tells that from a wall is that there is no step on the way.
     /// </summary>
     private int WidestOpen(ReadOnlySpan<double> db, double level)
@@ -453,7 +472,7 @@ public sealed partial class LinkAdaptation
             return StandardFormats.Tops - 1;
         }
 
-        while (top > 0 && double.IsFinite(TopLevel(db, top - 1)) && !IsEdge(db, top, level) && !IsEdge(db, top - 1, level))
+        while (top > 0 && double.IsFinite(TopLevel(db, top - 1)) && !IsEdge(db, top, level, WallStepDb) && !IsEdge(db, top - 1, level, WallStepDb))
         {
             top--;
         }
@@ -462,10 +481,10 @@ public sealed partial class LinkAdaptation
     }
 
     /// <summary>Whether the tones beyond a top fall away from it by a step. False when too few of them were measured to say.</summary>
-    private bool IsEdge(ReadOnlySpan<double> db, int top, double level)
+    private bool IsEdge(ReadOnlySpan<double> db, int top, double level, double stepDb)
     {
         double beyond = top == 0 ? double.NaN : BeyondLevel(db, top);
-        return beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - MinStepDb;
+        return beyond <= level - MinBeyondDropDb && beyond <= TopLevel(db, top) - stepDb;
     }
 
     // ---- levels ----

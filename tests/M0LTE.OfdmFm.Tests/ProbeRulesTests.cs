@@ -57,6 +57,53 @@ public class ProbeRulesTests
     }
 
     [Fact]
+    public void A_Steep_Slope_With_Strong_Tones_At_The_End_Of_It_Is_Not_A_Wall()
+    {
+        // Winchester's receive curve over a sound card's noise: its knee drops 8 dB from 6.5 kHz to the tones beyond, and 7 to 8 kHz still reads 25 to 29 dB. The probe used to hold the top at
+        // 6.5 kHz, a fifth slower than the tones carry.
+        double Knee(double hz) => hz <= 5000 ? 47 : 47 - (21 * Math.Log2(hz / 5000));
+        var station = new LinkAdaptation(1);
+        FirstContact(station, Knee, 0);
+        View(station).ProbeTop.Should().Be(0);
+        StandardFormats.Describe(View(station).Recommended!.Value).TopHz.Should().Be(8000);
+        FirstContact(station, Knee, 301);
+        View(station).TopEdge.Should().Be(0, "two probes do not learn an edge from it either");
+        // Reading's cliff is a wall
+        var cliff = new LinkAdaptation(1);
+        FirstContact(cliff, hz => hz <= 2510 ? 47 : Math.Max(47 - (100 * Math.Log2(hz / 2500)), 6), 0);
+        StandardFormats.TopHz(View(cliff).ProbeTop).Should().BeInRange(2250, 3000);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1500.0)]
+    [InlineData(3000.0)]
+    public void One_Misread_Probe_Does_Not_Slow_A_Link_That_Is_Working(double detectedToHz)
+    {
+        // Wide bursts decode every ten seconds; then a report's probe is misread, with nothing found above a frequency; then they go on. A tone taken for dead by it was brought back by nothing until the
+        // next probe, five minutes on.
+        var station = new LinkAdaptation(1);
+        FirstContact(station, _ => 30, 0);
+        double t = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            t += 10;
+            Decoded(station, View(station).Recommended!.Value, _ => 30, t);
+        }
+
+        double before = StandardFormats.Rate(View(station).Recommended!.Value);
+        StandardFormats.Describe(View(station).Recommended!.Value).TopHz.Should().Be(8000);
+        station.HeardProbe(Sender, new ProbeReading(Probe(hz => hz <= detectedToHz || (hz * 10) % 7 < 1 ? 30 : double.NegativeInfinity), Bound), t + 5);
+        StandardFormats.Rate(View(station).Recommended!.Value).Should().BeGreaterThanOrEqualTo(before * 0.99);
+        for (int i = 0; i < 6; i++)
+        {
+            t += 10;
+            Decoded(station, View(station).Recommended!.Value, _ => 30, t);
+            StandardFormats.Rate(View(station).Recommended!.Value).Should().BeGreaterThanOrEqualTo(before * 0.99, "{0} s after it", (10 * i) + 5);
+        }
+    }
+
+    [Fact]
     public void After_A_Probe_The_Next_Top_Across_A_Wall_Is_Not_Used()
     {
         double Wall(double hz) => hz <= 2010 ? 12 : -30;

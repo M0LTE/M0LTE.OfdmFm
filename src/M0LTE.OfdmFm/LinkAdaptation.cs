@@ -1903,8 +1903,11 @@ public sealed partial class LinkAdaptation
         return (3 * (int)s.Opening) + (s.DriveDb >= 6.0 ? 2 : s.DriveDb >= 3.0 ? 1 : 0);
     }
 
-    /// <summary>Whether an edge of the path has been learned, top or low: extra drive does not pay there, and the measurements on the unlike cases say it can cost.</summary>
-    internal static bool HasLearnedEdge(LinkNeighbour nb) => nb.TopEdge != 0 || nb.LowEdge != 0;
+    /// <summary>
+    /// Whether an edge of the path has been learned, top or low, or one measurement has shown one and a second has yet to agree: extra drive does not pay there, and the measurements on the unlike cases
+    /// say it can cost. A probe holds the formats inside a wall it has seen without teaching the edge, and with only learned edges counted, trials went on for minutes on a path that ends in one.
+    /// </summary>
+    internal static bool HasLearnedEdge(LinkNeighbour nb) => nb.TopEdge != 0 || nb.LowEdge != 0 || nb.NarrowTop != 0 || nb.RaisedLow != 0;
 
     /// <summary>What the sender should do with the drive of one burst.</summary>
     internal readonly record struct DriveDecision(int OffsetDb, bool Trial);
@@ -2499,12 +2502,33 @@ public sealed partial class LinkAdaptation
         Report,
     }
 
+    /// <summary>What a carrier past the highest one measured is taken for: FM noise takes it down 20 dB a decade from the level at that one, and 3 dB are kept back.</summary>
+    private double PastHighest(double levelDb, int carrier, int highest) => levelDb - (20 * Math.Log10(CarrierHz[carrier] / CarrierHz[highest])) - CoarseDb;
+
+    private static double MeanFinite(ReadOnlySpan<double> db)
+    {
+        double sum = 0;
+        int n = 0;
+        foreach (double v in db)
+        {
+            if (double.IsFinite(v))
+            {
+                sum += v;
+                n++;
+            }
+        }
+
+        return sum / n;
+    }
+
     /// <summary>
     /// Folds a probe into the estimate and the edges. False when it is not believed: it reads more than 3 dB under the payload that decoded just before it, which it does not where only noise limits
     /// both, and where a filter's ringing does it reads over it.
     /// <para>The decoded payload's own figure stands on the tones it used: it is what the path did to real symbols at the level they were sent, and behind a filter that rings, a probe at one level
     /// promises too much for a format sent at a higher one. A probe on a failed burst never raises anything, and where nothing was known counts for <see cref="CoarseDb"/> less.</para>
-    /// <para>With a burst it is part of that burst's measurement, and by itself it is one.</para>
+    /// <para>It never makes the path look better than decoded payloads have shown it (M0LTE.OfdmFm#193). It lowers what is known of a tone and does not raise it, and a tone no payload has reached gets no
+    /// more than the estimate would give it with no probe. So the rate climbs as payloads earn it. When a probe could raise the estimate, every query and first contact after a loss put the rate straight
+    /// back up, and under impulse noise bursts went on being lost there. A report's probe is not a measurement in the count that lets a new neighbour's recommendation rise at once.</para>
     /// </summary>
     private bool MeasureProbe(LinkNeighbour nb, ProbeReading probe, ReadOnlySpan<double> payload, double footingDb, ProbeWith with, double now)
     {
@@ -2529,20 +2553,20 @@ public sealed partial class LinkAdaptation
             }
         }
 
-        if (with == ProbeWith.Report)
-        {
-            if (nb.MeasuredAt is double last && now - last > FreshSeconds)
-            {
-                nb.Measures = 0;
-            }
-
-            nb.Measures++;
-            nb.MeasuredAt = now;
-        }
-
         double w = nb.Measures <= Settling ? 1.0 : Weight;
         int recent = TopInUse(nb, now);
         int inUse = recent < 0 ? -1 : TopLastCarrier[recent];
+        int highest = Carriers;
+        double beside = 0;
+        for (int i = Carriers - 1; i >= 0 && highest == Carriers; i--)
+        {
+            if (double.IsFinite(est[i]))
+            {
+                highest = i;
+                beside = MeanFinite(est[Math.Max(0, i - 7)..(i + 1)]);
+            }
+        }
+
         for (int i = 0; i < Carriers; i++)
         {
             if (with == ProbeWith.Decoded && !double.IsNaN(payload[i]))
@@ -2560,9 +2584,19 @@ public sealed partial class LinkAdaptation
             }
 
             double value = 10 * Math.Log10(probe.Quality[i]);
-            est[i] = with == ProbeWith.Failed ? (double.IsNaN(had) ? value - CoarseDb : Math.Min(had, value))
-                : double.IsFinite(had) ? ((1 - w) * had) + (w * value)
-                : value;
+            if (double.IsFinite(had))
+            {
+                est[i] = Math.Min(had, with == ProbeWith.Failed ? value : ((1 - w) * had) + (w * value));
+                continue;
+            }
+
+            if (with == ProbeWith.Failed && double.IsNaN(had))
+            {
+                value -= CoarseDb;
+            }
+
+            // past the highest tone a payload has shown, no better than the estimate would have it with no probe
+            est[i] = i > highest ? Math.Min(value, PastHighest(beside, i, highest)) : value;
         }
 
         LearnEdgesFromProbe(nb, probe.Quality, probe.Bound, now);
@@ -2633,7 +2667,7 @@ public sealed partial class LinkAdaptation
             double v = est[i];
             if (i > top)
             {
-                v = edge - (20 * Math.Log10(CarrierHz[i] / CarrierHz[top])) - 3.0;
+                v = PastHighest(edge, i, top);
             }
             else if (double.IsNaN(v))
             {

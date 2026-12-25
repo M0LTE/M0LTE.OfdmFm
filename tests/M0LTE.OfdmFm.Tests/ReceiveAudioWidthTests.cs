@@ -28,15 +28,15 @@ public abstract class ReceiveAudioWidthBase
     /// Asserts, of station 1's 312 datagrams over the eight seeds, a total of at least <paramref name="measured"/> less <see cref="Margin"/>, and of each seed's 39 at least <see cref="LeastPerSeed"/>;
     /// and, when <paramref name="bandTopHz"/> is given, that band learned on every seed. <paramref name="measured"/> is the total on 23 December 2026 (M0LTE.OfdmFm#151).
     /// </summary>
-    private protected static void Holds(List<UnlikeRun> runs, int measured, double? bandTopHz = null)
+    private protected static void Holds(List<UnlikeRun> runs, int measured, (double From, double To)? bandTopHz = null)
     {
         runs.Sum(r => r.OneToTwo.Delivered).Should().BeGreaterThanOrEqualTo(measured - Margin, "the eight-seed total");
         foreach (UnlikeRun run in runs)
         {
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(LeastPerSeed);
-            if (bandTopHz is double top)
+            if (bandTopHz is var (from, to))
             {
-                run.OneToTwo.BandTopHz.Should().Be(top);
+                run.OneToTwo.BandTopHz.Should().BeInRange(from, to);
             }
         }
     }
@@ -101,7 +101,7 @@ public class ReceiveAudioBandLimitedFlatTests : ReceiveAudioWidthBase
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.Flat, bandLimited: true);
         Holds(table[Weak], measured: 299);
         Holds(table[Medium], measured: 291);
-        Holds(table[Strong], measured: 310, bandTopHz: 8000);
+        Holds(table[Strong], measured: 310, bandTopHz: (8000, 8000));
     }
 }
 
@@ -114,7 +114,7 @@ public class ReceiveAudioWideFlatTests : ReceiveAudioWidthBase
         // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): was nothing heard either way on any seed. The noise above the opening's band no longer hides a burst.
         Holds(table[Weak], measured: 297);
         Holds(table[Medium], measured: 283);
-        Holds(table[Strong], measured: 311, bandTopHz: 8000);
+        Holds(table[Strong], measured: 311, bandTopHz: (8000, 8000));
     }
 }
 
@@ -126,7 +126,7 @@ public class ReceiveAudioBandLimitedHighPassTests : ReceiveAudioWidthBase
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.HighPass300, bandLimited: true);
         Holds(table[Weak], measured: 296);
         Holds(table[Medium], measured: 273);
-        Holds(table[Strong], measured: 278, bandTopHz: 8000);
+        Holds(table[Strong], measured: 278, bandTopHz: (8000, 8000));
     }
 }
 
@@ -139,7 +139,7 @@ public class ReceiveAudioWideHighPassTests : ReceiveAudioWidthBase
         // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): was nothing heard either way on any seed. The noise above the opening's band no longer hides a burst.
         Holds(table[Weak], measured: 298);
         Holds(table[Medium], measured: 286);
-        Holds(table[Strong], measured: 271, bandTopHz: 8000);
+        Holds(table[Strong], measured: 271, bandTopHz: (8000, 8000));
     }
 }
 
@@ -150,8 +150,10 @@ public class ReceiveAudioBandLimitedReadingTests : ReceiveAudioWidthBase
     {
         Dictionary<double, List<UnlikeRun>> table = Table(TransmitterCase.ReadingCurve, bandLimited: true);
         Holds(table[Weak], measured: 300);
-        Holds(table[Medium], measured: 307, bandTopHz: 2000);
-        Holds(table[Strong], measured: 304, bandTopHz: 2000);
+        // 25 December 2026, M0LTE.OfdmFm#158, all 2048 formats and the probe: the path is held to 2.5 kHz (was 2; there was no top between 2 and 3), a filter that is 7 dB down there. Delivered of 312 and rate:
+        // medium 312 at 5.6 kbit/s (was 310 at 5.7), strong 309 at 19.5 (was 304 at 14.4).
+        Holds(table[Medium], measured: 312, bandTopHz: (2500, 2750));
+        Holds(table[Strong], measured: 309, bandTopHz: (2500, 2750));
     }
 }
 
@@ -165,7 +167,8 @@ public class ReceiveAudioWideReadingTests : ReceiveAudioWidthBase
         Holds(table[Weak], measured: 298);
 
         // The same day, the medium level: was not asserted, as the link was partly stuck (183 of 312; the wide noise hid the bursts behind the advice, M0LTE.OfdmFm#166 rule 4). The bursts are found now.
-        Holds(table[Medium], measured: 308, bandTopHz: 2000);
-        Holds(table[Strong], measured: 303, bandTopHz: 2000);
+        // 25 December 2026, M0LTE.OfdmFm#158: 2.5 kHz for the reason given above, and 2.75 on one medium seed. Medium 311 at 5.6 kbit/s (was 312 at 5.7), strong 309 at 19.5 (was 304 at 14.4).
+        Holds(table[Medium], measured: 311, bandTopHz: (2500, 2750));
+        Holds(table[Strong], measured: 309, bandTopHz: (2500, 2750));
     }
 }

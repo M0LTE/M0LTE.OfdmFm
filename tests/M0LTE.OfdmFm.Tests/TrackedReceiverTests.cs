@@ -66,10 +66,27 @@ public class TrackedReceiverTests
         foreach (TrackedCase c in Tier(full))
         {
             PayloadReceiveResult r = receiver.Receive(c.Capture, c.Start, c.Header, c.HeaderBits, payload);
-            if (!r.Accepted || r.AllBlocksSatisfied != c.Converged || r.CheckPassed != c.Check || receiver.Passes != c.Passes
-                || receiver.SymbolPasses != c.SymbolPasses || receiver.FineTrackRan != c.FineRan)
+            // On BPSK and QPSK cases the timing is this library's own (M0LTE.OfdmFm#178), so what follows from it is held to the values recorded in ClockFollowVectors; whether the fine track ran is the
+            // prototype's still, as is every burst the prototype decoded, payload and all (ClockFollowVectorsTests).
+            string held = c.BitsPerCarrier <= PayloadPass.ClockFollowedBits ? "this library's record" : "the prototype";
+            var differs = new List<string>();
+            void Same<TValue>(string field, TValue found, TValue expected, string from)
             {
-                wrong.Add($"{c.Name}: accepted {r.Accepted} converged {r.AllBlocksSatisfied}/{c.Converged} check {r.CheckPassed}/{c.Check} passes {receiver.Passes}/{c.Passes} symbol passes {receiver.SymbolPasses}/{c.SymbolPasses} fine {receiver.FineTrackRan}/{c.FineRan}");
+                if (!EqualityComparer<TValue>.Default.Equals(found, expected))
+                {
+                    differs.Add($"{field} is {found}, {from} has {expected}");
+                }
+            }
+
+            Same("accepted", r.Accepted, true, "the prototype");
+            Same("converged", r.AllBlocksSatisfied, c.Converged, held);
+            Same("check", r.CheckPassed, c.Check, held);
+            Same("passes", receiver.Passes, c.Passes, held);
+            Same("symbol passes", receiver.SymbolPasses, c.SymbolPasses, held);
+            Same("fine track ran", receiver.FineTrackRan, c.FineRan, "the prototype");
+            if (differs.Count > 0)
+            {
+                wrong.Add($"{c.Name}: {string.Join("; ", differs)}");
             }
             else if (c.Check && (r.PayloadBytes != c.Payload.Length || !payload.AsSpan(0, r.PayloadBytes).SequenceEqual(c.Payload)))
             {

@@ -38,6 +38,9 @@ internal sealed class TrackedCase
     /// <summary>What the prototype made of the case, where this library's own values have taken their place (BPSK and QPSK, see <see cref="ClockFollowVectors"/>); otherwise the same as the case's.</summary>
     public bool PrototypeCheck { get; init; }
 
+    /// <summary>The payload the prototype decoded, empty where it decoded none.</summary>
+    public byte[] PrototypePayload { get; init; } = [];
+
     public int PrototypeSymbolPasses { get; init; }
 
     public double[] PrototypeCurve { get; init; } = [];
@@ -204,6 +207,7 @@ internal static class TrackedVectors
             int passes = e.GetProperty("passes").GetInt32();
             int symbolPasses = e.GetProperty("symbol_passes").GetInt32();
             bool prototypeCheck = check;
+            byte[] prototypePayload = sent;
             int prototypeSymbolPasses = symbolPasses;
             double[] prototypeCurve = curve;
             if (e.GetProperty("bits_per_carrier").GetInt32() <= PayloadPass.ClockFollowedBits && ClockFollowVectors.Tracked(index) is { } own)
@@ -215,6 +219,7 @@ internal static class TrackedVectors
             {
                 Index = index,
                 PrototypeCheck = prototypeCheck,
+                PrototypePayload = prototypePayload,
                 PrototypeSymbolPasses = prototypeSymbolPasses,
                 PrototypeCurve = prototypeCurve,
                 Name = $"case {index++} ({e.GetProperty("name").GetString()})",

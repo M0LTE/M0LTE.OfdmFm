@@ -1,10 +1,12 @@
 # Modelled sensitivity
 
-> In simulation of a 25 kHz FM link, the modem's slowest formats still decoded nine bursts in ten with about 6 to 7 dB less signal than ordinary 1200 baud AX.25 packet, and about 4 to 5 dB less than 1200 baud packet with modern error correction (IL2P). At that limit it is slow, under 400 bit/s (under 200 at first contact), so what it buys is reach, not speed. This has not yet been measured side by side on real radios, and fading and interference were not modelled.
+> In simulation of a 25 kHz FM link, the modem's slowest formats still decoded nine bursts in ten with about 7 to 9 dB less signal than ordinary 1200 baud AX.25 packet, and about 4.5 to 6.5 dB less than 1200 baud packet with modern error correction (IL2P). At that limit it is slow, under 400 bit/s (under 200 at first contact), so what it buys is reach, not speed. This has not yet been measured side by side on real radios, and fading and interference were not modelled.
 
 Everything here is modelled. No radio was used to make these figures. They come from the library's own format rule, and from a simulation of an FM link. The bench figures near the end are older measurements, used only as a plausibility check.
 
-**Format numbers.** These figures were made before formats were renumbered on 23 December 2026, and name them by the old numbers, 32 x band + rung. The tool below prints today's. The formats themselves are the same:
+Re-measured on 25 December 2026 on 0.9.0, in which the receiver's timing on BPSK and QPSK formats changed (PR #178) and the opening and header changed (PR #182).
+
+**Format numbers.** Formats were renumbered on 23 December 2026. The tables give today's number, with the old number (32 x band + rung) in brackets where it differs. The formats themselves are the same:
 
 | Band, kHz | 8 | 6.5 | 5 | 4 | 3 | 2 | 1.5 | 1 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -21,16 +23,16 @@ Advantage at the level where 90 percent of bursts decode, on the same link (data
 
 | Format | Rate, kbit/s | vs plain AX.25 AFSK, 128 / 256 bytes, dB | vs AFSK with IL2P, 128 / 256 bytes, dB |
 |---:|---:|---:|---:|
-| 192 | 0.25 | +7.0 / +7.0 | +5.0 / +4.5 |
-| 128 | 0.55 | +7.0 / +7.0 | +4.5 / +5.0 |
-| 141 | 2.73 | +4.0 / +4.0 | +1.5 / +1.5 |
-| 110 | 4.17 | +2.5 / +3.0 | level / +0.5 |
-| 82 | 8.66 | level / level | -2.0 / -2.0 |
+| 416 (192) | 0.25 | +8.5 / +9.0 | +6.5 / +6.5 |
+| 224 (128) | 0.55 | +7.0 / +7.0 | +4.5 / +5.0 |
+| 237 (141) | 2.73 | +4.5 / +4.5 | +2.0 / +2.5 |
+| 174 (110) | 4.17 | +3.0 / +3.0 | +0.5 / +1.0 |
+| 114 (82) | 8.66 | level / level | -2.5 / -2.0 |
 | 51 | 12.9 | -1.5 / -1.5 | -4.0 / -3.5 |
 | 22 | 23.1 | -10.5 / -10.5 | -13.0 / -12.5 |
-| 30 | 62.2 | -33.0 / -32.5 | -35.0 / -35.0 |
+| 30 | 62.2 | -32.0 / -32.0 | -34.5 / -34.0 |
 
-- Against plain AFSK the two break even near 9 kbit/s. Against AFSK with IL2P they break even near 4 to 5 kbit/s.
+- Against plain AFSK the two break even near 9 kbit/s. Against AFSK with IL2P they break even near 5 kbit/s.
 - Above that the modem needs more signal than AFSK, and repays it with speed.
 - IL2P on the data port was the best AFSK result of every mode and radio path tried.
 
@@ -78,7 +80,7 @@ A real link will differ. Treat differences between two lines in these tables as 
 
 ## Part A: the figure the modem ranks formats by
 
-**This is not the signal to noise ratio a format needs.** It is the recommender's ranking figure, an information limit, and in simulation a real decode needs 3 to 11 dB more.
+**This is not the signal to noise ratio a format needs.** It is the recommender's ranking figure, an information limit, and in simulation a real decode needs 2 to 11 dB more.
 
 `StandardFormats.MarginDb` takes a quality for each of the 333 carriers and says how many dB it could fall before the carriers no longer hold the information the format asks of them. The figure given is the least flat quality at which that margin is zero. The modem keeps a further margin in hand when it chooses (3 dB at first, then adjusted).
 
@@ -102,22 +104,22 @@ The formats swept in Part B. "Signal shown" is what `pdn-ofdm` would print at ab
 
 | Format | Band, kHz | Rate, kbit/s | Ranking figure, SNR on own carriers, dB | Simulated 90% level, carrier-to-noise, 128 / 256 | Simulated signal shown at 90%, 128 / 256 | Gap, shown minus ranking, dB |
 |---:|---:|---:|---:|---:|---:|---:|
-| 224 | 1 | 0.16 | -8.0 | 0.5 / n/a | 3 / n/a | 11 / n/a |
-| 192 | 1.5 | 0.25 | -8.0 | -0.5 / 0.5 | -1 / 1 | 7 / 9 |
-| 160 | 2 | 0.35 | -8.0 | 0.5 / 0.5 | -1 / -1 | 7 / 7 |
-| 128 | 3 | 0.55 | -8.0 | 0.0 / 0.0 | -3 / -3 | 5 / 5 |
-| 96 | 4 | 0.74 | -8.0 | 3.0 / 3.0 | 2 / 2 | 10 / 10 |
-| 64 | 5 | 0.93 | -8.0 | 3.0 / 3.0 | 0 / 0 | 8 / 8 |
-| 204 | 1.5 | 1.13 | -0.5 | 2.0 / 2.0 | 5 / 5 | 5 / 5 |
-| 32 | 6.5 | 1.22 | -8.0 | 3.0 / 3.0 | -2 / -2 | 6 / 6 |
-| 0 | 8 | 1.51 | -8.0 | 3.5 / 3.0 | -3 / -4 | 5 / 4 |
-| 172 | 2 | 1.55 | -0.5 | 2.5 / 2.5 | 4 / 4 | 5 / 5 |
-| 141 | 3 | 2.73 | 0.2 | 3.0 / 3.0 | 4 / 4 | 4 / 3 |
-| 110 | 4 | 4.17 | 1.0 | 4.0 / 4.0 | 5 / 4 | 4 / 3 |
-| 82 | 5 | 8.66 | 4.7 | 7.0 / 7.0 | 11 / 10 | 6 / 5 |
-| 51 | 6.5 | 12.9 | 5.7 | 8.5 / 8.5 | 11 / 11 | 5 / 5 |
+| 480 (224) | 1 | 0.16 | -8.0 | -1.5 / n/a | -1 / n/a | 7 / n/a |
+| 416 (192) | 1.5 | 0.25 | -8.0 | -2.0 / -1.5 | -4 / -3 | 4 / 5 |
+| 352 (160) | 2 | 0.35 | -8.0 | 0.0 / 0.0 | -1 / -1 | 7 / 7 |
+| 224 (128) | 3 | 0.55 | -8.0 | 0.0 / 0.0 | -3 / -3 | 5 / 5 |
+| 160 (96) | 4 | 0.74 | -8.0 | 3.0 / 3.5 | 2 / 3 | 10 / 11 |
+| 96 (64) | 5 | 0.93 | -8.0 | 3.0 / 3.0 | 0 / 0 | 8 / 8 |
+| 428 (204) | 1.5 | 1.13 | -0.5 | 0.5 / 0.5 | 1 / 1 | 2 / 2 |
+| 32 | 6.5 | 1.22 | -8.0 | 3.0 / 3.5 | -1 / -1 | 7 / 7 |
+| 0 | 8 | 1.51 | -8.0 | 3.0 / 3.0 | -3 / -3 | 5 / 5 |
+| 364 (172) | 2 | 1.55 | -0.5 | 1.5 / 1.5 | 2 / 2 | 3 / 3 |
+| 237 (141) | 3 | 2.73 | 0.2 | 2.5 / 2.5 | 3 / 3 | 3 / 2 |
+| 174 (110) | 4 | 4.17 | 1.0 | 4.0 / 4.0 | 5 / 5 | 4 / 4 |
+| 114 (82) | 5 | 8.66 | 4.7 | 7.0 / 7.0 | 11 / 10 | 6 / 5 |
+| 51 | 6.5 | 12.9 | 5.7 | 8.5 / 8.5 | 11 / 11 | 5 / 6 |
 | 22 | 8 | 23.1 | 9.5 | 17.5 / 17.5 | 15 / 15 | 6 / 6 |
-| 30 | 8 | 62.2 | 26.2 | 40.0 / 40.0 | 32 / 32 | 6 / 6 |
+| 30 | 8 | 62.2 | 26.2 | 39.0 / 39.0 | 32 / 32 | 6 / 6 |
 
 ### The ranking figure for every format
 
@@ -129,41 +131,41 @@ The first table is the ladder for a flat path: the formats that no other format 
 
 | Format | Band, kHz | Rate, kbit/s | Drive, dB | Ranking quality, dB | SNR on own carriers, dB |
 |---:|---:|---:|---:|---:|---:|
-| 224 | 1 | 0.15 | 6 | -23.9 | -8.0 |
-| 225 | 1 | 0.17 | 6 | -23.4 | -7.5 |
-| 226 | 1 | 0.20 | 6 | -22.9 | -7.0 |
-| 227 | 1 | 0.22 | 6 | -21.8 | -5.9 |
-| 192 | 1.5 | 0.25 | 6 | -21.8 | -8.0 |
-| 193 | 1.5 | 0.29 | 6 | -21.3 | -7.5 |
-| 194 | 1.5 | 0.33 | 6 | -20.7 | -7.0 |
-| 160 | 2 | 0.35 | 6 | -20.4 | -8.0 |
-| 231 | 1 | 0.37 | 6 | -20.1 | -4.2 |
-| 161 | 2 | 0.40 | 6 | -19.9 | -7.5 |
-| 162 | 2 | 0.45 | 6 | -19.3 | -7.0 |
-| 233 | 1 | 0.47 | 6 | -18.6 | -2.7 |
-| 198 | 1.5 | 0.54 | 6 | -18.5 | -4.8 |
-| 128 | 3 | 0.55 | 6 | -18.5 | -8.0 |
-| 129 | 3 | 0.62 | 6 | -18.0 | -7.5 |
-| 130 | 3 | 0.70 | 6 | -17.4 | -7.0 |
-| 96 | 4 | 0.74 | 6 | -17.2 | -8.0 |
-| 97 | 4 | 0.83 | 6 | -16.7 | -7.5 |
-| 64 | 5 | 0.93 | 6 | -16.1 | -8.0 |
-| 98 | 4 | 0.94 | 6 | -16.1 | -7.0 |
-| 65 | 5 | 1.05 | 6 | -15.6 | -7.5 |
-| 134 | 3 | 1.15 | 6 | -15.2 | -4.8 |
-| 66 | 5 | 1.19 | 6 | -15.1 | -7.0 |
+| 480 (224) | 1 | 0.15 | 6 | -23.9 | -8.0 |
+| 481 (225) | 1 | 0.17 | 6 | -23.4 | -7.5 |
+| 482 (226) | 1 | 0.20 | 6 | -22.9 | -7.0 |
+| 483 (227) | 1 | 0.22 | 6 | -21.8 | -5.9 |
+| 416 (192) | 1.5 | 0.25 | 6 | -21.8 | -8.0 |
+| 417 (193) | 1.5 | 0.29 | 6 | -21.3 | -7.5 |
+| 418 (194) | 1.5 | 0.33 | 6 | -20.7 | -7.0 |
+| 352 (160) | 2 | 0.35 | 6 | -20.4 | -8.0 |
+| 487 (231) | 1 | 0.37 | 6 | -20.1 | -4.2 |
+| 353 (161) | 2 | 0.40 | 6 | -19.9 | -7.5 |
+| 354 (162) | 2 | 0.45 | 6 | -19.3 | -7.0 |
+| 489 (233) | 1 | 0.47 | 6 | -18.6 | -2.7 |
+| 422 (198) | 1.5 | 0.54 | 6 | -18.5 | -4.8 |
+| 224 (128) | 3 | 0.55 | 6 | -18.5 | -8.0 |
+| 225 (129) | 3 | 0.62 | 6 | -18.0 | -7.5 |
+| 226 (130) | 3 | 0.70 | 6 | -17.4 | -7.0 |
+| 160 (96) | 4 | 0.74 | 6 | -17.2 | -8.0 |
+| 161 (97) | 4 | 0.83 | 6 | -16.7 | -7.5 |
+| 96 (64) | 5 | 0.93 | 6 | -16.1 | -8.0 |
+| 162 (98) | 4 | 0.94 | 6 | -16.1 | -7.0 |
+| 97 (65) | 5 | 1.05 | 6 | -15.6 | -7.5 |
+| 230 (134) | 3 | 1.15 | 6 | -15.2 | -4.8 |
+| 98 (66) | 5 | 1.19 | 6 | -15.1 | -7.0 |
 | 32 | 6.5 | 1.22 | 6 | -15.0 | -8.0 |
-| 135 | 3 | 1.30 | 6 | -14.6 | -4.2 |
+| 231 (135) | 3 | 1.30 | 6 | -14.6 | -4.2 |
 | 33 | 6.5 | 1.38 | 6 | -14.5 | -7.5 |
 | 0 | 8 | 1.51 | 6 | -14.0 | -8.0 |
 | 34 | 6.5 | 1.57 | 6 | -13.9 | -7.0 |
 | 1 | 8 | 1.71 | 6 | -13.5 | -7.5 |
-| 103 | 4 | 1.75 | 6 | -13.3 | -4.2 |
+| 167 (103) | 4 | 1.75 | 6 | -13.3 | -4.2 |
 | 2 | 8 | 1.94 | 6 | -13.0 | -7.0 |
-| 70 | 5 | 1.96 | 6 | -12.9 | -4.8 |
-| 104 | 4 | 1.98 | 6 | -12.5 | -3.4 |
-| 71 | 5 | 2.22 | 6 | -12.3 | -4.2 |
-| 105 | 4 | 2.24 | 6 | -11.8 | -2.7 |
+| 102 (70) | 5 | 1.96 | 6 | -12.9 | -4.8 |
+| 168 (104) | 4 | 1.98 | 6 | -12.5 | -3.4 |
+| 103 (71) | 5 | 2.22 | 6 | -12.3 | -4.2 |
+| 169 (105) | 4 | 2.24 | 6 | -11.8 | -2.7 |
 | 38 | 6.5 | 2.57 | 6 | -11.7 | -4.8 |
 | 39 | 6.5 | 2.91 | 6 | -11.1 | -4.2 |
 | 6 | 8 | 3.18 | 6 | -10.8 | -4.8 |
@@ -207,9 +209,9 @@ The first table is the ladder for a flat path: the formats that no other format 
 
 ### All 256 formats by band
 
-The format number is the figure in brackets after the band, plus the rung. Each cell is "rate in kbit/s @ ranking quality in dB". The second column applies to every band in that row.
+The format number is the figure in brackets after the band, plus the rung. "was" gives the number before 23 December 2026. Each cell is "rate in kbit/s @ ranking quality in dB". The second column applies to every band in that row.
 
-| Rung | SNR on own carriers, dB | 8 kHz (0+) | 6.5 kHz (32+) | 5 kHz (64+) | 4 kHz (96+) | 3 kHz (128+) | 2 kHz (160+) | 1.5 kHz (192+) | 1 kHz (224+) |
+| Rung | SNR on own carriers, dB | 8 kHz (0+) | 6.5 kHz (32+) | 5 kHz (96+, was 64+) | 4 kHz (160+, was 96+) | 3 kHz (224+, was 128+) | 2 kHz (352+, was 160+) | 1.5 kHz (416+, was 192+) | 1 kHz (480+, was 224+) |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 0 | -8.0 | 1.51 @ -14.0 | 1.22 @ -15.0 | 0.93 @ -16.1 | 0.74 @ -17.2 | 0.55 @ -18.5 | 0.35 @ -20.4 | 0.25 @ -21.8 | 0.15 @ -23.9 |
 | 1 | -7.5 | 1.71 @ -13.5 | 1.38 @ -14.5 | 1.05 @ -15.6 | 0.83 @ -16.7 | 0.62 @ -18.0 | 0.40 @ -19.9 | 0.29 @ -21.3 | 0.17 @ -23.4 |
@@ -275,53 +277,53 @@ The "vs plain" and "vs IL2P" columns below compare with the data port, 5 kHz lin
 
 | Format | Band, kHz | Rate, kbit/s | 50% | 90% | vs plain, dB | vs IL2P, dB | Signal shown, dB |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 224 | 1 | 0.16 | -1.0 | 0.5 | +6.0 | +4.0 | 3 |
-| 192 | 1.5 | 0.25 | -1.5 | -0.5 | +7.0 | +5.0 | -1 |
-| 160 | 2 | 0.35 | -0.5 | 0.5 | +6.5 | +4.0 | -1 |
-| 128 | 3 | 0.55 | -0.5 | 0.0 | +7.0 | +4.5 | -3 |
-| 96 | 4 | 0.74 | 2.0 | 3.0 | +4.0 | +1.5 | 2 |
-| 64 | 5 | 0.93 | 2.5 | 3.0 | +4.0 | +1.5 | 0 |
-| 204 | 1.5 | 1.13 | 1.0 | 2.0 | +5.0 | +2.5 | 5 |
-| 32 | 6.5 | 1.22 | 2.5 | 3.0 | +4.0 | +1.5 | -2 |
-| 0 | 8 | 1.51 | 2.5 | 3.5 | +3.5 | +1.5 | -3 |
-| 172 | 2 | 1.55 | 1.5 | 2.5 | +4.5 | +2.0 | 4 |
-| 141 | 3 | 2.73 | 2.5 | 3.0 | +4.0 | +1.5 | 4 |
-| 110 | 4 | 4.17 | 4.0 | 4.0 | +2.5 | level | 5 |
-| 82 | 5 | 8.66 | 6.0 | 7.0 | level | -2.0 | 11 |
+| 480 (224) | 1 | 0.16 | -2.5 | -1.5 | +8.5 | +6.0 | -1 |
+| 416 (192) | 1.5 | 0.25 | -2.5 | -2.0 | +8.5 | +6.5 | -4 |
+| 352 (160) | 2 | 0.35 | -0.5 | 0.0 | +7.0 | +4.5 | -1 |
+| 224 (128) | 3 | 0.55 | -1.0 | 0.0 | +7.0 | +4.5 | -3 |
+| 160 (96) | 4 | 0.74 | 2.5 | 3.0 | +3.5 | +1.5 | 2 |
+| 96 (64) | 5 | 0.93 | 2.5 | 3.0 | +4.0 | +1.5 | 0 |
+| 428 (204) | 1.5 | 1.13 | 0.5 | 0.5 | +6.5 | +4.0 | 1 |
+| 32 | 6.5 | 1.22 | 2.5 | 3.0 | +3.5 | +1.5 | -1 |
+| 0 | 8 | 1.51 | 2.5 | 3.0 | +4.0 | +1.5 | -3 |
+| 364 (172) | 2 | 1.55 | 1.0 | 1.5 | +5.5 | +3.0 | 2 |
+| 237 (141) | 3 | 2.73 | 2.5 | 2.5 | +4.5 | +2.0 | 3 |
+| 174 (110) | 4 | 4.17 | 3.5 | 4.0 | +3.0 | +0.5 | 5 |
+| 114 (82) | 5 | 8.66 | 6.0 | 7.0 | level | -2.5 | 11 |
 | 51 | 6.5 | 12.9 | 7.5 | 8.5 | -1.5 | -4.0 | 11 |
 | 22 | 8 | 23.1 | 17.0 | 17.5 | -10.5 | -13.0 | 15 |
-| 30 | 8 | 62.2 | 38.5 | 40.0 | -33.0 | -35.0 | 32 |
+| 30 | 8 | 62.2 | 38.5 | 39.0 | -32.0 | -34.5 | 32 |
 
 ### OFDM-FM, 256 information bytes, data port, 5 kHz
 
 | Format | Band, kHz | Rate, kbit/s | 50% | 90% | vs plain, dB | vs IL2P, dB | Signal shown, dB |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 192 | 1.5 | 0.25 | -1.0 | 0.5 | +7.0 | +4.5 | 1 |
-| 160 | 2 | 0.35 | -0.5 | 0.5 | +6.5 | +4.0 | -1 |
-| 128 | 3 | 0.55 | -0.5 | 0.0 | +7.0 | +5.0 | -3 |
-| 96 | 4 | 0.74 | 2.5 | 3.0 | +4.0 | +2.0 | 2 |
-| 64 | 5 | 0.93 | 2.5 | 3.0 | +4.0 | +2.0 | 0 |
-| 204 | 1.5 | 1.13 | 1.0 | 2.0 | +5.0 | +3.0 | 5 |
-| 32 | 6.5 | 1.22 | 2.5 | 3.0 | +4.0 | +2.0 | -2 |
-| 0 | 8 | 1.51 | 2.5 | 3.0 | +4.0 | +1.5 | -4 |
-| 172 | 2 | 1.55 | 2.0 | 2.5 | +4.5 | +2.5 | 4 |
-| 141 | 3 | 2.73 | 2.5 | 3.0 | +4.0 | +1.5 | 4 |
-| 110 | 4 | 4.17 | 4.0 | 4.0 | +3.0 | +0.5 | 4 |
-| 82 | 5 | 8.66 | 6.0 | 7.0 | level | -2.0 | 10 |
+| 416 (192) | 1.5 | 0.25 | -2.5 | -1.5 | +9.0 | +6.5 | -3 |
+| 352 (160) | 2 | 0.35 | -0.5 | 0.0 | +7.0 | +5.0 | -1 |
+| 224 (128) | 3 | 0.55 | -0.5 | 0.0 | +7.0 | +5.0 | -3 |
+| 160 (96) | 4 | 0.74 | 2.5 | 3.5 | +4.0 | +1.5 | 3 |
+| 96 (64) | 5 | 0.93 | 2.5 | 3.0 | +4.0 | +1.5 | 0 |
+| 428 (204) | 1.5 | 1.13 | 0.5 | 0.5 | +6.5 | +4.5 | 1 |
+| 32 | 6.5 | 1.22 | 2.5 | 3.5 | +4.0 | +1.5 | -1 |
+| 0 | 8 | 1.51 | 2.5 | 3.0 | +4.0 | +1.5 | -3 |
+| 364 (172) | 2 | 1.55 | 1.0 | 1.5 | +5.5 | +3.5 | 2 |
+| 237 (141) | 3 | 2.73 | 2.0 | 2.5 | +4.5 | +2.5 | 3 |
+| 174 (110) | 4 | 4.17 | 3.5 | 4.0 | +3.0 | +1.0 | 5 |
+| 114 (82) | 5 | 8.66 | 6.5 | 7.0 | level | -2.0 | 10 |
 | 51 | 6.5 | 12.9 | 7.5 | 8.5 | -1.5 | -3.5 | 11 |
 | 22 | 8 | 23.1 | 17.0 | 17.5 | -10.5 | -12.5 | 15 |
-| 30 | 8 | 62.2 | 39.0 | 40.0 | -32.5 | -35.0 | 32 |
+| 30 | 8 | 62.2 | 38.5 | 39.0 | -32.0 | -34.0 | 32 |
 
-Format 224 (the 1 kHz band) cannot carry 256 bytes in one burst.
+Format 480 (224, the 1 kHz band) cannot carry 256 bytes in one burst.
 
 ### Both at 3 kHz peak deviation (data port)
 
 | Format | Info bytes | OFDM-FM 90% | Plain 90% | IL2P 90% | vs plain, dB | vs IL2P, dB |
 |---:|---:|---:|---:|---:|---:|---:|
-| 192 | 128 | 1.5 | 9.0 | 6.5 | +8.0 | +5.5 |
-| 192 | 256 | 2.0 | 9.5 | 6.5 | +7.5 | +5.0 |
-| 204 | 128 | 3.0 | 9.0 | 6.5 | +6.0 | +3.5 |
-| 204 | 256 | 3.5 | 9.5 | 6.5 | +6.0 | +3.5 |
+| 416 (192) | 128 | 0.0 | 9.0 | 6.5 | +9.0 | +6.5 |
+| 416 (192) | 256 | 0.0 | 9.5 | 6.5 | +9.5 | +6.5 |
+| 428 (204) | 128 | 2.0 | 9.0 | 6.5 | +7.0 | +4.5 |
+| 428 (204) | 256 | 2.0 | 9.5 | 6.5 | +7.5 | +4.5 |
 
 ### Bit rates
 
@@ -329,7 +331,7 @@ Goodput is information bits delivered per second of air time, counting the 10 pe
 
 The like-for-like key-up allowance is 88 ms for both: it is the lead-in of an OFDM-FM burst, and AFSK is given the same as TXDELAY. AFSK is also shown with 300 ms, a typical TXDELAY. The 90 percent level for each AFSK line was simulated with that TXDELAY.
 
-OFDM-FM air time is that of the burst a live station sends: the datagram plus up to 15 bytes of prelude, addresses and length, with the lead-in, opening and header. A first-contact burst with 128 bytes takes 5.76 s. The simulated bursts left those 15 bytes out.
+OFDM-FM air time is that of the burst a live station sends: the datagram plus up to 15 bytes of prelude, addresses and length, with the lead-in, opening and header. A first-contact burst with 128 bytes takes 5.81 s. The simulated bursts left those 15 bytes out.
 
 | Modem | Key-up allowance | Air time, s, 128 / 256 | 90% level, dB, 128 / 256 | Goodput, bit/s, 128 / 256 |
 |---|---|---:|---:|---:|
@@ -339,35 +341,35 @@ OFDM-FM air time is that of the burst a live station sends: the datagram plus up
 | AFSK with IL2P | 300 ms (typical) | 1.51 / 2.47 | 4.5 / 5.0 | 609 / 745 |
 | AFSK with FX.25 | 88 ms | 1.84 / n/a | 5.0 / n/a | 501 / n/a |
 | AFSK with FX.25 | 300 ms (typical) | 2.05 / n/a | 5.0 / n/a | 449 / n/a |
-| OFDM-FM 224, 0.16 kbit/s | 88 ms | 8.93 / n/a | 0.5 / n/a | 103 / n/a |
-| OFDM-FM 192, 0.25 kbit/s | 88 ms | 5.76 / 9.64 | -0.5 / 0.5 | 160 / 191 |
-| OFDM-FM 160, 0.35 kbit/s | 88 ms | 4.18 / 7.00 | 0.5 / 0.5 | 220 / 263 |
-| OFDM-FM 128, 0.55 kbit/s | 88 ms | 2.77 / 4.71 | 0.0 / 0.0 | 332 / 392 |
-| OFDM-FM 96, 0.74 kbit/s | 88 ms | 2.11 / 3.34 | 3.0 / 3.0 | 436 / 551 |
-| OFDM-FM 64, 0.93 kbit/s | 88 ms | 1.58 / 2.82 | 3.0 / 3.0 | 582 / 655 |
-| OFDM-FM 204, 1.13 kbit/s | 88 ms | 1.72 / 2.60 | 2.0 / 2.0 | 537 / 710 |
-| OFDM-FM 32, 1.22 kbit/s | 88 ms | 1.41 / 2.11 | 3.0 / 3.0 | 655 / 873 |
-| OFDM-FM 0, 1.51 kbit/s | 88 ms | 1.06 / 1.76 | 3.5 / 3.0 | 873 / 1047 |
-| OFDM-FM 172, 1.55 kbit/s | 88 ms | 1.19 / 1.89 | 2.5 / 2.5 | 776 / 974 |
-| OFDM-FM 141, 2.73 kbit/s | 88 ms | 0.84 / 1.19 | 3.0 / 3.0 | 1102 / 1552 |
-| OFDM-FM 110, 4.17 kbit/s | 88 ms | 0.53 / 0.88 | 4.0 / 4.0 | 1745 / 2095 |
-| OFDM-FM 82, 8.66 kbit/s | 88 ms | 0.35 / 0.53 | 7.0 / 7.0 | 2618 / 3491 |
+| OFDM-FM 480 (224), 0.16 kbit/s | 88 ms | 8.98 / n/a | -1.5 / n/a | 103 / n/a |
+| OFDM-FM 416 (192), 0.25 kbit/s | 88 ms | 5.81 / 9.68 | -2.0 / -1.5 | 159 / 190 |
+| OFDM-FM 352 (160), 0.35 kbit/s | 88 ms | 4.18 / 7.00 | 0.0 / 0.0 | 220 / 263 |
+| OFDM-FM 224 (128), 0.55 kbit/s | 88 ms | 2.77 / 4.71 | 0.0 / 0.0 | 332 / 392 |
+| OFDM-FM 160 (96), 0.74 kbit/s | 88 ms | 2.11 / 3.34 | 3.0 / 3.5 | 436 / 551 |
+| OFDM-FM 96 (64), 0.93 kbit/s | 88 ms | 1.58 / 2.82 | 3.0 / 3.0 | 582 / 655 |
+| OFDM-FM 428 (204), 1.13 kbit/s | 88 ms | 1.76 / 2.64 | 0.5 / 0.5 | 524 / 698 |
+| OFDM-FM 32, 1.22 kbit/s | 88 ms | 1.41 / 2.11 | 3.0 / 3.5 | 655 / 873 |
+| OFDM-FM 0, 1.51 kbit/s | 88 ms | 1.06 / 1.76 | 3.0 / 3.0 | 873 / 1047 |
+| OFDM-FM 364 (172), 1.55 kbit/s | 88 ms | 1.19 / 1.89 | 1.5 / 1.5 | 776 / 974 |
+| OFDM-FM 237 (141), 2.73 kbit/s | 88 ms | 0.84 / 1.19 | 2.5 / 2.5 | 1102 / 1552 |
+| OFDM-FM 174 (110), 4.17 kbit/s | 88 ms | 0.53 / 0.88 | 4.0 / 4.0 | 1745 / 2095 |
+| OFDM-FM 114 (82), 8.66 kbit/s | 88 ms | 0.35 / 0.53 | 7.0 / 7.0 | 2618 / 3491 |
 | OFDM-FM 51, 12.9 kbit/s | 88 ms | 0.35 / 0.53 | 8.5 / 8.5 | 2618 / 3491 |
 | OFDM-FM 22, 23.1 kbit/s | 88 ms | 0.35 / 0.35 | 17.5 / 17.5 | 2618 / 5236 |
-| OFDM-FM 30, 62.2 kbit/s | 88 ms | 0.35 / 0.35 | 40.0 / 40.0 | 2618 / 5236 |
+| OFDM-FM 30, 62.2 kbit/s | 88 ms | 0.35 / 0.35 | 39.0 / 39.0 | 2618 / 5236 |
 
 One frame goes in one burst. A burst is at least 4 symbols, so the fast formats cannot show their rate on one small frame. Turn-rounds, reports and channel access are not counted.
 
 ### What sets the floor of the wide slow formats
 
-Formats 96, 64, 32 and 0, the slowest of the 4, 5, 6.5 and 8 kHz bands, all need about the same signal. What stops them is mostly the header not being read, so the opening sets the floor and not the payload rate. With 256 bytes, out of 200 bursts:
+Formats 160, 96, 32 and 0 (old 96, 64, 32 and 0), the slowest of the 4, 5, 6.5 and 8 kHz bands, all need about the same signal. What stops them is the header not being read, so the opening sets the floor and not the payload rate. With 256 bytes, out of 200 bursts:
 
 | Format | Level, dB | Headers read | Bursts decoded |
 |---:|---:|---:|---:|
-| 96 | 2.5 | 138 | 138 |
-| 64 | 2.5 | 135 | 135 |
-| 32 | 2.5 | 136 | 126 |
-| 0 | 3.0 | 183 | 174 |
+| 160 (96) | 2.5 | 101 | 101 |
+| 96 (64) | 2.5 | 114 | 114 |
+| 32 | 2.5 | 100 | 100 |
+| 0 | 3.0 | 177 | 177 |
 
 Their openings are on the full band. That is also why some faster narrow formats need less signal than they do.
 
@@ -379,9 +381,9 @@ To set the model beside dBm needs a noise floor. `M0LTE.FmChannel` derives a 7.0
 
 | Bench rate | Bench level | Bursts delivered | Model format, rate | Model 90% level, 256 bytes, in dBm |
 |---|---:|---:|---|---:|
-| 1.1 kbit/s | -124 dBm | 31 of 35 | 204, 1.13 | about -123 |
-| 4 to 5 kbit/s | -120 dBm | 46 of 71 (many collisions) | 110, 4.17 | about -121 |
-| 10 to 11 kbit/s | -118 dBm | 53 of 55 | 82, 8.66 and 51, 12.9 | about -118 and -116.5 |
+| 1.1 kbit/s | -124 dBm | 31 of 35 | 428 (204), 1.13 | about -124.5 |
+| 4 to 5 kbit/s | -120 dBm | 46 of 71 (many collisions) | 174 (110), 4.17 | about -121 |
+| 10 to 11 kbit/s | -118 dBm | 53 of 55 | 114 (82), 8.66 and 51, 12.9 | about -118 and -116.5 |
 | 21 kbit/s | -108 dBm | 44 of 44 | 22, 23.1 | about -107.5 |
 
 This is a plausibility check good to about 3 dB, on four rows only. The bench levels are approximate, the formats used there may not be the ones listed, and the noise floor rests on an assumption. It says the model is not badly wrong for OFDM-FM. **It tells us nothing about AFSK**, which the bench did not measure. The AFSK comparison rests on the model alone.

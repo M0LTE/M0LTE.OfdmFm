@@ -36,6 +36,8 @@ The node's own guide has the rest: [An OFDM-FM port](https://github.com/packet-n
 
 - The config holds no callsign. Your software gives it over KISS: a SETHW frame with the callsign as text, or, if it cannot send SETHW, a UI frame addressed to `PDNID` with the callsign as its text. Until then the station listens and never transmits. How you send either depends on your software; the daemon's [ports and endpoints](https://github.com/packet-net/pdn-soundmodem/blob/main/docs/reference/ports-and-endpoints.md) page has the detail.
 - The OFDM-FM station needs the radio to itself. It cannot share it with another mode.
+- The daemon sets the sound card's capture level from the receiver's hiss at start, unless you have set one in its config or on its page.
+- The Morse identification is held inside the bandwidth limit, when one is set.
 - Over KISS your software cannot see what the modem knows about the link, so its own timers apply. Set them generously: a first contact goes at 0.25 kbit/s.
 
 ## Which should you use?

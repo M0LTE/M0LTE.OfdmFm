@@ -1,17 +1,17 @@
 ---
 title: Set up your radio
-description: Squelch, transmit timer, audio levels and the optional bandwidth limit for an OFDM-FM station.
+description: Squelch, transmit timer, transmit deviation and the optional bandwidth limit for an OFDM-FM station.
 next: first-contact.html
 nexttitle: First contact
 ---
 
-Three things to set, and one that is optional. Do the first three before you transmit at all.
+Three things to set before you transmit, and one that is optional. The modem sets the receive level for you.
 
 ## 1. Open the squelch
 
 Turn the squelch fully open, so you hear constant hiss when nobody is transmitting. Leave it there.
 
-The modem listens to that hiss. When it drops, a carrier has arrived, and the modem knows the channel is in use well before it could decode anything. With the squelch closed the start of every burst is clipped and the link is slower and less polite.
+The modem listens to that hiss. When it drops, a carrier has arrived, and the modem knows the channel is in use well before it could decode anything. You do not need to wire a squelch or carrier signal to your interface. With the squelch closed the start of every burst is clipped and the link is slower and less polite.
 
 If your radio has a tone squelch (CTCSS or DCS) on receive, turn that off too.
 
@@ -23,41 +23,36 @@ No single transmission from the modem lasts that long, so the timer never gets i
 
 ## 3. On a 12.5 kHz channel, limit the bandwidth
 
-This one is optional. With no limit the modem uses the full width of a 25 kHz channel, so on 25 kHz spacing skip this step. To fit a 12.5 kHz channel, add this to every command:
+This one is optional. With no limit the modem uses the full width of a 25 kHz channel, so on 25 kHz spacing skip this step. To fit a 12.5 kHz channel, add this to every command except `pdn-ofdm tone`:
 
 ```
 --occupied-bandwidth-khz 11
 ```
 
-The figure is the width of your transmitted signal, not the channel spacing: 11 fits a 12.5 kHz channel. The modem then keeps every burst inside it and tells the other station, so both ends choose rates that fit.
+The figure is the width of your transmitted signal, not the channel spacing: 11 fits a 12.5 kHz channel. The modem then holds every transmission to it, the Morse identification included, and tells the other station, so both ends choose rates that fit.
 
-When you set a limit the tool says it is "unverified". That is expected: the modem is assuming a typical transmitter until another station has measured yours. Until then the limit only holds if your transmit level is right, so set the level (below) with the limit on.
+When you set a limit the tool says it is "unverified". That is expected: the modem assumes a typical transmitter, 5.85 kHz peak deviation at full scale, until another station has measured yours. Until then the limit only holds if your transmit deviation is right, so set it (below).
 
-## 4. Set the audio levels
-
-`pdn-ofdm` switches off the sound card's automatic gain and microphone boost when it starts, and says so. The levels themselves are yours to set, with `alsamixer` (press F6 to pick the card, F4 for capture, F3 for playback).
-
-### Receive
-
-With the squelch open and nobody transmitting, watch the level:
-
-```sh
-arecord -D plughw:CARD=Device,DEV=0 -f S16_LE -r 48000 -c 1 -V mono /dev/null
-```
-
-Adjust the capture level until the hiss sits around a third of the way up the meter. It must never reach the top. A little quiet is harmless; clipping is not.
-
-### Transmit
+## 4. Set the transmit deviation
 
 Deviation is how far your audio swings the transmitter's frequency: how loud you are on the air. The aim is the radio's normal peak deviation on the modem's loudest bursts, and no more. Too little costs you speed. Too much drives the radio's limiter, which distorts the signal and also costs you speed.
 
-- **With a deviation meter or a second receiver that shows deviation:** run a ping (next page) and adjust the playback level until the bursts peak at your radio's rated deviation for the channel.
-- **Without one:** start with the playback level low. Run `traffic` for a minute at a time (see [Longer tests](longer-tests.html)), raise the level a step between runs, and watch the `out` rate in the status line. Stop when it no longer improves, then go back one step.
+`pdn-ofdm tone` sends a steady tone so you can find the right level by the carrier null:
 
-Set the level with the mixer first. The `--level` option trims the modem's data bursts in decibels if the mixer's steps are too coarse (`--level -6` halves them). It does not change the Morse identification, so do not use it in place of the mixer.
+```sh
+pdn-ofdm tone --device plughw:CARD=Device,DEV=0 --ptt cm108:/dev/hidraw0 --call G4ABC-1 --channel 25
+```
+
+Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another peak deviation. The tool does not listen first, so check the channel is clear. It sends your callsign in Morse when one is due, then the tone for 20 seconds (`--seconds` takes 1 to 25). Watch the carrier on an SDR waterfall or through a narrow CW filter. Raise the radio or sound card level from low until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel.
+
+Set the level with the mixer first. The `--level` option scales everything sent, in decibels, if the mixer's steps are too coarse (from -30 to +0.4 dB).
 
 Write down the mixer settings that work. Different radios need very different levels.
 
+## Receive level
+
+You do not set the receive level. When `pdn-ofdm` starts, it listens to the receiver's hiss for a few seconds, up to about 20, sets the sound card's capture level from it and prints what it set. Start it with the squelch open and the channel clear. The daemon does the same, unless you have set a capture level in its config or on its page.
+
 ## What you do not set
 
-You do not set a TXDELAY, a rate or a mode. [What adjusts itself](what-adjusts-itself.html) has the full list.
+You do not set the receive level, a TXDELAY, a rate, a band or a mode. [What adjusts itself](what-adjusts-itself.html) has the full list.

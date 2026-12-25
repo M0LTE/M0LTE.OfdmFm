@@ -5,6 +5,8 @@ description: How the OFDM-FM modem behaves as a path gets weaker, with measured 
 
 The modem does not stop when a path gets poor. It slows down, and keeps slowing down, until it is sending a few hundred bits a second on a signal you would struggle to hear a voice on. A path a little too weak for ordinary packet may still carry data this way.
 
+The figures below were made before 0.9.0. Its one bench check so far is on [What's new in 0.9.0](whats-new.html).
+
 ## Measured on the bench
 
 Two stations, each on a commercial FM mobile radio, joined through attenuators so the signal at the receiver could be set. Each row was started from cold, with no settings changed between them. These runs were made in November 2026 with the modem's prototype.

@@ -28,7 +28,7 @@ Check the install:
 pdn-ofdm --version
 ```
 
-You should see something like `pdn-ofdm 0.123.0, M0LTE.OfdmFm 0.8.4`. The second figure is the modem itself. **Both ends of a link need the same versions**, so compare this line with the other station's before you start.
+You should see a line like `pdn-ofdm X.Y.Z, M0LTE.OfdmFm 0.9.0`. The second figure is the modem itself. **Both ends of a link need the same versions**, so compare this line with the other station's before you start. 0.9.0 does not work with 0.8.x: see [What's new in 0.9.0](whats-new.html).
 
 ## Let your user reach the devices
 

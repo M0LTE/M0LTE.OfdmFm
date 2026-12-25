@@ -19,7 +19,9 @@ public class SuddenJudgementTests
     /// </summary>
     // 17 December 2026, M0LTE.OfdmFm#109: format 140 is 1.5 dB (was 2.0). It measured 2.0 up to f8789cd (#77) and measures 1.5 from 14be55b (#81) (24-tap delay kernel, single-precision demapper): the half-decode point of 32 bursts moved down one 0.5 dB step, so the receiver needs a little less signal. The other two formats are unchanged.
     // First contact was -4.5 dB until 23 December 2026: the clock filter (M0LTE.OfdmFm#158) decodes it 1 dB further down (and format 140, QPSK, half a dB: it was 1.5), so these tests put their noise further down with it.
-    private static readonly Dictionary<int, double> Thresholds = new() { [StandardFormats.FirstContact] = -5.5, [FirstList.Old(140)] = 1.0, [FirstList.Old(124)] = 25.0 };
+    // First contact is -6.0 since 25 December 2026 (it was -5.5): the training symbols and the opening that came in with M0LTE.OfdmFm#182 and #191 move its half-decode point from about -5.7 to -5.8 dB
+    // (256 bursts a level; 102 of them decode at -6.0 and 194 at -5.5), which is the other side of this measure's rounding to half a dB. With the timing from before #178 the same formats measure about -4.6.
+    private static readonly Dictionary<int, double> Thresholds = new() { [StandardFormats.FirstContact] = -6.0, [FirstList.Old(140)] = 1.0, [FirstList.Old(124)] = 25.0 };
 
     /// <summary>
     /// The prototype's rule (<c>modem.sudden</c>), which the receiver used until #898, kept here only to measure against: an earlier part whose median miss is under 1.5 times the opening's plus 0.5, and a later part whose

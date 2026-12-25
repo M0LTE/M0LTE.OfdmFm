@@ -45,6 +45,7 @@ public class ClockFollowVectorsTests
         foreach (TrackedCase c in TrackedVectors.Cases.Value.Where(c => c.PrototypeCheck))
         {
             c.Check.Should().BeTrue(c.Name);
+            c.Payload.Should().Equal(c.PrototypePayload, c.Name);
         }
     }
 
@@ -65,7 +66,7 @@ public class ClockFollowVectorsTests
         Assert.SkipWhen(string.IsNullOrEmpty(path), "set SM_CLOCK_VECTORS_OUT to write the library's own vector values");
         var text = new StringBuilder();
         text.Append("{\n  \"note\": \"This library's own values for the BPSK and QPSK vector cases, whose payload timing is the library's and not the prototype's. Written by ClockFollowVectorsTests.Write; see ClockFollowVectors.cs.\",\n  \"payload\": [\n");
-        var receiver = new PayloadReceiver();
+        var receiver = new PayloadReceiver { Layout = PrototypeOpening.Layout };
         var payload = new byte[8000];
         var entries = new List<string>();
         var candidate = new byte[2 * 333];
@@ -124,7 +125,7 @@ public class ClockFollowVectorsTests
 
         text.Append(string.Join(",\n", entries)).Append("\n  ],\n  \"tracked\": [\n");
         entries.Clear();
-        var tracked = new TrackedReceiver();
+        var tracked = new TrackedReceiver { Layout = PrototypeOpening.Layout };
         var big = new byte[20000];
         foreach (TrackedCase c in TrackedVectors.Cases.Value.Where(c => c.BitsPerCarrier <= PayloadPass.ClockFollowedBits))
         {

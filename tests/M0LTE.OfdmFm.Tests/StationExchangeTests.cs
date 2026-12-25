@@ -228,7 +228,7 @@ public class StationExchangeTests
         rig.Channel.Link(b, a).Gain = 1.0;
         rig.Run(40);
         b.Received.Any(r => r.Data.SequenceEqual(SimRig.Datagram(20, 30))).Should().BeTrue("the waiting datagram was delivered");
-        a.Transmitted.Skip(afterQueries).Select(t => t.Event.Format).Should().OnlyContain(f => f >= first, "the format does not fall after the restore");
+        a.Transmitted.Skip(afterQueries).Select(t => t.Event.Format).Should().OnlyContain(f => StandardFormats.Rate(f!.Value) >= StandardFormats.Rate(first), "the format does not fall after the restore");
         far.ReportFormat.Should().NotBeNull("the query was answered with a report");
     }
 

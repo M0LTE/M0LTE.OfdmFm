@@ -47,7 +47,15 @@ public class SoundingStationTests
         rig.Send(1, 2, 1, reportWanted: true);
         rig.Run(10);
         rig.Send(2, 1, 2);
-        RunUntil(rig, () => rig.Stations[1].OwnDeviationKhz is not null, 400);
+
+        // Both stations sound the other once the channel has been clear for 30 s, with a draw between two slots, so a quarter of the tries collide, and they try again together 5 and then 20 minutes on. The hosts
+        // say something now and then, or the stations would forget each other in between. (24 December 2026: was 400 s and no traffic, which was two tries; with first contacts longer by a probe one of
+        // the sixteen cases loses both.)
+        for (int i = 0; i < 9 && rig.Stations[1].OwnDeviationKhz is null; i++)
+        {
+            RunUntil(rig, () => rig.Stations[1].OwnDeviationKhz is not null, 200);
+            rig.Send(1 + (i % 2), 2 - (i % 2), 10 + i);
+        }
 
         double truth = limited ? 5.2 * 0.35 : 5.2;
         Console.WriteLine($"SOUNDSTATION seed={seed} limited={limited} soundings={rig.Stations[1].SoundingsSent} measured={rig.Stations[0].CalibrationsMeasured} received={rig.Stations[1].CalibrationsReceived} own={rig.Stations[1].OwnDeviationKhz:F2} seen={rig.Stations[0].DeviationOf(2):F2} truth={truth:F2}");

@@ -380,7 +380,7 @@ public class StationIdentifyFirstTests
     {
         var packed = new byte[100];
         int n = PayloadCodec.PackIdentification("M0LTE"u8, 0, [new ExtensionItem(PayloadCodec.StationIdTag, new byte[PayloadCodec.KeyBytes])], packed);
-        return new BurstRenderer().SamplesFor(StandardFormats.FirstContact, PayloadCodec.SymbolsFor(StandardFormats.FirstContact, n)!.Value);
+        return new BurstRenderer().SamplesFor(StandardFormats.FirstContact, PayloadCodec.SymbolsFor(StandardFormats.FirstContact, n)!.Value, probe: true);
     }
 
     // ---- two cold stations on the simulated channel ----

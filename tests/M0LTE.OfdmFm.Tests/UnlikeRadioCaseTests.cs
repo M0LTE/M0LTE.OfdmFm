@@ -94,16 +94,19 @@ public class UnlikeRadioReceiverCutTests
             // the top format, 8 kHz band. With it the tones above the cut are weaker than those below: every seed learns 5 kHz and settles on format 95 by its fifth burst, losing nothing.
             run.OneToTwo.SettledFrom.Should().BeGreaterThanOrEqualTo(0, "the direction into the cut receiver settles once the band is learned; the mean below holds how soon");
             // 24 December 2026, M0LTE.OfdmFm#158: was format 95, the top of the 5 kHz band (43.3 kbit/s). A wider band may now be used when it opens the same way, with every carrier above the learned top counted as nothing: format 61, 6.5 kHz wide, holds on the carriers under 5 kHz and carries 44.4 kbit/s. Still nothing lost on any seed.
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(61), "faster than the top of the 5 kHz band, on the carriers it has");
+            // 25 December 2026, M0LTE.OfdmFm#158: an edge is a wall now, and this corner seldom reads as one: 26 of 32 runs stay at the top format from their second burst, and the other six settle on 45.7 to 50.1 kbit/s, under a
+            // learned top of 5 or 5.75 kHz. It was 44.4. Nothing lost.
+            run.OneToTwo.SettledRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(61), "no slower than on the carriers under the cut alone");
             run.OneToTwo.StayedSettled.Should().BeTrue("the settled run is heard");
             run.OneToTwo.Lost.Should().BeLessThanOrEqualTo(1, "a loss is rare; the mean below holds how rare");
-            run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
+            run.OneToTwo.BandTopHz.Should().BeGreaterThanOrEqualTo(5000, "the cut takes no more than is behind it");
             run.OneToTwo.EstimateHighDb.Should().BeLessThanOrEqualTo(run.OneToTwo.EstimateLowDb - 10, "the station measures the cut");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
 
         // 24 December 2026, M0LTE.OfdmFm#158: judged on the mean over four waveforms (UnlikeRadioTable.NumberPairs). With one, whether seed 2 settled by its fifth or its seventh burst was chance.
-        runs.Average(r => r.OneToTwo.SettledFrom).Should().BeLessThanOrEqualTo(4, "the band is learned within the first bursts");
+        runs.Average(r => r.OneToTwo.SettledFrom).Should().BeLessThanOrEqualTo(4, "the rate settles within the first bursts");
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(60, "most runs use the whole band (66.6 measured)");
         UnlikeRadioTable.MeanDelivered(runs, r => r.OneToTwo).Should().BeGreaterThanOrEqualTo(311, "next to nothing is lost");
     }
 
@@ -118,16 +121,18 @@ public class UnlikeRadioReceiverCutTests
             foreach (UnlikeDirection d in new[] { run.OneToTwo, run.TwoToOne })
             {
                 // 23 December 2026, M0LTE.OfdmFm#151: with the sound card's noise after each cut, both directions learn 5 kHz and settle on format 95 by the sixth burst, losing nothing (as one end above).
-                d.SettledFrom.Should().BeInRange(0, 5, "each direction settles once the band is learned");
-                // 24 December 2026, M0LTE.OfdmFm#158: was format 95; format 61 for the reason given above.
-                d.SettledRate.Should().Be(StandardFormats.Rate(61), "faster than the top of the 5 kHz band, on the carriers it has");
+                // 25 December 2026, M0LTE.OfdmFm#158: 14 of the 16 directions stay at the top format from their second burst. One settles on format 95 from its sixth, and one on format 62 from its 24th, having crept up to it.
+                d.SettledFrom.Should().BeInRange(0, 23, "each direction settles");
+                d.SettledRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(61), "no slower than on the carriers under the cut alone, as one end above");
                 d.StayedSettled.Should().BeTrue("the settled run is heard");
                 d.Lost.Should().Be(0, "nothing is lost");
-                d.BandTopHz.Should().Be(5000, "the cut is learned");
+                d.BandTopHz.Should().BeGreaterThanOrEqualTo(5000, "the cut takes no more than is behind it");
                 d.EstimateHighDb.Should().BeLessThanOrEqualTo(d.EstimateLowDb - 10, "each station measures the cut");
                 d.Duplicates.Should().Be(0, "nothing arrives twice");
             }
         }
+
+        runs.SelectMany(r => new[] { r.OneToTwo, r.TwoToOne }).Count(d => d.SettledFrom <= 5).Should().BeGreaterThanOrEqualTo(14, "all but one or two settle within five bursts, as before (15 of 16 measured)");
     }
 }
 
@@ -147,11 +152,12 @@ public class UnlikeRadioNarrowChannelTests
 
             // 23 December 2026, M0LTE.OfdmFm#151: with the sound card's noise after the curve (and 1025 taps) the direction learns 6.5 kHz and settles on format 63, losing nothing; without the noise it was
             // the top format on the 8 kHz band.
-            run.OneToTwo.BandTopHz.Should().Be(6500, "the curve is learned");
+            // 25 December 2026, M0LTE.OfdmFm#158: an edge is a wall now, and this curve is a slope: 8 kHz and the top format (70.4 kbit/s, was 56.9) from the second burst on every seed. Still nothing lost.
+            run.OneToTwo.BandTopHz.Should().Be(8000, "a slope needs no edge");
             // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): the limit was burst 16, which seed 2 used in full. Bursts fall at other moments of the noise, and the two that must agree
             // before a band is learned come at 14, 21, 8, 13, 10, 4, 12 and 13 (were 13, 16, 8, 13, 10, 4, 10 and 14). Until then the direction runs at the top format and loses nothing.
-            run.OneToTwo.SettledFrom.Should().BeInRange(0, 21, "the direction settles");
-            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(63), "at the top of the 6.5 kHz band");
+            run.OneToTwo.SettledFrom.Should().BeInRange(0, 5, "the direction settles");
+            run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31), "at the top format");
             run.OneToTwo.Lost.Should().Be(0, "nothing is lost");
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
@@ -172,9 +178,11 @@ public class UnlikeRadioNarrowChannelTests
             run.OneToTwo.Delivered.Should().Be(run.OneToTwo.Offered, "the wide station's transmission is unharmed");
             run.OneToTwo.SettledRate.Should().Be(StandardFormats.Rate(31));
 
-            run.TwoToOne.BandTopHz.Should().Be(3000, "the far receiver learns the band from the shape of what reaches it");
-            run.TwoToOne.SettledFrom.Should().BeInRange(0, 2, "the rate settles as soon as the band is learned");
-            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(FirstList.Old(159)), "at the top of the 3 kHz band");
+            // 24 December 2026, M0LTE.OfdmFm#158 (2048 formats and the probe): was 3 kHz and format 159 (25.4 kbit/s). There is a 3.5 kHz top to choose now, and it carries 30.4 kbit/s. Still nothing lost.
+            run.TwoToOne.BandTopHz.Should().Be(3500, "the far receiver learns the band from the shape of what reaches it");
+            // 25 December 2026: burst 3 on six seeds and 4 on two (was 3 on all).
+            run.TwoToOne.SettledFrom.Should().BeInRange(0, 3, "the rate settles as soon as the band is learned");
+            run.TwoToOne.SettledRate.Should().Be(StandardFormats.Rate(157), "two steps under the top of the 3.5 kHz band");
             run.TwoToOne.StayedSettled.Should().BeTrue();
             run.TwoToOne.Lost.Should().Be(0, "nothing is lost");
             run.TwoToOne.EstimateHighDb.Should().BeLessThanOrEqualTo(run.TwoToOne.EstimateLowDb - 20, "the far receiver does measure the cut");
@@ -238,9 +246,10 @@ public class UnlikeRadioKeyUpTests
             // 24 December 2026, M0LTE.OfdmFm#158 (the burst search through each opening's band): it loses one datagram of 312, on seed 2, to a collision: station 2 keyed a query 0.19 s after station 1 had keyed,
             // before any station can have found the burst. When a query falls moves with when bursts are noticed. The key-up direction delivers 251.
             run.OneToTwo.Delivered.Should().BeGreaterThanOrEqualTo(run.OneToTwo.Offered - 1, "the cut receiver loses next to nothing: see the mean below");
-            run.OneToTwo.BandTopHz.Should().Be(5000, "the cut is learned");
+            run.OneToTwo.BandTopHz.Should().BeGreaterThanOrEqualTo(4500, "the cut takes no more than is behind it");
             // 24 December 2026, M0LTE.OfdmFm#158: was format 95; format 61 for the reason given at the receiver cut above.
-            run.OneToTwo.SettledFormat.Should().Be(61, "faster than the top of the 5 kHz band, on the carriers it has");
+            // 25 December 2026, M0LTE.OfdmFm#158: an edge is a wall now, as at the receiver cut above: 28 of 32 runs stay at the top format, three settle on format 61 under a learned top of 5 kHz (44.4) and one on format 60 under 4.5 kHz (39.2).
+            run.OneToTwo.SettledRate.Should().BeGreaterThanOrEqualTo(StandardFormats.Rate(60), "about what the carriers under the cut alone carry, or more");
             // 24 December 2026, M0LTE.OfdmFm#133: as the case above. 1 to 3 bursts lost a seed over twenty-four seeds (899 of 936 delivered), every seed at the top format; seed 8, which
             // two crossing queries and the fallback's bar left at format 159 on main, among them: the cut is measured and the lead-in lengthened before any query is owed.
             run.TwoToOne.Delivered.Should().BeGreaterThanOrEqualTo(run.TwoToOne.Offered - 3, "the end with both faults loses only what it sends before it is heard");
@@ -249,6 +258,8 @@ public class UnlikeRadioKeyUpTests
             run.LeadTwoMs.Should().Be(168);
             run.OneToTwo.Duplicates.Should().Be(0, "nothing arrives twice");
         }
+
+        runs.Average(r => r.OneToTwo.TailMeanRate()).Should().BeGreaterThanOrEqualTo(60, "most runs use the whole band (67.0 measured)");
 
         // 24 December 2026, M0LTE.OfdmFm#158: judged on the mean over four waveforms; it was every datagram of eight seeds, with one waveform. 309.75 of 312 measured, main 311 with one waveform: seeds 4 and 7
         // lose their fourth burst, keyed 0.3 s after a burst of the other station, before any station can have found it. That is the same kind of collision main has on seed 2, and nothing else is lost but one burst.

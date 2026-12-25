@@ -18,7 +18,9 @@ public class CutOpeningStationTests
         run.CutOpeningsOne.Should().BeGreaterThanOrEqualTo(3, "the far end read bursts whose start was missing");
         run.LeadTwoMs.Should().BeInRange(164, 176, "88 ms of lead-in, the 62 ms that was missing as the far end measured it, and the 20 ms margin");
         run.LeadOneMs.Should().Be(BurstRenderer.DefaultLeadSamples / 48.0, "the other end's bursts arrive whole");
-        run.TwoToOne.LostBursts.Should().BeLessThanOrEqualTo(1, "only a burst sent before the far end had heard this station, and so before it could say anything, is lost");
+        // 25 December 2026, M0LTE.OfdmFm#158: was 1. The first burst carries a probe and is a quarter of a second longer, and so is the wait for its answer. In this run the other station's next burst now
+        // falls inside that wait, which counts as hearing from it, so the query that used to go before the second burst does not, and the second burst goes at the same opening as the first.
+        run.TwoToOne.LostBursts.Should().BeLessThanOrEqualTo(2, "only bursts sent before the far end had heard this station, and so before it could say anything, are lost");
         run.TwoToOne.TailHighRate.Should().Be(StandardFormats.Rate(FirstList.Old(31)));
         StandardFormats.Describe(int.Parse(run.TwoToOne.Formats.Split(',')[^1], System.Globalization.CultureInfo.InvariantCulture)).Opening.Should().Be(FormatOpening.Full, "it ends on the full band");
         run.OneToTwo.LostBursts.Should().Be(0);

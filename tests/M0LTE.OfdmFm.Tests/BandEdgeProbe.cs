@@ -6,7 +6,8 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// A measurement, not a test: what the modem settles on, and what it measures at the bottom of the band, when the path from station 1 to station 2 is cut at the
-/// transmitter or at the receiver, at several signal levels. Seeds 1 to 8. Set SM_EDGE_PROBE=1; SM_EDGE_THREADS sets how many runs go side by side.
+/// transmitter or at the receiver, at several signal levels. Seeds 1 to 8. Set SM_EDGE_PROBE=1; SM_EDGE_THREADS sets how many runs go side by side, SM_EDGE_SEEDS picks the seeds (1,2,3),
+/// SM_EDGE_BAND=1 ends every receiver's audio at 8 kHz with a sound card's floor after it, SM_EDGE_DRIVE=1 turns the adaptive drive on, and SM_EDGE_OUT names a file the results are added to and runs already in it are skipped.
 /// </summary>
 public class BandEdgeProbe
 {
@@ -33,6 +34,14 @@ public class BandEdgeProbe
         ("tx-slope-lp8", r => { Lp8(r); r.Nodes[0].TransmitCurve = UnlikeRadioCase.WinchesterCurve; }),
 
         // The key-up cases of the unlike-radio tier (run them at level 60.36, the tier's own noise): station 2 loses the first 150 ms of every transmission.
+        ("tx-cut2k", r => r.Nodes[0].TransmitLowPassHz = 2000),
+        ("tx-cut3k", r => r.Nodes[0].TransmitLowPassHz = 3000),
+        ("rx-cut2k", r => r.Nodes[1].ReceiveLowPassHz = 2000),
+        ("rx-cut3k", r => r.Nodes[1].ReceiveLowPassHz = 3000),
+        ("tx-hp300", r => r.Nodes[0].TransmitHighPassHz = 300),
+        ("rx-hp300", r => r.Nodes[1].ReceiveHighPassHz = 300),
+        ("tx-slope", r => r.Nodes[0].TransmitCurve = UnlikeRadioCase.WinchesterCurve),
+        ("tx-wall-hp400", r => { r.Nodes[0].TransmitCurve = UnlikeRadioCase.ReadingCurve; r.Nodes[0].TransmitHighPassHz = 400; }),
         ("keyup150", r => r.Nodes[1].KeyUpSamples = UnlikeRadioCase.LostFirst150msSamples),
         ("keyup150-rxcut3k", r => { r.Nodes[1].KeyUpSamples = UnlikeRadioCase.LostFirst150msSamples; r.Nodes[1].ReceiveLowPassHz = UnlikeRadioCase.Cut3k; }),
     ];
@@ -50,6 +59,15 @@ public class BandEdgeProbe
         double[] levels = (Environment.GetEnvironmentVariable("SM_EDGE_LEVELS") ?? "-8,5,20,35").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         string[] only = (Environment.GetEnvironmentVariable("SM_EDGE_CASES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_EDGE_THREADS"), out int t) ? t : 4;
+        int[] seeds = (Environment.GetEnvironmentVariable("SM_EDGE_SEEDS") ?? "1,2,3,4,5,6,7,8").Split(',').Select(int.Parse).ToArray();
+        bool band = Environment.GetEnvironmentVariable("SM_EDGE_BAND") == "1";
+        string? outPath = Environment.GetEnvironmentVariable("SM_EDGE_OUT");
+        var done = new HashSet<string>(StringComparer.Ordinal);
+        if (outPath is not null && File.Exists(outPath))
+        {
+            done = [.. File.ReadLines(outPath).Where(l => l.StartsWith("EDGE ", StringComparison.Ordinal)).Select(l => l[..l.IndexOf('|', StringComparison.Ordinal)].Trim())];
+        }
+
         var jobs = new List<(string Name, Action<SimRig> Configure, double Level, int Seed)>();
         foreach (var c in Cases)
         {
@@ -60,9 +78,12 @@ public class BandEdgeProbe
 
             foreach (double level in levels)
             {
-                for (int seed = 1; seed <= 8; seed++)
+                foreach (int seed in seeds)
                 {
-                    jobs.Add((c.Name, c.Configure, level, seed));
+                    if (!done.Contains(string.Create(CultureInfo.InvariantCulture, $"EDGE {c.Name} level {level} seed {seed}")))
+                    {
+                        jobs.Add((c.Name, c.Configure, level, seed));
+                    }
                 }
             }
         }
@@ -72,7 +93,7 @@ public class BandEdgeProbe
         {
             Station.AdaptationCall? last = null;
             Station.AdaptationCall? widest = null;
-            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, noise: NoiseFor(job.Level), configure: rig =>
+            UnlikeRun run = UnlikeRadioCase.Run(UnlikeCase.Control, job.Seed, drive: Environment.GetEnvironmentVariable("SM_EDGE_DRIVE") == "1", noise: NoiseFor(job.Level), bandLimitedReceiveAudio: band, soundCardFloorDb: band ? SimRig.SoundCardFloorDb : null, configure: rig =>
             {
                 job.Configure(rig);
                 rig.Stations[1].AdaptationCalled = c =>
@@ -97,6 +118,14 @@ public class BandEdgeProbe
             string line = string.Create(CultureInfo.InvariantCulture, $"EDGE {job.Name} level {job.Level} seed {job.Seed} | bursts {d.Bursts} lost {d.LostBursts} delivered {d.Delivered}/{d.Sent} offered {d.Offered} | back bursts {back.Bursts} lost {back.LostBursts} delivered {back.Delivered}/{back.Sent} offered {back.Offered} | tail mode fmt {mode} x{share} rate {(mode < 0 ? 0 : StandardFormats.Rate(mode)):F2} mean {meanRate:F2} lo {d.TailLowRate:F2} hi {d.TailHighRate:F2} | band {d.BandTopHz:F0} low {d.LowEdgeHz:F0} | back tail lo {back.TailLowRate:F2} hi {back.TailHighRate:F2} leads {run.LeadOneMs:F0} {run.LeadTwoMs:F0} | last {Shape(last)} | widest {Shape(widest)}");
             lines.Add(line);
             Hostile.Say(line);
+            if (outPath is not null)
+            {
+                lock (lines)
+                {
+                    File.AppendAllText(outPath, line + "\n");
+                }
+            }
+
             if (Environment.GetEnvironmentVariable("SM_EDGE_TRACE") == "1")
             {
                 Hostile.Say($"TRACE {job.Name} level {job.Level} seed {job.Seed} formats {d.Formats} lost [{d.LostIndices}]");

@@ -84,8 +84,8 @@ public class DriveAdaptationTests
 
         rules.DriveAdviceFor(Peer).Should().Be(0, "the trials did not gain");
         LinkNeighbour nb = Neighbour(rules);
-        nb.DriveBarUntil[StandardFormats.Describe(Format).Top].Should().BeApproximately(Now + 600, 0.001);
-        nb.DriveBarCount[StandardFormats.Describe(Format).Top].Should().Be(1);
+        nb.DriveBarUntil[LinkAdaptation.DriveGroup(Format)].Should().BeApproximately(Now + 600, 0.001);
+        nb.DriveBarCount[LinkAdaptation.DriveGroup(Format)].Should().Be(1);
 
         // After the bar runs out, two more misses double it.
         double later = Now + 601;
@@ -96,8 +96,8 @@ public class DriveAdaptationTests
             Normal(rules, 20, later + i + 0.1);
         }
 
-        nb.DriveBarUntil[StandardFormats.Describe(Format).Top].Should().BeApproximately(later + 1.1 + 1200, 0.001);
-        nb.DriveBarCount[StandardFormats.Describe(Format).Top].Should().Be(2);
+        nb.DriveBarUntil[LinkAdaptation.DriveGroup(Format)].Should().BeApproximately(later + 1.1 + 1200, 0.001);
+        nb.DriveBarCount[LinkAdaptation.DriveGroup(Format)].Should().Be(2);
     }
 
     [Fact]
@@ -247,8 +247,27 @@ public class DriveAdaptationTests
             rules.NoteSent(Peer, Format, 0, false, Now + i);
         }
 
-        rules.NoteSent(Peer, FirstList.Old(123), 0, false, Now + 12);
-        rules.DriveFor(Peer, FirstList.Old(123), Now + 12, 3).Trial.Should().BeFalse();
+        int another = Enumerable.Range(0, StandardFormats.Count).First(n => LinkAdaptation.DriveGroup(n) != LinkAdaptation.DriveGroup(Format));
+        rules.NoteSent(Peer, another, 0, false, Now + 12);
+        rules.DriveFor(Peer, another, Now + 12, 3).Trial.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_Format_That_Opens_The_Same_Way_At_The_Same_Drive_Carries_The_Ten_Bursts_On()
+    {
+        // Formats are a quarter of a percent apart and move with the path; the opening, which is what a trial measures, is the same.
+        LinkAdaptation rules = NewRules();
+        Normal(rules);
+        Neighbour(rules).AdvisedDriveOffset = 0;
+        int[] alike = [.. Enumerable.Range(0, StandardFormats.Count).Where(n => LinkAdaptation.DriveGroup(n) == LinkAdaptation.DriveGroup(Format)).Take(20)];
+        bool trial = false;
+        for (int i = 0; i < 20; i++)
+        {
+            rules.NoteSent(Peer, alike[i], 0, false, Now + i);
+            trial |= rules.DriveFor(Peer, alike[(i + 1) % 20], Now + i, 3).Trial;
+        }
+
+        trial.Should().BeTrue();
     }
 
     [Fact]

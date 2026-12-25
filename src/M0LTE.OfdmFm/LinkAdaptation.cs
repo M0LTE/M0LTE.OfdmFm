@@ -80,7 +80,10 @@ public sealed class LinkNeighbour
 
     internal LinkNeighbour() => Reset();
 
-    /// <summary>Quality on each of the 333 carriers, in dB, as a full-band burst at full drive would show it; NaN where nothing has been measured.</summary>
+    /// <summary>
+    /// Quality on each of the 333 carriers, in dB, as a full-band burst at full drive would show it; NaN where nothing has been measured, and negative infinity where a probe looked and found
+    /// nothing: such a carrier counts as carrying nothing until a later measurement reaches it.
+    /// </summary>
     public ReadOnlySpan<double> EstimateDb => db;
 
     /// <summary>The margin, dB: where the recommendation keeps from the edge of what a format holds.</summary>
@@ -156,19 +159,25 @@ public sealed class LinkNeighbour
     /// <summary>What the recommendation may not exceed: the slower of the cap and the hold, or null.</summary>
     internal int? Ceiling => Cap is int c && Hold is int h ? (StandardFormats.Rate(h) < StandardFormats.Rate(c) ? h : c) : Cap ?? Hold;
 
-    /// <summary>The estimate's mean, dB, when the latest of those formats was chosen, before its failure moved it: two bursts lift the cap, and a further failure is not a repeat, once the path measures <see cref="LinkAdaptation.DropDb"/> better (#135). NaN when none is held.</summary>
-    internal double FailedLevelDb { get; set; }
+    /// <summary>
+    /// The estimate when the latest of those formats was chosen, before its failure moved it: two bursts lift the hold, and a further failure is not a repeat, once the path measures
+    /// <see cref="LinkAdaptation.DropDb"/> better (#135). Kept carrier by carrier, because two estimates are compared only on the carriers both have a figure for. All NaN when none is held.
+    /// </summary>
+    internal readonly double[] FailedEstimate = new double[StandardFormats.FullBandCarriers];
 
-    /// <summary>Bursts from them that decoded, and that failed with nothing put down to another signal, at each format since the record began, both halved at a rate once together they pass 64: a rate that has decoded at least as often as it failed has worked, and its failure waits only the usual two bursts (#135).</summary>
+    /// <summary>Bursts from them that decoded, and that failed with nothing put down to another signal, at each format since the record began, both halved once together they pass 64. A format's evidence is these summed over it and its near neighbours (<see cref="LinkAdaptation.EvidenceOf"/>): one that has decoded at least as often as it failed has worked, and its failure waits only the usual two bursts (#135).</summary>
     internal readonly int[] DecodedCount = new int[StandardFormats.Count];
 
     internal readonly int[] FailedCount = new int[StandardFormats.Count];
 
-    /// <summary>When each format last decoded from them, seconds, or -infinity: the cap after a failure is the fastest rate under it that decoded in the last <see cref="LinkAdaptation.FreshSeconds"/>, in whatever band (#135).</summary>
+    /// <summary>When each format last decoded from them, seconds, or -infinity: the cap after a failure is the fastest rate under it that decoded in the last <see cref="LinkAdaptation.FreshSeconds"/>, whatever its edges (#135).</summary>
     internal readonly double[] DecodedAt = new double[StandardFormats.Count];
 
     /// <summary>Data bursts from them decoded running, broken by any failure, held or not: what a failure needs before it to be put down to a hit at the start (#123).</summary>
     internal int DecodedRun { get; set; }
+
+    /// <summary>Data bursts from them since one that failed was let off as a hit at the start: the next is let off only after <see cref="LinkAdaptation.StartHitEvery"/> of them.</summary>
+    internal int SinceStartHit { get; set; }
 
     /// <summary>
     /// The lead-in this station puts in front of its bursts to them, samples: the renderer's default until their key-up is learned (packet-net/pdn-soundmodem#890). A property of their radio and this one's,
@@ -266,9 +275,8 @@ public sealed class LinkNeighbour
     /// <summary>How much successive decoded bursts differ, in dB: the spread the margin is widened by for a path that moves. A starting figure.</summary>
     public double SteadinessDb { get; internal set; }
 
-    internal double LastMeanDb { get; set; }
-
-    internal bool HaveMean { get; set; }
+    /// <summary>The estimate after the last decoded burst that was measured, which the next is compared with for <see cref="SteadinessDb"/>. NaN where it had no figure.</summary>
+    internal readonly double[] LastEstimate = new double[StandardFormats.FullBandCarriers];
 
     /// <summary>Whether the receiver's classification is in use for this neighbour. The public <c>HeardData</c> call leaves it false and keeps the prototype's figures; the station's classified path sets it true.</summary>
     internal bool Classified { get; set; }
@@ -292,28 +300,62 @@ public sealed class LinkNeighbour
     internal TransmitLimits TransmitLimits { get; set; }
 
     /// <summary>
-    /// The widest band the path from this neighbour has been measured to carry: an index into LinkAdaptation.BandTops, 0 the widest. It narrows on a step seen on two
-    /// measured bursts that agree, and widens by one band after three decoded bursts in a row whose openings measure the band above within reach of the passband.
+    /// The widest top edge the path from this neighbour has been measured to carry, as <see cref="FormatSpec.Top"/>: 0 the widest, and what holds until an edge is learned. It narrows on an edge seen
+    /// in two measurements that agree, and widens when three decoded bursts running show more within reach of the passband.
     /// </summary>
-    internal int BandTop { get; set; }
+    internal int TopEdge { get; set; }
 
-    /// <summary>Decoded bursts in a row whose openings measured the next wider band within reach of the passband.</summary>
+    /// <summary>A top edge narrower than <see cref="TopEdge"/> proposed by one measurement, waiting for a second to agree; 0 when there is none.</summary>
+    internal int NarrowTop { get; set; }
+
+    /// <summary>When that measurement was made, seconds, and whether it was a probe.</summary>
+    internal double NarrowTopAt { get; set; }
+
+    internal bool NarrowTopFromProbe { get; set; }
+
+    /// <summary>Decoded bursts running whose openings show the path passing more than the top it is held to, and the narrowest of the tops they show.</summary>
     internal int WidenRun { get; set; }
 
-    /// <summary>A band narrower than <see cref="BandTop"/> proposed by one measured burst, waiting for a second burst to agree; 0 when there is none.</summary>
-    internal int NarrowBand { get; set; }
+    internal int WidenTop { get; set; }
 
-    /// <summary>When the last counted measurement of <see cref="NarrowBand"/> arrived, seconds.</summary>
-    internal double NarrowBandAt { get; set; }
+    /// <summary>The low edge the path has been measured to need, as <see cref="FormatSpec.Low"/>: 0, the first tone, until one is learned. It rises and falls as the top edge does.</summary>
+    internal int LowEdge { get; set; }
 
-    /// <summary>The lowest carrier frequency, Hz, the path from this neighbour has been measured to carry, or 0 before one is known.</summary>
-    internal double LowEdgeHz { get; set; }
+    /// <summary>A low edge above <see cref="LowEdge"/> proposed by one measurement, waiting for a second to agree; 0 when there is none.</summary>
+    internal int RaisedLow { get; set; }
 
-    /// <summary>A low edge above <see cref="LowEdgeHz"/> proposed by one measured burst, waiting for a second burst to agree; 0 when there is none.</summary>
-    internal double NarrowLowEdgeHz { get; set; }
+    internal double RaisedLowAt { get; set; }
 
-    /// <summary>When the last counted measurement of <see cref="NarrowLowEdgeHz"/> arrived, seconds.</summary>
-    internal double NarrowLowEdgeAt { get; set; }
+    internal bool RaisedLowFromProbe { get; set; }
+
+    /// <summary>Decoded bursts running whose openings show the four tones of the low edge below within reach of the passband.</summary>
+    internal int LowerRun { get; set; }
+
+    /// <summary>
+    /// The widest top whose edge the last measured probe showed open, or 0 before one: nothing wider is recommended, learned edge or not, until a decoded burst or a later probe shows more. One probe
+    /// is enough for this, where learning an edge takes two measurements: it says what has been seen to arrive, not that there is a wall.
+    /// </summary>
+    internal int ProbeTop { get; set; }
+
+    /// <summary>The top the last measured probe showed within reach of the passband on tones it detected, waiting for a second probe to widen the learned edge; -1 when there is none.</summary>
+    internal int ProbeWiderTop { get; set; }
+
+    /// <summary>The same for the low edge.</summary>
+    internal int ProbeLowerLow { get; set; }
+
+    /// <summary>When that probe was measured, seconds.</summary>
+    internal double ProbeAt { get; set; }
+
+    /// <summary>When a burst with each top edge last decoded from them, seconds, or -infinity.</summary>
+    internal readonly double[] TopDecodedAt = new double[StandardFormats.Tops];
+
+    /// <summary>As a sender: when a probe last went to them, seconds, or null.</summary>
+    internal double? ProbeSentAt { get; set; }
+
+    /// <summary>As a sender: whether a report has come from them since that probe, and the rate of the first one that did, kbit/s.</summary>
+    internal bool ReportSinceProbe { get; set; }
+
+    internal double ProbeReportRate { get; set; }
 
     /// <summary>When a burst of theirs was last found with each opening, seconds, or -infinity: indexed by <see cref="FormatOpening"/>. Every header read from them counts, whatever the burst and whoever it was for.</summary>
     internal readonly double[] OpeningHeardAt = [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
@@ -416,10 +458,10 @@ public sealed class LinkNeighbour
 
     internal double DriveTrialBeforeDb { get; set; }
 
-    /// <summary>Trials at each top edge that gained at least the threshold, and misses in a row. Indexed by <see cref="FormatSpec.Top"/>, as are the bars below.</summary>
-    internal readonly int[] DriveBandGains = new int[StandardFormats.Tops];
+    /// <summary>Trials that gained at least the threshold, and misses in a row, for each group of formats that open alike at the same drive (<see cref="LinkAdaptation.DriveGroup"/>), as are the bars below.</summary>
+    internal readonly int[] DriveGains = new int[LinkAdaptation.DriveGroups];
 
-    internal readonly int[] DriveBandMisses = new int[StandardFormats.Tops];
+    internal readonly int[] DriveMisses = new int[LinkAdaptation.DriveGroups];
 
     /// <summary>Rises and falls of the advice and bars on a trial, for the proof's count of drive changes after settling.</summary>
     internal int DriveRises { get; set; }
@@ -452,7 +494,7 @@ public sealed class LinkNeighbour
     /// <summary>When a barred trial may be tried again, and how many times that drive has been barred, by band.</summary>
     internal readonly double[] DriveBarUntil = NewBars();
 
-    internal readonly int[] DriveBarCount = new int[StandardFormats.Tops];
+    internal readonly int[] DriveBarCount = new int[LinkAdaptation.DriveGroups];
 
     /// <summary>The trial offset each band's bar is for, or -1.</summary>
     internal readonly int[] DriveBarOffset = NewOffsets();
@@ -476,7 +518,7 @@ public sealed class LinkNeighbour
     /// <summary>When a bar this sender put on trying an offset runs out, and how many times it has barred it, by band.</summary>
     internal readonly double[] SentBarUntil = NewBars();
 
-    internal readonly int[] SentBarCount = new int[StandardFormats.Tops];
+    internal readonly int[] SentBarCount = new int[LinkAdaptation.DriveGroups];
 
     internal readonly int[] SentBarOffset = NewOffsets();
 
@@ -484,14 +526,14 @@ public sealed class LinkNeighbour
 
     private static double[] NewBars()
     {
-        var bars = new double[StandardFormats.Tops];
+        var bars = new double[LinkAdaptation.DriveGroups];
         Array.Fill(bars, double.NegativeInfinity);
         return bars;
     }
 
     private static int[] NewOffsets()
     {
-        var offsets = new int[StandardFormats.Tops];
+        var offsets = new int[LinkAdaptation.DriveGroups];
         Array.Fill(offsets, -1);
         return offsets;
     }
@@ -512,7 +554,7 @@ public sealed class LinkNeighbour
         Cap = null;
         Good = 0;
         FailedRepeats = 0;
-        FailedLevelDb = double.NaN;
+        Array.Fill(FailedEstimate, double.NaN);
         Hold = null;
         HoldGood = 0;
         Array.Clear(DecodedCount);
@@ -528,11 +570,11 @@ public sealed class LinkNeighbour
         LastDecodedFormat = null;
         LastDecodedAt = null;
         SteadinessDb = 0.0;
-        LastMeanDb = 0.0;
-        HaveMean = false;
+        Array.Fill(LastEstimate, double.NaN);
         Classified = false;
         NotHeldRun = 0;
         DecodedRun = 0;
+        SinceStartHit = LinkAdaptation.StartHitEvery;
         LeadSeenMin = int.MaxValue;
         LeadSeenCount = 0;
         LeadSeenLast = 0;
@@ -552,13 +594,25 @@ public sealed class LinkNeighbour
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
-        BandTop = 0;
+        TopEdge = 0;
+        NarrowTop = 0;
+        NarrowTopAt = 0.0;
+        NarrowTopFromProbe = false;
         WidenRun = 0;
-        NarrowBand = 0;
-        NarrowBandAt = 0.0;
-        LowEdgeHz = 0;
-        NarrowLowEdgeHz = 0.0;
-        NarrowLowEdgeAt = 0.0;
+        WidenTop = 0;
+        LowEdge = 0;
+        RaisedLow = 0;
+        RaisedLowAt = 0.0;
+        RaisedLowFromProbe = false;
+        LowerRun = 0;
+        ProbeTop = 0;
+        ProbeWiderTop = -1;
+        ProbeLowerLow = -1;
+        ProbeAt = double.NegativeInfinity;
+        Array.Fill(TopDecodedAt, double.NegativeInfinity);
+        ProbeSentAt = null;
+        ReportSinceProbe = false;
+        ProbeReportRate = 0.0;
         Array.Fill(OpeningHeardAt, double.NegativeInfinity);
         OpeningBar = 0;
         OpeningBarUntil = 0.0;
@@ -589,8 +643,8 @@ public sealed class LinkNeighbour
         DriveTrialFormat = -1;
         DriveTrialMeanDb = 0;
         DriveTrialBeforeDb = 0;
-        Array.Clear(DriveBandGains);
-        Array.Clear(DriveBandMisses);
+        Array.Clear(DriveGains);
+        Array.Clear(DriveMisses);
         DriveRises = 0;
         DriveFalls = 0;
         DriveBars = 0;
@@ -625,7 +679,7 @@ public sealed class LinkNeighbour
 /// <c>Station</c> one for one: <see cref="HeardData"/>, <see cref="ReportFor"/>, <see cref="HeardReport"/>, <see cref="Choose"/>,
 /// <see cref="Sent"/> and <see cref="NoAnswer"/>. Once a station's record exists, none of them allocates.
 /// </summary>
-public sealed class LinkAdaptation
+public sealed partial class LinkAdaptation
 {
     /// <summary>Seconds a received report counts in full; one rung slower for each further <see cref="FreshSeconds"/>.</summary>
     public const double FreshSeconds = 30.0;
@@ -670,76 +724,29 @@ public sealed class LinkAdaptation
     /// <summary>Data bursts decoded running before a failure that may be put down to a hit at the start: 5. A starting value, like the classification's thresholds (#123).</summary>
     internal const int StartHitAfter = 5;
 
+    /// <summary>
+    /// Data bursts from a neighbour for each failure of theirs let off as a hit at the start: 50, what the margin is set to settle at. A format on the steep part of its curve loses one burst in ten or
+    /// so, each after enough good ones to look like a one-off, and would otherwise be kept for good (M0LTE.OfdmFm#158).
+    /// </summary>
+    internal const int StartHitEvery = 50;
+
+    /// <summary>How much faster a format must be to replace one that still holds: 3 percent. Formats are a quarter of a percent apart, so less than this is the estimate moving and not the path.</summary>
+    internal const double StepUpRatio = 1.03;
+
     /// <summary>Bursts from a new neighbour that count in full and may raise the recommendation at once.</summary>
     public const int Settling = 3;
 
-    /// <summary>Decibels taken off what a failed burst's opening measures, which is coarse and tends to flatter.</summary>
+    /// <summary>Decibels taken off what a failed burst's opening measures by the public <see cref="HeardData"/>, and off what a probe on a failed burst measures where nothing was known.</summary>
     public const double CoarseDb = 3.0;
 
     private const int Carriers = StandardFormats.FullBandCarriers;
     private const int Neighbours = 64;
 
+    /// <summary>How much worse than the payload just decoded a probe may read, dB, before it is not believed.</summary>
+    private const double ProbeWorseDb = 3.0;
+
     // The frequency of each carrier, Hz: bins 9 up, 48000 / 2048 apart.
     private static readonly double[] CarrierHz = BuildCarrierHz();
-
-    private static readonly int OpeningCarriers3000 = CarriersUpTo(3000.0);
-    private static readonly int OpeningCarriers1500 = CarriersUpTo(1500.0);
-
-    /// <summary>The tops of the standard bands, widest first; a band index is a position in this array.</summary>
-    internal static readonly double[] BandTops = { 8000.0, 6500.0, 5000.0, 4000.0, 3000.0, 2000.0, 1500.0, 1000.0 };
-
-    /// <summary>The last carrier at or below each band top.</summary>
-    private static readonly int[] BandTopCarrier = [.. BandTops.Select(t => Math.Max(0, CarriersUpTo(t) - 1))];
-
-    /// <summary>
-    /// How far below the passband a band's own top may be and still count as the band the path carries, dB. Past this the band's carriers are too far down for any format in it to hold, and the margin would
-    /// pick a narrower band anyway. 14 dB leaves a slope that still has some way to fall its top band, and cuts a filter's stopband.
-    /// </summary>
-    private const double MaxBandDropDb = 14.0;
-
-    /// <summary>
-    /// How far below the passband the band above the learned top may be and still be taken as reachable, dB. It is below <see cref="MaxBandDropDb"/> so that a band between the two is
-    /// neither narrowed nor widened: the band cannot chase a path that sits in between.
-    /// </summary>
-    private const double WidenReachDb = 8.0;
-
-    /// <summary>Decoded bursts in a row that must show the band above within reach before the band widens by one.</summary>
-    private const int WidenBursts = 3;
-
-    /// <summary>How far below the passband the band above must be, once measured, before the band below it is taken as the top, dB.</summary>
-    private const double MinWiderDropDb = 3.0;
-
-    /// <summary>
-    /// How much lower the band above must be than the band taken as the top, dB. The standard bands are less than an octave apart, so a 6 dB an octave tilt steps 2 or 3
-    /// dB a band and never reaches this; a filter's corner does.
-    /// </summary>
-    private const double MinStepDb = 6.0;
-
-    /// <summary>The passband level is the median estimate on the carriers from 0.5 to 2.5 kHz: inside every band the trial radios carry.</summary>
-    private const double PassbandLowHz = 500.0;
-    private const double PassbandHighHz = 2500.0;
-
-    /// <summary>How far below the passband a low cut may take the lowest carrier before it is an edge, dB, and how far below it the first usable carrier is.</summary>
-    private const double LowEdgeDropDb = 15.0;
-    private const double LowEdgeWithinDb = 12.0;
-
-    /// <summary>
-    /// Seconds a candidate band edge must wait for a second measured burst to agree before it is taken as the path's. Two measurements of one fade or one
-    /// interferer that straddles two bursts are not independent evidence, so a candidate is not confirmed by a burst this soon after the first.
-    /// </summary>
-    private const double NarrowGapSeconds = 2.0;
-
-    /// <summary>
-    /// Seconds a candidate band edge waits for its agreeing burst. A candidate older than this is stale: the path has had time to change, so a later burst
-    /// starts the evidence again rather than confirming something measured a minute ago.
-    /// </summary>
-    private const double NarrowAgeSeconds = 60.0;
-
-    /// <summary>How far apart, in Hz, two bursts' low edges may be and still count as the same edge: about four carriers, or one carrier group.</summary>
-    private const double LowEdgeAgreeHz = 100.0;
-
-    /// <summary>The power ratio used for a carrier outside the learned band: nothing. The margin arithmetic counts it as carrying nothing (M0LTE.OfdmFm#158).</summary>
-    private const double OutsideBand = 0.0;
 
     /// <summary>
     /// How long an opening stays barred the first time, seconds: ten minutes, as a drive that did not gain is barred (<see cref="DriveBarSeconds"/>). Each bar after it, until a burst with a barred
@@ -754,9 +761,6 @@ public sealed class LinkAdaptation
     /// </summary>
     private const double RoundOfQueriesSeconds = 60.0;
 
-    private readonly double[] levels = new double[Carriers];
-    private readonly double[] bandLevels = new double[Carriers];
-
     private readonly LinkNeighbour?[] near = new LinkNeighbour?[Neighbours];
 
     // Working space, so that no call allocates.
@@ -765,6 +769,7 @@ public sealed class LinkAdaptation
     private readonly double[] seenOld = new double[Carriers];
     private readonly double[] profile = new double[Carriers];
     private readonly double[] window = new double[7];
+    private readonly double[] chosenAt = new double[Carriers];
 
     /// <summary>A station with this number (1 to 63).</summary>
     public LinkAdaptation(int number)
@@ -810,12 +815,7 @@ public sealed class LinkAdaptation
         int carriers = s.Carriers;
         if (opening)
         {
-            carriers = s.Opening switch
-            {
-                FormatOpening.UpTo1500Hz => OpeningCarriers1500,
-                FormatOpening.UpTo3000Hz => OpeningCarriers3000,
-                _ => Carriers,
-            };
+            carriers = StandardFormats.OpeningCarriers(s.Opening);
         }
 
         return (10 * Math.Log10((double)Carriers / carriers)) + s.DriveDb;
@@ -845,8 +845,7 @@ public sealed class LinkAdaptation
 
     /// <summary>
     /// Puts a failed data burst in one row of the design's table from what the receiver measured. The hit rows are tried before the weaker path:
-    /// sudden, then isolated symbols, then flutter, then a hit at the start. The weaker-path test uses the existing 2 dB measurement drop and
-    /// 3 dB failed-opening discount, on the median carrier, so a few bad carriers do not make a path look weak. A symbol is an isolated bad one when
+    /// sudden, then isolated symbols, then flutter, then a hit at the start. The weaker-path test uses the existing 2 dB measurement drop, on the median carrier and with what the opening reads high by taken off (<see cref="OpeningReading"/>), so a few bad carriers do not make a path look weak. A symbol is an isolated bad one when
     /// its miss is more than four times the payload's median miss, with the median floored at 0.5, plus 0.5 (the shape of the sudden test's three times plus 0.5); flutter
     /// is a first-third to last-third median miss ratio over two, either way, or a steadiness term over 3 dB when the opening is not weak; and a
     /// format is one that worked when it decoded within the existing 30 s freshness window. <paramref name="known"/> is the number of opening symbols in <paramref name="miss"/>.
@@ -891,9 +890,9 @@ public sealed class LinkAdaptation
             }
         }
 
-        // The opening is more than the existing 2 dB measurement drop under the estimate, after the existing 3 dB failed-opening discount,
+        // The opening is more than the existing 2 dB measurement drop under the estimate, with what an opening like it reads high by taken off,
         // on the median carrier, so a few bad carriers do not make a path look weak. The clean parts of the burst are what the median shows.
-        bool openingIsWeak = quality.Length == Carriers && WeakerThanEstimate(nb, quality, Footing(heardFormat, opening: true));
+        bool openingIsWeak = quality.Length == Carriers && WeakerThanEstimate(nb, quality, heardFormat);
 
         // Flutter: the last third's median miss is more than twice the first third's, or the reverse, and no single collapse to the end (sudden is already out).
         // A path whose decoded bursts have been moving (the steadiness term is over 3 dB) is flutter too, so a failure on it is not held against the path.
@@ -916,8 +915,8 @@ public sealed class LinkAdaptation
         }
 
         // The opening was as good as ever and the payload failed at a format that decoded within the 30 s freshness window.
-        // Only a one-off is let off: the five bursts before it decoded running. A format that fails behind a good opening more often than that is too ambitious, and is held against the path (#123).
-        if (!openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
+        // Only a one-off is let off: the five bursts before it decoded running, and none was let off in the last fifty. A format that fails behind a good opening more often than that is too ambitious, and is held against the path (#123).
+        if (!openingIsWeak && !heldNow && nb.DecodedRun >= StartHitAfter && nb.SinceStartHit >= StartHitEvery && nb.LastDecodedFormat is int worked && nb.LastDecodedAt is double at && now - at <= FreshSeconds
             && StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(worked))
         {
             return LossClass.HitAtStart;
@@ -931,19 +930,24 @@ public sealed class LinkAdaptation
         return LossClass.TooAmbitious;
     }
 
-    private bool WeakerThanEstimate(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb)
+    private static bool WeakerThanEstimate(LinkNeighbour nb, ReadOnlySpan<double> quality, int format)
     {
+        FormatSpec spec = StandardFormats.Describe(format);
+        double footingDb = Footing(format, opening: true);
+        double high = OpeningReading.HighDb(spec.Opening, spec.DriveDb);
+        double ceiling = OpeningReading.CeilingDb(spec.Opening, spec.DriveDb);
         ReadOnlySpan<double> est = nb.Estimate;
         Span<double> drops = stackalloc double[Carriers];
         int seen = 0;
         for (int i = 0; i < Carriers; i++)
         {
-            if (double.IsNaN(quality[i]) || double.IsNaN(est[i]))
+            if (double.IsNaN(quality[i]) || !double.IsFinite(est[i]))
             {
                 continue;
             }
 
-            drops[seen++] = (10.0 * Math.Log10(Math.Max(quality[i], 1e-6))) - footingDb - CoarseDb - est[i];
+            // what an opening like this would read on the path as it is known, and no more than one can read at all
+            drops[seen++] = (10.0 * Math.Log10(Math.Max(quality[i], 1e-6))) - Math.Min(est[i] + footingDb + high, ceiling);
         }
 
         if (seen == 0)
@@ -966,64 +970,70 @@ public sealed class LinkAdaptation
         return (m & 1) == 1 ? s[m / 2] : (s[(m / 2) - 1] + s[m / 2]) / 2.0;
     }
 
-    private static double MeanDb(ReadOnlySpan<double> quality, double footingDb)
+    /// <summary>
+    /// The formats whose results count as <paramref name="format"/>'s own: itself, and those whose rate is within half a rate step of its rate and whose rung is at most one away. There are 1873 rates a
+    /// quarter of a percent apart, so results kept for each alone would scatter. There is no grid, because a grid has edges: 8.77 and 9.80 kbit/s, which the bench of 20 December 2026 showed working
+    /// and failing on one path, must stay apart (#135). The first-contact format, which identifications and bursts to everyone use, is evidence for nothing but itself. No two formats of the first
+    /// list are near enough to share.
+    /// </summary>
+    internal static ReadOnlySpan<short> EvidenceOf(int format) => Alike.Value[format];
+
+    private static readonly Lazy<short[][]> Alike = new(() =>
     {
-        double sum = 0.0;
-        int seen = 0;
-        for (int i = 0; i < quality.Length; i++)
+        var alike = new short[StandardFormats.Count][];
+        var some = new List<short>();
+        for (int n = 0; n < alike.Length; n++)
         {
-            if (double.IsNaN(quality[i]))
+            FormatSpec s = StandardFormats.Describe(n);
+            some.Clear();
+            for (int rung = Math.Max(0, s.Rung - 1); rung <= Math.Min(StandardFormats.Rungs - 1, s.Rung + 1); rung++)
             {
-                continue;
+                for (int edges = rung; edges < StandardFormats.Count; edges += StandardFormats.Rungs)
+                {
+                    double ratio = StandardFormats.Rate(edges) / s.KbitPerSecond;
+                    if (edges == n || (edges != StandardFormats.FirstContact && ratio <= StandardFormats.HalfStepRatio && ratio >= 1 / StandardFormats.HalfStepRatio))
+                    {
+                        some.Add((short)edges);
+                    }
+                }
             }
 
-            sum += (10.0 * Math.Log10(Math.Max(quality[i], 1e-6))) - footingDb;
-            seen++;
+            alike[n] = [.. some];
         }
 
-        return seen > 0 ? sum / seen : 0.0;
-    }
+        return alike;
+    });
 
     /// <summary>
-    /// Halves both counts at the rate of <paramref name="format"/> once together they pass <see cref="RepeatWait"/>, so what a rate did long ago weighs less than what it does now and a rate that has
-    /// stopped working is found out within a bounded number of failures, as learned state should age (design goal 10). The figure is the hold's own length (#135).
+    /// Halves both of a format's counts once together they pass <see cref="RepeatWait"/>, so what it did long ago weighs less than what it does now and one that has
+    /// stopped working is found out within a bounded number of failures, as learned state should age (design goal 10). The figure is the hold's own length (#135). Its near neighbours' counts are left
+    /// alone, since each is also some other format's evidence.
     /// </summary>
     private static void AgeCounts(LinkNeighbour nb, int format)
     {
-        long rate = StandardFormats.RateInThousandths(format);
-        int sum = 0;
-        for (int n = 0; n < StandardFormats.Count; n++)
-        {
-            if (StandardFormats.RateInThousandths(n) == rate)
-            {
-                sum += nb.DecodedCount[n] + nb.FailedCount[n];
-            }
-        }
-
-        if (sum <= RepeatWait)
+        if (nb.DecodedCount[format] + nb.FailedCount[format] <= RepeatWait)
         {
             return;
         }
 
-        for (int n = 0; n < StandardFormats.Count; n++)
-        {
-            if (StandardFormats.RateInThousandths(n) == rate)
-            {
-                nb.DecodedCount[n] /= 2;
-                nb.FailedCount[n] = (nb.FailedCount[n] + 1) / 2; // rounded up, so halving never turns a rate that has not worked into one that has
-            }
-        }
+        nb.DecodedCount[format] /= 2;
+        nb.FailedCount[format] = (nb.FailedCount[format] + 1) / 2; // rounded up, so halving never turns a format that has not worked into one that has
     }
 
-    /// <summary>The fastest data format, slower than <paramref name="underKbit"/>, whose rate has worked from the neighbour, or null when none has. The first-contact format, which identifications and bursts to everyone use, does not count (#135).</summary>
-    private static int? FastestWorked(LinkNeighbour nb, double underKbit)
+    /// <summary>The fastest data format no faster than <paramref name="mostKbit"/> that has worked from the neighbour, or null when none has. The first-contact format, which identifications and bursts to everyone use, does not count (#135).</summary>
+    private static int? FastestWorked(LinkNeighbour nb, double mostKbit)
     {
         int? best = null;
         double bestRate = 0.0;
         for (int n = 0; n < StandardFormats.Count; n++)
         {
+            if (nb.DecodedCount[n] == 0 || n == StandardFormats.FirstContact)
+            {
+                continue;
+            }
+
             double rate = StandardFormats.Rate(n);
-            if (n != StandardFormats.FirstContact && nb.DecodedCount[n] > 0 && rate < underKbit && (best is null || rate > bestRate) && HasWorked(nb, n))
+            if (rate <= mostKbit && rate > bestRate && HasWorked(nb, n))
             {
                 best = n;
                 bestRate = rate;
@@ -1034,36 +1044,30 @@ public sealed class LinkAdaptation
     }
 
     /// <summary>
-    /// Whether the rate of <paramref name="format"/> has worked from the neighbour: since the record began, bursts at that rate, in any band, decoded at least as often as they failed. A rate that fails
-    /// more than half the time is plainly not beating the one failure in fifty the margin settles at, so no figure is tuned here (#135).
+    /// Whether <paramref name="format"/> has worked from the neighbour: since the record began, bursts at it or at a near neighbour of it (<see cref="EvidenceOf"/>) decoded at least as often as they
+    /// failed. A rate that fails more than half the time is plainly not beating the one failure in fifty the margin settles at, so no figure is tuned here (#135).
     /// </summary>
     private static bool HasWorked(LinkNeighbour nb, int format)
     {
-        long rate = StandardFormats.RateInThousandths(format);
         int decoded = 0;
         int failed = 0;
-        for (int n = 0; n < StandardFormats.Count; n++)
+        foreach (short n in EvidenceOf(format))
         {
-            if (StandardFormats.RateInThousandths(n) == rate)
-            {
-                decoded += nb.DecodedCount[n];
-                failed += nb.FailedCount[n];
-            }
+            decoded += nb.DecodedCount[n];
+            failed += nb.FailedCount[n];
         }
 
         return decoded > 0 && decoded >= failed;
     }
 
-    /// <summary>The fastest data format slower than <paramref name="failed"/> that decoded from the neighbour in the last <see cref="FreshSeconds"/>, in any band, or null when none did; the first-contact format does not count (#135).</summary>
-    private static int? FastestRecentlyDecodedUnder(LinkNeighbour nb, int failed, double now)
+    /// <summary>The fastest data format no faster than <paramref name="mostKbit"/> that decoded from the neighbour in the last <see cref="FreshSeconds"/>, whatever its edges, or null when none did; the first-contact format does not count (#135).</summary>
+    private static int? FastestRecentlyDecoded(LinkNeighbour nb, double mostKbit, double now)
     {
-        double ceiling = StandardFormats.Rate(failed);
         int? best = null;
         double bestRate = 0.0;
         for (int n = 0; n < StandardFormats.Count; n++)
         {
-            double rate = StandardFormats.Rate(n);
-            if (n != StandardFormats.FirstContact && rate < ceiling && now - nb.DecodedAt[n] <= FreshSeconds && (best is null || rate > bestRate))
+            if (now - nb.DecodedAt[n] <= FreshSeconds && n != StandardFormats.FirstContact && StandardFormats.Rate(n) is double rate && rate <= mostKbit && rate > bestRate)
             {
                 best = n;
                 bestRate = rate;
@@ -1073,37 +1077,24 @@ public sealed class LinkAdaptation
         return best;
     }
 
-    /// <summary>The mean of an estimate already in decibels, across the carriers it has a figure for, or NaN when it has none (#135).</summary>
-    private static double MeanOrNaN(ReadOnlySpan<double> estimate)
-    {
-        foreach (double v in estimate)
-        {
-            if (!double.IsNaN(v))
-            {
-                return MeanOfDb(estimate);
-            }
-        }
-
-        return double.NaN;
-    }
-
-    /// <summary>The mean of an estimate already in decibels, across the carriers it has a figure for.</summary>
-    private static double MeanOfDb(ReadOnlySpan<double> estimate)
+    /// <summary>
+    /// The mean rise, dB, from one estimate to another over the carriers both have a figure for, or NaN when they share none. Estimates cover different carriers at different times (a payload's, a
+    /// probe's), and means over different carriers are not comparable.
+    /// </summary>
+    private static double MeanRise(ReadOnlySpan<double> from, ReadOnlySpan<double> to)
     {
         double sum = 0.0;
         int seen = 0;
-        for (int i = 0; i < estimate.Length; i++)
+        for (int i = 0; i < Carriers; i++)
         {
-            if (double.IsNaN(estimate[i]))
+            if (double.IsFinite(from[i]) && double.IsFinite(to[i]))
             {
-                continue;
+                sum += to[i] - from[i];
+                seen++;
             }
-
-            sum += estimate[i];
-            seen++;
         }
 
-        return seen > 0 ? sum / seen : 0.0;
+        return seen > 0 ? sum / seen : double.NaN;
     }
 
     /// <summary>
@@ -1124,12 +1115,13 @@ public sealed class LinkAdaptation
     /// <summary>
     /// The station's path to the rules: the same, with the receiver's row for a failed burst; Unknown keeps the old sudden rule.
     /// <paramref name="openingQuality"/> is the whole opening's per-carrier quality on a decoded burst (NaN above the opening's band and
-    /// where it measured nothing), which the band-widening rule needs because the payload alone never reaches above its own band.
+    /// where it measured nothing), which the widening rules need because the payload alone never reaches past its own edges, and <paramref name="openingLow"/> what it measured on the first four tones
+    /// of each low edge by themselves. <paramref name="probe"/> is the probe that followed the burst, if one did and was measured.
     /// </summary>
-    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingQuality = default) =>
-        HeardDataCore(sender, dest, heardFormat, decoded, quality, openingQuality, now, footingDb, sudden, theirReport, capability, loss);
+    internal LinkReport? HeardDataClassified(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingQuality = default, ReadOnlySpan<double> openingLow = default, ProbeReading probe = default) =>
+        HeardDataCore(sender, dest, heardFormat, decoded, quality, openingQuality, now, footingDb, sudden, theirReport, capability, loss, openingLow, probe);
 
-    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss)
+    private LinkReport? HeardDataCore(int sender, int dest, int heardFormat, bool decoded, ReadOnlySpan<double> quality, ReadOnlySpan<double> openingQuality, double now, double? footingDb, bool sudden, LinkReport? theirReport, int? capability, LossClass loss, ReadOnlySpan<double> openingLow = default, ProbeReading probe = default)
     {
         if ((uint)dest >= Neighbours)
         {
@@ -1148,41 +1140,63 @@ public sealed class LinkAdaptation
         bool penalise = !decoded && (classified ? loss is LossClass.WeakerPath or LossClass.TooAmbitious : !sudden);
 
         // the quality the format was chosen at, before the failure's own coarse measurement moves the estimate (#135)
-        double chosenAtDb = penalise ? MeanOrNaN(nb.Estimate) : double.NaN;
-        if (!quality.IsEmpty && measure)
+        double roseDb = double.NaN;
+        if (penalise)
+        {
+            nb.EstimateDb.CopyTo(chosenAt);
+            roseDb = MeanRise(nb.FailedEstimate, chosenAt);
+        }
+
+        bool measured = !quality.IsEmpty && measure;
+        if (measured)
         {
             // a burst something else came on top of says nothing about the path
-            double footing = footingDb ?? Footing(heardFormat);
-            Measure(nb, quality, footing, !decoded, now);
-            if (decoded && classified)
-            {
-                double mean = MeanOfDb(nb.Estimate);
-                if (nb.HaveMean)
-                {
-                    nb.SteadinessDb = (0.8 * nb.SteadinessDb) + (0.2 * Math.Abs(mean - nb.LastMeanDb));
-                }
-
-                nb.LastMeanDb = mean;
-                nb.HaveMean = true;
-            }
+            Measure(nb, quality, footingDb ?? Footing(heardFormat), !decoded, now, classified ? heardFormat : null);
         }
 
-        if (decoded)
+        if (decoded && classified)
         {
-            if (measure)
+            int top = StandardFormats.Describe(heardFormat).Top;
+            nb.TopDecodedAt[top] = now;
+            if (top < nb.ProbeTop && top >= nb.TopEdge)
             {
-                ConsiderWidening(nb, heardFormat, quality, openingQuality);
+                nb.ProbeTop = top;
+            }
+
+            double moved = measured ? MeanRise(nb.LastEstimate, nb.EstimateDb) : double.NaN;
+            if (!double.IsNaN(moved))
+            {
+                nb.SteadinessDb = (0.8 * nb.SteadinessDb) + (0.2 * Math.Abs(moved));
+            }
+
+            if (measured)
+            {
+                ConsiderWidening(nb, heardFormat, quality, openingQuality, openingLow);
             }
         }
-        else
+
+        // The probe that came with a burst is judged by what became of the burst: one that something landed on, or that fluttered, was not measured.
+        if (measured && !probe.IsEmpty)
+        {
+            MeasureProbe(nb, probe, quality, footingDb ?? Footing(heardFormat), decoded ? ProbeWith.Decoded : ProbeWith.Failed, now);
+        }
+
+        if (measured && decoded && classified)
+        {
+            nb.EstimateDb.CopyTo(nb.LastEstimate);
+        }
+
+        if (!decoded)
         {
             // three decoded bursts running: a failure breaks the run, so a path that is moving has to prove itself again
             nb.WidenRun = 0;
+            nb.LowerRun = 0;
         }
 
         nb.LastHeard = now;
         nb.Unanswered = 0;
         nb.HitRate = (0.9 * nb.HitRate) + (hit ? 0.1 : 0.0);
+        nb.SinceStartHit = loss == LossClass.HitAtStart ? 0 : Math.Min(nb.SinceStartHit + 1, StartHitEvery);
         if (decoded || penalise)
         {
             nb.NotHeldRun = 0;
@@ -1195,7 +1209,6 @@ public sealed class LinkAdaptation
         if (decoded)
         {
             nb.DecodedRun++;
-
             nb.OpeningFailures = 0;
             nb.Margin = Math.Max(0.0, nb.Margin - MarginDown);
             nb.Good++;
@@ -1210,11 +1223,9 @@ public sealed class LinkAdaptation
             }
 
             // a rate that has not worked stays held back until the path measures clearly better, or for the wait (#135)
-            if (nb.Hold is not null && (++nb.HoldGood >= RepeatWait || (nb.HoldGood >= 2 && MeanOfDb(nb.Estimate) >= nb.FailedLevelDb + DropDb)))
+            if (nb.Hold is not null && (++nb.HoldGood >= RepeatWait || (nb.HoldGood >= 2 && MeanRise(nb.FailedEstimate, nb.EstimateDb) >= DropDb)))
             {
-                nb.Hold = null;
-                nb.FailedRepeats = 0;
-                nb.FailedLevelDb = double.NaN;
+                ReleaseHold(nb);
             }
 
             if (capability is not null)
@@ -1245,28 +1256,36 @@ public sealed class LinkAdaptation
         if (penalise)
         {
             nb.Good = 0;
-            // the station's path caps at the fastest rate under the failure that decoded lately, in whatever band; the public HeardData keeps one rung slower in the failed format's band
-            // The station's path caps at the fastest data rate under the failure that decoded lately, in whatever band, but never under one rung slower in the failed format's band, as the cap
-            // always was; the public HeardData keeps one rung slower.
-            int down = StandardFormats.Slower(heardFormat, 1);
-            if (classified && FastestRecentlyDecodedUnder(nb, heardFormat, now) is int recent && StandardFormats.Rate(recent) > StandardFormats.Rate(down))
+
+            // The cap: one rung slower at the failed format's own edges, or the fastest data rate at least half a step under the failure that decoded lately, whatever its edges, if that is faster. Half a
+            // step and not a whole one: the bench had 9.80 kbit/s failing and 8.77 working, 10.6 percent under it. The public HeardData keeps one rung slower.
+            double failedRate = StandardFormats.Rate(heardFormat);
+            double under = failedRate / StandardFormats.HalfStepRatio;
+            int rungUnder = StandardFormats.Slower(heardFormat, 1);
+            int? down = rungUnder;
+            if (classified && FastestRecentlyDecoded(nb, under, now) is int recent && StandardFormats.Rate(recent) > StandardFormats.Rate(rungUnder))
             {
                 down = recent;
             }
 
-            if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(chosenAtDb) && !HasWorked(nb, heardFormat)
-                && FastestWorked(nb, StandardFormats.Rate(heardFormat)) is int workedUnder
-                && (FastestWorked(nb, double.PositiveInfinity) is not int worked || StandardFormats.Rate(heardFormat) > StandardFormats.Rate(worked)))
+            if (classified && heardFormat == StandardFormats.FirstContact && FastestRecentlyDecoded(nb, double.PositiveInfinity, now) is not null)
+            {
+                // The first-contact format is what everything falls back to. When something faster has just got through, its failure is that burst's own bad luck and no reason to hold the rest down to it.
+                down = null;
+            }
+
+            if (classified && loss is LossClass.TooAmbitious && !double.IsNaN(MeanRise(chosenAt, chosenAt)) && !HasWorked(nb, heardFormat)
+                && FastestWorked(nb, under) is int workedUnder
+                && (FastestWorked(nb, double.PositiveInfinity) is not int worked || failedRate > StandardFormats.Rate(worked)))
             {
                 // A data rate that has not worked here, faster than every one that has, is held back, and a repeat renews the hold. The hold only keeps the failed rate out: it is at the faster of
-                // one rung slower in the failed format's band and the fastest data rate under the failure that has worked, so it never sits under the cap, and the estimate and the margin choose
-                // underneath as usual. With no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of 20 December 2026). A failure at a rate that has
+                // one rung slower at the failed format's edges and the fastest data rate at least half a step under the failure that has worked, so it never sits under the cap, and the estimate and the
+                // margin choose underneath as usual. With no data rate under the failure that has worked there is no hold, only the cap (#135, the bench of 20 December 2026). A failure at a rate that has
                 // worked, or at one slower than a rate that has, leaves a hold as it is. The cost is deliberate: a fresh link whose estimate flatters the path pays one failure per rung between
                 // that estimate and the working rate (five on the bench of 20 December 2026). Do not let the hold sit lower to save them; that is what pinned a fresh link at 0.25 kbit/s.
-                int rungUnder = StandardFormats.Slower(heardFormat, 1);
                 int hold = StandardFormats.Rate(workedUnder) > StandardFormats.Rate(rungUnder) ? workedUnder : rungUnder;
-                nb.FailedRepeats = nb.Hold is not null && chosenAtDb < nb.FailedLevelDb + DropDb ? nb.FailedRepeats + 1 : 1;
-                nb.FailedLevelDb = chosenAtDb;
+                nb.FailedRepeats = nb.Hold is not null && roseDb < DropDb ? nb.FailedRepeats + 1 : 1;
+                chosenAt.CopyTo(nb.FailedEstimate.AsSpan());
                 nb.HoldGood = 0;
                 if (nb.Hold is not int held || StandardFormats.Rate(hold) < StandardFormats.Rate(held))
                 {
@@ -1276,19 +1295,17 @@ public sealed class LinkAdaptation
             else if (!classified || loss is LossClass.WeakerPath)
             {
                 // a weaker path is a level change, not the rate's fault, and the public HeardData holds nothing back
-                nb.Hold = null;
-                nb.FailedRepeats = 0;
-                nb.FailedLevelDb = double.NaN;
+                ReleaseHold(nb);
             }
 
-            if (nb.Recommended is not int recommended || StandardFormats.Rate(heardFormat) <= StandardFormats.Rate(recommended))
+            if (nb.Recommended is not int recommended || failedRate <= StandardFormats.Rate(recommended))
             {
                 nb.Margin = Math.Min(MarginMax, nb.Margin + MarginUp);
             }
 
-            if (nb.Cap is not int cap || StandardFormats.Rate(down) < StandardFormats.Rate(cap))
+            if (down is int to && (nb.Cap is not int cap || StandardFormats.Rate(to) < StandardFormats.Rate(cap)))
             {
-                nb.Cap = down;
+                nb.Cap = to;
             }
 
             if (mine && loss is LossClass.TooAmbitious)
@@ -1312,8 +1329,45 @@ public sealed class LinkAdaptation
             return new LinkReport(rec, true, classified && hit);
         }
 
-        if (droppedFrom is int before && rec is int after && StandardFormats.Rate(after) < StandardFormats.Rate(before)
-            && nb.Told is int told && StandardFormats.Rate(after) < StandardFormats.Rate(told))
+        if (nb.Told is int told && rec is int after && after != told && (classified ? WorthTelling(nb, told, after, now)
+            : droppedFrom is int before && StandardFormats.Rate(after) < StandardFormats.Rate(before) && StandardFormats.Rate(after) < StandardFormats.Rate(told)))
+        {
+            nb.Told = rec;
+            return new LinkReport(rec, false);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a neighbour told <paramref name="told"/> is sent a report by itself that it is now <paramref name="after"/>: when that is a whole rate step slower, so that small falls add up and none is
+    /// reported alone, or when what they were told is no longer allowed, whatever the difference in rate. They would go on sending past an edge, or with an opening that is not found.
+    /// </summary>
+    private static bool WorthTelling(LinkNeighbour nb, int told, int after, double now) =>
+        StandardFormats.Rate(after) * StandardFormats.StepRatio <= StandardFormats.Rate(told) * (1 + 1e-9) || !StandardFormats.Allowed(told, nb.Ceiling, AllowedFrom(nb, now));
+
+    private static void ReleaseHold(LinkNeighbour nb)
+    {
+        nb.Hold = null;
+        nb.FailedRepeats = 0;
+        Array.Fill(nb.FailedEstimate, double.NaN);
+    }
+
+    /// <summary>
+    /// A probe that came by itself, with a report: measured as a burst is, and the recommendation worked out again. Returns the report to send by itself now, or null.
+    /// </summary>
+    internal LinkReport? HeardProbe(int sender, ProbeReading probe, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+        nb.LastHeard = now;
+        nb.Classified = true;
+        if (probe.IsEmpty || !MeasureProbe(nb, probe, default, 0.0, ProbeWith.Report, now))
+        {
+            return null;
+        }
+
+        int? rec = Recommend(nb, now);
+        if (nb.Told is int told && rec is int after && after != told && WorthTelling(nb, told, after, now))
         {
             nb.Told = rec;
             return new LinkReport(rec, false);
@@ -1409,7 +1463,7 @@ public sealed class LinkAdaptation
     {
         LinkNeighbour nb = Neighbour(sender, now);
         nb.TransmitLimits = limits;
-        if (nb.Recommended is int recommended && !limits.TopUsable(StandardFormats.Describe(recommended).Top))
+        if (nb.Recommended is int recommended && !StandardFormats.Allowed(recommended, nb.Ceiling, AllowedFrom(nb, now)))
         {
             nb.Recommended = Recommend(nb, now);
         }
@@ -1596,31 +1650,6 @@ public sealed class LinkAdaptation
     }
 
     /// <summary>
-    /// The slowest format of each learned band (<see cref="BandTops"/>), the band's first. This is the only place that goes from a learned band to a format number: do not multiply a band by
-    /// <see cref="StandardFormats.Rungs"/> anywhere else. It is found by the band each format says it has, so a change to what a format number means either still finds the right format or does
-    /// not compile. Got wrong, the learned top protects nothing and the narrowed query opens as wide as the last one, which brings back the stuck link (M0LTE.OfdmFm#152, point 3).
-    /// </summary>
-    private static readonly int[] SlowestByBand = [.. Enumerable.Range(0, BandTops.Length).Select(band => Enumerable.Range(0, StandardFormats.Count).First(n => StandardFormats.Describe(n).FirstListBand == band))];
-
-    /// <summary>The slowest format of a learned band, an index into <see cref="BandTops"/>.</summary>
-    internal static int SlowestInBand(int band) => SlowestByBand[band];
-
-    /// <summary>How the formats of a learned band open.</summary>
-    internal static FormatOpening OpeningOfBand(int band) => StandardFormats.Describe(SlowestByBand[band]).Opening;
-
-    /// <summary>The widest learned band (the lowest index) whose formats open as <paramref name="opening"/> does.</summary>
-    internal static int WidestBandOpening(FormatOpening opening)
-    {
-        int band = 0;
-        while (OpeningOfBand(band) != opening)
-        {
-            band++;
-        }
-
-        return band;
-    }
-
-    /// <summary>
     /// The format a query goes out at. Every query but the last opens as data to the neighbour would, at <paramref name="chosen"/>. The last before the station gives up asking
     /// (those after <see cref="Station.QueriesBeforeNarrowing"/>) opens one step narrower, at the most robust format with that opening: a station that cannot find the opening it asked for can still be asked what
     /// it does hear, and its answer names a format that opens narrower (M0LTE.OfdmFm#152, point 3). It is the last and not an earlier one because lost answers are also how a neighbour whose radio
@@ -1635,7 +1664,7 @@ public sealed class LinkAdaptation
             return chosen;
         }
 
-        return opening == (int)FormatOpening.UpTo1500Hz ? StandardFormats.FirstContact : WithinOwnBands(SlowestInBand(WidestBandOpening(FormatOpening.UpTo3000Hz)));
+        return opening == (int)FormatOpening.UpTo1500Hz ? StandardFormats.FirstContact : WithinOwnLimits(StandardFormats.Number(0, WidestTopOpening(FormatOpening.UpTo3000Hz), 0));
     }
 
     /// <summary>The recommendation to carry in a burst to <paramref name="dest"/> (null: nothing to recommend yet), noting that they have been told.</summary>
@@ -1675,8 +1704,20 @@ public sealed class LinkAdaptation
             nb.FailedReports = 0;
         }
 
+        if (failed && notHeld && !nb.ReportSinceProbe)
+        {
+            // Something landed on the last burst, so the probe behind it was not measured either: as if it had not been sent.
+            nb.ProbeSentAt = null;
+        }
+
         if (recommended is int format)
         {
+            if (!nb.ReportSinceProbe)
+            {
+                nb.ReportSinceProbe = true;
+                nb.ProbeReportRate = StandardFormats.Rate(format);
+            }
+
             nb.ReportFormat = format;
             nb.ReportTime = now;
             nb.ReportNotHeld = notHeld;
@@ -1685,6 +1726,49 @@ public sealed class LinkAdaptation
 
         nb.Unanswered = 0;
         nb.LastHeard = now;
+    }
+
+    /// <summary>How long a probe stands before the next, seconds: five minutes.</summary>
+    internal const double ProbeSeconds = 300.0;
+
+    /// <summary>How many rate steps the format a neighbour recommends may rise from what it recommended after the last probe before the next is due: three. The path has got better, and what the last did not find may be there.</summary>
+    internal const int ProbeRise = 3;
+
+    /// <summary>
+    /// Whether the next data burst or report to <paramref name="dest"/> carries a probe: none has gone to them, or nothing they have recommended says that they had the last, or it was five minutes ago, or
+    /// the path has got better since. <paramref name="gaveUp"/>: this station's queries to them have gone unanswered to the last, so a probe goes every five minutes and no oftener.
+    /// </summary>
+    internal bool ProbeDue(int dest, double now, bool gaveUp)
+    {
+        LinkNeighbour nb = Neighbour(dest, now);
+        if (nb.ProbeSentAt is not double at || now - at >= ProbeSeconds)
+        {
+            return true;
+        }
+
+        return nb.ReportSinceProbe
+            ? nb.ReportFormat is int format && StandardFormats.Rate(format) >= nb.ProbeReportRate * Math.Pow(StandardFormats.StepRatio, ProbeRise) * (1 - 1e-9)
+            : !gaveUp;
+    }
+
+    /// <summary>A burst with a probe behind it is on the air to <paramref name="dest"/>.</summary>
+    internal void ProbeSent(int dest, double now)
+    {
+        LinkNeighbour nb = Neighbour(dest, now);
+        nb.ProbeSentAt = now;
+        nb.ReportSinceProbe = false;
+    }
+
+    /// <summary>The same for an identification, which is for everyone in hearing.</summary>
+    internal void ProbeSentToEveryone(double now)
+    {
+        for (int who = 1; who < Neighbours; who++)
+        {
+            if (near[who] is not null)
+            {
+                ProbeSent(who, now);
+            }
+        }
     }
 
     /// <summary>The format for the next burst to <paramref name="dest"/>, and whether to set "report wanted".</summary>
@@ -1701,26 +1785,17 @@ public sealed class LinkAdaptation
             n = StandardFormats.Slower(n, 2);
         }
 
-        // a band the station's own cap does not fit at drive 0 is not used: step down to one it does use. Its drive is clamped at rendering.
-        n = WithinOwnBands(n);
+        // a top the station's own cap does not fit at drive 0 is not used: step down to one it does use. Its drive is clamped at rendering.
+        n = WithinOwnLimits(n);
 
         // asking costs the far end a fifth of a second; it is worth it when nothing has come back from them lately
         return new LinkChoice(n, wanted || nb.Silences != 0 || nb.Unanswered >= 2);
     }
 
     /// <summary>
-    /// Brings a format into a band the station's own cap uses, never faster than it was: the fastest usable-band format whose rate is no more than the one
-    /// given. The first-contact format's band always is one: a cap too small for it is refused when it is set.
+    /// Brings a format within the tops the station's own cap uses (<see cref="StandardFormats.WithinLimits"/>). The first-contact format's top always is one: a cap too small for it is refused when it is set.
     /// </summary>
-    private int WithinOwnBands(int n)
-    {
-        if (!OwnTransmitLimits.Known || OwnTransmitLimits.TopUsable(StandardFormats.Describe(n).Top))
-        {
-            return n;
-        }
-
-        return StandardFormats.FastestWithinBands(n, OwnTransmitLimits);
-    }
+    private int WithinOwnLimits(int n) => OwnTransmitLimits.Known ? StandardFormats.WithinLimits(n, OwnTransmitLimits) : n;
 
     /// <summary>Whether the next burst to <paramref name="dest"/> goes at a lower rate than it would with no silences counted against it: what the station's "sending slower" can truthfully say (for the trace).</summary>
     internal bool SilencesSlowNext(int dest, double now)
@@ -1740,7 +1815,7 @@ public sealed class LinkAdaptation
         else if (BuildProfile(nb))
         {
             // what this station would recommend for the opposite direction, taken as a guess at this one, within what it may itself transmit
-            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, 0, OwnTransmitLimits, headerMustHold: true), Caution);
+            own = StandardFormats.Slower(StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, null, AllowedFrom(nb, now) with { Limits = OwnTransmitLimits }), Caution);
         }
 
         int floor = own ?? StandardFormats.FirstContact;
@@ -1814,6 +1889,22 @@ public sealed class LinkAdaptation
 
     /// <summary>The longest a bar may grow to: a day.</summary>
     internal const double DriveBarMaxSeconds = 24.0 * 60.0 * 60.0;
+
+    /// <summary>How many groups <see cref="DriveGroup"/> sorts formats into: three openings, three drives.</summary>
+    internal const int DriveGroups = 9;
+
+    /// <summary>
+    /// The formats a drive trial speaks for: those that open alike and are sent at the same drive. What a trial measures is the opening, which does not depend on the payload's edges or rung, and with
+    /// 2048 formats the results of each alone would never add up.
+    /// </summary>
+    internal static int DriveGroup(int format)
+    {
+        FormatSpec s = StandardFormats.Describe(format);
+        return (3 * (int)s.Opening) + (s.DriveDb >= 6.0 ? 2 : s.DriveDb >= 3.0 ? 1 : 0);
+    }
+
+    /// <summary>Whether an edge of the path has been learned, top or low: extra drive does not pay there, and the measurements on the unlike cases say it can cost.</summary>
+    internal static bool HasLearnedEdge(LinkNeighbour nb) => nb.TopEdge != 0 || nb.LowEdge != 0;
 
     /// <summary>What the sender should do with the drive of one burst.</summary>
     internal readonly record struct DriveDecision(int OffsetDb, bool Trial);
@@ -1900,7 +1991,7 @@ public sealed class LinkAdaptation
         }
 
         FormatSpec spec = StandardFormats.Describe(format);
-        int band = spec.Top;
+        int group = DriveGroup(format);
         int target = advice + 1;
 
         // At the top rung of its band a clean link has no faster rung in that band to reach: every such trial measured a
@@ -1912,11 +2003,12 @@ public sealed class LinkAdaptation
             && !topClean
             && target <= limit
             && nb.FailedReports < DriveFailureReportsToStop
-            && nb.SentDriveFormat == format
+            && nb.SentDriveFormat >= 0
+            && DriveGroup(nb.SentDriveFormat) == group
             && nb.SentFormatHeld >= DriveHoldBursts
             && nb.SentSinceSettled > 0
             && nb.SentSinceSettled % (nb.SentSinceSettled <= DriveEarlyWindow ? DriveEarlyPace : DriveLatePace) == 0
-            && !(now < nb.SentBarUntil[band] && nb.SentBarOffset[band] == target);
+            && !(now < nb.SentBarUntil[group] && nb.SentBarOffset[group] == target);
         return trial ? new DriveDecision(target, true) : new DriveDecision(advice, false);
     }
 
@@ -1927,16 +2019,17 @@ public sealed class LinkAdaptation
     internal void NoteSent(int dest, int format, int offsetDb, bool trial, double now)
     {
         LinkNeighbour nb = Neighbour(dest, now);
-        if (nb.SentDriveFormat == format)
+        if (nb.SentDriveFormat >= 0 && DriveGroup(nb.SentDriveFormat) == DriveGroup(format))
         {
             nb.SentFormatHeld++;
         }
         else
         {
-            nb.SentDriveFormat = format;
             nb.SentFormatHeld = 1;
             nb.SentSinceSettled = 0;
         }
+
+        nb.SentDriveFormat = format;
 
         if (nb.SentFormatHeld >= DriveHoldBursts)
         {
@@ -1968,12 +2061,12 @@ public sealed class LinkAdaptation
                 nb.SentTrials = 0;
                 if (nb.SentDriveFormat >= 0)
                 {
-                    ClearSentBar(nb, StandardFormats.Describe(nb.SentDriveFormat).Top);
+                    ClearSentBar(nb, DriveGroup(nb.SentDriveFormat));
                 }
             }
             else if (given <= old && nb.SentTrials >= SenderTrialsToBar && nb.SentDriveFormat >= 0)
             {
-                BarSent(nb, StandardFormats.Describe(nb.SentDriveFormat).Top, old + 1, now);
+                BarSent(nb, DriveGroup(nb.SentDriveFormat), old + 1, now);
                 nb.SentTrials = 0;
             }
 
@@ -2037,7 +2130,7 @@ public sealed class LinkAdaptation
         {
             // A decoded burst is the first advice: use no extra drive until a trial proves more helps. That is the
             // explicit 0 the sender needs before it may probe; a station it cannot hear gets no trials at all.
-            if (nb.BandTop != 0)
+            if (HasLearnedEdge(nb))
             {
                 // A path with a learned edge is not a clean path: the drive does not pay there, and the measurements
                 // on the unlike cases say it can cost. Use the format's own drive.
@@ -2056,11 +2149,11 @@ public sealed class LinkAdaptation
         }
 
         int advice = nb.DriveAdvice ?? 0;
-        int band = StandardFormats.Describe(format).Top;
+        int group = DriveGroup(format);
         int max = MaxDriveOffset(nb, format);
         bool trial = usedOffsetDb == advice + 1
             && usedOffsetDb <= max
-            && !(now < nb.DriveBarUntil[band] && nb.DriveBarOffset[band] == usedOffsetDb);
+            && !(now < nb.DriveBarUntil[group] && nb.DriveBarOffset[group] == usedOffsetDb);
         if (trial)
         {
             nb.DriveTrialsSeen++;
@@ -2069,14 +2162,14 @@ public sealed class LinkAdaptation
         DriveUpdate update = default;
         if (nb.DriveTrialPending)
         {
-            if (format == nb.DriveTrialFormat && !trial)
+            if (group == DriveGroup(nb.DriveTrialFormat) && !trial)
             {
                 double baseline = (nb.DriveTrialBeforeDb + openingMeanDb) / 2;
                 double gain = nb.DriveTrialMeanDb - baseline;
                 nb.DriveLastTrialMeanDb = nb.DriveTrialMeanDb;
                 nb.DriveLastBeforeDb = nb.DriveTrialBeforeDb;
                 nb.DriveLastAfterDb = openingMeanDb;
-                update = FinishTrial(nb, band, gain, now);
+                update = FinishTrial(nb, group, gain, now);
             }
             else
             {
@@ -2086,7 +2179,7 @@ public sealed class LinkAdaptation
             }
         }
 
-        if (trial && nb.DriveFormat == format && nb.DriveOffset == advice)
+        if (trial && nb.DriveFormat >= 0 && DriveGroup(nb.DriveFormat) == group && nb.DriveOffset == advice)
         {
             nb.DriveTrialPending = true;
             nb.DriveTrialOffset = usedOffsetDb;
@@ -2119,51 +2212,51 @@ public sealed class LinkAdaptation
         }
 
         nb.DriveAdvice = advice - 1;
-        Array.Clear(nb.DriveBandGains);
-        Array.Clear(nb.DriveBandMisses);
+        Array.Clear(nb.DriveGains);
+        Array.Clear(nb.DriveMisses);
         nb.DriveFalls++;
         nb.DriveTrialPending = false;
-        ClearReceiverBar(nb, StandardFormats.Describe(format).Top);
+        ClearReceiverBar(nb, DriveGroup(format));
         return new DriveUpdate(false, true, false, advice, advice - 1, 0);
     }
 
-    private DriveUpdate FinishTrial(LinkNeighbour nb, int band, double gain, double now)
+    private DriveUpdate FinishTrial(LinkNeighbour nb, int group, double gain, double now)
     {
         nb.DriveTrialPending = false;
         nb.DriveLastGainDb = gain;
         nb.DriveTrialsFinished++;
         if (gain >= DriveGainDb)
         {
-            nb.DriveBandGains[band]++;
-            nb.DriveBandMisses[band] = 0;
-            if (nb.DriveBandGains[band] < 2)
+            nb.DriveGains[group]++;
+            nb.DriveMisses[group] = 0;
+            if (nb.DriveGains[group] < 2)
             {
                 return new DriveUpdate(false, false, false, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
             }
 
             int from = nb.DriveAdvice ?? 0;
-            int to = nb.BandTop == 0 ? Math.Min(nb.DriveTrialOffset, MaxDriveOffset(nb, nb.DriveTrialFormat)) : 0;
+            int to = !HasLearnedEdge(nb) ? Math.Min(nb.DriveTrialOffset, MaxDriveOffset(nb, nb.DriveTrialFormat)) : 0;
             nb.DriveAdvice = to;
             nb.DriveAdviceBursts = nb.DriveBursts;
-            nb.DriveBandGains[band] = 0;
-            nb.DriveBandMisses[band] = 0;
+            nb.DriveGains[group] = 0;
+            nb.DriveMisses[group] = 0;
             nb.DriveRises++;
-            ClearReceiverBar(nb, band);
+            ClearReceiverBar(nb, group);
             return new DriveUpdate(to > from, false, false, from, to, gain, nb.DriveTrialOffset, true);
         }
 
-        nb.DriveBandMisses[band]++;
-        if (nb.DriveBandMisses[band] < 2)
+        nb.DriveMisses[group]++;
+        if (nb.DriveMisses[group] < 2)
         {
             return new DriveUpdate(false, false, false, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
         }
 
-        nb.DriveBandMisses[band] = 0;
+        nb.DriveMisses[group] = 0;
         nb.DriveAdvice ??= 0;
-        int count = nb.DriveBarCount[band];
-        nb.DriveBarOffset[band] = nb.DriveTrialOffset;
-        nb.DriveBarUntil[band] = now + BarSeconds(count);
-        nb.DriveBarCount[band] = count + 1;
+        int count = nb.DriveBarCount[group];
+        nb.DriveBarOffset[group] = nb.DriveTrialOffset;
+        nb.DriveBarUntil[group] = now + BarSeconds(count);
+        nb.DriveBarCount[group] = count + 1;
         nb.DriveBars++;
         return new DriveUpdate(false, false, true, nb.DriveAdvice, nb.DriveAdvice, gain, nb.DriveTrialOffset, true);
     }
@@ -2179,29 +2272,29 @@ public sealed class LinkAdaptation
         return Math.Min(seconds, DriveBarMaxSeconds);
     }
 
-    private static void BarSent(LinkNeighbour nb, int band, int offset, double now)
+    private static void BarSent(LinkNeighbour nb, int group, int offset, double now)
     {
-        int count = nb.SentBarCount[band];
-        nb.SentBarOffset[band] = offset;
-        nb.SentBarUntil[band] = now + BarSeconds(count);
-        nb.SentBarCount[band] = count + 1;
+        int count = nb.SentBarCount[group];
+        nb.SentBarOffset[group] = offset;
+        nb.SentBarUntil[group] = now + BarSeconds(count);
+        nb.SentBarCount[group] = count + 1;
     }
 
-    private static void ClearSentBar(LinkNeighbour nb, int band)
+    private static void ClearSentBar(LinkNeighbour nb, int group)
     {
-        if ((uint)band < StandardFormats.Tops)
+        if ((uint)group < DriveGroups)
         {
-            nb.SentBarUntil[band] = double.NegativeInfinity;
-            nb.SentBarOffset[band] = -1;
-            nb.SentBarCount[band] = 0;
+            nb.SentBarUntil[group] = double.NegativeInfinity;
+            nb.SentBarOffset[group] = -1;
+            nb.SentBarCount[group] = 0;
         }
     }
 
-    private static void ClearReceiverBar(LinkNeighbour nb, int band)
+    private static void ClearReceiverBar(LinkNeighbour nb, int group)
     {
-        nb.DriveBarUntil[band] = double.NegativeInfinity;
-        nb.DriveBarOffset[band] = -1;
-        nb.DriveBarCount[band] = 0;
+        nb.DriveBarUntil[group] = double.NegativeInfinity;
+        nb.DriveBarOffset[group] = -1;
+        nb.DriveBarCount[group] = 0;
     }
 
     /// <summary>The most extra drive this receiver will advise for a format: what the sender's announced limits and its measured onset leave.</summary>
@@ -2255,7 +2348,8 @@ public sealed class LinkAdaptation
     /// Folds one burst's per-carrier quality into the estimate. A neighbour not measured for <see cref="FreshSeconds"/> is measured
     /// as a new one is: its next few bursts count in full and may raise the recommendation at once.
     /// </summary>
-    private void Measure(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb, bool onlyIfWorse, double now)
+    /// <remarks><paramref name="openedAs"/>: the format of a failed burst whose opening was measured, for what such an opening reads high by; null for the flat <see cref="CoarseDb"/>.</remarks>
+    private void Measure(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb, bool onlyIfWorse, double now, int? openedAs)
     {
         if (quality.Length != Carriers)
         {
@@ -2267,6 +2361,15 @@ public sealed class LinkAdaptation
             nb.Measures = 0;
         }
 
+        double high = CoarseDb;
+        double ceiling = double.PositiveInfinity;
+        if (openedAs is int format)
+        {
+            FormatSpec opened = StandardFormats.Describe(format);
+            high = OpeningReading.HighDb(opened.Opening, opened.DriveDb);
+            ceiling = OpeningReading.CeilingDb(opened.Opening, opened.DriveDb);
+        }
+
         Span<double> est = nb.Estimate;
         int seen = 0;
         for (int i = 0; i < Carriers; i++)
@@ -2276,14 +2379,20 @@ public sealed class LinkAdaptation
                 continue;
             }
 
-            double value = (10 * Math.Log10(Math.Max(quality[i], 1e-6))) - footingDb;
+            double raw = 10 * Math.Log10(Math.Max(quality[i], 1e-6));
+            double value = raw - footingDb;
             if (onlyIfWorse)
             {
-                value -= CoarseDb;
+                value -= high;
+                if (raw >= ceiling - OpeningReading.CeilingWithinDb && est[i] > value)
+                {
+                    // as much as such an opening can read: the path may be as good as it was
+                    value = est[i];
+                }
             }
 
             measured[i] = value;
-            if (!double.IsNaN(est[i]))
+            if (double.IsFinite(est[i]))
             {
                 seenNew[seen] = value;
                 seenOld[seen] = est[i];
@@ -2300,7 +2409,7 @@ public sealed class LinkAdaptation
             if (onlyIfWorse && meanNew >= meanOld - DropDb)
             {
                 // One or two symbols of opening, read at a level that failed: the known carriers keep their estimate, but a carrier with no estimate yet
-                // takes this burst's figure (already 3 dB down). That is how a receiver learns the top of a band from the wide burst that failed there.
+                // takes this burst's figure (what it reads high by already off). That is how a receiver learns the top of a band from the wide burst that failed there.
                 for (int i = 0; i < Carriers; i++)
                 {
                     if (!double.IsNaN(quality[i]) && double.IsNaN(est[i]))
@@ -2309,7 +2418,7 @@ public sealed class LinkAdaptation
                     }
                 }
 
-                LearnBand(nb, quality, footingDb, now);
+                LearnEdges(nb, quality, footingDb, now);
                 return;
             }
         }
@@ -2328,7 +2437,8 @@ public sealed class LinkAdaptation
 
             for (int i = 0; i < Carriers; i++)
             {
-                if (!double.IsNaN(quality[i]))
+                // a failed opening's guess does not find what a probe looked for and did not
+                if (!double.IsNaN(quality[i]) && !(onlyIfWorse && double.IsNegativeInfinity(est[i])))
                 {
                     est[i] = measured[i];
                 }
@@ -2346,7 +2456,7 @@ public sealed class LinkAdaptation
                     continue;
                 }
 
-                if (double.IsNaN(est[i]))
+                if (!double.IsFinite(est[i]))
                 {
                     est[i] = measured[i];
                 }
@@ -2373,269 +2483,96 @@ public sealed class LinkAdaptation
 
         nb.Measures++;
         nb.MeasuredAt = now;
-        LearnBand(nb, quality, footingDb, now);
+        LearnEdges(nb, quality, footingDb, now);
+    }
+
+    /// <summary>What a probe came with, which decides what it may change.</summary>
+    private enum ProbeWith
+    {
+        /// <summary>A burst whose payload decoded.</summary>
+        Decoded,
+
+        /// <summary>A burst whose payload failed for want of signal.</summary>
+        Failed,
+
+        /// <summary>A report, which has no payload.</summary>
+        Report,
     }
 
     /// <summary>
-    /// Learns the band the path from this neighbour carries, from the shape of the burst just measured: the widest standard band whose own top is within
-    /// <see cref="MaxBandDropDb"/> of the passband, with the band above it measured and further down, is the band; a low cut is found the same way at the bottom. The burst's
-    /// own quality is used, not the running estimate, because that mixes decoded payloads with coarse failed openings and a step between the two is not a property of the
-    /// path. A narrowing is only proposed here: <see cref="ConsiderBandNarrowing"/> and <see cref="ConsiderLowEdgeNarrowing"/> take it only when a second measured burst agrees.
+    /// Folds a probe into the estimate and the edges. False when it is not believed: it reads more than 3 dB under the payload that decoded just before it, which it does not where only noise limits
+    /// both, and where a filter's ringing does it reads over it.
+    /// <para>The decoded payload's own figure stands on the tones it used: it is what the path did to real symbols at the level they were sent, and behind a filter that rings, a probe at one level
+    /// promises too much for a format sent at a higher one. A probe on a failed burst never raises anything, and where nothing was known counts for <see cref="CoarseDb"/> less.</para>
+    /// <para>With a burst it is part of that burst's measurement, and by itself it is one.</para>
     /// </summary>
-    private void LearnBand(LinkNeighbour nb, ReadOnlySpan<double> quality, double footingDb, double now)
+    private bool MeasureProbe(LinkNeighbour nb, ProbeReading probe, ReadOnlySpan<double> payload, double footingDb, ProbeWith with, double now)
     {
-        int count = 0;
-        for (int i = 0; i < Carriers; i++)
+        Span<double> est = nb.Estimate;
+        if (with == ProbeWith.Decoded)
         {
-            double hz = CarrierHz[i];
-            if (hz >= PassbandLowHz && hz <= PassbandHighHz && !double.IsNaN(quality[i]))
+            double sum = 0;
+            int seen = 0;
+            for (int i = 0; i < Carriers; i++)
             {
-                levels[count++] = 10 * Math.Log10(Math.Max(quality[i], 1e-30)) - footingDb;
-            }
-        }
-
-        if (count < 8)
-        {
-            return;
-        }
-
-        levels.AsSpan(0, count).Sort();
-        double level = count % 2 == 1 ? levels[count / 2] : (levels[(count / 2) - 1] + levels[count / 2]) / 2;
-
-        // The top of each band from this burst alone: the median of the upper half of its carriers, so that one noisy carrier cannot be taken for an edge. A band with nothing
-        // measured says nothing.
-        Span<double> top = stackalloc double[BandTops.Length];
-        for (int b = 0; b < BandTops.Length; b++)
-        {
-            top[b] = double.NaN;
-            int from = b == BandTops.Length - 1 ? 0 : BandTopCarrier[b + 1] + 1;
-            int middle = (from + BandTopCarrier[b]) / 2;
-            int n = 0;
-            for (int i = middle; i <= BandTopCarrier[b]; i++)
-            {
-                if (!double.IsNaN(quality[i]))
+                if (!double.IsNaN(payload[i]))
                 {
-                    bandLevels[n++] = (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb;
+                    // a tone not detected could be as good as the bound
+                    sum += (10 * Math.Log10(Math.Max(payload[i], 1e-6))) - footingDb - (10 * Math.Log10(Math.Max(probe.Quality[i] > 0 ? probe.Quality[i] : probe.Bound[i], 1e-6)));
+                    seen++;
                 }
             }
 
-            if (n > 0)
+            if (seen > 0 && sum / seen > ProbeWorseDb)
             {
-                bandLevels.AsSpan(0, n).Sort();
-                top[b] = n % 2 == 1 ? bandLevels[n / 2] : (bandLevels[(n / 2) - 1] + bandLevels[n / 2]) / 2;
+                return false;
             }
         }
 
-        // The widest band whose own top is still within reach of the passband, with the band above it measured and fallen away by a step. The burst has to reach above a
-        // band to say anything about it, so a narrow burst never narrows the band; only one that reaches past the edge can. A weak signal is low across every band alike and a
-        // tilt steps only a decibel or two a band, so neither leaves a step. The step is taken as a candidate here; a second burst has to agree before the band moves.
-        for (int b = 0; b < BandTops.Length; b++)
+        if (with == ProbeWith.Report)
         {
-            if (double.IsNaN(top[b]))
+            if (nb.MeasuredAt is double last && now - last > FreshSeconds)
             {
-                continue;
+                nb.Measures = 0;
             }
 
-            if (top[b] < level - MaxBandDropDb)
-            {
-                continue;
-            }
-
-            // b == 0 says the full band carries; any other b says it only if the band above is measured and falls away, which a burst that stops short cannot say.
-            bool full = b == 0;
-            bool fallsAway = b > 0 && !double.IsNaN(top[b - 1]) && top[b - 1] < level - MinWiderDropDb && top[b - 1] <= top[b] - MinStepDb;
-            if (full || fallsAway)
-            {
-                ConsiderBandNarrowing(nb, b, now);
-            }
-
-            break;
+            nb.Measures++;
+            nb.MeasuredAt = now;
         }
 
-        // The low edge: the lowest carrier measured, if a steep rise follows it, and the first carrier within reach of the passband. As at the top, that is a
-        // candidate; a second burst has to agree. A burst that measures below a candidate edge and finds it sound contradicts the candidate and drops it.
-        int lowest = -1;
+        double w = nb.Measures <= Settling ? 1.0 : Weight;
+        int recent = TopInUse(nb, now);
+        int inUse = recent < 0 ? -1 : TopLastCarrier[recent];
         for (int i = 0; i < Carriers; i++)
         {
-            if (!double.IsNaN(quality[i]))
-            {
-                lowest = i;
-                break;
-            }
-        }
-
-        if (lowest < 0)
-        {
-            return;
-        }
-
-        if ((10 * Math.Log10(Math.Max(quality[lowest], 1e-30))) - footingDb < level - LowEdgeDropDb)
-        {
-            for (int i = lowest; i < Carriers; i++)
-            {
-                if (!double.IsNaN(quality[i]) && (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - footingDb >= level - LowEdgeWithinDb)
-                {
-                    ConsiderLowEdgeNarrowing(nb, CarrierHz[i], now);
-                    break;
-                }
-            }
-        }
-        else if (nb.NarrowLowEdgeHz > 0 && CarrierHz[lowest] <= nb.NarrowLowEdgeHz)
-        {
-            nb.NarrowLowEdgeHz = 0.0;
-        }
-    }
-
-    /// <summary>
-    /// Takes one measured burst's proposal that the band ends at <paramref name="band"/> and narrows the learned band only when a second measured burst agrees within
-    /// one standard band. A step in one burst can be a fade, an interferer or the burst's own noise; requiring the same edge on two bursts at least
-    /// <see cref="NarrowGapSeconds"/> apart keeps one such event out of the session's learning. The narrower of the two is taken: the band cannot be recovered from
-    /// being learned too wide, because a narrower format's payload says nothing above it, so when two bursts disagree by a band the safe one is the narrower. The
-    /// candidate ages out after <see cref="NarrowAgeSeconds"/>; a burst that names a different edge starts the evidence again, and one that fits the learned band or a
-    /// wider one contradicts it and drops it.
-    /// </summary>
-    private static void ConsiderBandNarrowing(LinkNeighbour nb, int band, double now)
-    {
-        if (band <= nb.BandTop)
-        {
-            nb.NarrowBand = 0;
-            return;
-        }
-
-        if (nb.NarrowBand == 0 || now - nb.NarrowBandAt > NarrowAgeSeconds || Math.Abs(band - nb.NarrowBand) > 1)
-        {
-            nb.NarrowBand = band;
-            nb.NarrowBandAt = now;
-            return;
-        }
-
-        if (now - nb.NarrowBandAt < NarrowGapSeconds)
-        {
-            return;
-        }
-
-        nb.BandTop = Math.Max(nb.BandTop, Math.Max(nb.NarrowBand, band));
-        nb.NarrowBand = 0;
-        nb.WidenRun = 0;
-    }
-
-    /// <summary>
-    /// The low edge's counterpart to <see cref="ConsiderBandNarrowing"/>: a candidate edge above the learned one is taken only when a second measured burst puts it within
-    /// <see cref="LowEdgeAgreeHz"/>. The lower of the two is taken: the low edge has no widening rule, so one raised too far would last the session, while one left a
-    /// carrier or two low can still be raised by a later pair. A burst whose lowest carrier is sound at or below the candidate drops it.
-    /// </summary>
-    private static void ConsiderLowEdgeNarrowing(LinkNeighbour nb, double edgeHz, double now)
-    {
-        if (edgeHz <= nb.LowEdgeHz)
-        {
-            nb.NarrowLowEdgeHz = 0.0;
-            return;
-        }
-
-        if (nb.NarrowLowEdgeHz == 0.0 || now - nb.NarrowLowEdgeAt > NarrowAgeSeconds || Math.Abs(edgeHz - nb.NarrowLowEdgeHz) > LowEdgeAgreeHz)
-        {
-            nb.NarrowLowEdgeHz = edgeHz;
-            nb.NarrowLowEdgeAt = now;
-            return;
-        }
-
-        if (now - nb.NarrowLowEdgeAt < NarrowGapSeconds)
-        {
-            return;
-        }
-
-        nb.LowEdgeHz = Math.Max(nb.LowEdgeHz, Math.Min(nb.NarrowLowEdgeHz, edgeHz));
-        nb.NarrowLowEdgeHz = 0.0;
-    }
-
-    /// <summary>
-    /// Widens the learned band by one standard band when the burst's opening measures the next band up within <see cref="WidenReachDb"/> of the passband, on
-    /// <see cref="WidenBursts"/> decoded bursts in a row. The opening is what reaches above a narrow payload: a 2 kHz format opens up to 3 kHz, and a 4 kHz or wider
-    /// format opens on the full band, so only a burst that already reaches there can say anything. A burst that measures the band above beyond reach clears the run;
-    /// one that does not reach it at all leaves the run alone. Both the passband and the band above are put on the same footing (the opening uses fewer carriers,
-    /// so its carriers are individually stronger) before they are compared.
-    /// </summary>
-    private void ConsiderWidening(LinkNeighbour nb, int format, ReadOnlySpan<double> quality, ReadOnlySpan<double> opening)
-    {
-        if (nb.BandTop == 0 || opening.Length != Carriers)
-        {
-            return;
-        }
-
-        double payloadFooting = Footing(format);
-        double openingFooting = Footing(format, opening: true);
-        int count = 0;
-        for (int i = 0; i < Carriers; i++)
-        {
-            double hz = CarrierHz[i];
-            if (hz < PassbandLowHz || hz > PassbandHighHz)
+            if (with == ProbeWith.Decoded && !double.IsNaN(payload[i]))
             {
                 continue;
             }
 
-            double db = double.NaN;
-            if (i < quality.Length && !double.IsNaN(quality[i]))
+            double had = est[i];
+            if (!(probe.Quality[i] > 0))
             {
-                db = (10 * Math.Log10(Math.Max(quality[i], 1e-30))) - payloadFooting;
+                // Not detected: nothing there, unless what is known of the tone is no more than would go undetected anyway.
+                // And unless a payload has just been read on it: a probe misread once must not take away a tone that is in use, since nothing narrower would bring it back.
+                est[i] = (i <= inUse && double.IsFinite(had)) || had <= 10 * Math.Log10(Math.Max(probe.Bound[i], 1e-30)) ? had : double.NegativeInfinity;
+                continue;
             }
-            else if (!double.IsNaN(opening[i]))
-            {
-                db = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
-            }
 
-            if (!double.IsNaN(db))
-            {
-                levels[count++] = db;
-            }
+            double value = 10 * Math.Log10(probe.Quality[i]);
+            est[i] = with == ProbeWith.Failed ? (double.IsNaN(had) ? value - CoarseDb : Math.Min(had, value))
+                : double.IsFinite(had) ? ((1 - w) * had) + (w * value)
+                : value;
         }
 
-        if (count < 8)
-        {
-            return;
-        }
-
-        levels.AsSpan(0, count).Sort();
-        double level = count % 2 == 1 ? levels[count / 2] : (levels[(count / 2) - 1] + levels[count / 2]) / 2;
-
-        int b = nb.BandTop - 1;
-        int from = b == BandTops.Length - 1 ? 0 : BandTopCarrier[b + 1] + 1;
-        int middle = (from + BandTopCarrier[b]) / 2;
-        int n = 0;
-        for (int i = middle; i <= BandTopCarrier[b]; i++)
-        {
-            if (!double.IsNaN(opening[i]))
-            {
-                bandLevels[n++] = (10 * Math.Log10(Math.Max(opening[i], 1e-30))) - openingFooting;
-            }
-        }
-
-        if (n == 0)
-        {
-            // The opening does not reach the next band up: it says nothing either way, and a run of bursts that do reach there is not broken by it.
-            return;
-        }
-
-        bandLevels.AsSpan(0, n).Sort();
-        double top = n % 2 == 1 ? bandLevels[n / 2] : (bandLevels[(n / 2) - 1] + bandLevels[n / 2]) / 2;
-        if (top < level - WidenReachDb)
-        {
-            nb.WidenRun = 0;
-            return;
-        }
-
-        nb.WidenRun++;
-        if (nb.WidenRun >= WidenBursts)
-        {
-            nb.BandTop = b;
-            nb.WidenRun = 0;
-            nb.NarrowBand = 0;
-        }
+        LearnEdgesFromProbe(nb, probe.Quality, probe.Bound, now);
+        return true;
     }
 
     /// <summary>
     /// The estimate on all 333 carriers as power ratios, into the working profile; false when nothing has been measured. Carriers
-    /// never measured (above the band of the narrow formats heard so far) are taken from the highest one that was, falling 20 dB a
-    /// decade as FM noise does, less 3 dB of caution.
+    /// never measured above the narrow formats heard so far are taken from the highest one that was, falling 20 dB a
+    /// decade as FM noise does, less 3 dB of caution; those never measured below the lowest one that was count as nothing, and so do those past a learned edge and those a probe did not find.
     /// </summary>
     private bool BuildProfile(LinkNeighbour nb)
     {
@@ -2677,12 +2614,19 @@ public sealed class LinkAdaptation
             edge = (count & 1) == 1 ? window[count / 2] : (window[(count / 2) - 1] + window[count / 2]) / 2;
         }
 
-        double bandTopHz = BandTops[nb.BandTop];
+        int lowest = 0;
+        while (double.IsNaN(est[lowest]))
+        {
+            lowest++;
+        }
+
+        int firstPassed = Math.Max(LowFirstCarrier[nb.LowEdge], lowest);
+        int lastPassed = TopLastCarrier[nb.TopEdge];
         for (int i = 0; i < Carriers; i++)
         {
-            if (CarrierHz[i] > bandTopHz + 1.0 || (nb.LowEdgeHz > 0 && CarrierHz[i] < nb.LowEdgeHz - 1.0))
+            if (i < firstPassed || i > lastPassed)
             {
-                profile[i] = OutsideBand;
+                profile[i] = 0.0;
                 continue;
             }
 
@@ -2702,7 +2646,10 @@ public sealed class LinkAdaptation
         return true;
     }
 
-    /// <summary>Step down at once; step up only when the faster format has had its margin for two bursts running.</summary>
+    /// <summary>
+    /// Works out what to recommend and whether it takes the place of what is recommended now. It does at once when that is no longer allowed (a cap, a hold, an edge, the sender's limits, an opening
+    /// left out) or no longer has its margin, and while a neighbour is settling. Otherwise only a format at least <see cref="StepUpRatio"/> faster does, and only when two bursts running have supported one.
+    /// </summary>
     private int? Recommend(LinkNeighbour nb, double now)
     {
         if (!BuildProfile(nb))
@@ -2710,28 +2657,24 @@ public sealed class LinkAdaptation
             return nb.Recommended;
         }
 
-        // A band wider than the learned one may be used if its formats open the same way, because the profile counts every carrier above the learned top as nothing: such a format holds only on the
-        // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is left out.
-        int narrowest = WidestBandOpening(OpeningOfBand(nb.BandTop));
-        // An opening that their key-up would leave no whole training symbol of is left out too: it would not be found, and nothing would say why (M0LTE.OfdmFm#133).
-        int leftOut = Math.Max(OpeningsLeftOut(nb, now), FirstOpeningAfterCut(nb.OpeningCut));
-        if (leftOut != 0)
+        StandardFormats.Choosing from = AllowedFrom(nb, now);
+        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, from);
+        double wantRate = StandardFormats.Rate(want);
+        if (nb.Recommended is not int current || nb.Measures <= Settling || wantRate <= StandardFormats.Rate(current) || !StandardFormats.Allowed(current, nb.Ceiling, from)
+            || (nb.Classified && !StandardFormats.Holds(current, profile, nb.EffectiveMargin, 0.0, from)))
         {
-            narrowest = Math.Max(narrowest, WidestBandOpening((FormatOpening)leftOut));
-        }
-
-        int want = StandardFormats.Recommend(profile, nb.EffectiveMargin, 0.0, nb.Ceiling, narrowest, nb.TransmitLimits, headerMustHold: true);
-        if (nb.Recommended is not int current || StandardFormats.Rate(want) <= StandardFormats.Rate(current) || nb.Measures <= Settling
-            || StandardFormats.Describe(current).FirstListBand < narrowest)
-        {
-            // down at once, and at once too when the format recommended is no longer allowed: its opening has been barred or its band learned away
             nb.Recommended = want;
+            nb.Pending = null;
+        }
+        else if (nb.Classified && wantRate < StepUpRatio * StandardFormats.Rate(current))
+        {
             nb.Pending = null;
         }
         else if (nb.Pending is int pending)
         {
-            // two bursts running have supported something faster: take the slower of the two, which both did
-            nb.Recommended = StandardFormats.Rate(want) <= StandardFormats.Rate(pending) ? want : pending;
+            // Two bursts running have supported something faster: take the slower of the two, unless with other edges it is one the second does not support.
+            nb.Recommended = wantRate <= StandardFormats.Rate(pending)
+                || (nb.Classified && !(StandardFormats.Allowed(pending, nb.Ceiling, from) && StandardFormats.Holds(pending, profile, nb.EffectiveMargin, 0.0, from))) ? want : pending;
             nb.Pending = null;
         }
         else
@@ -2765,19 +2708,5 @@ public sealed class LinkAdaptation
         }
 
         return hz;
-    }
-
-    private static int CarriersUpTo(double topHz)
-    {
-        int n = 0;
-        foreach (double f in CarrierHz)
-        {
-            if (f <= topHz)
-            {
-                n++;
-            }
-        }
-
-        return n;
     }
 }

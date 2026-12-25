@@ -255,7 +255,7 @@ public class NewToneSetTests
     }
 
     [Fact]
-    public void The_Recommender_Chooses_Only_Among_The_First_Lists_Formats()
+    public void The_Recommender_Chooses_Among_All_The_Formats()
     {
         var rng = new Random(2048);
         var quality = new double[Carriers];
@@ -277,23 +277,22 @@ public class NewToneSetTests
             foreach (double margin in new[] { 0.0, 3.0 })
             {
                 int format = StandardFormats.Recommend(quality, margin);
-                FirstList.Has(format).Should().BeTrue("trial {0}: format {1}", trial, format);
                 seen.Add(format);
                 int capped = StandardFormats.Recommend(quality, margin, 0.0, StandardFormats.Number(2, 6, 20));
-                FirstList.Has(capped).Should().BeTrue();
                 StandardFormats.Rate(capped).Should().BeLessThanOrEqualTo(StandardFormats.Rate(StandardFormats.Number(2, 6, 20)) + 1e-9, "a ceiling may name any format; its rate is what binds");
             }
         }
 
-        seen.Count.Should().BeGreaterThan(40);
+        seen.Select(n => StandardFormats.Describe(n).Top).Distinct().Count().Should().BeGreaterThan(12, "the tops between the old bands win on some paths");
+        seen.Select(n => StandardFormats.Describe(n).Low).Distinct().Count().Should().Be(4, "and so do the raised low edges");
     }
 
     [Fact]
-    public void Two_Stations_Exchanging_Datagrams_Send_Only_The_First_Lists_Formats()
+    public void Two_Stations_On_A_Cut_Path_Find_Its_Edges_And_Deliver()
     {
-        foreach ((double gain, double? cut, double? highPass) in new (double, double?, double?)[] { (1.0, null, null), (0.05, 3000.0, null), (0.3, null, 450.0) })
+        foreach ((double? cut, double? highPass) in new (double?, double?)[] { (null, null), (2500.0, null), (null, 450.0) })
         {
-            var rig = new SimRig(2, 4800, 3, 0.004, gain);
+            var rig = new SimRig(2, 4800, 3, 0.004, 0.3);
             rig.Nodes[1].ReceiveLowPassHz = cut;
             rig.Nodes[1].ReceiveHighPassHz = highPass;
             rig.RunTo(6);
@@ -306,23 +305,10 @@ public class NewToneSetTests
             }
 
             rig.Run(10);
-            foreach (SimNode node in rig.Nodes)
+            rig.Nodes[1].Received.Count.Should().BeGreaterThanOrEqualTo(7, "cut {0}, high-pass {1}", cut, highPass);
+            if (highPass is not null)
             {
-                node.Transmitted.Should().NotBeEmpty();
-                node.Transmitted.Should().OnlyContain(t => FirstList.Has(t.Event.Format!.Value), "no station chooses a format outside the first list yet");
-                node.ModemSent.Should().OnlyContain(e => FirstList.Has(e.Format));
-            }
-
-            foreach (Station station in rig.Stations)
-            {
-                for (int who = 1; who <= 2; who++)
-                {
-                    if (station.Adaptation.TryGetNeighbour(who, out LinkNeighbour? nb) && nb is not null)
-                    {
-                        (nb.Recommended is null || FirstList.Has(nb.Recommended.Value)).Should().BeTrue();
-                        (nb.ReportFormat is null || FirstList.Has(nb.ReportFormat.Value)).Should().BeTrue();
-                    }
-                }
+                rig.Nodes[0].Transmitted.TakeLast(3).Should().OnlyContain(t => StandardFormats.Describe(t.Event.Format!.Value).Low > 0, "the bottom of the band does not arrive");
             }
         }
     }

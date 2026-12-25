@@ -108,7 +108,8 @@ public class StationUnlikeRadioTests
         // 24 December 2026, M0LTE.OfdmFm#158: now the mean over four waveforms; nothing lost. The figures of one waveform before it: new Outcome(40, "", 39, FirstList.Old(95), 40, "", 40, 31, 53, 37, 0, 2, 0).
         // 24 December 2026, M0LTE.OfdmFm#158: the last burst goes at format 61 (44.4 kbit/s; was 95, 43.3), a 6.5 kHz format that holds on the carriers under the learned 5 kHz. The estimate reads 56 dB
         // and 38 (was 53 and 37). Still nothing lost.
-        { 1.0, 3000, new Expectation(61, 31, 1, 53.5, 38.75) },
+        // 25 December 2026, M0LTE.OfdmFm#158: an edge is a wall, and this corner is none: the top format on all four waveforms (was 61, 44.4 kbit/s). Nothing lost.
+        { 1.0, 3000, new Expectation(31, 31, 1, 53.5, 38.75) },
 
         // A weaker path (20 dB down): the same pattern, five lost of 40 one way and none the other.
         // 28 November 2026, #899: five lost (was five, different bursts), 5 hints, the narrow station's estimate 33 dB at 2 kHz and 20 at 6 kHz (was 35 and 18).
@@ -120,7 +121,8 @@ public class StationUnlikeRadioTests
         // among them falls where the noise puts it; why this one burst failed at 30 early is not established. With every burst read 20 early (the first form of this change) this row lost nothing.
         // 23 December 2026, M0LTE.OfdmFm#151: re-recorded with the noise after the cut (65 dB under the burst); was Outcome(40, "18", 39, 30, 40, "", 40, 30, 37, 28, 0, 2, 1). Burst 36 is lost too, and named.
         // 24 December 2026, M0LTE.OfdmFm#158: now the mean over four waveforms; 3 and 1 of 160 lost, 8 and none once #174 was in (one waveform before: 2 of 40). The figures of one waveform before it: new Outcome(40, "18,36", 39, 30, 40, "", 40, 30, 37, 27, 0, 3, 2).
-        { 0.1, 3000, new Expectation(30, 30, 8, 36, 28) },
+        // 24 December 2026, M0LTE.OfdmFm#158, all 2048 formats and a margin over what the decoder needs: one rung slower both ways (was 30 and 30).
+        { 0.1, 3000, new Expectation(29, 29, 8, 36, 28) },
 
         // A path 30 dB down. Now the narrow station is sent formats above 3 kHz 39 times of 40, settling at 25 (was: its estimate showed nothing above 3 kHz, -4 dB at 6 kHz, and the wide station settled on the 3 kHz band, format 158, 22.4 kbit/s, losing nothing), loses 2 of 40 (bursts 8 and 13), each named in a hint, and its estimate at 6 kHz is 13 dB.
         // 28 November 2026, #899: the same two bursts are lost and named; the estimate at 2 kHz is 26 dB (was 24).

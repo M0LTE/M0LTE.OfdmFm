@@ -6,8 +6,7 @@ namespace M0LTE.OfdmFm;
 /// first bit sent first.
 /// </summary>
 /// <remarks>
-/// "Probe follows" is reserved for the probe of M0LTE.OfdmFm#158: it is always sent as 0 and is ignored on receipt (the
-/// check still covers it). Version 0 was 51 bits with an 8-bit format and no probe bit. It is not sent or read on the air;
+/// "Probe follows" says that six known symbols come straight after the burst's last one, for the receiver to measure the path with (M0LTE.OfdmFm#158). Version 0 was 51 bits with an 8-bit format and no probe bit. It is not sent or read on the air;
 /// its layout is kept internally only so that recordings and the prototype's vectors made before version 1 stay usable as
 /// test inputs.
 /// </remarks>
@@ -26,7 +25,7 @@ public static class BurstHeaderCodec
     /// <remarks>
     /// The version is 1, 2 or 3 (version 0 is the retired 51-bit layout, which this does not write), the kind 0 to 7,
     /// sender and destination 0 to 63, the format 0 to 2047 and the payload symbols a multiple of four, 0 to 252;
-    /// anything else throws. The burst number is reduced to its low four bits. "Probe follows" is written as 0.
+    /// anything else throws. The burst number is reduced to its low four bits.
     /// </remarks>
     public static void Write(in BurstHeader header, Span<byte> bits)
     {
@@ -48,7 +47,7 @@ public static class BurstHeaderCodec
         Put(bits, ref p, header.Sender, 6);
         Put(bits, ref p, header.Destination, 6);
         Put(bits, ref p, header.Format, 11);
-        Put(bits, ref p, 0, 1);
+        Put(bits, ref p, header.ProbeFollows ? 1 : 0, 1);
         Put(bits, ref p, header.PayloadSymbols / 4, 6);
         Put(bits, ref p, header.BurstNumber & 15, 4);
         uint crc = BitCrc.Crc16(bits[..CheckedBits]);
@@ -61,7 +60,7 @@ public static class BurstHeaderCodec
     /// not 1, returns true with only <see cref="BurstHeader.Version"/> set (the other fields are zero and mean nothing:
     /// nothing more is read of such a burst); test <see cref="BurstHeader.IsKnownVersion"/>. For version 1 every field is
     /// returned as sent, and a burst type the code does not know (4 to 7) is returned as that number, with the sender and
-    /// destination readable. "Probe follows" is not returned.
+    /// destination readable.
     /// </remarks>
     public static bool TryRead(ReadOnlySpan<byte> bits, out BurstHeader header)
     {
@@ -83,7 +82,7 @@ public static class BurstHeaderCodec
             return true;
         }
 
-        header = new BurstHeader(version, (BurstKind)Take(bits, 2, 3), Take(bits, 5, 6), Take(bits, 11, 6), Take(bits, 17, 11), 4 * Take(bits, 29, 6), Take(bits, 35, 4));
+        header = new BurstHeader(version, (BurstKind)Take(bits, 2, 3), Take(bits, 5, 6), Take(bits, 11, 6), Take(bits, 17, 11), 4 * Take(bits, 29, 6), Take(bits, 35, 4)) { ProbeFollows = Take(bits, 28, 1) != 0 };
         return true;
     }
 

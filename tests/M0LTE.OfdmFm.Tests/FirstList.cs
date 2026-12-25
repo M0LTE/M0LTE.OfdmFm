@@ -52,6 +52,10 @@ internal static class FirstList
     /// <summary>Every format of the first list, in today's numbers, in the first list's order.</summary>
     public static IEnumerable<int> All => Enumerable.Range(0, Count).Select(Old);
 
+    /// <summary>The prototype's <c>recommend</c>: the fastest of the first list's formats that holds by the bits table.</summary>
+    public static int Recommend(ReadOnlySpan<double> quality, double marginDb, double heardDriveDb = 0.0, int? noFasterThan = null) =>
+        StandardFormats.Recommend(quality, marginDb, heardDriveDb, noFasterThan, new StandardFormats.Choosing(FirstListOnly: true));
+
     /// <summary>A vector's format number, recorded in the first list's numbering, as today's.</summary>
     public static int OldFormat(this JsonElement e) => Old(e.GetInt32());
 

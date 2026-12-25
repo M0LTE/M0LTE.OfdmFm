@@ -237,6 +237,10 @@ public class TraceTextTests
     // ---- Detail ----
 
     [Fact]
+    public void A_probe_was_measured() =>
+        TraceText.ProbeMeasured("GB7RDG-1", 116, 3000).Should().Be("Probe from GB7RDG-1: 116 of 333 tones found, open to 3000 Hz");
+
+    [Fact]
     public void A_measurement_was_folded_in() =>
         TraceText.Measured("GB7RDG-1", 31.2, 29.84, 3.0, 70.4, 31, 5, false, null, null)
             .Should().Be("Measured GB7RDG-1: signal 31 dB, estimate now 29.8 dB, margin 3 dB, path good for 70.4 kbit/s [format 31, measurement 5]");

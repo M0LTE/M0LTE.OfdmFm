@@ -4,6 +4,8 @@ The trial's two radios do not pass the same audio. Reading (FT-450D, data jack) 
 
 It generalises packet-net/pdn-soundmodem#886. Packet-net/pdn-soundmodem#887 is now built too, as an occupied-bandwidth cap rather than a channel width: see [`occupied-bandwidth.md`](occupied-bandwidth.md). The band here is what a receiver has learned the path carries; the cap is what the operator says the station may radiate.
 
+**24 December 2026: this is how the rule was built and measured on the eight bands of the first format list.** The rule as it is now, on sixteen top edges and four low ones that both let go again, and with a probe at first contact, is in [`adaptation-protocol.md`](adaptation-protocol.md) under "The edges of the path" and "The probe" (M0LTE.OfdmFm#158).
+
 ## What is learned
 
 Each direction is learned separately, because each is a different path: A's transmit filter then B's receive filter one way, B's then A's the other. The band narrows on a step confirmed by two measured bursts and may widen by one standard band on proof (see "Narrowing" and "Widening" below); a later burst that decodes cannot undo a step by itself.

@@ -149,18 +149,46 @@ public sealed class BurstRenderer
     /// <summary>Clip and filter passes over each symbol.</summary>
     private const int PeakHandlingIterations = 4;
 
-    /// <summary>The samples a data burst of this format and length takes, lead-in included.</summary>
-    public int SamplesFor(int format, int payloadSymbols)
+    /// <summary>The samples a data burst of this format and length takes, lead-in included, and the probe behind it when <paramref name="probe"/> says there is one.</summary>
+    public int SamplesFor(int format, int payloadSymbols, bool probe = false)
     {
         OpeningShape shape = ShapeOf(StandardFormats.Describe(format).Opening);
-        return _lead + ((shape.Training + shape.HeaderSymbols + payloadSymbols) * SymbolSamples);
+        return _lead + ((shape.Training + shape.HeaderSymbols + payloadSymbols) * SymbolSamples) + ProbeSamples(probe);
     }
 
-    /// <summary>The samples a report of this opening takes, lead-in included.</summary>
-    public int ReportSamples(FormatOpening opening)
+    /// <summary>The samples a report of this opening takes, lead-in included, and the probe behind it when <paramref name="probe"/> says there is one.</summary>
+    public int ReportSamples(FormatOpening opening, bool probe = false)
     {
         OpeningShape shape = ShapeOf(opening);
-        return _lead + ((shape.Training + shape.HeaderSymbols) * SymbolSamples);
+        return _lead + ((shape.Training + shape.HeaderSymbols) * SymbolSamples) + ProbeSamples(probe);
+    }
+
+    /// <summary>The samples a probe takes behind a burst whose header says one follows, or none.</summary>
+    internal static int ProbeSamples(bool probe) => probe ? ProbeRenderer.Samples(ProbeRenderer.Symbols) : 0;
+
+    /// <summary>The tones a probe is sent on, from the first: every one unless the station's cap permits fewer.</summary>
+    internal int ProbeTones { get; set; } = Carriers;
+
+    private float[] _probe = [];
+    private int _probeTones;
+
+    // The probe goes straight after the burst's last symbol, at its own fixed level: the burst's drive and its peak limit have nothing to do with it.
+    private int WithProbe(in BurstHeader header, int written, Span<float> samples)
+    {
+        if (!header.ProbeFollows)
+        {
+            return written;
+        }
+
+        if (_probeTones != ProbeTones)
+        {
+            _probe = new float[ProbeRenderer.Samples(ProbeRenderer.Symbols)];
+            ProbeRenderer.Render(ProbeRenderer.Symbols, ProbeTones, _probe);
+            _probeTones = ProbeTones;
+        }
+
+        _probe.CopyTo(samples[written..]);
+        return written + _probe.Length;
     }
 
     /// <summary>The samples a sounding of this many ladder steps takes, lead-in included.</summary>
@@ -175,7 +203,7 @@ public sealed class BurstRenderer
     /// <exception cref="ArgumentException">The header is not a version 1 sounding at the first-contact format, or the span is too small.</exception>
     public int RenderSounding(in BurstHeader header, Span<float> samples)
     {
-        if (header.Kind != BurstKind.Sounding || !Renders(header))
+        if (header.Kind != BurstKind.Sounding || header.ProbeFollows || !Renders(header))
         {
             throw new ArgumentException("A sounding needs a version 1 sounding header.", nameof(header));
         }
@@ -251,7 +279,7 @@ public sealed class BurstRenderer
 
         int symbols = header.PayloadSymbols;
         FormatSpec spec = StandardFormats.Describe(header.Format);
-        int total = SamplesFor(header.Format, symbols);
+        int total = SamplesFor(header.Format, symbols, header.ProbeFollows);
         if (samples.Length < total)
         {
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
@@ -323,12 +351,12 @@ public sealed class BurstRenderer
 
         if (handling == TransmitPeakHandling.None)
         {
-            return Finish(body, samples);
+            return WithProbe(header, Finish(body, samples), samples);
         }
 
         ApplyClipFilter(body, shape.BandCarriers, MaxDriveDb is null ? double.PositiveInfinity : RmsFull * Math.Pow(10, drive / 20), out int limited);
         LimitedSamples = limited;
-        return Write(body, samples);
+        return WithProbe(header, Write(body, samples), samples);
     }
 
     /// <summary>
@@ -343,7 +371,7 @@ public sealed class BurstRenderer
             throw new ArgumentException("A report needs a version 1 report header.", nameof(report));
         }
 
-        int total = ReportSamples(opening);
+        int total = ReportSamples(opening, report.ProbeFollows);
         if (samples.Length < total)
         {
             throw new ArgumentException($"Need room for {total} samples.", nameof(samples));
@@ -368,7 +396,7 @@ public sealed class BurstRenderer
             body[i] = body[i] * level * drive;
         }
 
-        return Finish(body, samples);
+        return WithProbe(report, Finish(body, samples), samples);
     }
 
     private OpeningShape ShapeOf(FormatOpening opening)

@@ -7,7 +7,8 @@ namespace M0LTE.OfdmFm.Tests;
 /// <summary>
 /// A measurement, not a test: a link that works, and then something happens to it. The path goes away for a while and comes back, one way or both; or a wall appears at one transmitter and stays.
 /// One datagram each way every 6 s (or one way only), 0.004 rms noise (60 dB) unless a level is named. For each seed: how long after the path returns each direction is back to 85 percent of its rate before,
-/// for three bursts running, and what was delivered. Set SM_OUTAGE=1; SM_OUTAGE_CASES picks cases, SM_OUTAGE_SEEDS how many of seeds 1 to 8, SM_OUTAGE_THREADS how many side by side.
+/// for three bursts running, and what was delivered. Set SM_OUTAGE=1; SM_OUTAGE_CASES picks cases, SM_OUTAGE_SEEDS how many of seeds 1 to 8, SM_OUTAGE_THREADS how many side by side. SM_OUTAGE_BAND=1 ends every receiver's
+/// audio at 8 kHz with a sound card's floor after it, and SM_OUTAGE_OUT names a file the results are added to and runs already in it are skipped.
 /// </summary>
 public class OutageBench
 {
@@ -60,12 +61,26 @@ public class OutageBench
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("SM_OUTAGE_SEEDS"), out int s) ? s : 8;
         int threads = int.TryParse(Environment.GetEnvironmentVariable("SM_OUTAGE_THREADS"), out int t) ? t : 4;
         var jobs = Cases.Where(c => only.Length == 0 || only.Contains(c.Name)).SelectMany(c => Enumerable.Range(1, seeds).Select(seed => (c, seed))).ToList();
+        string? outPath = Environment.GetEnvironmentVariable("SM_OUTAGE_OUT");
+        if (outPath is not null && File.Exists(outPath))
+        {
+            HashSet<string> done = [.. File.ReadLines(outPath).Select(l => l.Split(" |")[0])];
+            jobs.RemoveAll(j => done.Contains($"OUTAGE {j.c.Name} seed {j.seed}"));
+        }
+
         var lines = new ConcurrentBag<string>();
         Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = threads }, job =>
         {
             string line = Line(job.c, job.seed);
             lines.Add(line);
             Hostile.Say(line);
+            if (outPath is not null)
+            {
+                lock (lines)
+                {
+                    File.AppendAllText(outPath, line + "\n");
+                }
+            }
         });
         Assert.Equal(jobs.Count, lines.Count);
     }
@@ -86,7 +101,8 @@ public class OutageBench
     internal static (Way[] Ways, string LeftOut) One(Case c, int seed)
     {
         double noise = c.WallLevel is double level ? 0.004 * Math.Pow(10, (60.36 - level) / 20) : 0.004;
-        using var rig = new SimRig(2, seed: seed, noise: noise);
+        bool band = Environment.GetEnvironmentVariable("SM_OUTAGE_BAND") == "1";
+        using var rig = new SimRig(2, seed: seed, noise: noise, bandLimitedReceiveAudio: band, soundCardFloorDb: band ? SimRig.SoundCardFloorDb : null);
         SimNode one = rig.Nodes[0];
         SimNode two = rig.Nodes[1];
         if (c.Busy)

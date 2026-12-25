@@ -81,7 +81,8 @@ public class OpeningAttackTests
         calls.Should().HaveCount(2, "the cut holds one decoded burst and one that failed");
         calls[0].Format.Should().Be(Decoded);
         calls[0].Decoded.Should().BeTrue();
-        StandardFormats.Rate(calls[0].Recommended!.Value).Should().BeGreaterThanOrEqualTo(1.9, "the 174 decoded, and the receiver recommends a rung it can carry");
+        // 24 December 2026 (M0LTE.OfdmFm#158): was 1.9. The margin is now over what the decoder needs at each rung and not over what the bits table promises, and the pick is 1.81 kbit/s.
+        StandardFormats.Rate(calls[0].Recommended!.Value).Should().BeGreaterThanOrEqualTo(1.8, "the 174 decoded, and the receiver recommends a rung it can carry");
         calls[1].Format.Should().Be(Failed);
         calls[1].Decoded.Should().BeFalse();
         // 23 December 2026 (M0LTE.OfdmFm#152): the bound was 1.4. Read from the receive window's start, 20 samples before the found start, the failed burst's opening measures

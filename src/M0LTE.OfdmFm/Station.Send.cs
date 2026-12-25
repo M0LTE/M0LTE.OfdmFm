@@ -212,6 +212,9 @@ public sealed partial class Station
         public int Format;
         public int BurstNumber;
         public bool AskedReport;
+
+        /// <summary>A probe follows it.</summary>
+        public bool Probe;
         public bool Started;
         public long StartedAt;
         public float[]? Audio;
@@ -1333,9 +1336,10 @@ public sealed partial class Station
 
         int number = _burstNumber;
         _burstNumber = (_burstNumber + 1) & 15;
-        var header = BurstHeader.Data(_number, dest, format, symbols, number);
+        bool probe = !everyone && SetProbe(dest, now);
+        BurstHeader header = BurstHeader.Data(_number, dest, format, symbols, number) with { ProbeFollows = probe };
         _renderer.LeadSamples = LeadFor(dest);
-        int total = _renderer.SamplesFor(format, symbols);
+        int total = _renderer.SamplesFor(format, symbols, probe);
         float[] audio = RentAudio(total);
         _renderer.DriveOffsetDb = actualOffset;
         ClampRenderer(format, out _burstHeldTo);
@@ -1356,6 +1360,7 @@ public sealed partial class Station
         _burst.Format = format;
         _burst.BurstNumber = number;
         _burst.AskedReport = !everyone && wanted;
+        _burst.Probe = probe;
         _burst.Started = false;
         _burst.Audio = audio;
         _burst.Length = total;
@@ -1402,6 +1407,7 @@ public sealed partial class Station
         _burst.Format = format;
         _burst.BurstNumber = number;
         _burst.AskedReport = false;
+        _burst.Probe = false;
         _burst.Started = false;
         _burst.CalibrationStation = 0;
         _burst.Items.Clear();
@@ -1466,6 +1472,11 @@ public sealed partial class Station
 
         if (_burst.Dest != 0)
         {
+            if (_burst.Probe)
+            {
+                _link.ProbeSent(_burst.Dest, ClockSeconds(sampleIndex));
+            }
+
             _link.Sent(_burst.Dest);
             NoteLeadBurstSent(_burst.Dest);
         }

@@ -54,7 +54,7 @@ public class OpeningFallbackStationTests
         var rig = new SimRig(2);
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
-        b.TransmitLowPassHz = 3000;
+        b.TransmitCurve = new AudioCurve((200, 0), (2900, 0), (3100, -40), (8000, -60));
         for (int i = 0; i < 12; i++)
         {
             rig.RunTo(6 + (6 * i));

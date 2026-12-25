@@ -365,7 +365,7 @@ public sealed partial class Station
         int count = 0;
         foreach (double value in neighbour.EstimateDb)
         {
-            if (!double.IsNaN(value))
+            if (double.IsFinite(value))
             {
                 sum += value;
                 count++;
@@ -416,7 +416,23 @@ public sealed partial class Station
             Detail(TraceText.Classified(StationName(sender), loss, flutter));
         }
 
+        TraceProbe(sender, job);
         TraceMeasured(sender, h.Format, decoded, signal, before);
+    }
+
+    /// <summary>The line for a probe that was measured: how much of the path it showed.</summary>
+    private void TraceProbe(int sender, BurstJob job)
+    {
+        if (job.HasProbe && WantsDetail() && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb is not null)
+        {
+            int found = 0;
+            foreach (double q in job.ProbeQuality)
+            {
+                found += q > 0 ? 1 : 0;
+            }
+
+            Detail(TraceText.ProbeMeasured(StationName(sender), found, StandardFormats.TopHz(nb.ProbeTop)));
+        }
     }
 
     /// <summary>An address was learned: a line for it, at Flow when the host has sent to it and at Detail when not.</summary>

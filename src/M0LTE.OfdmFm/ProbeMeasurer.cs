@@ -5,7 +5,6 @@ namespace M0LTE.OfdmFm;
 /// <summary>
 /// Measures a probe (M0LTE.OfdmFm#158, part 2): from the capture and the sample where the probe's first symbol starts, a quality
 /// figure for each of the 333 tones on the common footing (what a full-band burst at full drive would show), or "not detected".
-/// Standalone: nothing in the station calls it yet.
 /// </summary>
 /// <remarks>
 /// <para>The steps. Each symbol is transformed and divided by the table, which gives the channel once a symbol. The delay of each
@@ -39,10 +38,9 @@ internal sealed class ProbeMeasurer
     internal const int DefaultPasses = 2;
 
     /// <summary>
-    /// How many samples early each window is taken. The same as the header's and payload's readers take (the receive-window slack of M0LTE.OfdmFm#152, which this
-    /// does not depend on): a found start is up to 18 samples late on a path with a linear-phase filter.
+    /// How many samples early each window is taken: as early as the header's and payload's readers take theirs, for the same reason (<see cref="ReceiveWindow"/>).
     /// </summary>
-    public const int WindowSlack = 20;
+    public const int WindowSlack = ReceiveWindow.Slack;
 
     /// <summary>Tones either side in the smoothing across tones: the opening's own, a window of 11.</summary>
     public const int SmoothHalf = 5;

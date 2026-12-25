@@ -248,6 +248,11 @@ public class MeasuredTurnRoundTests
     private static (double First, double Learned, double FirstLink, double LearnedLink, double Legacy) FastPeerReport(int format, double decodeFactor)
     {
         var rig = new SimRig(2, seed: 7, gain: 1.0, queries: false);
+        foreach (Station s in rig.Stations)
+        {
+            s.ProbesSuspended = true; // the first burst would carry one and the second not, and it is the two bursts' figures that are compared
+        }
+
         SimNode a = rig.Nodes[0];
         SimNode b = rig.Nodes[1];
         rig.Channel.Link(a, b).Gain = 1.0;

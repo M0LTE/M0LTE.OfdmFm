@@ -461,8 +461,8 @@ internal static class UnlikeRadioCase
                 high = 0;
             }
 
-            bandTop = LinkAdaptation.BandTops[view.BandTop];
-            lowEdge = view.LowEdgeHz;
+            bandTop = StandardFormats.TopHz(Math.Max(view.TopEdge, view.ProbeTop)); // learned, or all that a probe has seen
+            lowEdge = view.LowEdge == 0 ? 0 : StandardFormats.Describe(StandardFormats.Number(view.LowEdge, 0, 0)).LowHz;
         }
 
         return new UnlikeDirection(

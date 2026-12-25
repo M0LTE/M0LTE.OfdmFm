@@ -228,6 +228,33 @@ public sealed partial class Station
         }
     }
 
+    /// <summary>
+    /// Whether the burst about to be rendered for station <paramref name="dest"/> carries a probe, with the renderer set to the tones the cap permits one. A cap that permits no probe at all means none is sent.
+    /// </summary>
+    private bool SetProbe(int dest, double now) => _link.ProbeDue(dest, now, _pathGone[dest]) && SetProbe();
+
+    /// <summary>The same for an identification, which always does.</summary>
+    private bool SetProbe()
+    {
+        if (ProbesSuspended)
+        {
+            return false;
+        }
+
+        int? top = _occupiedBandwidthKhz is double cap && !TransmitLimitsIgnored ? OccupiedBandwidth.WidestProbe(cap, PeakDeviationKhz) : 0;
+        if (top is not int widest)
+        {
+            return false;
+        }
+
+        _renderer ??= NewRenderer();
+        _renderer.ProbeTones = StandardFormats.Describe(StandardFormats.Number(0, widest, 0)).Carriers;
+        return true;
+    }
+
+    /// <summary>A test's seam: no probe is sent, for a test about something else that pins what a burst holds. Not for a host.</summary>
+    internal bool ProbesSuspended { get; set; }
+
     /// <summary>The highest drive this station's cap leaves <paramref name="format"/>, its low edge counted, or null when its top is not used. Only with a cap set.</summary>
     private double? OwnDriveLimit(int format) =>
         _occupiedBandwidthKhz is double cap ? OccupiedBandwidth.DriveLimit(format, _ownTransmitLimits, cap, PeakDeviationKhz) : _ownTransmitLimits.DriveFor(format);

@@ -167,7 +167,8 @@ public class StationReportTests
         (long Clock, LinkAddress Address, long[] Tags) hint = a.NotDecoded.Should().ContainSingle().Subject;
         hint.Tags.Should().Equal(300L);
         hint.Address.Should().Be(SimRig.Address(2));
-        hint.Clock.Should().BeGreaterThan(EndOfLast(a) - 8 * 48000 * 3, "raised soon after the burst");
+        long lostEnded = a.Transmitted.Single(t => t.Event.Tag.Value == 300).Clock;
+        hint.Clock.Should().BeInRange(lostEnded + 1, lostEnded + (3 * 48000), "raised soon after the burst");
 
         // The report was a response to that burst and no other: the hint came after the report was heard.
         List<string> log = rig.Channel.Log;
@@ -602,11 +603,11 @@ public class StationReportTests
         rig2.Stations[0].Adaptation.TryGetNeighbour(2, out LinkNeighbour? neighbour).Should().BeTrue();
         if (loseHeader)
         {
-            neighbour!.ReportFormat.Should().BeGreaterThanOrEqualTo(format, "the query's answer carries a fresh measurement and may be faster");
+            StandardFormats.Rate(neighbour!.ReportFormat!.Value).Should().BeGreaterThanOrEqualTo(0.95 * StandardFormats.Rate(format), "the query's answer carries a fresh measurement and may be faster");
         }
         else
         {
-            neighbour!.ReportFormat.Should().BeLessThanOrEqualTo(format, "the failed report carries the measured format and may be slower");
+            StandardFormats.Rate(neighbour!.ReportFormat!.Value).Should().BeLessThanOrEqualTo(StandardFormats.Rate(format), "the failed report carries the measured format and may be slower");
         }
 
         // Traffic carries on at the same rate: the next datagram goes at the format the first burst used and is delivered.
@@ -614,7 +615,7 @@ public class StationReportTests
 
         if (loseHeader)
         {
-            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format!.Value.Should().BeGreaterThanOrEqualTo(format, "the query answer may be faster");
+            rig2.Nodes[0].Transmitted.Where(t => t.Event.Address == SimRig.Address(2)).Last().Event.Format!.Value.Should().Match(f => StandardFormats.Rate(f) >= 0.85 * StandardFormats.Rate(format), "the query answer may be faster, and what it said has aged a rung since");
         }
         else
         {

@@ -173,7 +173,7 @@ public sealed partial class Station
         /// <summary>The ring had overwritten its start before its header was read or before it was copied.</summary>
         Lost,
 
-        /// <summary>A report: nothing to receive.</summary>
+        /// <summary>A report with no probe: nothing to receive.</summary>
         Report,
     }
 
@@ -220,6 +220,9 @@ public sealed partial class Station
         public byte[] Payload = [];
         public readonly double[] Quality = new double[Carriers];
         public readonly double[] OpeningQuality = new double[Carriers];
+        public readonly double[] OpeningLow = new double[StandardFormats.Lows];
+        public readonly double[] ProbeQuality = new double[Carriers];
+        public readonly double[] ProbeBound = new double[Carriers];
         public readonly double[] Miss = new double[StandardFormats.MaxSymbols + StandardFormats.MaxOpeningSymbols];
         public int Length;
         public int Pre;
@@ -228,6 +231,9 @@ public sealed partial class Station
         public bool Sudden;
         public bool HasQuality;
         public bool HasOpeningQuality;
+
+        /// <summary>A probe followed the burst and was measured.</summary>
+        public bool HasProbe;
         public int Known;
         public int MissLength;
         public double OpeningRms;
@@ -252,6 +258,11 @@ public sealed partial class Station
         public WorkerContext(OpeningLayout layout) => Tracked.Layout = layout;
 
         public readonly TrackedReceiver Tracked = new();
+
+        /// <summary>Made when the first probe comes.</summary>
+        public ProbeMeasurer Probe => _probe ??= new ProbeMeasurer();
+
+        private ProbeMeasurer? _probe;
     }
 
     /// <summary>Why a header that read was noted and not acted on.</summary>
@@ -1027,7 +1038,7 @@ public sealed partial class Station
         {
             // An unknown type under a known version still carries its length: the opening and the payload symbols it names.
             Note(c, header, NoteReason.UnsupportedKind);
-            HoldForBurst(c.Index + ReceiveLayout.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym));
+            HoldForBurst(c.Index + ReceiveLayout.OpeningSamples(c.Opening) + (header.PayloadSymbols * Sym) + BurstRenderer.ProbeSamples(header.ProbeFollows));
             return;
         }
 
@@ -1045,7 +1056,7 @@ public sealed partial class Station
             // A sounding: the first-contact opening and header, then the tone and multitone. Its burst number is the
             // number of ladder steps, which fixes the true length; the header's payload-symbol field only keeps a
             // station that does not know the type off the channel long enough.
-            if (header.Destination == 0 || header.Format != StandardFormats.FirstContact
+            if (header.Destination == 0 || header.ProbeFollows || header.Format != StandardFormats.FirstContact
                 || StandardFormats.Describe(header.Format).Opening != c.Opening || header.BurstNumber is < 1 or > Sounding.MaxSteps)
             {
                 // A sounding header this version does not accept may be a later variant, so hold the channel for the
@@ -1072,6 +1083,9 @@ public sealed partial class Station
         {
             length = ReceiveLayout.OpeningSamples(c.Opening);
         }
+
+        // The probe is part of the burst for everything timed from its extent.
+        length += BurstRenderer.ProbeSamples(header.ProbeFollows);
 
         // A header with this station's own number, that it did not send, means another station holds it: this one moves (docs/station-numbers.md). Everything else is noted as heard from that number.
         NoteSenderOfHeader(header.Sender);
@@ -1141,7 +1155,7 @@ public sealed partial class Station
             }
         }
         WindowChosen?.Invoke(c.Index, _headerBack);
-        record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
+        record.State = header.Kind == BurstKind.Report && !header.ProbeFollows ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
         while (at > 0 && _bursts[at - 1].Start > record.Start)
         {
@@ -1398,7 +1412,7 @@ public sealed partial class Station
             }
 
             int total = (int)(r.End + PostPadSamples - from);
-            int payloadRoom = r.Header.Kind == BurstKind.Sounding ? 0 : PayloadReceiver.PayloadRoomIf(r.Header, ReceiveLayout);
+            int payloadRoom = r.Header.Kind is BurstKind.Sounding or BurstKind.Report ? 0 : PayloadReceiver.PayloadRoomIf(r.Header, ReceiveLayout);
             BurstJob job;
             if (pendingJob is not null)
             {
@@ -1426,6 +1440,7 @@ public sealed partial class Station
             job.PayloadBytes = 0;
             job.Sudden = false;
             job.HasQuality = false;
+            job.HasProbe = false;
             r.Job = job;
             int droppedSender = 0;
             lock (_gate)
@@ -1571,6 +1586,7 @@ public sealed partial class Station
         job.Sudden = false;
         job.HasQuality = false;
         job.HasOpeningQuality = false;
+        job.HasProbe = false;
         job.Known = 0;
         job.MissLength = 0;
         job.OpeningRms = 0;
@@ -1792,6 +1808,7 @@ public sealed partial class Station
             {
                 burst.Job!.Decoded = false;
                 burst.Job.HasQuality = false;
+                burst.Job.HasProbe = false;
                 burst.State = BurstState.Done;
             }
 
@@ -1959,6 +1976,7 @@ public sealed partial class Station
                 job.Decoded = false;
                 job.HasQuality = false;
                 job.HasOpeningQuality = false;
+                job.HasProbe = false;
                 job.PayloadBytes = 0;
                 job.Sudden = false;
                 try
@@ -2088,6 +2106,25 @@ public sealed partial class Station
             return;
         }
 
+        if (r.Header.Kind == BurstKind.Report)
+        {
+            // Its header said everything but what the probe behind it measures, which is of use only to the station it is for.
+            job.Decoded = true;
+            job.HasQuality = false;
+            if (_number != 0 && r.Header.Destination == _number)
+            {
+                MeasureProbe(job, context, capture, job.Pre + ReceiveLayout.OpeningSamples(r.Opening));
+            }
+
+            lock (_gate)
+            {
+                r.State = BurstState.Done;
+            }
+
+            ReceiveDone?.Invoke(r.Start);
+            return;
+        }
+
         if (ReceiveFault?.Invoke(r.Start) == true)
         {
             throw new InvalidOperationException("Injected receive fault.");
@@ -2154,6 +2191,7 @@ public sealed partial class Station
                 MarkUnmeasured(job.Quality, heard.FirstCarrier, heard.Carriers);
                 quality.CopyTo(job.OpeningQuality);
                 MarkUnmeasured(job.OpeningQuality, 0, HeaderReader.OpeningCarriers(heard.Opening));
+                context.Tracked.OpeningLowQuality.CopyTo(job.OpeningLow);
                 job.HasQuality = true;
                 job.HasOpeningQuality = true;
             }
@@ -2165,7 +2203,26 @@ public sealed partial class Station
             context.Tracked.LeaveOutCutStart = r.CutSteady;
             job.HasQuality = context.Tracked.MeasureOpening(capture, ReadAt(r, job), r.Header, r.Bits, job.Quality);
         }
+
+        // The tracking's delays are against where the burst was read from, and the probe starts where they end: that far before the found start is put back first.
+        if (r.Header.ProbeFollows && context.Tracked.TryTrackedEnd(out double delay, out double ppm) && Math.Abs(ppm) <= ProbeOffsetLimitPpm)
+        {
+            int symbols = context.Tracked.Layout.OpeningSymbols(r.Opening) + r.Header.PayloadSymbols;
+            int readBack = job.Pre - ReadAt(r, job);
+            MeasureProbe(job, context, capture, ReadAt(r, job) + readBack + (symbols * Sym) + (int)Math.Round(delay * SampleRate));
+        }
     }
+
+    /// <summary>
+    /// The clock offset beyond which a probe is not measured, parts in a million. A payload's tracking ends in the wrong place when its clock runs away, and the probe would be looked for there. Sound cards
+    /// are 100 or so apart; more is a radio whose clock is still settling after key-up.
+    /// </summary>
+    internal const double ProbeOffsetLimitPpm = 300.0;
+
+    private static void MeasureProbe(BurstJob job, WorkerContext context, ReadOnlySpan<float> capture, int start) =>
+        job.HasProbe = context.Probe.Measure(capture, start, ProbeRenderer.Symbols, job.ProbeQuality, job.ProbeBound);
+
+    private static ProbeReading ProbeOf(BurstJob? job) => job is { HasProbe: true } ? new ProbeReading(job.ProbeQuality, job.ProbeBound) : default;
 
     /// <summary>
     /// Makes the quality of a decoded burst safe to give the adaptation rules: NaN on every carrier its payload did not use, those above
@@ -2276,6 +2333,7 @@ public sealed partial class Station
             {
                 BurstState.Done => r.Header.Kind == BurstKind.Sounding || (r.Job?.Decoded ?? false),
                 BurstState.Report => true,
+                _ when r.Header.Kind == BurstKind.Report => true,
                 _ => false,
             };
             BurstApplied?.Invoke(r.Start, r.End, r.Header, r.StreamStarted);
@@ -2284,6 +2342,10 @@ public sealed partial class Station
                 CheckGone(ClockSeconds(r.End));
                 switch (state)
                 {
+                    case var _ when r.Header.Kind == BurstKind.Report:
+                        // With a probe that could not be received, too: the header said the rest.
+                        ApplyReport(r);
+                        break;
                     case BurstState.Done when r.Header.Kind == BurstKind.Identification:
                         ApplyIdentification(r);
                         break;
@@ -2292,9 +2354,6 @@ public sealed partial class Station
                         break;
                     case BurstState.Done:
                         ApplyData(r);
-                        break;
-                    case BurstState.Report:
-                        ApplyReport(r);
                         break;
                 }
             }
@@ -2410,7 +2469,7 @@ public sealed partial class Station
         double footing = ReceivedFooting(sender, h.Format, opening: !decoded, usedDriveOffsetDb);
         LossClass loss = _link.Classify(sender, h.Format, decoded, quality, job.Miss.AsSpan(0, job.MissLength), job.Known, job.Sudden, now);
         ReadOnlySpan<double> openingQuality = job.HasOpeningQuality ? job.OpeningQuality : default;
-        LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality);
+        LinkReport? owed = _link.HeardDataClassified(sender, h.Destination, h.Format, decoded, quality, now, footing, job.Sudden, their, capability, loss, openingQuality, job.HasOpeningQuality ? job.OpeningLow : default, ProbeOf(job));
         AdaptationCalled?.Invoke(new AdaptationCall(false, sender, h.Destination, h.Format, decoded, quality.ToArray(), now, footing, job.Sudden, their, capability, owed, loss));
 
         // The drive trial's comparison, on the opening's mean quality, which every burst of a format measures the same way.
@@ -2624,6 +2683,16 @@ public sealed partial class Station
         }
 
         _link.HeardReport(h.Sender, h.Format, h.Failed, now, h.NotHeld);
+        if (r.Job is { HasProbe: true } job)
+        {
+            NeighbourBefore before = Trace is not null ? CaptureNeighbour(h.Sender) : default;
+            LinkReport? owed = _link.HeardProbe(h.Sender, ProbeOf(job), now);
+            TraceProbe(h.Sender, job);
+            // The line for what a burst measured gives its signal, and a report has none: only a change in the rate is said.
+            TraceMeasured(h.Sender, h.Format, true, double.NaN, before with { Measures = _link.TryGetNeighbour(h.Sender, out LinkNeighbour? nb) && nb is not null ? nb.Measures : before.Measures });
+            NoteVerdict(h.Sender, r.End, owed, asked: false, decoded: true);
+        }
+
         if (h.ReportWanted && !IgnoresQueries)
         {
             // A query: the sender asked for a report. Answer in the first slot. An older receiver ignores the bit and reads an ordinary report.

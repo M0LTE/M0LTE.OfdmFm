@@ -249,6 +249,9 @@ public sealed class PayloadReceiver
     /// </summary>
     public ReadOnlySpan<double> Quality => _current.Quality;
 
+    /// <summary>See <see cref="PayloadPass.OpeningLowQuality"/>.</summary>
+    internal ReadOnlySpan<double> OpeningLowQuality => _current.OpeningLowQuality;
+
     /// <summary>Whether the last burst's quality collapsed part-way (see <see cref="IsSudden"/>).</summary>
     public bool Sudden => _current.Sudden;
 

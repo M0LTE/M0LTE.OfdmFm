@@ -608,4 +608,38 @@ public class CarrierSenseFloorTests
         run.Station.CarrierSenseReady.Should().BeTrue("the hiss came back");
         run.Station.CarrierSenseFloorDb.Should().BeInRange(before - 0.3, before + 0.3);
     }
+
+    [Theory]
+    [InlineData(0.45, 0.40, true, 60)]
+    [InlineData(0.45, 0.40, false, 60)]
+    [InlineData(1.55, 0.50, true, 90)]
+    [InlineData(4.05, 0.60, true, 150)]
+    public void A_station_that_joins_a_busy_channel_takes_a_floor_from_the_gaps(double over, double gap, bool data, int within)
+    {
+        // The bench of 25 December 2026: the station has half a second of hiss, then overs with gaps far shorter than the five seconds a floor is trusted over, for as long as it listens.
+        FloorRun run = Rig(32);
+        Func<long, double>? carried = data ? ScriptedSignals.From(ScriptedSignals.Afsk(32, 10 * (int)Second, 0.25)) : null;
+        List<ScriptedCarrier> overs = Overs(run, over, gap, carried, within + 20);
+        run.Run(within * Second);
+        run.Station.CarrierSenseReady.Should().BeTrue($"{within} s of traffic has more than five seconds of hiss in its gaps");
+        Error(run).Should().BeInRange(-0.5, 0.5);
+        foreach (ScriptedCarrier next in overs.Where(c => c.Start > (within + 1) * Second && c.End < (within + 20) * Second))
+        {
+            run.Run(next.Start + 4800);
+            run.Station.CarrierSenseQuiet.Should().BeTrue($"at {run.Clock / (double)Second:0.0} s: an over is on");
+            run.Run(next.End + 9600);
+            run.Station.CarrierSenseQuiet.Should().BeFalse($"at {run.Clock / (double)Second:0.0} s: it has gone");
+        }
+    }
+
+    private static List<ScriptedCarrier> Overs(FloorRun run, double over, double gap, Func<long, double>? carried, int seconds)
+    {
+        static long Whole(double s) => (long)Math.Round(s * Second / ScriptedReceiver.Block) * ScriptedReceiver.Block;
+        for (long at = Whole(0.5); at < seconds * Second; at += Whole(over) + Whole(gap))
+        {
+            run.Receiver.Carriers.Add(new ScriptedCarrier(at, at + Whole(over), 35, carried));
+        }
+
+        return run.Receiver.Carriers;
+    }
 }

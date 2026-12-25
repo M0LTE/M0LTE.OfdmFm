@@ -54,7 +54,8 @@ public sealed partial class Station
     /// burst's splatter has that share for up to 3.9 ms at a time.</summary>
     private const int HissReturnSamples = 960;
 
-    /// <summary>Samples of unmuted, unquiet audio before the floor is trusted: 5 s, the same start-up the detector's own estimate uses.</summary>
+    /// <summary>Samples of unmuted, unquiet audio before the floor is trusted: 5 s, the same start-up the detector's own estimate uses. On a busy channel, where no 5 s comes without a carrier, five seconds of
+    /// steady hiss gathered from the gaps do as well (<see cref="FloorFallBlocks"/>).</summary>
     private const int FloorWarmSamples = 5 * 48000;
 
     /// <summary>The length of a block the floor's steadiness is judged over: 100 ms.</summary>
@@ -83,6 +84,13 @@ public sealed partial class Station
 
     /// <summary>The largest ratio between a block's peak smoothed power and its mean: 8 (9 dB). A short impulse is a spike; plain hiss is not.</summary>
     private const double FloorPeakShare = 8.0;
+
+    /// <summary>While no floor is trusted, the largest ratio between the whole audio's loudest and quietest smoothed power in a block: 4 (6 dB). Hiss holds within it; a signal 6 dB or more over the hiss that comes or goes
+    /// in the block does not.</summary>
+    private const double FloorEdgeShare = 4.0;
+
+    /// <summary>Samples after a gap in the audio before a block's lowest levels count: 25 ms, five times the slower average's time constant, for the averages to come up from what was there before.</summary>
+    private const int FloorSettleSamples = 1200;
 
     /// <summary>The band must be at least this share of the whole audio's power for a floor to be hiss rather than a carrier: 0.005 (-23 dB). The bench's hiss is about -18 dB; a bare carrier's residual is far below it.</summary>
     private const double FloorBandShare = 0.005;
@@ -194,6 +202,9 @@ public sealed partial class Station
     private double _floorBlockBandSum;
     private double _floorBlockOverallSum;
     private double _floorBlockBandMax;
+    private double _floorBlockBandMin;
+    private double _floorBlockOverallMin;
+    private int _floorSettle;
     private double _floorBlockOverallMax;
     private bool _floorBlockCleanNow;
     private bool _floorBlockStruck;
@@ -310,8 +321,9 @@ public sealed partial class Station
 
             if (_floorPower > 0 && !_floorWarm && index - _floorReadAt >= FloorRetrySamples)
             {
-                // The level read has not become hiss in 30 s: something else was on the air or the receiver changed. Drop it and look for a later steady stretch; the sense stays off until one is found.
-                DropFloor();
+                // The level read has not become hiss in 30 s: something else was on the air or the receiver changed. Drop it and read the newest steady stretch; the sense stays off until one is trusted. The blocks
+                // are kept: on a busy channel five seconds of hiss can take longer than this to gather.
+                DropFloor(keepBlocks: true);
             }
 
             // A carrier that carries a signal is loud overall even when the top of the band is full of the modem's own splatter; a carrier that has gone gives the hiss back, at the floor.
@@ -471,6 +483,7 @@ public sealed partial class Station
         {
             // A gap (the station's own transmission, or audio the audio layer dropped) says nothing about the band: start again.
             _floorBlockCount = 0;
+            _floorSettle = FloorSettleSamples;
         }
 
         _floorBlockLastIndex = index;
@@ -479,6 +492,8 @@ public sealed partial class Station
             _floorBlockBandSum = 0;
             _floorBlockOverallSum = 0;
             _floorBlockBandMax = 0;
+            _floorBlockBandMin = double.MaxValue;
+            _floorBlockOverallMin = double.MaxValue;
             _floorBlockOverallMax = 0;
             _floorBlockCleanNow = true;
             _floorBlockStruck = false;
@@ -494,6 +509,16 @@ public sealed partial class Station
         _floorBlockOverallSum += _overallPower;
         _floorBlockBandMax = Math.Max(_floorBlockBandMax, _bandPower);
         _floorBlockOverallMax = Math.Max(_floorBlockOverallMax, _overallPower);
+        if (_floorSettle > 0)
+        {
+            _floorSettle--;
+        }
+        else
+        {
+            _floorBlockBandMin = Math.Min(_floorBlockBandMin, _bandPower);
+            _floorBlockOverallMin = Math.Min(_floorBlockOverallMin, _overallPower);
+        }
+
         if (++_floorBlockCount < FloorBlockSamples)
         {
             return;
@@ -503,6 +528,13 @@ public sealed partial class Station
         double band = _floorBlockBandSum / FloorBlockSamples;
         double overall = _floorBlockOverallSum / FloorBlockSamples;
         WatchForHiss(band, overall);
+        if (!_floorWarm && (_floorBlockBandMin < band * ReleasePowerShare || _floorBlockOverallMax > _floorBlockOverallMin * FloorEdgeShare || !CouldBeHiss(band, overall)))
+        {
+            // With no floor trusted yet, nothing holds the channel for a carrier with no burst found on it, so the block a carrier comes or goes in, and the carrier's own, are left out here. Kept, one from each
+            // over would leave no steady stretch on a busy channel, and a station that joined one would never have a floor.
+            _floorBlockCleanNow = false;
+        }
+
         if (_floorBlockCleanNow && _floorBlockBandMax <= band * FloorPeakShare && _floorBlockOverallMax <= overall * FloorPeakShare)
         {
             _floorBlockBand[_floorBlockNext] = band;
@@ -627,7 +659,8 @@ public sealed partial class Station
     /// late could not have begun in them, and uses them only if they are steady: within 3 dB of each other in the band and in the whole audio. The blocks need not follow one another: what the station's own
     /// transmissions and other stations' bursts take out between them is left out, so a busy station still reads its floor from the gaps.
     /// <list type="bullet">
-    /// <item>With no floor, a steady stretch of hiss (loud enough, and enough of the whole audio) becomes the floor.</item>
+    /// <item>With no floor, a steady stretch of hiss (loud enough, and enough of the whole audio) becomes the floor. It is trusted after five seconds without a carrier, or once the newest five seconds of unoccupied
+    /// blocks are steady to 1.5 dB, however many overs they were gathered between: a station that joins a busy channel gets its floor from the gaps.</item>
     /// <item>A steady stretch of hiss at or above the floor becomes the floor at once: 3.4 s after a level steps up on a clear channel. A floor that is too low only makes the station miss carriers, so it is corrected
     /// as fast as a stretch can be trusted.</item>
     /// <item>A steady stretch of hiss below the floor becomes the floor only if it is less than 20 dB down (deeper is a carrier, which holds the channel), has the floor's own share of the whole audio to 3 dB, and the
@@ -653,6 +686,7 @@ public sealed partial class Station
             if (hiss)
             {
                 ReadFloor(now, oldest, band, overall);
+                TrustGatheredFloor(now);
             }
 
             return;
@@ -687,6 +721,24 @@ public sealed partial class Station
                 _announce = true;
             }
         }
+
+        TrustGatheredFloor(now);
+    }
+
+    /// <summary>
+    /// Trusts a floor on five seconds of steady hiss gathered from the gaps between overs, the same evidence a trusted floor comes down on. On a clear channel the five seconds without a carrier are complete first.
+    /// </summary>
+    private void TrustGatheredFloor(long now)
+    {
+        if (_floorWarm || !SteadyStretch(now, FloorFallBlocks, FloorFallSteadyShare, out _, out _, out double band, out _, out bool hiss) || !hiss
+            || band * FloorFallSteadyShare < _floorPower || band > _floorPower * FloorFallSteadyShare)
+        {
+            return;
+        }
+
+        _floorWarm = true;
+        _floorUsable = true;
+        _announce = true;
     }
 
     /// <summary>
@@ -786,10 +838,7 @@ public sealed partial class Station
             overallMax = Math.Max(overallMax, o);
             band += b;
             overall += o;
-            if (b < MinimumFloorRms * MinimumFloorRms || b < o * FloorBandShare || b > o * FloorBandCeiling)
-            {
-                hiss = false;
-            }
+            hiss &= CouldBeHiss(b, o);
         }
 
         if (found < blocks || bandMax > bandMin * steadyShare || overallMax > overallMin * steadyShare)
@@ -802,6 +851,10 @@ public sealed partial class Station
         overall /= blocks;
         return true;
     }
+
+    /// <summary>Whether a block is loud enough, and enough of the whole audio, to be a receiver's hiss rather than silence, a tone or a carrier's residual.</summary>
+    private static bool CouldBeHiss(double band, double overall) =>
+        band >= MinimumFloorRms * MinimumFloorRms && band >= overall * FloorBandShare && band <= overall * FloorBandCeiling;
 
     /// <summary>A steady stretch of hiss becomes the floor where there was none.</summary>
     private void ReadFloor(long now, long windowStart, double band, double overall)
@@ -823,8 +876,8 @@ public sealed partial class Station
         }
     }
 
-    /// <summary>Gives the floor up, and the blocks kept with it: the sense is off until a steady stretch of hiss is read afresh and has been trusted over five seconds again.</summary>
-    private void DropFloor()
+    /// <summary>Gives the floor up, and the blocks kept with it unless <paramref name="keepBlocks"/>: the sense is off until a steady stretch of hiss is read afresh and has been trusted over five seconds again.</summary>
+    private void DropFloor(bool keepBlocks = false)
     {
         if (_floorWarm && _floorUsable)
         {
@@ -842,11 +895,16 @@ public sealed partial class Station
         _quietReleasePower = 0;
         _belowRun = 0;
         _aboveRun = 0;
+        _floorJudgedEnd = long.MinValue;
+        if (keepBlocks)
+        {
+            return;
+        }
+
         _floorBlocksStored = 0;
         _floorBlockNext = 0;
         _floorBlockLastIndex = long.MinValue;
         _floorBlockCount = 0;
-        _floorJudgedEnd = long.MinValue;
     }
 
     /// <summary>

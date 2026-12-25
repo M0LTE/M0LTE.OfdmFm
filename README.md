@@ -34,7 +34,7 @@ How far it has been tried:
 
 - The waveform and the rate rules ran between two real radios as a prototype, from a strong signal down to about -124 dBm.
 - The live station has run between pairs of real FM radios on a bench since November 2026, under the `pdn-ofdm` tool, the pdn-soundmodem daemon and a packet.net node, carrying AX.25 transfers in both directions.
-- On 25 December 2026, one bench check of 0.9.0 on two Tait TM8110 radios through attenuators at about -100 dBm gave 33.5 kbit/s both ways on an open 8 kHz audio path, and 19.8 kbit/s under an 11 kHz cap. Everything else about 0.9.0 is simulation.
+- On 25 December 2026, two short bench runs of 0.9.0 on two Tait TM8110 radios through attenuators gave about 61 kbit/s both ways at about -78 dBm, and 33.5 kbit/s both ways at about -100 dBm (19.8 kbit/s under an 11 kHz cap). The 70 kbit/s format was not chosen in either. Everything else about 0.9.0 is simulation.
 - In simulation it runs two and three stations on a simulated FM channel, with a hidden station, interference part-way through a burst, a path cut and restored, and soaks of several minutes. Nothing is delivered twice, nothing is lost without the host being told, and no station gets stuck.
 - The receiver has been replayed over short captures of real-radio bursts, from a narrow, sloping data port through a flat IQ tap to a transmitter at full drive; the corpus and the baselines it holds are in [docs/real-radio-corpus.md](docs/real-radio-corpus.md).
 - It has not yet had a long run over a real antenna path between other people's stations; that is what the current trial is for. The simulated channel's model of what an FM receiver does when signals overlap is an assumption, not a measurement.

@@ -896,21 +896,9 @@ public sealed partial class Station
     /// The ladder steps a sounding may carry under the cap: the most, up to five, whose tone and multitone fit it on their own at the deviation the cap assumes, or 0 when none does. The
     /// opening is held to the cap apart, so the whole sounding then fits too. Five with no cap.
     /// </summary>
-    private int SoundingStepsWithinCap()
-    {
-        if (_occupiedBandwidthKhz is not double cap || TransmitLimitsIgnored)
-        {
-            return Sounding.FirstSoundingSteps;
-        }
-
-        int steps = Sounding.FirstSoundingSteps;
-        while (steps > 0 && OccupiedBandwidth.SoundingToneKhz(steps, PeakDeviationKhz) > cap)
-        {
-            steps--;
-        }
-
-        return steps;
-    }
+    private int SoundingStepsWithinCap() => _occupiedBandwidthKhz is double cap && !TransmitLimitsIgnored
+        ? OccupiedBandwidth.SoundingSteps(Sounding.FirstSoundingSteps, cap, PeakDeviationKhz)
+        : Sounding.FirstSoundingSteps;
 
     /// <summary>No sounding fits the cap: say so, and look again in a day or when the cap or the deviation changes (<see cref="ReviewHeldSoundings"/>).</summary>
     private void HoldSoundingBack(int target)

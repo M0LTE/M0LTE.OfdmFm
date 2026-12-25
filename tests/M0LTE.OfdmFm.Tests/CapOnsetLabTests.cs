@@ -88,7 +88,7 @@ public class CapOnsetLabTests
     {
         Assert.SkipWhen(Off, "set SM_ONSET_LAB=1 to run the onset investigation");
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new CapTableLabTests.LabRows(lab.Value!);
+        var rows = new CapTableLabTests.LabRows();
         double[] deviations = [4, 5.85, 8];
         var got = new System.Collections.Concurrent.ConcurrentDictionary<(int Top, int Drive, int Deviation, int Ramp), (double Figure, double First, double Opening, double Later)>();
         Parallel.For(0, 16 * 10 * deviations.Length, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
@@ -164,7 +164,7 @@ public class CapOnsetLabTests
     {
         Assert.SkipWhen(Off, "set SM_ONSET_LAB=1 to run the onset investigation");
         var lab = new CapLabWave();
-        var rows = new CapTableLabTests.LabRows(lab);
+        var rows = new CapTableLabTests.LabRows();
         var lines = new List<string>();
         var draws = new List<string>();
         foreach (int top in new[] { 0, 3, 5, 7, 11, 13, 15 })
@@ -292,7 +292,7 @@ public class CapOnsetLabTests
     {
         Assert.SkipWhen(Off, "set SM_ONSET_LAB=1 to run the onset investigation");
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new CapTableLabTests.LabRows(lab.Value!);
+        var rows = new CapTableLabTests.LabRows();
         int[] lengths = [2400, 4800, 9600, 24000, 48000];
         var lines = new System.Collections.Concurrent.ConcurrentDictionary<(double, int, int), string>();
         Parallel.For(0, 2 * 16, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
@@ -347,7 +347,7 @@ public class CapOnsetLabTests
         Assert.SkipWhen(Off, "set SM_ONSET_LAB=1 to run the onset investigation");
         const int Draws = 1500;
         var lab = new ThreadLocal<CapLabWave>(() => new CapLabWave());
-        var rows = new CapTableLabTests.LabRows(lab.Value!);
+        var rows = new CapTableLabTests.LabRows();
         int[] tops = [0, 7, 13];
         int[] drives = [0, 3, 6];
 

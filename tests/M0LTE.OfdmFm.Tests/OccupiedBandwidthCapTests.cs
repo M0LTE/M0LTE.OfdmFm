@@ -17,26 +17,129 @@ public class OccupiedBandwidthCapTests
     private static int Top(int band) => FirstList.TopOfBand[band];
 
     [Fact]
-    public void The_table_rises_with_deviation_in_every_band()
+    public void The_table_rises_with_deviation_and_with_drive_at_every_pair_of_edges()
     {
-        for (int band = 0; band < 8; band++)
+        for (int low = 0; low < StandardFormats.Lows; low++)
         {
-            double last = 0;
-            for (double rms = 0.1; rms <= 3.0; rms += 0.1)
+            for (int top = 0; top < StandardFormats.Tops; top++)
             {
-                double khz = OccupiedBandwidth.KhzAt(Top(band), rms);
-                khz.Should().BeGreaterThan(last, "band {0} at {1} kHz rms deviation", band, rms);
-                last = khz;
+                for (int drive = -6; drive <= TransmitLimits.Highest; drive++)
+                {
+                    double last = 0;
+                    foreach (double deviation in new[] { 0.5, 1, 2, 2.6, 3, 4, 5, 5.85, 6.2, 7, 8, 9, 10, 11, 12, 12.75, 14 })
+                    {
+                        double khz = OccupiedBandwidth.KhzAt(top, drive, deviation, low);
+                        khz.Should().BeGreaterThan(last, "low {0}, top {1}, drive {2}, deviation {3}", low, top, drive, deviation);
+                        OccupiedBandwidth.KhzAt(top, drive + 1, deviation, low).Should().BeGreaterThanOrEqualTo(khz, "low {0}, top {1}, drive {2}, deviation {3}", low, top, drive, deviation);
+                        last = khz;
+                    }
+                }
             }
         }
+    }
+
+    // M0LTE.OfdmFm#164: read by root mean square deviation alone, the 3 kHz top at +5 and 8 kHz of deviation had the figure of a burst cut much harder, 15.0 kHz where it is 16.45.
+    [Fact]
+    public void A_burst_that_is_cut_less_is_wider_at_the_same_root_mean_square_deviation()
+    {
+        double cut = OccupiedBandwidth.MeasuredKhzAt(7, 9, 5.85);
+        double sameRms = 5.85 * Math.Pow(10, (7.85 - 0) / 20); // drive 9 is 7.85 dB over drive 0 once cut
+        OccupiedBandwidth.MeasuredKhzAt(7, 0, sameRms).Should().BeGreaterThan(cut + 1.0);
+        OccupiedBandwidth.MeasuredKhzAt(7, 5, 8.0).Should().BeApproximately(16.45, 0.2, "the review's own measurement");
+    }
+
+    /// <summary>The library's tables are the lab's files, rounded; a wider top takes a narrower one's figure where that is the larger.</summary>
+    [Fact]
+    public void The_tables_are_the_labs_measurements()
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "docs", "occupied-bandwidth-158");
+        double[] deviations = OccupiedBandwidth.DeviationsKhz.ToArray();
+        string[][] Rows(string name)
+        {
+            string[][] all = [.. File.ReadAllLines(Path.Combine(folder, name)).Select(l => l.Split(','))];
+            all[0][^deviations.Length..].Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).Should().Equal(deviations);
+            return all[1..];
+        }
+
+        string[][] bursts = Rows("deviation-rows.csv");
+        bursts.Should().HaveCount(StandardFormats.Lows * StandardFormats.Tops * 10);
+        var khz = new double[StandardFormats.Lows, StandardFormats.Tops, 10, deviations.Length];
+        foreach (string[] row in bursts)
+        {
+            int top = Array.IndexOf(CapLabWave.TopHz, int.Parse(row[0], System.Globalization.CultureInfo.InvariantCulture));
+            for (int d = 0; d < deviations.Length; d++)
+            {
+                khz[row[1][0] - '0', top, row[2][0] - '0', d] = double.Parse(row[3 + d], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        for (int low = 0; low < StandardFormats.Lows; low++)
+        {
+            for (int drive = 0; drive <= TransmitLimits.Highest; drive++)
+            {
+                for (int d = 0; d < deviations.Length; d++)
+                {
+                    double most = 0;
+                    for (int top = StandardFormats.Tops - 1; top >= 0; top--)
+                    {
+                        most = Math.Max(most, khz[low, top, drive, d]);
+                        OccupiedBandwidth.MeasuredKhzAt(top, drive, deviations[d], low).Should().BeApproximately(most, 0.0051);
+                    }
+                }
+            }
+        }
+
+        string[][] probes = Rows("probe-deviation-rows.csv");
+        probes.Should().HaveCount(StandardFormats.Tops);
+        foreach (string[] row in probes)
+        {
+            int top = Array.IndexOf(CapLabWave.TopHz, int.Parse(row[0], System.Globalization.CultureInfo.InvariantCulture));
+            for (int d = 0; d < deviations.Length; d++)
+            {
+                OccupiedBandwidth.ProbeKhzAt(top, deviations[d]).Should().BeApproximately(double.Parse(row[1 + d], System.Globalization.CultureInfo.InvariantCulture) + OccupiedBandwidth.TotalGuardKhz, 0.0051);
+            }
+        }
+    }
+
+    // The widest probe under the usual caps, from the probe's own table and not a payload's (docs/occupied-bandwidth.md).
+    [Theory]
+    [InlineData(11, 3, 8000)]
+    [InlineData(11, 5, 5750)]
+    [InlineData(11, 5.85, 5750)]
+    [InlineData(11, 7, 5000)]
+    [InlineData(11, 10, 3500)]
+    [InlineData(16, 8, 8000)]
+    [InlineData(16, 10, 6500)]
+    public void The_widest_probe_a_cap_permits(double cap, double deviation, int topHz)
+    {
+        int? top = OccupiedBandwidth.WidestProbe(cap, deviation);
+        top.Should().NotBeNull();
+        CapLabWave.TopHz[top!.Value].Should().Be(topHz);
+        OccupiedBandwidth.WidestProbe(2.0, deviation).Should().BeNull("no probe is sent when none fits");
+    }
+
+    [Fact]
+    public void A_deviation_at_the_top_of_what_a_calibration_can_carry_is_not_called_verified()
+    {
+        Span<byte> value = stackalloc byte[CalibrationCodec.DeviationBytes];
+        CalibrationCodec.WriteDeviation(value, 40.0, CalibrationCodec.AnchorDemodulator, 0);
+        CalibrationCodec.TryReadDeviation(value, out double khz, out _, out _).Should().BeTrue();
+        khz.Should().BeApproximately(OccupiedBandwidth.HighestDeviationKhz, 1e-9, "the item carries no more");
+
+        var station = new Station(new Random(1)) { TraceLevel = TraceLevel.Flow, OccupiedBandwidthKhz = 11.0 };
+        var lines = new List<string>();
+        station.Trace += e => lines.Add(e.Text);
+        station.TellOwnDeviationForTest(63, khz);
+        lines.Should().Contain("Occupied bandwidth cap of 11 kHz may not hold: deviation is 12.75 kHz or more, turn the transmit audio down");
+        lines.Should().NotContain(l => l.Contains("is verified", StringComparison.Ordinal));
     }
 
     [Fact]
     public void The_table_is_the_lab_model_plus_the_guard()
     {
         // The measured 4 kHz format at its own drive and at +2: 8.9 and 10.5 kHz in the peak lab, plus the 0.7 kHz bench guard and 0.35 kHz format spread.
-        OccupiedBandwidth.KhzAt(Top(3), OccupiedBandwidth.RmsDeviationKhz(0, PeakDeviationKhz)).Should().BeApproximately(9.9, 0.1);
-        OccupiedBandwidth.KhzAt(Top(3), OccupiedBandwidth.RmsDeviationKhz(2, PeakDeviationKhz)).Should().BeApproximately(11.6, 0.1);
+        OccupiedBandwidth.KhzAt(Top(3), 0, PeakDeviationKhz).Should().BeApproximately(9.9, 0.1);
+        OccupiedBandwidth.KhzAt(Top(3), 2, PeakDeviationKhz).Should().BeApproximately(11.6, 0.1);
     }
 
     [Fact]
@@ -78,21 +181,21 @@ public class OccupiedBandwidthCapTests
     }
 
     /// <summary>The limit is the highest whole drive that fits, and the next decibel does not (or the top is not used). Every one of the sixteen tops.</summary>
-    private static void PinTheLimit(TransmitLimits limits, double capKhz)
+    private static void PinTheLimit(TransmitLimits limits, double capKhz, double deviationKhz = PeakDeviationKhz)
     {
         for (int top = 0; top < StandardFormats.Tops; top++)
         {
             int limit = limits.MaxDrive(top);
             if (limit == TransmitLimits.NotUsed)
             {
-                OccupiedBandwidth.BurstKhzAt(top, 0, PeakDeviationKhz).Should().BeGreaterThan(capKhz, "top {0} fits neither its payload nor its opening at drive 0", top);
+                OccupiedBandwidth.BurstKhzAt(top, 0, deviationKhz).Should().BeGreaterThan(capKhz, "top {0} fits neither its payload nor its opening at drive 0", top);
                 continue;
             }
 
-            OccupiedBandwidth.BurstKhzAt(top, limit, PeakDeviationKhz).Should().BeLessThanOrEqualTo(capKhz + 1e-9, "top {0} fits both windows at its limit", top);
+            OccupiedBandwidth.BurstKhzAt(top, limit, deviationKhz).Should().BeLessThanOrEqualTo(capKhz + 1e-9, "top {0} fits both windows at its limit", top);
             if (limit < TransmitLimits.Highest)
             {
-                OccupiedBandwidth.BurstKhzAt(top, limit + 1, PeakDeviationKhz).Should().BeGreaterThan(capKhz, "top {0} does not fit both windows one decibel higher", top);
+                OccupiedBandwidth.BurstKhzAt(top, limit + 1, deviationKhz).Should().BeGreaterThan(capKhz, "top {0} does not fit both windows one decibel higher", top);
             }
         }
     }
@@ -126,54 +229,24 @@ public class OccupiedBandwidthCapTests
         }
     }
 
-    // Provisional, 23 December 2026 (M0LTE.OfdmFm#158): the occupied-bandwidth table has measured rows for the eight tops of the first list only. Each
-    // of the other eight reads the row of the next wider measured top until the lab method is run for it, which this pins so the borrowing cannot change
-    // unnoticed. It is the cautious side: a narrower band occupies no more than a wider one at the same drive, for every drive the limits use.
     [Fact]
-    public void A_top_with_no_measured_row_has_the_limit_of_the_next_wider_measured_top()
+    public void The_limit_is_the_most_that_fits_at_every_cap_and_deviation()
     {
-        int[] nextWider = [0, 1, 1, 3, 3, 5, 5, 7, 7, 7, 7, 11, 11, 13, 13, 15];
-        for (int top = 0; top < StandardFormats.Tops; top++)
-        {
-            OccupiedBandwidth.IsMeasured(top).Should().Be(nextWider[top] == top, "top {0}", top);
-            OccupiedBandwidth.IsMeasured(top).Should().Be(Array.IndexOf(FirstList.TopOfBand, top) >= 0, "top {0}: the measured tops are the first list's", top);
-            OccupiedBandwidth.MeasuredRow(top).Should().Be(Array.IndexOf(FirstList.TopOfBand, nextWider[top]), "top {0}", top);
-            for (double rms = 0.1; rms <= 3.0; rms += 0.1)
-            {
-                OccupiedBandwidth.KhzAt(top, rms).Should().Be(OccupiedBandwidth.KhzAt(nextWider[top], rms), "top {0} at {1} kHz rms deviation", top, rms);
-            }
-        }
-
         foreach (double cap in new[] { 9.0, 11.0, 12.5, 14.0, 16.0, 20.0 })
         {
-            TransmitLimits limits = OccupiedBandwidth.LimitsFor(cap, PeakDeviationKhz);
-            for (int top = 0; top < StandardFormats.Tops; top++)
+            foreach (double deviation in new[] { 3.0, PeakDeviationKhz, 7.7, 10.0, OccupiedBandwidth.HighestDeviationKhz })
             {
-                // The limit also looks at the opening's band, which a narrower top can change (the 1.75 kHz top opens on 3 kHz where the 2 kHz one does
-                // too, but the 3.5 kHz top opens on the full band where the 3 kHz one does not). So a new top is never allowed more than the next wider
-                // measured top with the same opening, and never more than its own narrower measured neighbour.
-                if (!OccupiedBandwidth.IsMeasured(top))
-                {
-                    int wider = nextWider[top];
-                    if (OccupiedBandwidth.OpeningTop(wider) == OccupiedBandwidth.OpeningTop(top))
-                    {
-                        limits.MaxDrive(top).Should().Be(limits.MaxDrive(wider), "cap {0}, top {1}", cap, top);
-                    }
-                }
+                PinTheLimit(OccupiedBandwidth.LimitsFor(cap, deviation), cap, deviation);
             }
-
-            PinTheLimit(limits, cap);
         }
     }
 
     [Fact]
     public void The_minimum_cap_is_still_the_first_contact_formats_at_drive_0()
     {
-        // The 1.5 kHz top is top edge 13 and the measured table's row 6: 7.371 kHz at drive 0 plus the 1.05 kHz of guards. Indexing the table by the old
-        // band number 6 as a top edge would read the 3.5 kHz top instead and raise the minimum to 9.6 kHz.
+        // 7.38 kHz at drive 0 plus the 1.05 kHz of guards.
         StandardFormats.Describe(StandardFormats.FirstContact).Top.Should().Be(13);
-        OccupiedBandwidth.MeasuredRow(13).Should().Be(6);
-        OccupiedBandwidth.MinimumCapKhz.Should().BeApproximately(8.42, 0.005);
+        OccupiedBandwidth.MinimumCapKhz.Should().BeApproximately(8.43, 0.005);
         Station.MinimumOccupiedBandwidthKhz.Should().Be(OccupiedBandwidth.MinimumCapKhz);
     }
 
@@ -341,11 +414,10 @@ public class OccupiedBandwidthCapTests
         rig.Nodes[1].PeakOccupiedWindowKhz.Should().BeLessThanOrEqualTo(11.0, "a report's opening is inside the cap too");
     }
 
-    // M0LTE.OfdmFm#160 measured a payload with a raised low edge up to 0.25 kHz over the table, about 0.1 more than the format spread allows for.
+    // A payload with a raised low edge is a little wider than one from the first tone, and has rows of its own.
     [Fact]
     public void A_raised_low_edge_is_held_to_the_drive_its_own_figure_fits()
     {
-        OccupiedBandwidth.RaisedLowEdgeKhz.Should().Be(0.25);
         int lowered = 0;
         foreach (double cap in new[] { OccupiedBandwidth.MinimumCapKhz, 9.0, 11.0, 12.5, 14.0, 16.0, 20.0 })
         {
@@ -371,9 +443,8 @@ public class OccupiedBandwidthCapTests
                     double most = limits.DriveFor(n) ?? 0.0;
                     drive.Should().NotBeNull();
                     drive!.Value.Should().BeLessThanOrEqualTo(most, "format {0} never goes harder than its top's limit", n);
-                    double rms = OccupiedBandwidth.RmsDeviationKhz(drive.Value, peak);
-                    (OccupiedBandwidth.KhzAt(spec.Top, rms) + (spec.Low > 0 ? 0.25 : 0.0)).Should().BeLessThanOrEqualTo(cap, "format {0}'s payload, the measured excess included, is inside {1} kHz", n, cap);
-                    OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(spec.Top), rms).Should().BeLessThanOrEqualTo(cap, "format {0}'s opening is inside {1} kHz", n, cap);
+                    OccupiedBandwidth.KhzAt(spec.Top, drive.Value, peak, spec.Low).Should().BeLessThanOrEqualTo(cap, "format {0}'s payload is inside {1} kHz", n, cap);
+                    OccupiedBandwidth.KhzAt(OccupiedBandwidth.OpeningTop(spec.Top), drive.Value, peak).Should().BeLessThanOrEqualTo(cap, "format {0}'s opening is inside {1} kHz", n, cap);
                     if (drive.Value < most)
                     {
                         lowered++;
@@ -388,11 +459,11 @@ public class OccupiedBandwidthCapTests
 
     // A host can name any format, so a capped station can be asked for a raised low edge today although the rules never choose one.
     [Theory]
-    [InlineData(null, 13, 0, -1.0)] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
-    [InlineData(11.0, 7, 0, 1.0)] // the 3 kHz top is allowed 2 dB from the first tone
-    [InlineData(11.0, 7, 31, 0.0)]
-    [InlineData(16.0, 7, 0, 6.0)]
-    public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double driveDb)
+    [InlineData(null, 13, 0, new[] { -1.0, -1.0, -1.0 })] // the least cap allowed, which the 1.5 kHz top only just fits from the first tone
+    [InlineData(11.0, 7, 0, new[] { 2.0, 2.0, 1.0 })] // the 3 kHz top is allowed 2 dB from the first tone
+    [InlineData(11.0, 7, 31, new[] { 0.0, 0.0, 0.0 })]
+    [InlineData(16.0, 7, 0, new[] { 6.0, 6.0, 6.0 })]
+    public void A_capped_station_told_to_send_a_raised_low_edge_stays_inside_its_cap(double? capKhz, int top, int rung, double[] driveDb)
     {
         double cap = capKhz ?? OccupiedBandwidth.MinimumCapKhz;
         for (int low = 1; low < StandardFormats.Lows; low++)
@@ -404,7 +475,7 @@ public class OccupiedBandwidthCapTests
             rig.Run(30);
 
             rig.Nodes[0].Transmitted.Should().ContainSingle(t => t.Event.Format == format, "the burst went at the format the host named");
-            OccupiedBandwidth.DriveLimit(format, rig.Stations[0].OwnTransmitLimits, cap, PeakDeviationKhz).Should().Be(driveDb);
+            OccupiedBandwidth.DriveLimit(format, rig.Stations[0].OwnTransmitLimits, cap, PeakDeviationKhz).Should().Be(driveDb[low - 1]);
             rig.Nodes[0].PeakOccupiedBandwidthKhz.Should().BeInRange(1.0, cap, "format {0} under {1} kHz", format, cap);
             rig.Nodes[0].PeakOccupiedWindowKhz.Should().BeInRange(1.0, cap, "format {0}'s every window under {1} kHz", format, cap);
         }
@@ -481,8 +552,7 @@ public class OccupiedBandwidthCapTests
     }
 
     // M0LTE.OfdmFm#176. The cap is checked against the assumed deviation when it is set; a calibration that arrives later can leave less than that allowed for, or no top at
-    // all, and the station still sends its first contacts, reports, identifications and soundings. Not asked here: caps of 14 and 16 kHz
-    // above 7 kHz of deviation, where the table itself reads low (M0LTE.OfdmFm#164).
+    // all, and the station still sends its first contacts, reports, identifications and soundings.
     [Theory]
     [InlineData(8.5, 3.0)]
     [InlineData(8.5, 5.85)]
@@ -498,6 +568,11 @@ public class OccupiedBandwidthCapTests
     [InlineData(11.0, 10.0)]
     [InlineData(12.5, 10.0)]
     [InlineData(16.0, 5.85)]
+    [InlineData(14.0, 8.5)]
+    [InlineData(14.0, 10.0)]
+    [InlineData(16.0, 8.5)]
+    [InlineData(16.0, 10.0)]
+    [InlineData(16.0, 12.75)]
     public void Everything_a_capped_station_sends_is_inside_its_cap_once_its_deviation_is_known(double cap, double deviation)
     {
         var rig = new SimRig(2, occupiedBandwidthKhz: cap);

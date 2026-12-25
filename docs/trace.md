@@ -278,6 +278,7 @@ Some lines take a reason, a kind or a cause from a short fixed list. These are t
 | Flow | `Occupied bandwidth cap of 11 kHz is unverified: assuming 5.85 kHz peak deviation at full scale until the transmitter is calibrated` | The first burst was built under a cap: the figure is worked out from an assumed deviation, not a fresh measurement: 5.85 kHz, or the last figure measured if that was higher and has grown old. Said once for each setting of the cap, and again when a figure grows old. |
 | Flow | `No sounding to GB7RDG-1: it does not fit the 8.5 kHz cap at 12 kHz deviation` | A sounding was due and even one step of its tone is too wide. It is looked at again in a day, or when the cap or the deviation changes. |
 | Flow | `Occupied bandwidth cap of 11 kHz is verified: 5.2 kHz peak deviation at full scale from calibration` | A calibration arrived: the cap's limits are worked out again in measured kHz and verified, and announced. Said once for each calibrated figure. |
+| Flow | `Occupied bandwidth cap of 11 kHz may not hold: deviation is 12.75 kHz or more, turn the transmit audio down` | A calibration arrived with the highest figure it can carry, so the transmitter may deviate further than the cap allows for. |
 | Detail | `Drive 6 dB clamped to 3 dB by the 11 kHz cap in the 1.5 kHz band` | A burst was rendered below its format's own drive because the cap leaves its band less room. |
 
 ### Adaptive drive

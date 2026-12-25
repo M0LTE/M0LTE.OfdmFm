@@ -19,6 +19,8 @@
     <EmbeddedResource Include="Tables/link-training.txt" LogicalName="link-training.txt" />
     <EmbeddedResource Include="Tables/link-gmi.txt" LogicalName="link-gmi.txt" />
     <EmbeddedResource Include="Tables/link-probe.txt" LogicalName="link-probe.txt" />
+    <EmbeddedResource Include="Tables/link-bandwidth.txt" LogicalName="link-bandwidth.txt" />
+    <EmbeddedResource Include="Tables/link-probe-bandwidth.txt" LogicalName="link-probe-bandwidth.txt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -117,6 +117,16 @@ public sealed partial class Station
     /// <summary>Samples before the found start that the header job chose to read the burst from (see <see cref="ReceiveWindow"/>).</summary>
     private int _headerBack = ReceiveWindow.Slack;
 
+    /// <summary>The first training symbol that arrived whole in the opening the header job read, and how much of the opening was missing, samples (see <see cref="OpeningStart"/>).</summary>
+    private int _headerFirstWhole;
+    private int _headerCutSamples;
+
+    /// <summary>Bursts read since the station started whose opening arrived with its start cut off. For tests.</summary>
+    internal int CutOpenings { get; private set; }
+
+    /// <summary>Bursts read since the station started whose opening was short at the start but not as a key-up leaves it. For tests.</summary>
+    internal int ShortStarts { get; private set; }
+
     private long _candidatesSeen;
     private long _candidatesIgnored;
     private long _candidatesDropped;
@@ -186,6 +196,13 @@ public sealed partial class Station
 
         /// <summary>Samples before <see cref="Start"/> that the burst is read from.</summary>
         public int ReadBack = ReceiveWindow.Slack;
+
+        /// <summary>The first training symbol of the opening that arrived whole, 0 for a whole opening, and how much of the opening was missing, samples.</summary>
+        public int FirstWhole;
+        public int CutSamples;
+
+        /// <summary>The start was cut as a key-up cuts it, and so was the burst before from the same sender: it is left out of what the burst says about the path.</summary>
+        public bool CutSteady;
         public LinkAddress From;
         public bool Finished;
         public volatile BurstState State;
@@ -351,6 +368,8 @@ public sealed partial class Station
     {
         bits[..Math.Min(bits.Length, HeaderBitCount)].CopyTo(_headerBits);
         _headerBack = ReceiveWindow.Slack;
+        _headerFirstWhole = 0;
+        _headerCutSamples = 0;
         HandleHeader(new Candidate(index, opening, 1.0, false, true), HeaderStatus.Read, header);
     }
 
@@ -1076,7 +1095,19 @@ public sealed partial class Station
             }
         }
 
-        NoteKeyUpLead(c.Index, header.Sender, header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1);
+        int leadFor = header.Kind == BurstKind.Data || header.Kind == BurstKind.Report ? header.Destination : -1;
+        NoteKeyUpLead(c.Index, header.Sender, leadFor, _headerCutSamples);
+        bool cutSteady = true;
+        if (_headerCutSamples < 0)
+        {
+            ShortStarts++;
+            _headerCutSamples = 0;
+        }
+        else if (header.Sender != _number && header.Sender is >= 1 and <= 63)
+        {
+            cutSteady = _link.HeardOpeningStart(header.Sender, _number != 0 && leadFor == _number, _headerCutSamples, ClockSeconds(SampleCount));
+        }
+
         if (header.Kind is BurstKind.Data or BurstKind.Identification)
         {
             NoteBurstNumberForLead(header.Sender, header.BurstNumber);
@@ -1097,6 +1128,18 @@ public sealed partial class Station
         record.StreamSlices = 0;
         _headerBits.AsSpan().CopyTo(record.Bits);
         record.ReadBack = _headerBack;
+        // The receiver leaves a start out only on this verdict: a cut with a key-up's shape, on a burst whose predecessor was cut too. Left to itself it would judge each burst alone.
+        record.CutSteady = cutSteady && _headerFirstWhole > 0;
+        record.FirstWhole = record.CutSteady ? _headerFirstWhole : 0;
+        record.CutSamples = _headerCutSamples;
+        if (_headerFirstWhole > 0)
+        {
+            CutOpenings++;
+            if (WantsDetail())
+            {
+                Detail(TraceText.CutStart(StationName(header.Sender), record.CutSamples / 48.0));
+            }
+        }
         WindowChosen?.Invoke(c.Index, _headerBack);
         record.State = header.Kind == BurstKind.Report ? BurstState.Report : BurstState.Known;
         int at = _bursts.Count;
@@ -1838,6 +1881,7 @@ public sealed partial class Station
         {
             if (Volatile.Read(ref job.Began) == 0)
             {
+                context.Tracked.LeaveOutCutStart = r.CutSteady;
                 context.Tracked.BeginStream(ReadAt(r, job), job.Length, r.Header, r.Bits, job.Payload.Length);
                 Volatile.Write(ref job.Began, 1);
                 progressed = true;
@@ -1972,6 +2016,8 @@ public sealed partial class Station
         Span<float> opening = _headerScratch.AsSpan(0, found + n);
         HeaderStatus status;
         BurstHeader read = default;
+        int firstWhole = 0;
+        int cutSamples = 0;
         int at = ReceiveWindow.ReadFrom(found);
         if (!TryRingCopy(from, opening))
         {
@@ -1981,6 +2027,19 @@ public sealed partial class Station
         {
             Interlocked.Increment(ref _headerReads);
             status = _headerReader.TryRead(opening, at, c.Opening, out read) ? HeaderStatus.Read : HeaderStatus.Unreadable;
+            if (status == HeaderStatus.Read)
+            {
+                // How much of the opening arrived, before the window is chosen: the choice prepares the measurer again for the format's drive.
+                _headerOpening.FindStart(opening, at, c.Opening, _headerReader.Bits, out firstWhole, out cutSamples, out bool keyUp);
+                if (firstWhole > 0 && !keyUp)
+                {
+                    // Short, but not as a key-up leaves a start: a fade, a receiver's attack, another station. It is the path's own, stays in what the burst says about the
+                    // path, and says nothing either way about the sender's lead-in.
+                    firstWhole = 0;
+                    cutSamples = -1;
+                }
+            }
+
             if (status == HeaderStatus.Read && read.Kind is BurstKind.Data or BurstKind.Identification && (uint)read.Format < StandardFormats.Count && StandardFormats.Describe(read.Format).Opening == c.Opening)
             {
                 at = ReceiveWindow.Choose(_headerOpening, opening, found, read, _headerReader.Bits, _headerQuality);
@@ -1997,6 +2056,8 @@ public sealed partial class Station
             {
                 _headerReader.Bits.CopyTo(_headerBits);
                 _headerBack = back;
+                _headerFirstWhole = firstWhole;
+                _headerCutSamples = cutSamples;
             }
 
             _headerPhase = HeaderPhase.Done;
@@ -2036,6 +2097,7 @@ public sealed partial class Station
         BlockDecodePool.NoteWorker(1);
         try
         {
+            context.Tracked.LeaveOutCutStart = r.CutSteady;
             result = context.Tracked.Receive(capture, ReadAt(r, job), r.Header, r.Bits, job.Payload);
 
             // A failed payload is measured from its opening, which also uses the pool: still counted as a worker.
@@ -2066,9 +2128,11 @@ public sealed partial class Station
         miss.CopyTo(job.Miss);
         if (r.Header.Kind is BurstKind.Data or BurstKind.Identification)
         {
-            int training = context.Tracked.Layout.TrainingSymbols(r.Opening) * BurstRenderer.SymbolSamples;
+            // The level of the training that arrived: a start that was cut off is no part of it, and with none of the training there the level is not known (0).
+            int whole = Math.Max(0, context.Tracked.Layout.TrainingSymbols(r.Opening) - r.FirstWhole);
+            int training = whole * BurstRenderer.SymbolSamples;
             double sum = 0;
-            int from = job.Pre;
+            int from = job.Pre + (r.FirstWhole * BurstRenderer.SymbolSamples);
             int count = Math.Min(training, job.Length - from);
             for (int i = 0; i < count; i++)
             {
@@ -2098,6 +2162,7 @@ public sealed partial class Station
         {
             job.Decoded = false;
             job.HasOpeningQuality = false;
+            context.Tracked.LeaveOutCutStart = r.CutSteady;
             job.HasQuality = context.Tracked.MeasureOpening(capture, ReadAt(r, job), r.Header, r.Bits, job.Quality);
         }
     }
@@ -2501,6 +2566,12 @@ public sealed partial class Station
         while (datagrams.TryNext(out _))
         {
             count++;
+        }
+
+        if (!haveFrom && count == 0)
+        {
+            // Items and no datagrams, with nothing said about addresses: a burst that carries only what the modems tell each other (a Lead item sent in place of a report). Nothing to learn, nothing wrong.
+            return true;
         }
 
         if (!haveFrom || runs.Length == 0 || runs.Length % PayloadCodec.RunBytes != 0)

@@ -72,6 +72,9 @@ public sealed partial class Station
     /// <summary>How long after hearing a neighbour's request its query still says the answer was lost, samples (75 s): the longest query wait, a minute, and its spread, with room.</summary>
     internal const long LeadAskWindowSamples = 75L * 48000;
 
+    /// <summary>How long after a figure below nothing has gone twice it may go again, seconds: a minute, while the starts still arrive cut.</summary>
+    internal const double LeadCutRepeatSeconds = 60.0;
+
     private readonly byte[] _leadItemValue = new byte[1];
     private readonly long[] _askHeardAt = NewSampleMarks();
     private readonly long[] _sentToAt = NewSampleMarks();
@@ -98,6 +101,9 @@ public sealed partial class Station
 
     /// <summary>Lead items written and read since the station started. For tests.</summary>
     internal int LeadItemsSent { get; private set; }
+
+    /// <summary>Lead items that went in a burst of their own, in place of a report, since the station started. For tests.</summary>
+    internal int LeadNoticesSent { get; private set; }
 
     internal int LeadItemsRead { get; private set; }
 
@@ -234,8 +240,10 @@ public sealed partial class Station
         }
 
         LinkNeighbour nb = _link.NeighbourAt(sender, ClockSeconds(SampleCount));
-        if (nb.LeadSeenCount > 0 && Math.Abs(lead - nb.LeadSeenLast) > LeadMarginSamples)
+        if (nb.LeadSeenCount > 0 && Math.Abs(lead - nb.LeadSeenLast) > LeadMarginSamples && !(lead < 0 && nb.LeadSeenLast < 0))
         {
+            // Not for two leads below nothing: a key-up that varies from one transmission to the next leaves starts short by different amounts, and the longest of them is what
+            // the lead-in has to cover.
             nb.LeadSeenMin = int.MaxValue;
             nb.LeadSeenCount = 0;
         }
@@ -243,11 +251,35 @@ public sealed partial class Station
         nb.LeadSeenLast = lead;
         nb.LeadSeenMin = Math.Min(nb.LeadSeenMin, lead);
         nb.LeadSeenCount++;
+        nb.LeadWholeRun = 0;
+    }
+
+    /// <summary>
+    /// A burst from <paramref name="sender"/> to this station arrived whole and there was no carrier edge to time it against. Three such running drop the figures kept for the next
+    /// Lead item that say the start of its bursts was missing: whatever took those starts is no longer doing so. One or two do not, because a key-up that varies from one
+    /// transmission to the next leaves some starts whole between the ones it cuts.
+    /// </summary>
+    private void NoteLeadWhole(int sender)
+    {
+        if (sender is < 1 or > 63 || !_link.TryGetNeighbour(sender, out LinkNeighbour? nb) || nb is null || nb.LeadSeenCount == 0 || nb.LeadSeenLast >= 0)
+        {
+            return;
+        }
+
+        if (++nb.LeadWholeRun < LeadWindow)
+        {
+            return;
+        }
+
+        nb.LeadWholeRun = 0;
+        nb.LeadSeenMin = int.MaxValue;
+        nb.LeadSeenCount = 0;
     }
 
     /// <summary>
     /// The Lead item's value for <paramref name="dest"/>, or null when none is due: <see cref="LeadWindow"/> of its bursts have been measured since the last item, their smallest lead says the sender should change
-    /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A station that never sees a carrier edge measures nothing and sends none.
+    /// (under the margin, or more than the margin and <see cref="LeadHysteresisSamples"/> over it), and the same value has not already gone twice. A figure below nothing
+    /// goes again after that, <see cref="LeadCutRepeatSeconds"/> apart, for as long as the starts arrive cut. A station that never sees a carrier edge measures nothing and sends none.
     /// </summary>
     private byte? LeadDue(int dest)
     {
@@ -263,16 +295,47 @@ public sealed partial class Station
         }
 
         byte value = unchecked((byte)(sbyte)Math.Clamp((int)Math.Round(seen / (double)LeadUnitSamples), sbyte.MinValue, sbyte.MaxValue));
-        return nb.LeadSentValue == value && nb.LeadSentRepeats >= 2 ? null : value;
+        if (!SameLeadValue(nb, value) || nb.LeadSentRepeats < 2)
+        {
+            return value;
+        }
+
+        // Three more starts have arrived cut since the figure last went, so the sender has not acted on it: both sendings were lost, or it was leaving such figures alone at the time, or it
+        // has restarted since. Nothing else would tell it, so it is told again, a minute apart at least.
+        return seen < 0 && ClockSeconds(SampleCount) - nb.LeadSentAt >= LeadCutRepeatSeconds ? value : null;
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is the figure last sent to this neighbour. A figure below nothing is the same within the margin: it is measured from an opening, a few milliseconds
+    /// either way from burst to burst, and a sender that does not act on it must not be told again for every unit it wanders.
+    /// </summary>
+    private static bool SameLeadValue(LinkNeighbour nb, byte value)
+    {
+        if (nb.LeadSentValue == value)
+        {
+            return true;
+        }
+
+        int now = unchecked((sbyte)value);
+        int last = nb.LeadSentValue is >= 0 and <= 255 ? unchecked((sbyte)(byte)nb.LeadSentValue) : int.MinValue;
+        return now < 0 && last != int.MinValue && last < 0 && Math.Abs(now - last) * LeadUnitSamples <= LeadMarginSamples;
+    }
+
+    /// <summary>
+    /// The figure to send <paramref name="dest"/> in a burst of its own, or null: a Lead item is due and says the start of that station's bursts is not arriving. Such a figure does not
+    /// wait for traffic to ride on, because a station with nothing to send would never deliver it and the far end would stay on the slow formats whose opening survives its key-up. It
+    /// goes in place of a report the far end asked for, so it adds no transmission; and a far end that does not act on it hears it twice and then once a minute at most.
+    /// </summary>
+    private byte? LeadNoticeDue(int dest) => LeadDue(dest) is byte value && unchecked((sbyte)value) < 0 ? value : null;
 
     /// <summary>Writes the Lead item due for <paramref name="dest"/> into the burst being built, and starts the receiver's window again.</summary>
     private void WriteLead(int dest, byte value)
     {
         LinkNeighbour nb = _link.NeighbourAt(dest, ClockSeconds(SampleCount));
         _leadItemValue[0] = value;
-        nb.LeadSentRepeats = nb.LeadSentValue == value ? nb.LeadSentRepeats + 1 : 1;
+        nb.LeadSentRepeats = SameLeadValue(nb, value) ? nb.LeadSentRepeats + 1 : 1;
         nb.LeadSentValue = value;
+        nb.LeadSentAt = ClockSeconds(SampleCount);
         nb.LeadSeenMin = int.MaxValue;
         nb.LeadSeenCount = 0;
         LeadItemsSent++;
@@ -292,25 +355,73 @@ public sealed partial class Station
             }
 
             LeadItemsRead++;
-            LinkNeighbour nb = _link.NeighbourAt(sender, now);
-            if (nb.LeadBurstsSent < LeadWindow)
+            TakeLeadFigure(sender, unchecked((sbyte)value[0]) * LeadUnitSamples, now);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Acts on the lead <paramref name="sender"/> measured on this station's latest bursts, <paramref name="seen"/> samples: see <see cref="ReadLeadItem"/>. A figure below nothing says the start
+    /// of this station's bursts did not arrive, by that much. If the lead-in was already lengthened on such a figure and the next still shows half as much missing or more, the cause is not
+    /// this station's key-up: the lengthening is undone and such figures from that station are not acted on again.
+    /// </summary>
+    internal void TakeLeadFigure(int sender, int seen, double now)
+    {
+        LinkNeighbour nb = _link.NeighbourAt(sender, now);
+        if (nb.LeadBurstsSent < LeadWindow)
+        {
+            return;
+        }
+
+        if (seen < 0)
+        {
+            if (now < nb.LeadCutBarredUntil)
             {
                 return;
             }
 
-            int seen = unchecked((sbyte)value[0]) * LeadUnitSamples;
-            int keyUp = nb.LeadSamples - seen;
-            int lead = Math.Clamp(keyUp + LeadMarginSamples, LeadFloorSamples, LeadMaxSamples);
-            lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
-            if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
+            if (nb.LeadBeforeCut != 0)
             {
-                nb.LeadMarginOwed = false;
-                SetLead(sender, nb, lead, seen, margin: false);
+                // The lead-in was lengthened on such a figure. If that was the cure, this figure shows less missing by about what was added; a lengthening that has not taken
+                // away at least half of itself was not what the start needed (a receiver that mutes the start of everything, a fade taken for a key-up), and a longer lead-in
+                // only costs airtime. It goes back, and such figures from them are left alone for ten minutes. This holds at the longest lead-in as anywhere, and however long
+                // after the lengthening the figure comes.
+                int added = nb.LeadSamples - nb.LeadBeforeCut;
+                int gained = seen - nb.LeadCutSeen;
+                int before = nb.LeadBeforeCut;
+                nb.LeadBeforeCut = 0;
+                if (gained * 2 < added)
+                {
+                    nb.LeadCutBarredUntil = now + LeadCutBarSeconds;
+                    nb.LeadMarginOwed = false;
+                    SetLead(sender, nb, before, seen, margin: false);
+                    return;
+                }
+            }
+        }
+        else
+        {
+            nb.LeadBeforeCut = 0;
+        }
+
+        int keyUp = nb.LeadSamples - seen;
+        int lead = Math.Clamp(keyUp + LeadMarginSamples, LeadFloorSamples, LeadMaxSamples);
+        lead = (lead + LeadUnitSamples - 1) / LeadUnitSamples * LeadUnitSamples;
+        if (lead > nb.LeadSamples || nb.LeadSamples - lead >= LeadHysteresisSamples)
+        {
+            nb.LeadMarginOwed = false;
+            if (seen < 0 && lead > nb.LeadSamples)
+            {
+                nb.LeadBeforeCut = nb.LeadSamples;
+                nb.LeadCutSeen = seen;
             }
 
-            return;
+            SetLead(sender, nb, lead, seen, margin: false);
         }
     }
+
+    /// <summary>How long figures below nothing from a neighbour are left alone after a lengthening on one did not help, seconds: ten minutes, as the other bars last.</summary>
+    internal const double LeadCutBarSeconds = 600.0;
 
     private void SetLead(int who, LinkNeighbour nb, int lead, int? seen, bool margin)
     {

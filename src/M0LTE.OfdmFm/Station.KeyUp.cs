@@ -129,13 +129,43 @@ public sealed partial class Station
 
     /// <summary>
     /// Times a decoded burst against the carrier edge it began in and records it for its sender. Called once for each burst whose header is read, from the audio thread.
+    /// <paramref name="cutSamples"/> is how much of the burst's opening did not arrive (<see cref="OpeningStart"/>), which stands in for the edge when there is none.
     /// </summary>
-    private void NoteKeyUpLead(long start, int sender, int dest)
+    private void NoteKeyUpLead(long start, int sender, int dest, int cutSamples)
     {
         KeyUpFor stats = KeyUpStats(sender);
         long edge = CarrierEdgeFor(start);
         int lead = edge < 0 ? int.MinValue : (int)(start - edge);
-        if (lead == int.MinValue || Math.Abs(lead) > KeyUpWindow)
+        bool mine = _number != 0 && dest == _number;
+        bool timed = lead != int.MinValue && Math.Abs(lead) <= KeyUpWindow;
+        if (mine && timed && sender is >= 1 and <= 63)
+        {
+            // A receiver that opens late lets its audio through some time after the carrier it reports. What that time is shows on a cut burst: the lead the edge gives and the part
+            // of the opening that was lost, together. It is taken off every lead timed against the edge from then on, so that a whole burst is not read as lead to spare and the
+            // lead-in the cut asked for is not taken back by the next figure.
+            LinkNeighbour late = _link.NeighbourAt(sender, ClockSeconds(SampleCount));
+            if (cutSamples > 0)
+            {
+                late.LeadEdgeLate = Math.Max(late.LeadEdgeLate, lead + cutSamples);
+            }
+
+            lead -= late.LeadEdgeLate;
+        }
+
+        if (mine && cutSamples > 0)
+        {
+            // The opening itself says the lead-in was too short: the part of it that did not arrive is a lead below nothing by that much (M0LTE.OfdmFm#133). It stands in for the
+            // carrier edge when there is none, and overrides one that says otherwise: a receiver that opens late shows a carrier long before the audio it lets through, and the
+            // edge then reads as lead to spare while every start is lost.
+            NoteLeadSeen(sender, timed ? Math.Min(lead, -cutSamples) : -cutSamples);
+        }
+        else if (mine && cutSamples == 0 && !timed)
+        {
+            // A whole opening with no edge to time it against says the lead-in was long enough and no more.
+            NoteLeadWhole(sender);
+        }
+
+        if (!timed)
         {
             stats.Unmeasured++;
             if (WantsDetail())
@@ -147,7 +177,7 @@ public sealed partial class Station
         }
 
         stats.Add(lead);
-        if (_number != 0 && dest == _number)
+        if (mine && cutSamples <= 0)
         {
             // Only a data burst or report to this station went at the lead-in the sender keeps for it: those are what the Lead item reports.
             NoteLeadSeen(sender, lead);

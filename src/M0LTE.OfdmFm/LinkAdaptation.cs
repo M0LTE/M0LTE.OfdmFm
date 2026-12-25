@@ -186,10 +186,13 @@ public sealed class LinkNeighbour
 
     internal int LeadSeenLast { get; set; }
 
-    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again.</summary>
+    /// <summary>The value of the last Lead item sent to them, or -1000 before one, and how many times running it has gone: an unchanged value goes twice and then not again, unless it is below nothing, when it goes again a minute apart.</summary>
     internal int LeadSentValue { get; set; }
 
     internal int LeadSentRepeats { get; set; }
+
+    /// <summary>When a Lead item last went to them, seconds.</summary>
+    internal double LeadSentAt { get; set; }
 
     /// <summary>Answers to them lost in a row, as their queries showed, with no sign between that they heard this station: three grow the lead-in.</summary>
     internal int LeadMisses { get; set; }
@@ -199,6 +202,40 @@ public sealed class LinkNeighbour
 
     /// <summary>The lead-in grew from lost answers and the margin step is owed: the first sign that they heard this station adds it.</summary>
     internal bool LeadMarginOwed { get; set; }
+
+    /// <summary>
+    /// The lead-in before it was last lengthened on a figure below nothing (they measured the start of this station's bursts as missing), or 0 when it has not been, and that figure, samples.
+    /// Kept with <see cref="LeadSamples"/>: if their next figure shows the lengthening did not help, it is undone.
+    /// </summary>
+    internal int LeadBeforeCut { get; set; }
+
+    internal int LeadCutSeen { get; set; }
+
+    /// <summary>A lengthening on a figure below nothing did not help and was undone: such figures from them are left alone until this time, seconds. Kept with <see cref="LeadSamples"/>.</summary>
+    internal double LeadCutBarredUntil { get; set; }
+
+    /// <summary>
+    /// How much of the opening of their latest burst to this station did not arrive, samples (0: all of it did). Until a burst of theirs to this station has been read, the figure is from
+    /// their latest burst to anyone. A receiver does not recommend an opening that a start cut this far would leave with no whole training symbol.
+    /// </summary>
+    internal int OpeningCut { get; set; }
+
+    /// <summary>Whether <see cref="OpeningCut"/> is from a burst addressed to this station, which went at the lead-in they keep for it.</summary>
+    internal bool OpeningCutOwn { get; set; }
+
+    /// <summary>How much of the opening was missing from their burst before this one, samples: of their bursts to this station, and of their bursts to anyone else. What the next is compared with.</summary>
+    internal int CutBeforeOwn { get; set; }
+
+    internal int CutBeforeOther { get; set; }
+
+    /// <summary>How long after its carrier indication this station's receiver lets their audio through, samples, as their cut bursts have shown; 0 until one has. Taken off every lead timed against the carrier edge.</summary>
+    internal int LeadEdgeLate { get; set; }
+
+    /// <summary>Whole bursts of theirs to this station running, with no carrier edge to time them against: three drop the figures kept for the next Lead item that say the start was missing.</summary>
+    internal int LeadWholeRun { get; set; }
+
+    /// <summary>A burst of theirs to this station has arrived whole since the record began: from then on one short start no longer holds the short openings back, only two running.</summary>
+    internal bool WholeSeen { get; set; }
 
     /// <summary>Bursts that have gone into the estimate (restarted after <see cref="LinkAdaptation.FreshSeconds"/> without one).</summary>
     public int Measures { get; internal set; }
@@ -501,9 +538,17 @@ public sealed class LinkNeighbour
         LeadSeenLast = 0;
         LeadSentValue = -1000;
         LeadSentRepeats = 0;
+        LeadSentAt = 0;
         LeadMisses = 0;
         LeadMissAt = 0;
         LeadMarginOwed = false;
+        OpeningCut = 0;
+        OpeningCutOwn = false;
+        CutBeforeOwn = 0;
+        CutBeforeOther = 0;
+        WholeSeen = false;
+        LeadEdgeLate = 0;
+        LeadWholeRun = 0;
         HitRate = 0.0;
         Capability = null;
         TransmitLimits = default;
@@ -1276,6 +1321,84 @@ public sealed class LinkAdaptation
 
         return null;
     }
+
+    /// <summary>
+    /// How much of the opening of a burst from <paramref name="sender"/> did not arrive, samples (0: all of it did), for every burst of theirs whose header is read. A burst addressed to this
+    /// station (<paramref name="mine"/>) went at the lead-in they keep for it and always counts; any other counts only until one of those has been read.
+    /// </summary>
+    internal bool HeardOpeningStart(int sender, bool mine, int cutSamples, double now)
+    {
+        LinkNeighbour nb = Neighbour(sender, now);
+
+        // A key-up cuts every start; a hit takes one start and not the next. So a shortfall with a key-up's shape (the only kind that reaches here) is left out of what the burst
+        // says about the path only when the burst before of the same kind (to this station, which goes at the lead-in kept for it, or to anyone else, which goes at the default)
+        // was cut too. By how much is not compared: a key-up varies from one transmission to the next. The first cut burst from a station is therefore read as it always was,
+        // low, and the second is read for what it is.
+        int before = mine ? nb.CutBeforeOwn : nb.CutBeforeOther;
+        bool steady = cutSamples <= 0 || before > 0;
+        if (mine)
+        {
+            nb.CutBeforeOwn = cutSamples;
+        }
+        else
+        {
+            nb.CutBeforeOther = cutSamples;
+        }
+
+        HeardOpeningCut(nb, mine, cutSamples, steady);
+        return steady;
+    }
+
+    // What the recommendation goes by. Until a burst of theirs to this station has arrived whole, one short start is enough to keep the short openings back: a slow key-up is short from
+    // the first burst, and a format whose opening it would take must not be the first thing recommended. Once one has arrived whole, a start that is short once is a fade or a hit and
+    // changes nothing; it takes two running, by the same amount. In deep flutter the single short start cost 20 datagrams in 530 before this (24 December 2026).
+    private static void HeardOpeningCut(LinkNeighbour nb, bool mine, int cutSamples, bool steady)
+    {
+        if (mine)
+        {
+            nb.OpeningCutOwn = true;
+            if (cutSamples <= 0)
+            {
+                nb.OpeningCut = 0;
+                nb.WholeSeen = true;
+            }
+            else if (steady || !nb.WholeSeen)
+            {
+                nb.OpeningCut = cutSamples;
+            }
+        }
+        else if (!nb.OpeningCutOwn)
+        {
+            nb.OpeningCut = cutSamples;
+        }
+    }
+
+    /// <summary>
+    /// What a start cut by <paramref name="cutSamples"/> leaves usable: the first opening, as <see cref="FormatOpening"/> numbers them, that keeps a whole training symbol with
+    /// <see cref="CutSpreadSamples"/> in hand. The full-band opening has one training symbol and survives no cut; the opening up to 3 kHz has three and survives two symbols' worth; the
+    /// narrowest is always allowed, since something must be.
+    /// </summary>
+    internal static int FirstOpeningAfterCut(int cutSamples)
+    {
+        if (cutSamples <= 0)
+        {
+            return 0;
+        }
+
+        for (int o = (int)FormatOpening.Full; o < (int)FormatOpening.UpTo1500Hz; o++)
+        {
+            int spare = (HeaderReader.TrainingSymbolCount((FormatOpening)o) - 1) * BurstRenderer.SymbolSamples;
+            if (cutSamples + CutSpreadSamples <= spare)
+            {
+                return o;
+            }
+        }
+
+        return (int)FormatOpening.UpTo1500Hz;
+    }
+
+    /// <summary>What a key-up varies by from one transmission to the next, samples (10 ms, packet-net/pdn-soundmodem#842): an opening is recommended only if the cut measured leaves it a whole training symbol with this in hand.</summary>
+    internal const int CutSpreadSamples = 480;
 
     /// <summary>
     /// The transmit limits <paramref name="sender"/> announced. They are kept against the neighbour and the recommendation for it is brought within
@@ -2590,7 +2713,8 @@ public sealed class LinkAdaptation
         // A band wider than the learned one may be used if its formats open the same way, because the profile counts every carrier above the learned top as nothing: such a format holds only on the
         // carriers the path is known to pass, and its opening is one already being found (M0LTE.OfdmFm#152, #158). A band that opens wider is out, and so is an opening that is left out.
         int narrowest = WidestBandOpening(OpeningOfBand(nb.BandTop));
-        int leftOut = OpeningsLeftOut(nb, now);
+        // An opening that their key-up would leave no whole training symbol of is left out too: it would not be found, and nothing would say why (M0LTE.OfdmFm#133).
+        int leftOut = Math.Max(OpeningsLeftOut(nb, now), FirstOpeningAfterCut(nb.OpeningCut));
         if (leftOut != 0)
         {
             narrowest = Math.Max(narrowest, WidestBandOpening((FormatOpening)leftOut));

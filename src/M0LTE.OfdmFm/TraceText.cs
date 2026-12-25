@@ -532,6 +532,10 @@ internal static class TraceText
     /// <summary>An owed notice that a number is in use by two stations was not needed.</summary>
     internal static string NoticeCancelled(int number) => $"Not sending a notice for number {number.ToString(Inv)}: another station sent it first";
 
+    /// <summary>A burst was read whose opening had lost its start.</summary>
+    internal static string CutStart(string who, double milliseconds) =>
+        $"The burst from {who} arrived without its first {milliseconds.ToString("F0", Inv)} ms";
+
     /// <summary>The lead a sender's carrier had before its burst began, as this receiver saw it, or that it could not be measured.</summary>
     internal static string KeyUpLead(string who, double? milliseconds) =>
         milliseconds is { } ms ? $"Key-up lead from {who}: {ms.ToString("F0", Inv)} ms" : $"Key-up lead from {who}: not measured";

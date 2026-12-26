@@ -374,8 +374,12 @@ internal sealed class ForeignSource
 /// <param name="HissRms">The receiver's noise with no carrier, root mean square (linear). The bench's open receivers gave about 0.092 (-21 dBFS).</param>
 /// <param name="ResidualRms">The receiver's own noise while a carrier is present, root mean square (linear): the quieting. Well below the hiss.</param>
 /// <param name="HissBandHz">The hiss is band-limited to about this frequency (a low-pass), as the receiver's audio path limits it. The bench's receivers rolled off above about 10 kHz.</param>
-internal sealed record OpenReceiverModel(double HissRms, double ResidualRms, double HissBandHz = 9000)
+/// <param name="Handheld">True: the audio comes from a handheld's speaker (M0LTE.OfdmFm#205). Everything heard, bursts too, is cut above <see cref="HandheldTopHz"/>, and the sound card's own noise is under it, 70 dB below full scale.</param>
+internal sealed record OpenReceiverModel(double HissRms, double ResidualRms, double HissBandHz = 9000, bool Handheld = false)
 {
+    public const double HandheldTopHz = 3500;
+    public const double HandheldCardFloorDb = 70;
+
     /// <summary>A model from levels in dBFS (root mean square relative to full scale).</summary>
     public static OpenReceiverModel FromDbFs(double hissDbFs, double residualDbFs, double hissBandHz = 9000) => new(Math.Pow(10, hissDbFs / 20), Math.Pow(10, residualDbFs / 20), hissBandHz);
 }

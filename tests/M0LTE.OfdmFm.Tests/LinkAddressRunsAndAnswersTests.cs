@@ -303,6 +303,146 @@ public class LinkAddressRunsAndAnswersTests
         b.Received.Select(r => r.Data).Should().BeEquivalentTo(Enumerable.Range(110, 8).Select(t => SimRig.Datagram(t, 30)), o => o.WithStrictOrdering());
     }
 
+    // ---- a host that only listens ----
+
+    /// <summary>
+    /// A sends one datagram after another to B's address, each as soon as the one before it has gone, until <paramref name="count"/> have. B's host never sends. Both identify, as stations on the air do. With a carrier wire both hosts
+    /// report the channel clear before anything is sent, so ordinary traffic draws from the short slots and A's next burst always starts inside B's requested-report wait.
+    /// </summary>
+    private static SimRig Stream(int seed, int count, bool declare, bool carrierWire)
+    {
+        SimRig rig = Nothing(2, seed);
+        foreach (Station s in rig.Stations)
+        {
+            s.IdentificationSuspended = false;
+        }
+
+        if (carrierWire)
+        {
+            foreach (SimNode n in rig.Nodes)
+            {
+                n.CarrierDelaySamples = 2400;
+                n.Station.SetExternalBusy(false);
+            }
+        }
+
+        if (declare)
+        {
+            rig.Stations[1].AddOwnAddress(S(2));
+        }
+
+        rig.RunTo(6);
+        for (int i = 0; i < count; i++)
+        {
+            rig.Send(1, 2, 100 + i, length: 300).Should().Be(SendResult.Accepted);
+            while (rig.Nodes[0].Transmitted.Count == i)
+            {
+                rig.Channel.Clock.Should().BeLessThan(600 * 48000L, "every datagram goes in the end");
+                rig.Run(0.1);
+            }
+        }
+
+        rig.Run(5);
+        return rig;
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(7, false)]
+    [InlineData(8, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    [InlineData(7, true)]
+    [InlineData(8, true)]
+    public void A_Listener_That_Has_Declared_Its_Address_Is_Found_While_The_Sender_Keeps_Sending(int seed, bool carrierWire)
+    {
+        using SimRig rig = Stream(seed, 8, declare: true, carrierWire);
+        SimNode a = rig.Nodes[0];
+        SimNode b = rig.Nodes[1];
+
+        b.Transmitted.Should().BeEmpty("B's host sent nothing");
+        b.ModemSent.Count(m => m.Kind == ModemSentKind.Announcement).Should().Be(1);
+        rig.Stations[0].LocatedNow(S(2)).Should().Be(2);
+        b.Received.Count(r => r.Addressing == Addressing.ForAddressNotYetLocated).Should().BeLessThanOrEqualTo(2, "the second burst may start before the answer to the first, and the answer then follows it");
+        b.Received.Last().Addressing.Should().Be(Addressing.ToThisStation);
+        a.Transmitted.Last().Event.RateBitsPerSecond.Should().BeGreaterThan(10 * SimRig.FirstContactRate);
+        b.Received.Select(r => r.Data).Should().BeEquivalentTo(Enumerable.Range(100, 8).Select(t => SimRig.Datagram(t, 300)), o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void A_Listener_That_Has_Declared_Nothing_And_Sent_Nothing_Is_Never_Found()
+    {
+        using SimRig rig = Stream(1, 4, declare: false, carrierWire: false);
+        rig.Nodes[1].ModemSent.Should().BeEmpty();
+        rig.Stations[0].LocatedNow(S(2)).Should().Be(0);
+        rig.Nodes[0].Transmitted.Should().HaveCount(4).And.OnlyContain(t => t.Event.Format == StandardFormats.FirstContact);
+    }
+
+    [Fact]
+    public void Only_A_Declared_Address_Is_Answered_For_And_It_May_Be_Declared_Before_The_Identity()
+    {
+        var rig = new SimRig(2, locates: (_, _) => false, identified: i => i == 1);
+        rig.Stations[1].AddOwnAddress(S(2));
+        rig.Stations[1].AddOwnAddress(S(2));
+        rig.Stations[1].SetIdentity("M0S2").Should().Be(IdentityResult.Accepted);
+        rig.RunTo(6);
+        rig.Send(1, LinkAddress.FromAscii("NOBODY"), 1).Should().Be(SendResult.Accepted);
+        rig.Run(20);
+        rig.Nodes[1].ModemSent.Should().BeEmpty("the key is not one of B's own");
+        rig.Send(1, 2, 2).Should().Be(SendResult.Accepted);
+        rig.Run(20);
+        rig.Nodes[1].ModemSent.Select(m => m.Kind).Should().Equal(ModemSentKind.Announcement);
+        rig.Stations[0].LocatedNow(S(2)).Should().Be(2);
+    }
+
+    [Fact]
+    public void An_Own_Address_Is_Not_Everyone_Or_Empty()
+    {
+        var station = new Station(new Random(1));
+        station.Invoking(s => s.AddOwnAddress(LinkAddress.Everyone)).Should().Throw<ArgumentException>();
+        station.Invoking(s => s.AddOwnAddress(default)).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Declaring_An_Address_The_Host_Has_Sent_From_Changes_Nothing()
+    {
+        static List<SimRequest> Exchange(bool declare)
+        {
+            using SimRig rig = Nothing(2);
+            rig.RunTo(6);
+            rig.Send(2, 1, 200).Should().Be(SendResult.Accepted);
+            rig.Run(14);
+            rig.Send(1, 2, 99).Should().Be(SendResult.Accepted);
+            rig.Run(14);
+            if (declare)
+            {
+                rig.Stations[0].AddOwnAddress(S(1));
+                rig.Stations[1].AddOwnAddress(S(2));
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                rig.Send(1, 2, 100 + i).Should().Be(SendResult.Accepted);
+                rig.Run(8);
+                rig.Send(2, 1, 201 + i).Should().Be(SendResult.Accepted);
+                rig.Run(8);
+            }
+
+            return [.. rig.Nodes[0].Requests, .. rig.Nodes[1].Requests];
+        }
+
+        Exchange(declare: true).Should().Equal(Exchange(declare: false));
+    }
+
     [Fact]
     public void A_Path_That_Goes_Quiet_Keeps_The_Address_And_The_Queued_Datagrams_Go_Addressed_When_It_Returns()
     {

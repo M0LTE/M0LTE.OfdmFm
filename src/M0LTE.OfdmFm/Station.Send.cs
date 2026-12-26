@@ -609,7 +609,7 @@ public sealed partial class Station
 
     // ---- queues ----
 
-    /// <summary>The keys of the addresses the host has sent from: the addresses this station answers for (a burst to everyone for one of them is answered with a report).</summary>
+    /// <summary>The keys of the host's own addresses, declared with <see cref="AddOwnAddress"/> or sent from: the addresses this station answers for (a burst to everyone for one of them is answered with an announcement).</summary>
     private readonly HashSet<uint> _ownKeys = [];
 
     /// <summary>The queue for an address (by key, so an address made from its key alone finds the same one), or null if the host has not sent to it.</summary>

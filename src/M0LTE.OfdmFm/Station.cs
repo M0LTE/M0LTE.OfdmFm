@@ -182,6 +182,27 @@ public sealed partial class Station : IPacketModem
         return Callsign == callsign ? IdentityResult.Accepted : IdentityResult.Different;
     }
 
+    /// <summary>
+    /// Tells the station that a link address is one of the host's own, without sending from it. A burst to everyone for one of these addresses is answered with an announcement, so that the sender learns where the address lives and
+    /// sends to this station at the rate the path takes. Call it at start for every address the host receives on: a host that has only listened on an address is otherwise never found, and traffic for it stays at the first-contact format.
+    /// An address a datagram has been sent from is taken as the host's own without this. An address cannot be taken back; adding one again changes nothing. May be called before <see cref="SetIdentity"/>; nothing is transmitted until then.
+    /// Audio thread, serialised with <see cref="Push"/>.
+    /// </summary>
+    /// <param name="address">The address, not <see cref="LinkAddress.Everyone"/>.</param>
+    /// <exception cref="ArgumentException"><paramref name="address"/> is empty or everyone.</exception>
+    /// <exception cref="InvalidOperationException">Called from inside an event handler or a timer action.</exception>
+    public void AddOwnAddress(LinkAddress address)
+    {
+        EnsureNotAdvancing();
+        if (address.IsEmpty || address.IsEveryone)
+        {
+            throw new ArgumentException("An own address is not empty and not everyone.", nameof(address));
+        }
+
+        _ownKeys.Add(address.Key);
+        NoteHostAddress(address);
+    }
+
     /// <summary>The station's on-air number, 1 to 63, or 0 while it has no identity. Not part of the host interface: no host sees a station number.</summary>
     internal int StationNumber => _number;
 

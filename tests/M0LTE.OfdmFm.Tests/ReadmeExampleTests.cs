@@ -46,6 +46,7 @@ public class ReadmeExampleTests
         station.SetIdentity("M0LTE");                           // the callsign it identifies with; until it has one the station only listens
         var peer = LinkAddress.FromAscii("G9XYZ");
         var me = LinkAddress.FromAscii("M0LTE-1");              // an address of the host's own: datagrams are sent from it
+        station.AddOwnAddress(me);                              // say which addresses are this host's, so that others can find it before it has sent anything
 
         long id = 0;
         ReadOnlyMemory<float> audio = default;

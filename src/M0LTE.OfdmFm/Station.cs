@@ -184,7 +184,7 @@ public sealed partial class Station : IPacketModem
 
     /// <summary>
     /// Tells the station that a link address is one of the host's own, without sending from it. A burst to everyone for one of these addresses is answered with an announcement, so that the sender learns where the address lives and
-    /// sends to this station at the rate the path takes. Call it at start for every address the host receives on: a host that has only listened on an address is otherwise never found, and traffic for it stays at the first-contact format.
+    /// sends to this station at the rate the path takes. Call it at start for every address that is this host's alone: two stations that answer for the same address do so at the same moment and collide, so a group address is not declared. A host that has only listened on an address is otherwise never found, and traffic for it stays at the first-contact format.
     /// An address a datagram has been sent from is taken as the host's own without this. An address cannot be taken back; adding one again changes nothing. May be called before <see cref="SetIdentity"/>; nothing is transmitted until then.
     /// Audio thread, serialised with <see cref="Push"/>.
     /// </summary>

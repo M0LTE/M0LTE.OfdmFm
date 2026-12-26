@@ -119,6 +119,7 @@ The modem does not filter on For. A host that can tell from its own frame whethe
 ## Limits and what is not covered
 
 - 63 stations in hearing of each other.
+- An address belongs to one station. Two that declare or send from the same one answer for it at the same moment, their announcements collide, and neither is found.
 - Anyone can send from any address. That is the trust AX.25 and an unswitched LAN have.
 - A datagram for an address not yet located is heard by everyone's host, at the slowest format.
 - A host that has neither declared an address (`AddOwnAddress`) nor sent from it cannot be located at it. Traffic for that address stays at the first-contact format until it does.

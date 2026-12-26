@@ -179,6 +179,9 @@ internal sealed class ChannelAccess
 
     private int ReplyNotice => _externalSupplied || _audioNoticeReady ? ExternalNotice : MaxHostLead + DetectionLatency;
 
+    /// <summary>Whether a burst the station knows of is on the air now.</summary>
+    public bool BurstOnAir => _clock.Now < _holdUntil;
+
     public void SetAudioNoticeReady(bool ready)
     {
         if (_audioNoticeReady != ready)

@@ -18,6 +18,8 @@ internal sealed class LowSenseReplay
 
     public bool Ready { get; private set; }
 
+    public double FloorDb { get; private set; }
+
     public static LowSenseReplay Play(ReadOnlySpan<float> audio, int block = 1440, int seed = 1)
     {
         var r = new LowSenseReplay();
@@ -53,6 +55,7 @@ internal sealed class LowSenseReplay
         }
 
         r.Leads = station.KeyUpLeads;
+        r.FloorDb = station.LowCarrierSenseFloorDb;
         r.Band = station.LowCarrierSenseBand;
         r.TopReady = station.CarrierSenseReady;
         r.Ready = station.LowCarrierSenseReady;

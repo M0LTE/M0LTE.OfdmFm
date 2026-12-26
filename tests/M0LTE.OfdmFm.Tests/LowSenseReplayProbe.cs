@@ -27,4 +27,32 @@ public class LowSenseReplayProbe
             }
         }
     }
+
+    [Fact]
+    public void Started_at_every_second()
+    {
+        string? dir = Environment.GetEnvironmentVariable("SM_LOW_SENSE_DIR");
+        Assert.SkipWhen(string.IsNullOrEmpty(dir), "set SM_LOW_SENSE_DIR to a folder of 48 kHz mono recordings");
+        foreach (string path in Directory.GetFiles(dir!, "*.wav").Order(StringComparer.Ordinal))
+        {
+            float[] audio = BenchRecording.ReadWav(path);
+            var lines = new string[Math.Max(0, (audio.Length / 48000) - 20)];
+            Parallel.For(0, lines.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, s =>
+            {
+                LowSenseReplay r = LowSenseReplay.Play(audio.AsSpan(s * 48000));
+                double longest = 0;
+                for (int k = 0; k + 1 < r.Changes.Count; k++)
+                {
+                    longest = r.Changes[k].Quiet ? Math.Max(longest, (r.Changes[k + 1].At - r.Changes[k].At) / 48000.0) : longest;
+                }
+
+                string floors = string.Join(", ", r.Trace.Where(t => t.Contains("iss floor", StringComparison.Ordinal)).Select(t => t.Replace(" Hiss floor", "", StringComparison.Ordinal)));
+                lines[s] = string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(path)} from {s} s: measured {r.Leads.Sum(l => l.Measured)}, not {r.Leads.Sum(l => l.Unmeasured)}, least {r.Leads.Where(l => l.Measured > 0).Select(l => l.MinimumMilliseconds).DefaultIfEmpty(0).Min():0} ms, longest hold {longest:0.0} s, floors {floors}");
+            });
+            foreach (string l in lines)
+            {
+                Hostile.Say(l);
+            }
+        }
+    }
 }

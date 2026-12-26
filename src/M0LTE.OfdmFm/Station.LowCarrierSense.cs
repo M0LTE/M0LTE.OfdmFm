@@ -12,8 +12,8 @@ namespace M0LTE.OfdmFm;
 
 public sealed partial class Station
 {
-    /// <summary>The bands the hiss is looked for in, Hz, highest first.</summary>
-    internal static readonly (double Low, double High)[] LowSenseBands = [(7000, 10000), (5000, 7000), (4000, 5000), (3000, 4000)];
+    /// <summary>The bands the hiss is looked for in, Hz, highest first. None lower: from 3 to 4 kHz the edge of an ordinary burst was taken for hiss.</summary>
+    internal static readonly (double Low, double High)[] LowSenseBands = [(7000, 10000), (5000, 7000), (4000, 5000)];
 
     /// <summary>
     /// A band-pass of eight poles (Butterworth) for each of <see cref="LowSenseBands"/>, as four sections of b0, b1, b2, a1, a2 at 48 kHz. Steep, because the hiss of these receivers falls by about 20 dB in 1 kHz and the modem's
@@ -63,6 +63,24 @@ public sealed partial class Station
     /// <summary>Blocks averaged before the shape is compared: 10, one second. A speaker's hiss is too spiky to compare a block at a time.</summary>
     private const int LowShapeBlocks = 10;
 
+    /// <summary>The same, where the band is above the level that reads as a carrier: 2. The hiss came back at another level while the carrier was on.</summary>
+    private const int LowBackSeconds = 2;
+
+    /// <summary>Blocks in a row 6 dB or more over the level read, with no burst on the air, that show it was never the hiss: 10, one second. A station that starts under a signal can read that instead.</summary>
+    private const int LowWrongBlocks = 10;
+
+    /// <summary>Six decibels.</summary>
+    private const double LowWrongShare = 4.0;
+
+    /// <summary>Samples of audio at the top at a level the other sense can use before this one gives way to it: 20 ms. No carrier raises the top that far.</summary>
+    private const int LowTopSamples = 960;
+
+    /// <summary>The largest ratio between the whole audio's loudest and quietest in a block: 10 (10 dB). A carrier arriving or going moves it further.</summary>
+    private const double LowEdgeShare = 10.0;
+
+    /// <summary>How far some band must stand clear in a block for it to be kept: 6.3 times, 8 dB. Less is a carrier.</summary>
+    private const double LowBlockStandShare = 6.3;
+
     /// <summary>Seconds in a row with the hiss's own shape during a quieting before it is the receive level that moved and not a carrier: 15, longer than any burst.</summary>
     private const int LowMovedSeconds = 15;
 
@@ -75,9 +93,9 @@ public sealed partial class Station
     /// <summary>Unoccupied blocks of hiss with no band to use before the station says so: 100, ten seconds.</summary>
     private const int LowNothingBlocks = 100;
 
-    private readonly double[][] _lowState = [new double[8], new double[8], new double[8], new double[8]];
-    private readonly double[] _lowSums = new double[4];
-    private readonly double[,] _lowBlockBands = new double[LowBlocksKept, 4];
+    private readonly double[][] _lowState = [new double[8], new double[8], new double[8]];
+    private readonly double[] _lowSums = new double[LowSenseBands.Length];
+    private readonly double[,] _lowBlockBands = new double[LowBlocksKept, LowSenseBands.Length];
     private readonly double[] _lowBlockTop = new double[LowBlocksKept];
     private readonly double[] _lowBlockOverall = new double[LowBlocksKept];
     private readonly long[] _lowBlockEnd = new long[LowBlocksKept];
@@ -107,6 +125,12 @@ public sealed partial class Station
     private int _lowSilentHeld;
     private int _lowMoved;
     private int _lowShapeBlocks;
+    private int _lowBackSeconds;
+    private int _lowWrong;
+    private int _lowTopRun;
+    private double _lowBlockMin;
+    private double _lowBlockMax;
+    private bool _lowTouched;
     private double _lowShapeBand;
     private double _lowShapeOverall;
     private double _lowShapeSum;
@@ -201,15 +225,26 @@ public sealed partial class Station
             _lowPower += alpha * ((v * v) - _lowPower);
         }
 
+        _lowTouched = false;
         bool changed = AccumulateLowBlock(top, silent, index);
         if (changed || _lowBand < 0)
         {
-            return changed;
+            return changed || _lowTouched;
+        }
+
+        _lowTopRun = _bandPower >= MinimumFloorRms * MinimumFloorRms ? _lowTopRun + 1 : 0;
+        if (_lowTopRun >= LowTopSamples)
+        {
+            // There is a receiver's hiss at the top. What was read down here, before it was heard, was a signal.
+            DropLowSense();
+            return true;
         }
 
         if (hostAuthority)
         {
-            return EndLowQuiet();
+            // The radio is the authority, and the channel has let go of this sense already.
+            _lowQuiet = false;
+            return _lowTouched;
         }
 
         bool below = !silent && _lowPower < _lowFloor * LowQuietShare;
@@ -236,9 +271,11 @@ public sealed partial class Station
             return false;
         }
 
-        if (returned)
+        if (returned && !_lowHeard)
         {
+            // Applied at this sample: the reply turns follow it.
             _lowHeard = true;
+            return true;
         }
 
         _lowDeafRun = _lowHeard ? 0 : _lowDeafRun + 1;
@@ -251,6 +288,7 @@ public sealed partial class Station
             _lowQuietAt = index - _lowBelowRun + 1 - LowEdgeLag;
             _lowSilentHeld = 0;
             _lowMoved = 0;
+            _lowBackSeconds = 0;
             _lowShapeBlocks = 0;
             _lowShapeBand = 0;
             _lowShapeOverall = 0;
@@ -259,7 +297,7 @@ public sealed partial class Station
             return true;
         }
 
-        return false;
+        return _lowTouched;
     }
 
     /// <summary>Gathers 100 ms blocks and, as each completes, reads the hiss from the unoccupied ones. Returns true when the channel changes.</summary>
@@ -279,6 +317,15 @@ public sealed partial class Station
             _lowBlockOk = true;
         }
 
+        if (_lowBlockCount == 0)
+        {
+            _lowBlockMin = double.MaxValue;
+            _lowBlockMax = 0;
+        }
+
+        _lowBlockMin = Math.Min(_lowBlockMin, _overallPower);
+        _lowBlockMax = Math.Max(_lowBlockMax, _overallPower);
+
         _lowBlockLastIndex = index;
         if (_access.Busy || silent)
         {
@@ -294,8 +341,8 @@ public sealed partial class Station
 
         _lowBlockCount = 0;
         double overall = _lowOverallSum / FloorBlockSamples;
-        bool moved = _lowQuiet && LowLevelMoved(_lowSums[_lowBand] / FloorBlockSamples, overall);
-        if (_lowBlockOk && overall >= MinimumFloorRms * MinimumFloorRms)
+        bool moved = _lowBand >= 0 && (LowLevelWrong(_lowSums[_lowBand] / FloorBlockSamples) || (_lowQuiet && LowLevelMoved(_lowSums[_lowBand] / FloorBlockSamples, overall)));
+        if (_lowBlockOk && overall >= MinimumFloorRms * MinimumFloorRms && _lowBlockMax <= _lowBlockMin * LowEdgeShare && LowBlockStands())
         {
             int at = _lowBlockNext;
             for (int b = 0; b < LowSenseBands.Length; b++)
@@ -315,7 +362,40 @@ public sealed partial class Station
         Array.Clear(_lowSums);
         _lowTopSum = 0;
         _lowOverallSum = 0;
-        return moved && DropLowSense();
+        if (moved)
+        {
+            DropLowSense();
+        }
+
+        return moved;
+    }
+
+    /// <summary>Whether any band stands clear of the top of the audio in this block. With none, under a carrier or on a receiver with nothing to use, the block says nothing of the hiss.</summary>
+    private bool LowBlockStands()
+    {
+        double perHertz = Math.Max(_lowTopSum, 1e-14 * FloorBlockSamples) / (CarrierSenseLowPassHz - CarrierSenseHighPassHz);
+        for (int b = 0; b < LowSenseBands.Length; b++)
+        {
+            if (_lowSums[b] >= perHertz * LowBlockStandShare * (LowSenseBands[b].High - LowSenseBands[b].Low))
+            {
+                return true;
+            }
+        }
+
+        if (_lowBand < 0 && !_lowNothingSaid && _lowTopSum < MinimumFloorRms * MinimumFloorRms * FloorBlockSamples && ++_lowNothing >= LowNothingBlocks)
+        {
+            _lowNothingSaid = true;
+            _lowNothingAnnounce = true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the band has been well over the level read for a second with no burst on the air: the level was not the hiss, or the receiver is much louder now. Either way it is read afresh.</summary>
+    private bool LowLevelWrong(double band)
+    {
+        _lowWrong = band > _lowFloor * LowWrongShare && !_access.BurstOnAir ? _lowWrong + 1 : 0;
+        return _lowWrong >= LowWrongBlocks;
     }
 
     /// <summary>
@@ -330,6 +410,8 @@ public sealed partial class Station
             return false;
         }
 
+        bool above = _lowShapeBand >= _lowFloor * LowQuietShare * LowShapeBlocks;
+
         // This second's share of the whole audio against the hiss's own.
         double share = _lowShapeBand * _lowOverallFloor / (_lowFloor * Math.Max(_lowShapeOverall, 1e-30));
         _lowShapeBlocks = 0;
@@ -338,11 +420,18 @@ public sealed partial class Station
         if (share > LowShapeSecond || share * LowShapeSecond < 1)
         {
             _lowMoved = 0;
+            _lowBackSeconds = 0;
             _lowShapeSum = 0;
             return false;
         }
 
         _lowShapeSum += share;
+        _lowBackSeconds = above ? _lowBackSeconds + 1 : 0;
+        if (_lowBackSeconds >= LowBackSeconds && Math.Max(share, 1 / share) <= LowShapeShare)
+        {
+            return true;
+        }
+
         if (++_lowMoved < LowMovedSeconds)
         {
             return false;
@@ -374,9 +463,9 @@ public sealed partial class Station
     /// </summary>
     private void ReadLowFloor(long now)
     {
-        Span<double> bands = stackalloc double[4];
-        Span<double> min = stackalloc double[4];
-        Span<double> max = stackalloc double[4];
+        Span<double> bands = stackalloc double[LowSenseBands.Length];
+        Span<double> min = stackalloc double[LowSenseBands.Length];
+        Span<double> max = stackalloc double[LowSenseBands.Length];
         bands.Clear();
         min.Fill(double.MaxValue);
         max.Clear();
@@ -385,10 +474,18 @@ public sealed partial class Station
         double overallMin = double.MaxValue;
         double overallMax = 0;
         int found = 0;
+
+        // With no level yet, the hiss is the loudest thing kept: blocks with the edge of a carrier in them are quieter, and are passed over.
+        double loudest = 0;
+        for (int k = 0; k < _lowBlocksStored; k++)
+        {
+            loudest = _lowBlockClean[k] ? Math.Max(loudest, _lowBlockOverall[k]) : loudest;
+        }
+
         for (int back = 1; back <= _lowBlocksStored && found < LowFloorBlocks; back++)
         {
             int at = (_lowBlockNext - back + LowBlocksKept) % LowBlocksKept;
-            if (!_lowBlockClean[at] || now - _lowBlockEnd[at] < 2L * CandidateReach)
+            if (!_lowBlockClean[at] || now - _lowBlockEnd[at] < 2L * CandidateReach || (_lowBand < 0 && _lowBlockOverall[at] * FloorSteadyShare < loudest))
             {
                 continue;
             }
@@ -436,6 +533,9 @@ public sealed partial class Station
                 _lowBand = b;
                 _lowPower = level;
                 _lowHeard = true;
+                _lowTouched = true;
+                _lowWrong = 0;
+                _lowTopRun = 0;
                 _lowDeafRun = 0;
                 _lowAnnounced = 0;
                 _lowBareRun = 0;
@@ -452,12 +552,6 @@ public sealed partial class Station
             }
 
             return;
-        }
-
-        if (_lowBand < 0 && !_lowNothingSaid && ++_lowNothing >= LowNothingBlocks)
-        {
-            _lowNothingSaid = true;
-            _lowNothingAnnounce = true;
         }
     }
 

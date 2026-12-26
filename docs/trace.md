@@ -13,7 +13,7 @@ station.Trace += e => Console.WriteLine(e);      // "  12.34  Heard GB7RDG-1: 2 
 
 `e.Seconds` is the station's clock, `e.Level` says which level the line belongs to and `e.Text` is the sentence. `e.ToString()` writes the clock in a column seven wide, two spaces, and the text. The handler is called on the audio thread, as the other events are, and must not call the station.
 
-Attach the handler before the host's first `Send`. An address the host sent from earlier is shown by its key until it is sent from again.
+Attach the handler before the host's first `AddOwnAddress` or `Send`. An address the host declared or sent from earlier is shown by its key until it is used again.
 
 With no handler nothing is built or allocated for a line. With a handler at Flow, no Detail text is built. A handler that throws is ignored, so a faulty one cannot leave the station half-way through a change.
 

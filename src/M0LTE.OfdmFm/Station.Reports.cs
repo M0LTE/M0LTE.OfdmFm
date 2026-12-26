@@ -157,7 +157,7 @@ public sealed partial class Station
 
     /// <summary>
     /// A burst to everyone for one of this station's own addresses has been decoded (it ended at <paramref name="burstEnd"/>): owe its sender an announcement of where the address lives, a data burst with no datagrams and a From run of count 0.
-    /// It rides on data if it can: a data burst built for that station within <see cref="AskedReportWaitSamples"/> whose From runs include the key covers it. Otherwise it goes alone when that wait runs out. One is owed for each (station, key); a newer one replaces it.
+    /// It rides on data if it can: a data burst built for that station within <see cref="AskedReportWaitSamples"/> whose From runs include the key covers it. Otherwise it goes alone when that wait runs out. One is owed for each (station, key), and a later burst asking again does not put the wait back.
     /// </summary>
     private void OweAnnouncement(int station, uint key, long burstEnd)
     {
@@ -166,7 +166,8 @@ public sealed partial class Station
         {
             if (_announcements[i].Station == station && _announcements[i].Key == key)
             {
-                _announcements[i] = owed;
+                // The wait runs from the first burst that asked. Starting it again on every one would hold the announcement back for as long as a sender has datagrams queued, since its next burst can start inside the wait.
+                _announcements[i] = owed with { Due = Math.Min(_announcements[i].Due, owed.Due) };
                 RequestReportCheck();
                 return;
             }

@@ -45,7 +45,19 @@ pdn-ofdm tone --device plughw:CARD=Device,DEV=0 --ptt cm108:/dev/hidraw0 --call 
 
 Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another peak deviation. The tool does not listen first, so check the channel is clear. It sends your callsign in Morse when one is due, then the tone for 20 seconds (`--seconds` takes 1 to 25). Watch the carrier on an SDR waterfall or through a narrow CW filter. Raise the radio or sound card level from low until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel.
 
-Set the level with the mixer first. The `--level` option scales everything sent, in decibels, if the mixer's steps are too coarse (from -30 to +0.4 dB).
+Set the level with the sound card's mixer. In a second terminal, open it for your card (the name after `CARD=` in `--device`):
+
+```sh
+alsamixer -c Device
+```
+
+The playback bar is usually called Speaker or PCM. Up and down arrows move it one step and the change is heard at once, so adjust it while the tone is on the air. M unmutes a bar showing MM. Esc leaves. Then keep the setting across a reboot:
+
+```sh
+sudo alsactl store
+```
+
+If the mixer's steps are too coarse, `--level` scales everything sent, in decibels (from -30 to +0.4 dB). Give the same `--level` to every later command.
 
 Write down the mixer settings that work. Different radios need very different levels.
 

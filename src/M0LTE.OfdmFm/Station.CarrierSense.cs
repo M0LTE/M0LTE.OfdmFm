@@ -161,6 +161,7 @@ public sealed partial class Station
     private bool _transition;
     private bool _announce;
     private bool _boundAnnounce;
+    private long _boundHeld;
     private long _ownMuteFrom = long.MaxValue;
     private long _ownMuteUntil = long.MinValue;
 
@@ -414,6 +415,7 @@ public sealed partial class Station
                     // off until the hiss is back at the old level for a second, or a steady stretch is read afresh if the receiver now gives another level.
                     _quiet = false;
                     _boundAnnounce = true;
+                    _boundHeld = CarrierSenseBound;
                     _transition = true;
                     KeepKnownHiss();
                     DropFloor();
@@ -925,7 +927,7 @@ public sealed partial class Station
             _boundAnnounce = false;
             if (WantsDetail())
             {
-                Detail(TraceText.QuietingEnded(CarrierSenseBound / (double)SampleRate));
+                Detail(TraceText.QuietingEnded(_boundHeld / (double)SampleRate));
             }
         }
 

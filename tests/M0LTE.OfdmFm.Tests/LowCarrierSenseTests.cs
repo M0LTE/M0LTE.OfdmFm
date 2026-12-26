@@ -110,13 +110,146 @@ public class LowCarrierSenseTests
     }
 
     [Fact]
-    public void A_stuck_carrier_stops_holding_at_a_minute()
+    public void A_stuck_carrier_stops_holding_at_a_minute_once_a_burst_has_shown_the_level_is_the_hiss()
     {
         float[] a = Recording("handheld-a.wav");
-        LowSenseReplay r = LowSenseReplay.Play([.. Hiss(a), .. BareCarrier(70), .. Hiss(a), .. BareCarrier(2), .. Hiss(a)]);
+        float[] start = [.. a, .. Hiss(a)];
+        LowSenseReplay r = LowSenseReplay.Play([.. start, .. BareCarrier(70), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. BareCarrier(2), .. Hiss(a)]);
+        double from = start.Length / (double)Second;
+        (long At, bool Quiet)[] after = [.. r.Changes.Where(c => c.At > start.Length - 2400)];
+        after.Should().HaveCount(4);
+        (after[1].At / (double)Second).Should().BeInRange(from + 59.9, from + 60.1);
+        (after[2].At / (double)Second).Should().BeInRange(from + 90, from + 90.1, "the hiss is read again and the next carrier is heard");
+    }
+
+    [Fact]
+    public void A_stuck_carrier_before_any_burst_stops_holding_at_twenty_seconds()
+    {
+        float[] a = Recording("handheld-a.wav");
+        LowSenseReplay r = LowSenseReplay.Play([.. Hiss(a), .. BareCarrier(40), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. BareCarrier(2), .. Hiss(a)]);
         r.Changes.Should().HaveCount(4);
-        (r.Changes[1].At / (double)Second).Should().BeInRange(64.9, 65.1);
-        r.Changes[2].At.Should().BeGreaterThan(80 * Second, "the hiss is read again and the next carrier is heard");
+        (r.Changes[1].At / (double)Second).Should().BeInRange(24.9, 25.3);
+        (r.Changes[2].At / (double)Second).Should().BeInRange(65, 65.1);
+    }
+
+    [Theory]
+    [InlineData(1200, 4)]
+    [InlineData(1200, 8)]
+    [InlineData(9600, 4)]
+    [InlineData(9600, 8)]
+    public void Another_mode_louder_than_the_hiss_is_held_for_and_not_taken_for_it(int baud, double db)
+    {
+        float[] h = Hiss(Recording("handheld-a.wav"));
+        double rms = Math.Sqrt(h.Average(x => (double)x * x)) * Math.Pow(10, db / 20);
+        var audio = new List<float>([.. h, .. h]);
+        for (int k = 0; k < 6; k++)
+        {
+            // The first over is long enough to be read as a level, the rest are short with gaps between.
+            audio.AddRange(BareCarrier(0.2));
+            audio.AddRange(OtherMode(k == 0 ? 8 : 2, baud, rms));
+            audio.AddRange(BareCarrier(0.1));
+            audio.AddRange(h[..(3 * Second)]);
+        }
+
+        LowSenseReplay r = LowSenseReplay.Play([.. audio]);
+        r.Changes.Should().HaveCount(12, "every over is held for once, from its start to its end");
+        for (int k = 0; k < 12; k += 2)
+        {
+            ((r.Changes[k + 1].At - r.Changes[k].At) / (double)Second).Should().BeInRange(k == 0 ? 8.2 : 2.2, k == 0 ? 8.5 : 2.5);
+        }
+    }
+
+    [Theory]
+    [InlineData(1200)]
+    [InlineData(9600)]
+    public void A_closed_squelch_is_held_for_once_at_most(int baud)
+    {
+        // Quiet between signals, loud in them: the opposite of hiss. The first signal comes before the station has heard enough of the quiet to know.
+        float[] signal = OtherMode(8, baud, 0.09);
+        var receiver = new ScriptedReceiver(1) { SquelchTail = 0, CardNoise = 0.0002 };
+        receiver.SquelchSteps.Add((0, true));
+        foreach (long from in (long[])[5, 50, 75, 100])
+        {
+            receiver.Carriers.Add(new ScriptedCarrier(from * Second, (from + 8) * Second, 40, at => signal[at - (from * Second)]));
+        }
+
+        var audio = new float[130 * Second];
+        for (int at = 0; at < audio.Length; at += ScriptedReceiver.Block)
+        {
+            receiver.Fill(audio.AsSpan(at, ScriptedReceiver.Block), at);
+        }
+
+        LowSenseReplay r = LowSenseReplay.Play(audio);
+        r.Changes.Should().HaveCount(2);
+        (r.Changes[1].At / (double)Second).Should().BeLessThan(33.5);
+    }
+
+    [Fact]
+    public void A_data_port_whose_level_was_given_up_is_not_listened_to_lower_down()
+    {
+        float[] signal = OtherMode(8, 9600, 0.09);
+        var receiver = new ScriptedReceiver(1) { CardNoise = 0.0002 };
+        receiver.Carriers.Add(new ScriptedCarrier(15 * Second, 115 * Second, 40, at => at >= 80 * Second && at < 88 * Second ? signal[at - (80 * Second)] : 0));
+        var audio = new float[130 * Second];
+        for (int at = 0; at < audio.Length; at += ScriptedReceiver.Block)
+        {
+            receiver.Fill(audio.AsSpan(at, ScriptedReceiver.Block), at);
+        }
+
+        LowSenseReplay r = LowSenseReplay.Play(audio);
+        r.Changes.Should().BeEmpty();
+        r.Trace.Should().NotContain(t => t.Contains("kHz", StringComparison.Ordinal) && t.Contains("iss floor", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_crackle_every_five_seconds_does_not_stop_the_hiss_being_read(double db)
+    {
+        float[] h = Hiss(Recording("handheld-a.wav"));
+        float[] audio = [.. h, .. h, .. h, .. h];
+        for (int i = 0; i < audio.Length; i++)
+        {
+            audio[i] *= (i + (3 * Second)) % (5 * Second) < 14400 ? (float)Math.Pow(10, db / 20) : 1;
+        }
+
+        LowSenseReplay r = LowSenseReplay.Play(audio);
+        r.Band.Should().NotBeNull();
+        r.Changes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Digital_silence_is_not_a_carrier()
+    {
+        float[] h = Hiss(Recording("handheld-a.wav"));
+        LowSenseReplay r = LowSenseReplay.Play([.. h, .. h, .. new float[10 * Second], .. h]);
+        r.Changes.Should().BeEmpty();
+        r.Ready.Should().BeTrue();
+    }
+
+    /// <summary>1200 baud tones or 9600 baud data as a handheld's speaker connector gives it: little above 3.5 kHz.</summary>
+    private static float[] OtherMode(double seconds, int baud, double rms)
+    {
+        var bits = new Random(3);
+        var a = new float[(int)(seconds * Second)];
+        double level = 1;
+        double phase = 0;
+        for (int i = 0; i < a.Length; i++)
+        {
+            level = i % (Second / baud) == 0 ? (bits.Next(2) == 0 ? -1 : 1) : level;
+            phase += 2 * Math.PI * (1700 + (500 * level)) / Second;
+            a[i] = (float)(baud == 1200 ? Math.Sin(phase) : level);
+        }
+
+        new Filter(3500).Process(a);
+        float gain = (float)(rms / Math.Sqrt(a.Average(x => (double)x * x)));
+        for (int i = 0; i < a.Length; i++)
+        {
+            a[i] *= gain;
+        }
+
+        new SoundCardFloor(9, 70).AddTo(a);
+        return a;
     }
 
     [Theory]
@@ -149,25 +282,14 @@ public class LowCarrierSenseTests
     }
 
     [Theory]
-    [InlineData(1200, 0.3)]
-    [InlineData(9600, 0.3)]
-    [InlineData(9600, 0.15)]
+    [InlineData(1200, 0.09)]
+    [InlineData(9600, 0.09)]
+    [InlineData(9600, 0.2)]
     public void A_data_port_started_under_a_strange_signal_is_not_held_by_it(int baud, double amplitude)
     {
         // Ten seconds of another mode, a tenth of a second of its bare carrier, then hiss. Until the hiss is heard there is nothing at the top of the audio, and the signal is all there is to read.
-        double phase = 0;
-        double level = 0;
-        var bits = new Random(baud);
-        double Signal(long at)
-        {
-            if (at % (48000 / baud) == 0)
-            {
-                level = bits.Next(2) == 0 ? -1 : 1;
-            }
-
-            phase += 2 * Math.PI * (1700 + (500 * level)) / Second;
-            return at >= 10 * Second ? 0 : amplitude * (baud == 1200 ? Math.Sin(phase) : level);
-        }
+        float[] mode = OtherMode(10, baud, amplitude);
+        double Signal(long at) => at < mode.Length ? mode[at] : 0;
 
         var receiver = new ScriptedReceiver(1);
         receiver.Carriers.Add(new ScriptedCarrier(0, (10 * Second) + 4800, 40, Signal));
@@ -178,6 +300,7 @@ public class LowCarrierSenseTests
         }
 
         LowSenseReplay r = LowSenseReplay.Play(audio, 480);
+        r.Trace.Should().Contain(t => t.Contains("kHz", StringComparison.Ordinal) && t.Contains("iss floor", StringComparison.Ordinal), "the signal was read as hiss first");
         r.Changes.Where(c => c.Quiet).Should().OnlyContain(c => c.At < 10.2 * Second);
         r.Changes.LastOrDefault().Quiet.Should().BeFalse();
         r.TopReady.Should().BeTrue("the hiss at the top is read as on any clear channel");

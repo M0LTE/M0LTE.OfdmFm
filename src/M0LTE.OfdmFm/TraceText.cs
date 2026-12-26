@@ -357,6 +357,9 @@ internal static class TraceText
     /// <summary>The station has established a hiss floor from the top of the audio band, at <paramref name="dbfs"/> dBFS.</summary>
     internal static string HissFloor(double dbfs) => "Hiss floor " + Db(dbfs) + " dBFS at the top of the band";
 
+    /// <summary>The station has found the receiver's hiss lower down, between <paramref name="low"/> and <paramref name="high"/> Hz: its audio stops below 10 kHz.</summary>
+    internal static string HissFloorBetween(double dbfs, double low, double high) => "Hiss floor " + Db(dbfs) + " dBFS between " + ((int)(low / 1000)).ToString(Inv) + " and " + ((int)(high / 1000)).ToString(Inv) + " kHz";
+
     /// <summary>The top of the audio band is too quiet to establish a hiss floor: a squelched or quiet receiver, so the station behaves as it did before.</summary>
     internal static string NoHissFloor() => "No hiss floor: the top of the band is too quiet";
 

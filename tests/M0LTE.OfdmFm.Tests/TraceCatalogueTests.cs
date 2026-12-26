@@ -90,6 +90,7 @@ public class TraceCatalogueTests
             (nameof(TraceText.NothingCameOfIt), TraceLevel.Detail, TraceText.NothingCameOfIt()),
             (nameof(TraceText.CarrierFromRadio), TraceLevel.Detail, TraceText.CarrierFromRadio(true)),
             (nameof(TraceText.HissFloor), TraceLevel.Detail, TraceText.HissFloor(-33)),
+            (nameof(TraceText.HissFloorBetween), TraceLevel.Detail, TraceText.HissFloorBetween(-67, 4000, 5000)),
             (nameof(TraceText.NoHissFloor), TraceLevel.Detail, TraceText.NoHissFloor()),
             (nameof(TraceText.QuietingEnded), TraceLevel.Detail, TraceText.QuietingEnded(60)),
             (nameof(TraceText.Occupancy), TraceLevel.Detail, TraceText.Occupancy(new ChannelOccupancyShare(0.12, 0.04, 0.06, 0.02), new ChannelOccupancyShare(0.08, 0.03, 0.04, 0.01))),

@@ -13,7 +13,8 @@ Every line starts with the time in UTC. Most are the modem saying what it just d
 | `ptt: cm108 /dev/hidraw0 (gpio 3)` | The PTT it opened |
 | `Listening as M0XYZ-1, answering pings` | `listen` is ready. `receive only` means no `--ptt` was given |
 | `Mixer on hw:1: AGC off and mic boost off` | What it switched off on the sound card. No line means the card has neither |
-| `Transmit level 0.0 dB ...` | Your `--level` setting. It scales everything sent |
+| `Transmit level -12.6 dB, set by pdn-ofdm tone.` | The level you set with the arrow keys in `pdn-ofdm tone`, put back on the sound card |
+| `Transmit level 0.0 dB ...` | No saved level. `--level`, if given, scales everything sent |
 | `Receive level set: capture 14 dB (hiss at -24 dBFS)` | The capture level it set from the receiver's hiss at start. `Receive level good` means it was already right. Any other `Receive level` line says what stopped it: see [Troubleshooting](troubleshooting.html) |
 | `Took station number 17` | The modem picked its own short on-air number. Nothing for you to do |
 | `Occupied bandwidth cap 11 kHz, unverified: ...` | Your limit is in force. "Unverified" is normal until another station has measured your transmitter |

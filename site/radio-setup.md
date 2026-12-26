@@ -17,9 +17,9 @@ If your radio has a tone squelch (CTCSS or DCS) on receive, turn that off too.
 
 ## 2. Set the transmit timer
 
-Set your radio's time-out timer to 30 seconds or the nearest setting above it.
+Set your radio's time-out timer to 90 seconds or the nearest setting above it.
 
-No single transmission from the modem lasts that long, so the timer never gets in the way. It is there for the day something goes wrong: a crash or a power cut while the radio is keyed.
+No data transmission from the modem lasts 30 seconds, and the level-setting tone in step 4 lasts 60, so the timer never gets in the way. It is there for the day something goes wrong: a crash or a power cut while the radio is keyed.
 
 ## 3. On a 12.5 kHz channel, limit the bandwidth
 
@@ -43,23 +43,13 @@ Deviation is how far your audio swings the transmitter's frequency: how loud you
 pdn-ofdm tone --device plughw:CARD=Device,DEV=0 --ptt cm108:/dev/hidraw0 --call G4ABC-1 --channel 25
 ```
 
-Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another peak deviation. The tool does not listen first, so check the channel is clear. It sends your callsign in Morse when one is due, then the tone for 20 seconds (`--seconds` takes 1 to 25). Watch the carrier on an SDR waterfall or through a narrow CW filter. Raise the radio or sound card level from low until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel.
+Use `--channel 25` for a 25 kHz channel or `--channel 12.5` for a 12.5 kHz channel, or `--deviation KHZ` for another peak deviation. The tool does not listen first, so check the channel is clear. It sends your callsign in Morse when one is due, then the tone for 60 seconds (`--seconds` takes 1 to 60).
 
-Set the level with the sound card's mixer. In a second terminal, open it for your card (the name after `CARD=` in `--device`):
+Watch the carrier on an SDR waterfall or through a narrow CW filter. While the tone is on the air, the arrow keys change the level: Up and Down by 1 dB, Left and Right by 0.1 dB. Start low and raise it until the carrier first vanishes: the modem's bursts then peak at 5.0 kHz for a 25 kHz channel or 2.5 kHz for a 12.5 kHz channel. If the tone ends first, run it again; it starts from where you left it.
 
-```sh
-alsamixer -c Device
-```
+The level is saved for that sound card when the tone ends. Every later `pdn-ofdm` command uses it, and so does the service. You do not set it anywhere else.
 
-The playback bar is usually called Speaker or PCM. Up and down arrows move it one step and the change is heard at once, so adjust it while the tone is on the air. M unmutes a bar showing MM. Esc leaves. Then keep the setting across a reboot:
-
-```sh
-sudo alsactl store
-```
-
-If the mixer's steps are too coarse, `--level` scales everything sent, in decibels (from -30 to +0.4 dB). Give the same `--level` to every later command.
-
-Write down the mixer settings that work. Different radios need very different levels.
+If the carrier never vanishes with the level at its highest, or has gone at its lowest, change the radio's own input gain and start again.
 
 ## Receive level
 

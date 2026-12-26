@@ -126,10 +126,11 @@ public class LowCarrierSenseTests
     public void A_stuck_carrier_before_any_burst_stops_holding_at_twenty_seconds()
     {
         float[] a = Recording("handheld-a.wav");
-        LowSenseReplay r = LowSenseReplay.Play([.. Hiss(a), .. BareCarrier(40), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. Hiss(a), .. BareCarrier(2), .. Hiss(a)]);
+        LowSenseReplay r = LowSenseReplay.Play([.. Hiss(a), .. BareCarrier(40), .. Hiss(a)[..Second], .. BareCarrier(2), .. Hiss(a)]);
         r.Changes.Should().HaveCount(4);
         (r.Changes[1].At / (double)Second).Should().BeInRange(24.9, 25.3);
-        (r.Changes[2].At / (double)Second).Should().BeInRange(65, 65.1);
+        (r.Changes[2].At / (double)Second).Should().BeInRange(46, 46.1, "the level was right and is kept, so the next carrier is heard");
+        (r.Changes[3].At / (double)Second).Should().BeInRange(48, 48.1);
     }
 
     [Theory]
@@ -162,9 +163,9 @@ public class LowCarrierSenseTests
     [Theory]
     [InlineData(1200)]
     [InlineData(9600)]
-    public void A_closed_squelch_is_held_for_once_at_most(int baud)
+    public void After_a_signal_on_a_closed_squelch_the_channel_is_soon_clear(int baud)
     {
-        // Quiet between signals, loud in them: the opposite of hiss. The first signal comes before the station has heard enough of the quiet to know.
+        // Quiet between signals, loud in them: the opposite of hiss. A signal is read as hiss, and the quiet after it as a carrier, for twenty seconds the first time and five after that.
         float[] signal = OtherMode(8, baud, 0.09);
         var receiver = new ScriptedReceiver(1) { SquelchTail = 0, CardNoise = 0.0002 };
         receiver.SquelchSteps.Add((0, true));
@@ -180,8 +181,11 @@ public class LowCarrierSenseTests
         }
 
         LowSenseReplay r = LowSenseReplay.Play(audio);
-        r.Changes.Should().HaveCount(2);
-        (r.Changes[1].At / (double)Second).Should().BeLessThan(33.5);
+        r.Changes.Should().HaveCount(8);
+        for (int k = 0; k < 8; k += 2)
+        {
+            ((r.Changes[k + 1].At - r.Changes[k].At) / (double)Second).Should().BeLessThan(k == 0 ? 20.5 : 5.5);
+        }
     }
 
     [Fact]
@@ -199,6 +203,36 @@ public class LowCarrierSenseTests
         LowSenseReplay r = LowSenseReplay.Play(audio);
         r.Changes.Should().BeEmpty();
         r.Trace.Should().NotContain(t => t.Contains("kHz", StringComparison.Ordinal) && t.Contains("iss floor", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void Started_under_a_long_carrier_on_a_busy_channel_it_still_learns_the_hiss(double gap)
+    {
+        float[] a = Recording("handheld-a.wav");
+        float[] over = Recording("handheld-voice.wav")[(int)(7.5 * Second)..(int)(14.5 * Second)];
+        var audio = new List<float>(BareCarrier(12));
+        for (int k = 0; k < 20; k++)
+        {
+            audio.AddRange(over);
+            audio.AddRange(Hiss(a)[..(int)(gap * Second)]);
+        }
+
+        LowSenseReplay r = LowSenseReplay.Play([.. audio]);
+        r.Band.Should().NotBeNull();
+        r.Changes.Count(c => c.Quiet).Should().BeGreaterThanOrEqualTo(14, "most of the overs are heard");
+    }
+
+    [Fact]
+    public void Started_under_a_weaker_signal_the_hiss_after_it_is_not_held_for_long()
+    {
+        float[] h = Hiss(Recording("handheld-a.wav"));
+        double rms = Math.Sqrt(h.Average(x => (double)x * x)) / 2;
+        LowSenseReplay r = LowSenseReplay.Play([.. OtherMode(8, 1200, rms), .. BareCarrier(0.2), .. h, .. h, .. h, .. h, .. h, .. h]);
+        r.Changes.LastOrDefault().Quiet.Should().BeFalse();
+        r.Changes.Should().OnlyContain(c => c.At < 25 * Second);
+        r.Ready.Should().BeTrue();
     }
 
     [Theory]

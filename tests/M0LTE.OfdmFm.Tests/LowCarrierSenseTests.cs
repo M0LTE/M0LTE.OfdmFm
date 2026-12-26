@@ -5,7 +5,7 @@ namespace M0LTE.OfdmFm.Tests;
 
 /// <summary>
 /// Carrier sense on receive audio that stops below 10 kHz (M0LTE.OfdmFm#205), on two handhelds' speaker audio. <c>handheld-a.wav</c> and <c>handheld-b.wav</c> are each five seconds of hiss and a few bursts of traffic, with squelch tail
-/// elimination on, which mutes the receiver for about 0.2 s after each burst. <c>handheld-voice.wav</c>, with it off, is hiss, a carrier with nothing on it, a voice, the bare carrier again, and hiss.
+/// elimination on, which mutes the receiver for about 0.2 s after each burst. <c>handheld-voice.wav</c>, with it off, is hiss, a carrier with nothing on it, a voice, the bare carrier again, and hiss. <c>handheld-morse.wav</c> is hiss, an identification burst with its Morse, and hiss.
 /// </summary>
 public class LowCarrierSenseTests
 {
@@ -65,6 +65,16 @@ public class LowCarrierSenseTests
     public void A_recorded_carrier_and_voice_hold_the_channel_from_start_to_end()
     {
         HoldsOnce(LowSenseReplay.Play(Recording("handheld-voice.wav")), 5.15, 15.2);
+    }
+
+    [Fact]
+    public void Another_stations_Morse_is_held_for_from_start_to_end()
+    {
+        // An identification burst, then Morse on the same carrier, then hiss. The tone is 4 dB under the hiss and its third harmonic is in the band in use.
+        LowSenseReplay r = LowSenseReplay.Play(Recording("handheld-morse.wav"));
+        r.Changes.Should().HaveCount(2, string.Join(", ", r.Changes.Select(c => $"{c.At / (double)Second:0.00} {c.Quiet}")));
+        r.Changes[0].Quiet.Should().BeTrue();
+        (r.Changes[1].At / (double)Second).Should().BeInRange(12.1, 12.2);
     }
 
     [Fact]

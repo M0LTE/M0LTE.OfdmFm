@@ -16,10 +16,18 @@ public sealed partial class Station
     internal static readonly (double Low, double High)[] LowSenseBands = [(7000, 10000), (5000, 7000), (4000, 5000)];
 
     /// <summary>
+    /// The band the hiss must also be back in before a carrier is taken to have gone, Hz. A Morse tone's third harmonic falls in the band in use, and the tone is nearly as loud as the hiss: it brings both of those back, and leaves this one 20 dB down.
+    /// </summary>
+    internal static readonly (double Low, double High) LowSenseCheckBand = (2000, 3000);
+
+    /// <summary>The index of <see cref="LowSenseCheckBand"/> after those of <see cref="LowSenseBands"/>, wherever a block's bands are kept.</summary>
+    private static readonly int s_lowCheck = LowSenseBands.Length;
+
+    /// <summary>
     /// A band-pass of eight poles (Butterworth) for each of <see cref="LowSenseBands"/>, as four sections of b0, b1, b2, a1, a2 at 48 kHz. Steep, because the hiss of these receivers falls by about 20 dB in 1 kHz and the modem's
     /// signal may end at the band's edge: the gentler filters of the 10 to 16 kHz sense would measure what is below the band.
     /// </summary>
-    private static readonly double[][] s_lowSenseSections = LowSenseBands.Select(b => BandPassSections(b.Low, b.High)).ToArray();
+    private static readonly double[][] s_lowSenseSections = [.. LowSenseBands.Append(LowSenseCheckBand).Select(b => BandPassSections(b.Low, b.High))];
 
     /// <summary>How far a band's hiss must stand above the audio at 10 to 16 kHz, per hertz, to be used: 15.8 times, 12 dB. A carrier then has room to quiet it by more than <see cref="LowQuietShare"/>.</summary>
     private const double LowStandShare = 15.8;
@@ -32,6 +40,9 @@ public sealed partial class Station
 
     /// <summary>The band is back above this share of its hiss: 0.4, 4 dB down.</summary>
     private const double LowReturnShare = 0.4;
+
+    /// <summary>The check band is back within this share of its hiss: 0.2, 7 dB either way. Its hiss, averaged over 5 ms, all but never dips so far.</summary>
+    private const double LowCheckShare = 0.2;
 
     /// <summary>The whole audio is back within this ratio of its hiss: 2, 3 dB either way.</summary>
     private const double LowOverallShare = 2.0;
@@ -105,9 +116,9 @@ public sealed partial class Station
     /// <summary>How many more blocks of hiss than of quiet a receiver that has had hiss at the top must give before its hiss is believed: 150, fifteen seconds, longer than any burst.</summary>
     private const int LowWaryBlocks = 150;
 
-    private readonly double[][] _lowState = [new double[8], new double[8], new double[8]];
-    private readonly double[] _lowSums = new double[LowSenseBands.Length];
-    private readonly double[,] _lowBlockBands = new double[LowBlocksKept, LowSenseBands.Length];
+    private readonly double[][] _lowState = [new double[8], new double[8], new double[8], new double[8]];
+    private readonly double[] _lowSums = new double[LowSenseBands.Length + 1];
+    private readonly double[,] _lowBlockBands = new double[LowBlocksKept, LowSenseBands.Length + 1];
     private readonly double[] _lowBlockTop = new double[LowBlocksKept];
     private readonly double[] _lowBlockOverall = new double[LowBlocksKept];
     private readonly long[] _lowBlockEnd = new long[LowBlocksKept];
@@ -124,6 +135,8 @@ public sealed partial class Station
     private int _lowBand = -1;
     private double _lowPower;
     private double _lowFloor;
+    private double _lowCheckPower;
+    private double _lowCheckFloor;
     private double _lowOverallFloor;
     private double _lowAnnounced;
     private bool _lowQuiet;
@@ -243,7 +256,7 @@ public sealed partial class Station
         double alpha = 1.0 / (SampleRate * OverallSmoothSeconds);
         if (_lowBand < 0)
         {
-            for (int b = 0; b < LowSenseBands.Length; b++)
+            for (int b = 0; b <= s_lowCheck; b++)
             {
                 double v = Filter(s_lowSenseSections[b], _lowState[b], x);
                 _lowSums[b] += v * v;
@@ -254,6 +267,9 @@ public sealed partial class Station
             double v = Filter(s_lowSenseSections[_lowBand], _lowState[_lowBand], x);
             _lowSums[_lowBand] += v * v;
             _lowPower += alpha * ((v * v) - _lowPower);
+            double c = Filter(s_lowSenseSections[s_lowCheck], _lowState[s_lowCheck], x);
+            _lowSums[s_lowCheck] += c * c;
+            _lowCheckPower += alpha * ((c * c) - _lowCheckPower);
         }
 
         _lowTouched = false;
@@ -279,7 +295,7 @@ public sealed partial class Station
         }
 
         bool below = !silent && _lowPower < _lowFloor * LowQuietShare;
-        bool back = _lowPower >= _lowFloor * LowReturnShare && _overallPower * LowOverallShare >= _lowOverallFloor && _overallPower <= _lowOverallFloor * LowOverallShare;
+        bool back = _lowPower >= _lowFloor * LowReturnShare && _lowCheckPower >= _lowCheckFloor * LowCheckShare && _lowCheckPower * LowCheckShare <= _lowCheckFloor && _overallPower * LowOverallShare >= _lowOverallFloor && _overallPower <= _lowOverallFloor * LowOverallShare;
         _lowBelowRun = below ? _lowBelowRun + 1 : 0;
         _lowBareRun = below && _overallPower < _lowOverallFloor * LowBareShare ? _lowBareRun + 1 : 0;
         _lowReturnRun = back ? _lowReturnRun + 1 : 0;
@@ -389,7 +405,7 @@ public sealed partial class Station
         if (whole && stands)
         {
             int at = _lowBlockNext;
-            for (int b = 0; b < LowSenseBands.Length; b++)
+            for (int b = 0; b <= s_lowCheck; b++)
             {
                 _lowBlockBands[at, b] = _lowSums[b] / FloorBlockSamples;
             }
@@ -557,6 +573,7 @@ public sealed partial class Station
         min.Fill(double.MaxValue);
         max.Clear();
         double top = 0;
+        double check = 0;
         double overall = 0;
         double overallMin = double.MaxValue;
         double overallMax = 0;
@@ -597,6 +614,7 @@ public sealed partial class Station
             found++;
             top += _lowBlockTop[at];
             overall += _lowBlockOverall[at];
+            check += _lowBlockBands[at, s_lowCheck];
             overallMin = Math.Min(overallMin, _lowBlockOverall[at]);
             overallMax = Math.Max(overallMax, _lowBlockOverall[at]);
             for (int b = 0; b < bands.Length; b++)
@@ -636,6 +654,7 @@ public sealed partial class Station
             {
                 _lowBand = b;
                 _lowPower = level;
+                _lowCheckPower = check / found;
                 _lowHeard = true;
                 _lowTouched = true;
                 _lowWrong = 0;
@@ -651,6 +670,7 @@ public sealed partial class Station
 
             _lowFloor = level;
             _lowOverallFloor = overall;
+            _lowCheckFloor = check / found;
             if (level >= _lowAnnounced * FloorSteadyShare || _lowAnnounced >= level * FloorSteadyShare)
             {
                 _lowAnnounced = level;

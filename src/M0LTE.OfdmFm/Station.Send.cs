@@ -725,6 +725,7 @@ public sealed partial class Station
                 _pendingSendSettle[number] = now + ReplySettleAfterSend;
             }
 
+            LeaveReportToReply(number);
             return;
         }
 
@@ -739,8 +740,21 @@ public sealed partial class Station
         }
 
         HoldReply(number, end, now + ReplySettleAfterSend, fromSend: true);
+        LeaveReportToReply(number);
         _access.GoStraightOn();
     }
+
+    /// <summary>The host has answered within the reply turn: a drop report still waiting for station <paramref name="number"/> rides on the answer, even one that was about to go in the first slot.</summary>
+    private void LeaveReportToReply(int number)
+    {
+        if (KeepDropReportForReply(number))
+        {
+            EnsureReportRequest();
+        }
+    }
+
+    /// <summary>The last sample an answer to what station <paramref name="number"/> last sent this one may go in the reply turn.</summary>
+    private long ReplyTurnEnd(int number) => _spokenToAt[number] + _spokenToWindow[number];
 
     /// <summary>
     /// Takes the stamp of the burst or report just applied for <paramref name="number"/>: <see cref="ClearPending"/> while the channel has stayed busy since the burst ended, its own carrier tail or
@@ -1310,9 +1324,10 @@ public sealed partial class Station
         }
 
         PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
-        if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
+        if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null || _owedSlots[dest] is { Active: true, Kind: OwedKind.Drop }))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
+            // The rules count a station as told the moment a drop falls owed, so one that rides here is news too.
             _unsaidTold[dest] = recommendedNow;
         }
 

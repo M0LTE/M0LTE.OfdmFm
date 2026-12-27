@@ -977,6 +977,12 @@ internal sealed class SimChannel
 
     private void Prepare(SimNode n)
     {
+        if (n.OpenReceiver is { Handheld: true })
+        {
+            n.ReceiveLowPassHz ??= OpenReceiverModel.HandheldTopHz;
+            n.SoundCardFloorDbBelowFullScale ??= OpenReceiverModel.HandheldCardFloorDb;
+        }
+
         if (n.ReceiveFilter is null && n.ReceiveLowPassHz is { } hz)
         {
             n.ReceiveFilter = new Filter(hz);

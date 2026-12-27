@@ -4,7 +4,8 @@ namespace M0LTE.OfdmFm;
 //
 // What a verdict leaves behind. For each neighbour the station holds at most one report it owes and has not built yet (a slot, the newest verdict replacing the one before it), of one of three kinds:
 //   Failed  a payload addressed to this station did not decode. Goes alone, as soon as the channel has been clear for the first slot's time, however late the verdict is (decoding takes time). Never cancelled by data.
-//   Drop    a burst addressed to this station decoded and the recommendation for its sender fell below what the sender was last told. Goes alone in the first slot; cancelled if data to that station carrying a recommendation goes first.
+//   Drop    a burst addressed to this station decoded and the recommendation for its sender fell below what the sender was last told. Rides on the host's answer when the host has one in the reply turn
+//           (HoldDropReport), and goes alone when it has not; cancelled if data to that station carrying a recommendation goes first.
 //   Asked   the burst decoded and its prelude said "report wanted". The recommendation rides on whatever the host sends back to that station; if nothing has gone by AskedReportWaitSamples after the burst's end, it goes alone.
 // Nothing is owed for a burst addressed to everyone or to another station: the rules return no report for those and the station asks for none.
 //
@@ -157,7 +158,7 @@ public sealed partial class Station
 
     /// <summary>
     /// A burst to everyone for one of this station's own addresses has been decoded (it ended at <paramref name="burstEnd"/>): owe its sender an announcement of where the address lives, a data burst with no datagrams and a From run of count 0.
-    /// It rides on data if it can: a data burst built for that station within <see cref="AskedReportWaitSamples"/> whose From runs include the key covers it. Otherwise it goes alone when that wait runs out. One is owed for each (station, key); a newer one replaces it.
+    /// It rides on data if it can: a data burst built for that station within <see cref="AskedReportWaitSamples"/> whose From runs include the key covers it. Otherwise it goes alone when that wait runs out. One is owed for each (station, key), and a later burst asking again does not put the wait back.
     /// </summary>
     private void OweAnnouncement(int station, uint key, long burstEnd)
     {
@@ -166,7 +167,8 @@ public sealed partial class Station
         {
             if (_announcements[i].Station == station && _announcements[i].Key == key)
             {
-                _announcements[i] = owed;
+                // The wait runs from the first burst that asked. Starting it again on every one would hold the announcement back for as long as a sender has datagrams queued, since its next burst can start inside the wait.
+                _announcements[i] = owed with { Due = Math.Min(_announcements[i].Due, owed.Due) };
                 RequestReportCheck();
                 return;
             }
@@ -285,9 +287,9 @@ public sealed partial class Station
 
     /// <summary>
     /// A burst addressed to this station has been judged. <paramref name="owed"/> is what the rules returned (a report "failed" or "drop"); <paramref name="asked"/> is true when the burst decoded and its prelude said "report wanted".
-    /// A newer report owed replaces an unsent older one for the same station; a requested report is owed only if nothing else is.
+    /// A newer report owed replaces an unsent older one for the same station; a requested report is owed only if nothing else is. <paramref name="delivered"/>: the burst carried datagrams, which the host has just been handed.
     /// </summary>
-    private void NoteVerdict(int sender, long burstEnd, LinkReport? owed, bool asked, bool decoded)
+    private void NoteVerdict(int sender, long burstEnd, LinkReport? owed, bool asked, bool decoded, bool delivered = false)
     {
         if (Callsign is null)
         {
@@ -302,6 +304,7 @@ public sealed partial class Station
             _owedSlots[sender].Kind = OwedKind.Drop;
             _owedFailed--;
             _owedDrop++;
+            HoldDropReport(sender, delivered);
         }
 
         if (owed is { } report)
@@ -321,6 +324,11 @@ public sealed partial class Station
                 {
                     Detail(TraceText.OwingReport(_owedSlots[sender].Name!, report.Failed ? TraceWords.OweFailed : TraceWords.OweWorse));
                 }
+            }
+
+            if (!report.Failed)
+            {
+                HoldDropReport(sender, delivered);
             }
         }
         else if (asked && _link.TryGetNeighbour(sender, out LinkNeighbour? nb) && nb?.Recommended is not null)
@@ -347,6 +355,41 @@ public sealed partial class Station
         }
 
         RequestReportCheck();
+    }
+
+    /// <summary>
+    /// A drop report has just fallen owed to <paramref name="who"/>. An answer in the reply turn carries the same news in its prelude, and a lone report in front of it costs that answer the turn, so the report waits for one: for the
+    /// data already queued, or, when the host has just been handed datagrams (<paramref name="delivered"/>), for as long as an answer already queued would wait for the host to add to it. With neither it goes in the first slot.
+    /// </summary>
+    private void HoldDropReport(int who, bool delivered)
+    {
+        if (KeepDropReportForReply(who))
+        {
+            return;
+        }
+
+        ref OwedSlot slot = ref _owedSlots[who];
+        slot.Due = delivered ? Math.Min(SampleCount + ReplySettleAfterDelivery, ReplyTurnEnd(who)) : SampleCount;
+        if (slot.Due > SampleCount && WantsDetail())
+        {
+            Detail(TraceText.HoldingReply(slot.Name ?? StationName(who), (slot.Due - SampleCount) / (double)SampleRate));
+        }
+    }
+
+    /// <summary>
+    /// Leaves a drop report owed to <paramref name="who"/> to the data queued for that station while the reply turn lasts. The data goes straight on by the end of the turn at the latest; the report is due the sample after, for when
+    /// something stopped it. False when there is no such report, no such data, or no turn left.
+    /// </summary>
+    private bool KeepDropReportForReply(int who)
+    {
+        ref OwedSlot slot = ref _owedSlots[who];
+        if (slot is not { Active: true, Kind: OwedKind.Drop } || SampleCount > ReplyTurnEnd(who) || !HasQueuedAt(who, expeditedOnly: false))
+        {
+            return false;
+        }
+
+        slot.Due = ReplyTurnEnd(who) + 1;
+        return true;
     }
 
     /// <summary>
@@ -526,10 +569,11 @@ public sealed partial class Station
     /// <summary>
     /// Whether an owed report may go now. A failed report waits while a burst from the same station, known by its header, has not had its result applied: the failed bit says "your last burst reached me and I could not decode it",
     /// and if that later burst decodes the report must go as a drop (<see cref="NoteVerdict"/>). Sent before, the sender's hint would name the burst that arrived. The result is applied up to a frame after the burst's end.
+    /// Every other kind waits until it is due; a failed one never waits for the host.
     /// </summary>
     private bool IsReady(int who, in OwedSlot slot) =>
         slot.Active
-        && (slot.Kind is not (OwedKind.Asked or OwedKind.Query or OwedKind.QueryAnswer) || slot.Due <= SampleCount)
+        && (slot.Kind == OwedKind.Failed || slot.Due <= SampleCount)
         && (slot.Kind != OwedKind.Failed || !BurstUnappliedFrom(who));
 
     /// <summary>True while a burst from station <paramref name="who"/> is known and its result not yet applied.</summary>
@@ -562,7 +606,7 @@ public sealed partial class Station
 
     // ---- the request with the channel-access rules ----
 
-    /// <summary>Keeps the one request that stands for the reports ready to go: made when one is ready and none is outstanding, taken away if none is left, and the timer for the next requested report set.</summary>
+    /// <summary>Keeps the one request that stands for the reports ready to go: made when one is ready and none is outstanding, taken away if none is left, and the timer for the next requested or held report set.</summary>
     private void EnsureReportRequest()
     {
         bool ready = NextReady() >= 0 || NextAnnouncement() >= 0;
@@ -595,7 +639,7 @@ public sealed partial class Station
         long due = long.MaxValue;
         foreach (OwedSlot slot in _owedSlots)
         {
-            if (slot.Active && slot.Kind == OwedKind.Asked && slot.Due > SampleCount && slot.Due < due)
+            if (slot is { Active: true, Kind: OwedKind.Asked or OwedKind.Drop } && slot.Due > SampleCount && slot.Due < due)
             {
                 due = slot.Due;
             }

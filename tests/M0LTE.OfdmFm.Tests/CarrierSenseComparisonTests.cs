@@ -13,6 +13,9 @@ internal static class CarrierSenseComparison
     /// <summary>The bench's open receivers: about -21 dBFS rms hiss, quieting to a low residual while a carrier is present.</summary>
     public static readonly OpenReceiverModel Open = new(0.092, 0.003, 9000);
 
+    /// <summary>A handheld's speaker audio (M0LTE.OfdmFm#205): about -23 dBFS of hiss, nothing above 5 kHz but the sound card's noise.</summary>
+    public static readonly OpenReceiverModel Handheld = new(0.075, 0.0006, 3500, Handheld: true);
+
     private const long Second = 48000;
 
     /// <summary>
@@ -72,12 +75,12 @@ internal static class CarrierSenseComparison
     public static string Figures(double seconds) => seconds < 0 ? "never" : (seconds * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms";
 
     /// <summary>Two stations on open receivers: A expedited at 6 s, B expedited 0.2 s later, both with a datagram, so without the sense B keys inside the time detection takes.</summary>
-    public static (int Delivered, int Overlaps, double Median, double Longest, int Missed, int Count) TwoStation(int seed, bool carrierSense)
+    public static (int Delivered, int Overlaps, double Median, double Longest, int Missed, int Count) TwoStation(int seed, bool carrierSense, OpenReceiverModel? open = null)
     {
         var rig = new SimRig(2, 4800, seed, connect: false);
         foreach (SimNode n in rig.Nodes)
         {
-            n.OpenReceiver = Open;
+            n.OpenReceiver = open ?? Open;
             n.Station.CarrierSenseEnabled = carrierSense;
         }
 
@@ -170,6 +173,52 @@ public class CarrierSenseComparisonTests
             after.ClocksBackwards.Should().Be(0, $"seed {seed}: no log clock going backwards");
             after.StillQueued.Should().Be(0, $"seed {seed}: no queue left after the drain");
             after.WrongHints.Should().Be(0, $"seed {seed}: no wrong hint");
+        }
+    }
+
+    [Fact]
+    public void Two_stations_twenty_ms_apart_on_handhelds()
+    {
+        Gate();
+        foreach (int seed in Seeds)
+        {
+            var before = CarrierSenseComparison.TwoStation(seed, carrierSense: false, CarrierSenseComparison.Handheld);
+            CarrierSenseComparison.Report("two handhelds, detection alone", seed, before);
+            var after = CarrierSenseComparison.TwoStation(seed, carrierSense: true, CarrierSenseComparison.Handheld);
+            CarrierSenseComparison.Report("two handhelds, carrier sense", seed, after);
+            after.Overlaps.Should().Be(0, $"seed {seed}: the second station hears the carrier and waits");
+            after.Delivered.Should().Be(2, $"seed {seed}: both datagrams arrive");
+            after.Median.Should().BeLessThan(0.05, $"seed {seed}: the carrier is read within a few tens of milliseconds");
+        }
+    }
+
+    [Fact]
+    public void Three_handhelds_that_hear_each_other()
+    {
+        Gate();
+        foreach (int seed in Seeds)
+        {
+            var before = HostileScenarios.ThreeHearAll(HostileScenarios.Default, indication: false, seed, seconds: 120, open: CarrierSenseComparison.Handheld, carrierSense: false);
+            CarrierSenseComparison.ReportThree("three handhelds, detection alone", seed, before);
+            var after = HostileScenarios.ThreeHearAll(HostileScenarios.Default, indication: false, seed, seconds: 120, open: CarrierSenseComparison.Handheld, carrierSense: true);
+            CarrierSenseComparison.ReportThree("three handhelds, carrier sense", seed, after);
+            after.Bursts.Should().BeGreaterThan(0);
+        }
+    }
+
+    [Fact]
+    public void The_soak_on_handhelds()
+    {
+        Gate();
+        foreach (int seed in Seeds)
+        {
+            var before = HostileScenarios.Soaking(HostileScenarios.Default, seed, seconds: 240, drain: 90, meanGapSeconds: 9, indication: false, open: CarrierSenseComparison.Handheld, carrierSense: false);
+            CarrierSenseComparison.ReportSoak("handheld soak, detection alone", seed, before);
+            var after = HostileScenarios.Soaking(HostileScenarios.Default, seed, seconds: 240, drain: 90, meanGapSeconds: 9, indication: false, open: CarrierSenseComparison.Handheld, carrierSense: true);
+            CarrierSenseComparison.ReportSoak("handheld soak, carrier sense", seed, after);
+            after.Duplicates.Should().Be(0, $"seed {seed}: no datagram twice");
+            after.Reordered.Should().Be(0, $"seed {seed}: no ordinary datagram out of order");
+            after.StillQueued.Should().Be(0, $"seed {seed}: no queue left after the drain");
         }
     }
 }

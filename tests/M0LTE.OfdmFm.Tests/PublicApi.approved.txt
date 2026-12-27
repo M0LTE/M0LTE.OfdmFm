@@ -403,6 +403,7 @@ namespace M0LTE.OfdmFm
         public event System.Action<Packet.ModemHost.TransmittedEvent>? Transmitted;
         public event System.Action<M0LTE.OfdmFm.WithdrawRequestEvent>? WithdrawRequest;
         public event System.Action? WorkAvailable;
+        public void AddOwnAddress(Packet.ModemHost.LinkAddress address) { }
         public int Cancel(Packet.ModemHost.HostTag tag) { }
         public int Cancel(Packet.ModemHost.LinkAddress address) { }
         public void DeliverResults() { }

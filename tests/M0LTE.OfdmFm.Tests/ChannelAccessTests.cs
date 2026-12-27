@@ -69,6 +69,44 @@ public class ChannelAccessTests
     }
 
     [Fact]
+    public void The_turn_is_a_second_up_to_a_burst_of_two_and_a_half_seconds_and_grows_with_a_longer_one()
+    {
+        int slow = StandardFormats.FirstContact;
+        int fast = StandardFormats.Rungs - 1;
+        foreach (int format in new[] { slow, fast })
+        {
+            ChannelAccess.AnswerWindowFor(format, 1).Should().Be(ChannelAccess.AnswerWindow);
+            ChannelAccess.AnswerWindowFor(format, ChannelAccess.AnswerWindowBurst).Should().Be(ChannelAccess.AnswerWindow);
+            int five = ChannelAccess.AnswerWindowFor(format, 5 * 48000);
+            int eight = ChannelAccess.AnswerWindowFor(format, 8 * 48000);
+            five.Should().BeGreaterThan(ChannelAccess.AnswerWindow);
+            eight.Should().BeGreaterThan(five);
+        }
+
+        ChannelAccess.AnswerWindowFor(fast, 8 * 48000).Should().BeGreaterThan(ChannelAccess.AnswerWindowFor(slow, 8 * 48000), "a dense format takes longer to decode");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_longer_window_holds_the_turn_for_longer_and_a_later_short_one_does_not_shorten_it(bool expedited)
+    {
+        TransmitClass kind = expedited ? TransmitClass.Expedited : TransmitClass.Ordinary;
+        var rig = new AccessRig(1, externalSupplied: true);
+        rig.Clock.AdvanceTo(T);
+        rig.Access.DrawOverride = 0;
+        int window = ChannelAccess.AnswerWindow + 40000;
+        rig.Access.HeardHeader(1, T - 1000, T, reserveFor: 2, window);
+        rig.Access.ReserveReply(2, T + 1000);
+        long id = rig.Access.Enqueue(Burst(), kind).Id;
+        long deadline = T + window + ChannelAccess.ExternalNotice;
+        rig.Clock.AdvanceTo(deadline - 1);
+        rig.GrantLog.Should().BeEmpty();
+        rig.Clock.AdvanceTo(deadline);
+        rig.GrantedAt(id).Should().Be(deadline);
+    }
+
+    [Fact]
     public void A_third_station_leaves_the_turn_to_the_named_peer_and_resumes_after_its_reply()
     {
         var rig = new AccessRig(1);

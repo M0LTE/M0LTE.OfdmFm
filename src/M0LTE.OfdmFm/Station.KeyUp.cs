@@ -176,6 +176,7 @@ public sealed partial class Station
             return;
         }
 
+        LowSenseTimed(edge);
         stats.Add(lead);
         if (mine && cutSamples <= 0)
         {

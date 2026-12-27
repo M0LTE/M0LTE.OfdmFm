@@ -161,6 +161,7 @@ public sealed partial class Station
     private bool _transition;
     private bool _announce;
     private bool _boundAnnounce;
+    private long _boundHeld;
     private long _ownMuteFrom = long.MaxValue;
     private long _ownMuteUntil = long.MinValue;
 
@@ -377,6 +378,12 @@ public sealed partial class Station
                 }
             }
 
+            // A receiver with nothing up here is listened to lower down (Station.LowCarrierSense.cs).
+            if (MeasureLowSense(x, v, silent, hostAuthority, index))
+            {
+                return i + 1;
+            }
+
             if (hostAuthority)
             {
                 _quiet = false;
@@ -408,6 +415,7 @@ public sealed partial class Station
                     // off until the hiss is back at the old level for a second, or a steady stretch is read afresh if the receiver now gives another level.
                     _quiet = false;
                     _boundAnnounce = true;
+                    _boundHeld = CarrierSenseBound;
                     _transition = true;
                     KeepKnownHiss();
                     DropFloor();
@@ -471,6 +479,7 @@ public sealed partial class Station
 
         _floorBlockCleanNow = false;
         _floorBlockStruck = true;
+        LowSenseBurst(index);
     }
 
     /// <summary>
@@ -912,13 +921,13 @@ public sealed partial class Station
     /// </summary>
     private void ApplyCarrierSense()
     {
-        _access.SetAudioNoticeReady(CarrierSenseEnabled && CarrierSenseReady);
+        _access.SetAudioNoticeReady(CarrierSenseEnabled && (CarrierSenseReady || LowCarrierSenseReady));
         if (_boundAnnounce)
         {
             _boundAnnounce = false;
             if (WantsDetail())
             {
-                Detail(TraceText.QuietingEnded(CarrierSenseBound / (double)SampleRate));
+                Detail(TraceText.QuietingEnded(_boundHeld / (double)SampleRate));
             }
         }
 
@@ -948,6 +957,8 @@ public sealed partial class Station
                 CarrierGone(SampleCount);
             }
         }
+
+        ApplyLowSense();
     }
 
     /// <summary>The station's own transmission is starting at <paramref name="sampleIndex"/>: its receiver is muted from a symbol before, so a quieting seen so far ends here and nothing is measured until it ends.</summary>
@@ -964,6 +975,7 @@ public sealed partial class Station
             _access.SetCarrierSense(false);
         }
 
+        LowSenseInterrupted();
         CarrierGone(sampleIndex);
     }
 
@@ -988,6 +1000,7 @@ public sealed partial class Station
             _access.SetCarrierSense(false);
         }
 
+        LowSenseInterrupted();
         CarrierGone(SampleCount);
     }
 }

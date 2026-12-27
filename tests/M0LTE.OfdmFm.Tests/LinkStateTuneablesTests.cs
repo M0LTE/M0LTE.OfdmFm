@@ -36,16 +36,19 @@ public class LinkStateTuneablesTests
         {
             foreach (bool extras in located ? new[] { false, true } : new[] { false })
             {
-                for (int format = 0; format < StandardFormats.Count; format++)
+                // Each format has a station of its own, so they run side by side: in turn they took longer than the rest of the suite.
+                bool withExtras = extras;
+                bool isLocated = located;
+                Parallel.For(0, StandardFormats.Count, format =>
                 {
                     var station = new Station(1, 0xC0DE0001u, new Random(1), runJobsInline: true) { IdentificationSuspended = true };
                     station.WithIdentity("M0TST");
-                    if (located)
+                    if (isLocated)
                     {
                         station.Locate(S(2), 2);
                     }
 
-                    if (extras)
+                    if (withExtras)
                     {
                         // The cap, wide enough for every format named here, makes the Transmit item due, and the owed Calibration and Tune items join it. The packer must drop them rather than carry fewer frames.
                         station.OccupiedBandwidthKhz = 20;
@@ -66,7 +69,7 @@ public class LinkStateTuneablesTests
                         // A slow format on a tone set narrower than the first list had (fewer than 34 tones) has no room for a frame within the burst ceiling.
                         // No station chooses such a format, and the host is told what fits (BurstRoomFor) before it sends.
                         StandardFormats.Describe(format).Carriers.Should().BeLessThan(34);
-                        continue;
+                        return;
                     }
 
                     predicted.Should().BeGreaterThan(0, $"format {format}, located {located}, extras {extras}: at least one frame fits");
@@ -83,7 +86,7 @@ public class LinkStateTuneablesTests
 
                     var first = sent.GroupBy(e => e.Burst).OrderBy(g => g.Key).First();
                     first.Count().Should().Be(predicted, $"format {format}, located {located}, extras {extras}: the first burst carries exactly the room's frames, and one more was queued");
-                }
+                });
             }
         }
     }

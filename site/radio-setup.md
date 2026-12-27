@@ -13,7 +13,7 @@ Turn the squelch fully open, so you hear constant hiss when nobody is transmitti
 
 The modem listens to that hiss. When it drops, a carrier has arrived, and the modem knows the channel is in use well before it could decode anything. You do not need to wire a squelch or carrier signal to your interface. With the squelch closed the start of every burst is clipped and the link is slower and less polite.
 
-If your radio has a tone squelch (CTCSS or DCS) on receive, turn that off too.
+If your radio has a tone squelch (CTCSS or DCS) on receive, turn that off too. On a handheld, also turn off squelch tail elimination (STE): it mutes the receiver after every burst.
 
 ## 2. Set the transmit timer
 

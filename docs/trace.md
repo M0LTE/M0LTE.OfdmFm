@@ -13,7 +13,7 @@ station.Trace += e => Console.WriteLine(e);      // "  12.34  Heard GB7RDG-1: 2 
 
 `e.Seconds` is the station's clock, `e.Level` says which level the line belongs to and `e.Text` is the sentence. `e.ToString()` writes the clock in a column seven wide, two spaces, and the text. The handler is called on the audio thread, as the other events are, and must not call the station.
 
-Attach the handler before the host's first `Send`. An address the host sent from earlier is shown by its key until it is sent from again.
+Attach the handler before the host's first `AddOwnAddress` or `Send`. An address the host declared or sent from earlier is shown by its key until it is used again.
 
 With no handler nothing is built or allocated for a line. With a handler at Flow, no Detail text is built. A handler that throws is ignored, so a faulty one cannot leave the station half-way through a change.
 
@@ -97,7 +97,7 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Told the host that its burst to G4ABC-1 was not decoded: 2 datagrams` | The host was given the hint that a burst was not decoded. |
 | Detail | `Going straight on to GB7RDG-1 after the report: no random wait` | A report for this station was applied and it has traffic for the station that sent it. Its answer goes in the first slot, with no random wait. |
 | Detail | `Going straight on to GB7RDG-1 after its datagram: no random wait` | This station was just sent a datagram and has an answer for the same station ready within a second: it goes in the first slot. |
-| Detail | `Holding the answer to GB7RDG-1 0.15 s for the host's datagrams` | The answer to a station that just spoke goes straight on, but is not built yet: the host is given this long to hand over the rest of what it wants to send, so that it goes in one burst. Said once per turn, and again if a later hold is longer. |
+| Detail | `Holding the answer to GB7RDG-1 0.15 s for the host's datagrams` | The answer to a station that just spoke goes straight on, but is not built yet: the host is given this long to hand over the rest of what it wants to send, so that it goes in one burst. Said once per turn, and again if a later hold is longer. After `Owing ... the path from it got worse` it is the report that is held: it rides on what the host sends, or goes alone when the time is up. |
 | Detail | `Going straight on after the identification: no random wait` | This station's identification went first and the transmission that made it due, or the data that follows an announcement, goes straight after it. |
 | Detail | `Holding all traffic until 14.62: GB7RDG-1 announced it goes on sending after its identification` | An older station's identification burst said it goes on sending for a while after the burst. Nothing goes until then, a lone report included. No current station sends the item. |
 
@@ -157,8 +157,9 @@ Each line is a sentence fragment that starts with a capital and has no full stop
 | Detail | `Nothing came of the signal checked` | The channel turned clear after being busy only while candidates were checked, and none was a burst: noise, or a burst whose header would not read. Said in place of "Channel clear", after the Flow line if datagrams are waiting. |
 | Detail | `Carrier from the radio: present` | The host's carrier indication changed. The three states are listed under Reasons and kinds. |
 | Detail | `Hiss floor -33 dBFS at the top of the band` | The station has established a hiss floor from the top of the audio band and now hears carriers from the hiss going quiet. Said when the floor is first trusted, again when it has moved 3 dB or more (the receive level changed), and again if it becomes usable after it was not. |
-| Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor (a squelched or quiet receiver), or the floor was given up because the receiver stopped giving the hiss it was read from: the station hears carriers by burst detection alone until it has one. |
-| Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound. The station stopped holding the channel for it and gave the hiss floor up; it trusts the sense again after a second of the hiss back at the old level, or once it has read a floor afresh. |
+| Detail | `Hiss floor -67 dBFS between 4 and 5 kHz` | The receiver's audio stops below 10 kHz (a handheld's speaker connector, a voice filter), and the station has found its hiss lower down and hears carriers there. Said when it is found, and again when it has moved 3 dB or more. |
+| Detail | `No hiss floor: the top of the band is too quiet` | The top of the audio band is too quiet to establish a hiss floor and no band lower down will do (a squelched or quiet receiver), or the floor was given up because the receiver stopped giving the hiss it was read from: the station hears carriers by burst detection alone until it has one. |
+| Detail | `Stopped holding for a carrier: quiet for 60 s` | A quieting lasted to its bound, and the station stopped holding the channel for it. At 60 s it gives the hiss floor up; it trusts the sense again after a second of the hiss back at the old level, or once it has read a floor afresh. On audio that stops below 10 kHz the bound is 20 s, then 5 s, until a burst has confirmed the floor; there the floor is kept, and the next carrier after the hiss is back is held for. |
 | Detail | `Channel in the last minute: 12% busy, 4% us, 6% others, 2% unreadable; ten minutes: 8% busy, 3% us, 4% others, 1% unreadable` | The fixed interval for reporting how busy the channel has been. The shares are of the last minute and the last ten minutes, split into this station's own transmissions, other stations' bursts that were found and read, and the rest. |
 
 ### When to transmit

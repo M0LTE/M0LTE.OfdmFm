@@ -45,7 +45,8 @@ history stays readable. `1.0.0` will be cut when the surface is declared stable.
 
 Releases are cut by tagging `v<MAJOR>.<MINOR>.<PATCH>` on green `main`. The
 [`publish`](../.github/workflows/publish.yml) workflow fires on that tag: it checks the tag
-matches `<Version>`, gates on a green build + the full test suite (including the API lock),
+matches `<Version>`, gates on a green build and the full test suite (including the API lock; CI's pass
+on the same commit counts, and without one the suite runs again),
 packs, pushes the `.nupkg` + `.snupkg` to nuget.org, and opens a GitHub release. Nothing
 publishes on an ordinary push.
 

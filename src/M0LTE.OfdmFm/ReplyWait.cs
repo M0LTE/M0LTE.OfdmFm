@@ -88,6 +88,10 @@ public static class ReplyWait
     /// <summary>The decode of a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/>, seconds, from the per-format measured factor.</summary>
     internal static double DecodeSeconds(int format, double airtimeSeconds) => DecodeFactor(format) * Math.Max(0, airtimeSeconds);
 
+    /// <summary>The decode of a burst of <paramref name="airtimeSeconds"/> at <paramref name="format"/>, seconds, as measured on a loaded Raspberry Pi 4: <see cref="DecodeSeconds"/> without its margin of 1.5.</summary>
+    /// <remarks>For how long the channel is kept for an answer. A host's retry timer wants the margin; here it would be dead air on every turn that goes unanswered.</remarks>
+    internal static double MeasuredDecodeSeconds(int format, double airtimeSeconds) => DecodeSeconds(format, airtimeSeconds) / 1.5;
+
     private static readonly (double Rate, double Factor)[] DecodePoints =
     [
         (StandardFormats.Rate(StandardFormats.FirstContact), 0.21),

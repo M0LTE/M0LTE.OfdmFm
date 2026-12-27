@@ -241,6 +241,9 @@ public sealed partial class Station
     /// <summary>The sample another station's data burst addressed to this one ended at, by sender, for the answer that goes without the random wait (packet-net/pdn-soundmodem#899).</summary>
     private readonly long[] _spokenToAt = new long[64];
 
+    /// <summary>For each sender in <see cref="_spokenToAt"/>: how long after that sample an answer still has the turn, in samples (<see cref="ChannelAccess.AnswerWindowFor"/>).</summary>
+    private readonly int[] _spokenToWindow = new int[64];
+
     /// <summary>The clear-period stamp (the channel's last busy sample, as the rules saw it when the burst was applied, or when the channel next cleared: see <see cref="ClearPending"/>) for each sender in <see cref="_spokenToAt"/>.</summary>
     private readonly long[] _spokenToClear = new long[64];
     /// <summary>For each sender in <see cref="_spokenToAt"/>: true when it was a report that spoke to this station, false when it was a data burst addressed to it. For the trace line.</summary>
@@ -609,7 +612,7 @@ public sealed partial class Station
 
     // ---- queues ----
 
-    /// <summary>The keys of the addresses the host has sent from: the addresses this station answers for (a burst to everyone for one of them is answered with a report).</summary>
+    /// <summary>The keys of the host's own addresses, declared with <see cref="AddOwnAddress"/> or sent from: the addresses this station answers for (a burst to everyone for one of them is answered with an announcement).</summary>
     private readonly HashSet<uint> _ownKeys = [];
 
     /// <summary>The queue for an address (by key, so an address made from its key alone finds the same one), or null if the host has not sent to it.</summary>
@@ -700,7 +703,7 @@ public sealed partial class Station
     }
 
     /// <summary>
-    /// A datagram is about to be queued for station <paramref name="number"/> within <see cref="ChannelAccess.AnswerWindow"/> of a data burst from it addressed to this station, or of a report for it, and the
+    /// A datagram is about to be queued for station <paramref name="number"/> within the answer window (<see cref="ChannelAccess.AnswerWindowFor"/>) of a data burst from it addressed to this station, or of a report for it, and the
     /// channel has not been busy since that burst or report ended: the station was just spoken to, so its answer goes in the first slot without the ordinary wait (packet-net/pdn-soundmodem#899). The mechanism
     /// is the same <see cref="ChannelAccess.GoStraightOn"/> the identification uses.
     /// </summary>
@@ -722,10 +725,11 @@ public sealed partial class Station
                 _pendingSendSettle[number] = now + ReplySettleAfterSend;
             }
 
+            LeaveReportToReply(number);
             return;
         }
 
-        if (end == 0 || clearAt == 0 || now < end || now - end > ChannelAccess.AnswerWindow || _access.ClearSince != clearAt)
+        if (end == 0 || clearAt == 0 || now < end || now - end > _spokenToWindow[number] || _access.ClearSince != clearAt)
         {
             return;
         }
@@ -736,16 +740,31 @@ public sealed partial class Station
         }
 
         HoldReply(number, end, now + ReplySettleAfterSend, fromSend: true);
+        LeaveReportToReply(number);
         _access.GoStraightOn();
     }
 
+    /// <summary>The host has answered within the reply turn: a drop report still waiting for station <paramref name="number"/> rides on the answer, even one that was about to go in the first slot.</summary>
+    private void LeaveReportToReply(int number)
+    {
+        if (KeepDropReportForReply(number))
+        {
+            EnsureReportRequest();
+        }
+    }
+
+    /// <summary>The last sample an answer to what station <paramref name="number"/> last sent this one may go in the reply turn.</summary>
+    private long ReplyTurnEnd(int number) => _spokenToAt[number] + _spokenToWindow[number];
+
     /// <summary>
-    /// Takes the stamp of the burst just applied (<paramref name="end"/> its last sample) for <paramref name="number"/>: <see cref="ClearPending"/> while the channel has stayed busy since the burst ended, its own carrier tail or
+    /// Takes the stamp of the burst or report just applied for <paramref name="number"/>: <see cref="ClearPending"/> while the channel has stayed busy since the burst ended, its own carrier tail or
     /// hold (an external indication holds 0.1 s past the carrier, and a result can now be applied sooner than that), else the clear period the channel is in. True when the stamp is known now.
     /// </summary>
-    private bool StampSpokenTo(int number, long end, bool report)
+    private bool StampSpokenTo(int number, BurstRecord burst, bool report)
     {
+        long end = burst.End;
         _spokenToAt[number] = end;
+        _spokenToWindow[number] = AnswerWindowAfter(burst);
         _spokenToReport[number] = report;
         if (_access.Busy && _access.ClearedAt < end)
         {
@@ -769,6 +788,10 @@ public sealed partial class Station
         return true;
     }
 
+    /// <summary>How long the station a burst or report was for has to answer it, in samples. A report is answered from its header, so only a data burst's length counts.</summary>
+    private static int AnswerWindowAfter(BurstRecord burst) =>
+        burst.Header.Kind == BurstKind.Data ? ChannelAccess.AnswerWindowFor(burst.Header.Format, burst.End - burst.Start) : ChannelAccess.AnswerWindow;
+
     /// <summary>The channel has just turned clear: the stamps waiting for it are taken, and an answer queued to a station that spoke to this one goes straight on in this clear period, as it would have had the burst been applied now.</summary>
     private void ResolveSpokenTo()
     {
@@ -782,7 +805,7 @@ public sealed partial class Station
             _pendingSpokenTo--;
             _spokenToClear[number] = _access.ClearSince;
             long end = _spokenToAt[number];
-            if (SampleCount - end > ChannelAccess.AnswerWindow || !HasQueuedAt(number, expeditedOnly: false))
+            if (SampleCount - end > _spokenToWindow[number] || !HasQueuedAt(number, expeditedOnly: false))
             {
                 continue;
             }
@@ -832,7 +855,7 @@ public sealed partial class Station
 
         _settleStation = number;
 
-        long until = Math.Max(_settleUntil, Math.Min(settle, spokenEnd + ChannelAccess.AnswerWindow));
+        long until = Math.Max(_settleUntil, Math.Min(settle, spokenEnd + _spokenToWindow[number]));
         if (until > _settleUntil && until > SampleCount && WantsDetail())
         {
             Detail(TraceText.HoldingReply(StationName(number), (until - SampleCount) / (double)SampleRate));
@@ -1301,9 +1324,10 @@ public sealed partial class Station
         }
 
         PayloadPrelude? prelude = everyone ? null : new PayloadPrelude(wanted, _link.ReportFor(dest), false, wanted ? CapabilityForPrelude : null);
-        if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null))
+        if (prelude is { Recommended: int recommendedNow } && Trace is not null && (recommendedNow != toldBefore || _unsaidTold[dest] is not null || _owedSlots[dest] is { Active: true, Kind: OwedKind.Drop }))
         {
             // Said when the burst goes on air, not now: a burst built and then taken back has told nobody anything.
+            // The rules count a station as told the moment a drop falls owed, so one that rides here is news too.
             _unsaidTold[dest] = recommendedNow;
         }
 

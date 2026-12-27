@@ -1,6 +1,6 @@
 # ADR 0002: The modem stops where the link layer starts
 
-Status: proposed, 27 December 2026, awaiting Tom's acceptance.
+Status: accepted by Tom, 27 December 2026.
 
 ## Context
 

@@ -109,11 +109,11 @@ public class DropReportReplyTurnTests
         /// <summary>The first sample a first-slot transmission may be asked for at.</summary>
         public long FirstSlot => Math.Max(Heard, B.BusyChanges.First(c => !c.Busy && c.At >= Ended).At + ChannelAccess.FirstSlotClear);
 
-        public void Answer(int count = 1)
+        public void Answer(int count = 1, SendPriority priority = SendPriority.Ordinary)
         {
             for (int i = 0; i < count; i++)
             {
-                Rig.Send(2, 1, 800 + i).Should().Be(SendResult.Accepted);
+                Rig.Send(2, 1, 800 + i, priority: priority).Should().Be(SendResult.Accepted);
             }
         }
 
@@ -145,6 +145,18 @@ public class DropReportReplyTurnTests
 
         o.Requests.Should().Equal([Math.Min(sent + Station.ReplySettleAfterSend, o.TurnEnd)], "the answer goes when it would with no report owed");
         o.ShouldHaveAnsweredInOneBurst(3);
+    }
+
+    [Fact]
+    public void An_expedited_answer_takes_the_report_with_it_and_ends_the_wait()
+    {
+        var o = new PathGotWorse();
+        o.Rig.Channel.Run(o.Heard + 4800);
+        o.Answer(priority: SendPriority.Expedited);
+        o.Rig.Run(5);
+
+        o.Requests.Should().Equal([o.Heard + 4800]);
+        o.ShouldHaveAnsweredInOneBurst(1);
     }
 
     [Fact]

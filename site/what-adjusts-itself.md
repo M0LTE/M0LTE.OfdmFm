@@ -28,7 +28,7 @@ Nothing here is saved between runs. A station that restarts learns again within 
 | Setting | Where |
 | --- | --- |
 | Your callsign | `--call` |
-| Transmit deviation | Your sound card's mixer, set with `pdn-ofdm tone`. See [Set up your radio](radio-setup.html) |
+| Transmit deviation | Once, with `pdn-ofdm tone` and the arrow keys. See [Set up your radio](radio-setup.html) |
 | Squelch | Open, on the radio |
 | Bandwidth limit, if your channel needs one | `--occupied-bandwidth-khz` |
 | Frequency and power | The radio |

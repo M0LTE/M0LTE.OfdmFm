@@ -48,6 +48,57 @@ public class StationExchangeTests
         peer.Received.Should().HaveCount(2);
     }
 
+    /// <summary>
+    /// M0LTE.OfdmFm#214: a sender with more to send than one burst holds, and a peer that takes longer than a second to decode a long one. The answer is handed over at the end of the turn, as late as the turn allows, and
+    /// neither the sender's leftover nor a third station's traffic may be on air with it.
+    /// </summary>
+    [Theory]
+    [InlineData(SendPriority.Ordinary)]
+    [InlineData(SendPriority.Expedited)]
+    public void What_is_left_after_a_long_burst_waits_for_an_answer_that_takes_over_a_second_to_come(SendPriority answer)
+    {
+        const int format = 8; // about 4 kbit/s
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var rig = new SimRig(3, seed: seed);
+            foreach (SimNode node in rig.Nodes)
+            {
+                node.CarrierDelaySamples = 4800;
+            }
+
+            SimNode sender = rig.Nodes[0];
+            SimNode peer = rig.Nodes[1];
+            SimNode third = rig.Nodes[2];
+            rig.RunTo(6);
+            void FromSender(int tag, int length) =>
+                rig.Stations[0].Send(SimRig.Datagram(tag, length), SimRig.Address(2), SimRig.Address(1), LinkProtocol.NoLayer3, new HostTag(tag), false, SendPriority.Ordinary, format).Should().Be(SendResult.Accepted);
+            FromSender(1, 2400);
+            FromSender(2, 100);
+            rig.Channel.Run(rig.Channel.Clock + (15 * 48000), () => sender.Transmitted.Count > 0);
+            SimTransmission first = sender.Transmissions.Should().ContainSingle().Subject;
+            long end = first.Start + first.Length;
+            int window = ChannelAccess.AnswerWindowFor(format, first.Length);
+            window.Should().BeGreaterThan(ChannelAccess.AnswerWindow + ChannelAccess.ExternalNotice + 4800, "the burst is long enough for the case to be the one the bench saw");
+            rig.Send(3, 1, 9);
+            long ready = end + window - 9600;
+            rig.Channel.Run(ready);
+            sender.Transmissions.Should().ContainSingle($"seed {seed}: the turn is the peer's");
+            third.Transmissions.Should().BeEmpty($"seed {seed}: the turn is the peer's");
+            rig.Send(2, 1, 3, priority: answer);
+            rig.Run(12);
+
+            SimTransmission reply = peer.Transmissions[0];
+            reply.Start.Should().BeInRange(ready, end + window, $"seed {seed}: the answer goes straight on");
+            foreach (SimTransmission other in sender.Transmissions.Skip(1).Concat(third.Transmissions))
+            {
+                other.Start.Should().BeGreaterThanOrEqualTo(reply.Start + reply.Length, $"seed {seed}: nothing is sent over the answer");
+            }
+
+            peer.Received.Should().HaveCount(2, $"seed {seed}");
+            sender.Received.Should().HaveCount(2, $"seed {seed}: the answer and the third station's datagram");
+        }
+    }
+
     private static byte[] Take(byte[] buffer, int tag)
     {
         byte[] copy = SimRig.Datagram(tag, buffer.Length);

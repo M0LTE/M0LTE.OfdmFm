@@ -409,7 +409,7 @@ public sealed partial class Station
         {
             if (ReferenceEquals(request, _data) && _burst.Built)
             {
-                _access.ReserveReply(_burst.Dest, sampleIndex);
+                _access.ReserveReply(_burst.Dest, sampleIndex, ChannelAccess.AnswerWindowFor(_burst.Format, sampleIndex - _burst.StartedAt));
             }
             else if (ReferenceEquals(request, _reportRequest) && !_report.Announcement)
             {

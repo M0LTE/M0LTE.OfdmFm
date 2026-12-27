@@ -2589,7 +2589,7 @@ public sealed partial class Station
                 NoteAskForLead(sender, r.End);
             }
 
-            NoteVerdict(sender, r.End, owed, decoded && unpacked && prelude.Wanted, decoded);
+            NoteVerdict(sender, r.End, owed, decoded && unpacked && prelude.Wanted, decoded, delivered: valid && datagramCount > 0);
         }
 
         RaiseLinkState(sender, now);

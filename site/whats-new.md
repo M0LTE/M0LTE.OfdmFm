@@ -15,6 +15,15 @@ Version 0.9.0 brings a new on-air format. It is not compatible with 0.8.x, so bo
 - **The occupied-bandwidth cap holds.** When you set the limit, the modem holds every transmission to it whatever your transmitter's measured deviation. In `pdn-ofdm` and the daemon that includes the Morse identification.
 - **Fewer levels to set.** The receive level sets itself at start in `pdn-ofdm` and the daemon. You set transmit deviation with `pdn-ofdm tone`: see [Set up your radio](radio-setup.html).
 
+## Since 0.9.0
+
+0.10.3 uses the same on-air format as 0.9.0. Update both ends anyway: they must agree on how long to wait for a reply.
+
+- **Handhelds.** The modem hears other stations on receive audio that stops below 10 kHz, such as a handheld's speaker connector.
+- **Stations that only listen.** `pdn-ofdm listen` announces its address, so one-way traffic to it speeds up as it should.
+- **Fewer collisions after long bursts.** The wait for a reply now allows for the time a Raspberry Pi 4 takes to decode a long burst.
+- **Transmit level with the arrow keys.** `pdn-ofdm tone` sets it and saves it: see [Set up your radio](radio-setup.html).
+
 ## Bench checks
 
 Two short runs on two Tait TM8110 radios joined through attenuators, each end on a Raspberry Pi 4. The first was on the released 0.9.0; the second on a build two fixes before it:

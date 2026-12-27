@@ -46,7 +46,9 @@ Work out which half of the path is failing. Watch the listening station while th
 
 ## The channel looks busy when it is quiet
 
-With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, the receive audio is too quiet, or the audio path filters out everything above 10 kHz. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
+With `--detail`, `No hiss floor: the top of the band is too quiet` means the modem cannot hear receiver noise. The squelch is closed, or the receive audio is too quiet or stops too low. The link still works, but the modem is slower to notice other stations. Open the squelch; use the data port if you have one.
+
+`Hiss floor -69 dBFS between 4 and 5 kHz` is normal on a handheld. Its audio stops below 10 kHz, so the modem listens for the noise lower down.
 
 A channel line with a high `unreadable` figure means something else is on the frequency.
 

@@ -165,7 +165,22 @@ internal sealed class ChannelAccess
     /// given, long enough to cover applying the burst's result (up to a detector frame step, 56 ms) and the host's next turn on the audio thread. Afterwards the sender has stopped being the one just spoken to, and the
     /// random wait applies as to everyone else.
     /// </summary>
+    /// <remarks>For a burst longer than <see cref="AnswerWindowBurst"/> it is longer: see <see cref="AnswerWindowFor"/>.</remarks>
     internal const int AnswerWindow = 48000;
+
+    /// <summary>
+    /// The longest burst <see cref="AnswerWindow"/> covers, in samples (2.5 s). An answer cannot be made before the burst is decoded, and the decode grows with the burst. Two handhelds on Raspberry Pi 4s answered bursts of
+    /// about 2.5 s in 0.64 s in the middle case and all but one of 114 inside the turn, but took over 1.1 s for 60 of 124 bursts of 4 to 5 s, and both stations then keyed together (M0LTE.OfdmFm#214).
+    /// This is a measured figure of its own: it does not follow the station's burst ceiling if that changes.
+    /// </summary>
+    internal const int AnswerWindowBurst = 120000;
+
+    /// <summary>
+    /// How long the station a burst was for has to answer it, in samples from the burst's last: <see cref="AnswerWindow"/>, and for a burst longer than <see cref="AnswerWindowBurst"/> the time a Raspberry Pi 4 takes to decode
+    /// the rest. The burst's header gives its format and length, so its sender, the station it was for and everyone who read the header all work from the same figure.
+    /// </summary>
+    internal static int AnswerWindowFor(int format, long burstSamples) =>
+        AnswerWindow + (int)(ReplyWait.MeasuredDecodeSeconds(format, (burstSamples - AnswerWindowBurst) / (double)BurstRenderer.SampleRate) * BurstRenderer.SampleRate);
 
     /// <summary>
     /// The most a host may put in front of a burst, samples (300 ms). The lead-in a station learns for a neighbour beyond the renderer's default (at most 212 ms, <see cref="Station.LeadMaxSamples"/>) counts against it:
@@ -174,7 +189,8 @@ internal sealed class ChannelAccess
     internal const int MaxHostLead = 14400;
 
     // At most one turn per station number, including turns overheard on a shared channel.
-    private readonly Dictionary<int, long> _replyTurns = [];
+    // End is the last sample of the burst that gave the turn, Until the last sample an answer may be ready at (the notice time follows it).
+    private readonly Dictionary<int, (long End, long Until)> _replyTurns = [];
     private bool _audioNoticeReady;
 
     private int ReplyNotice => _externalSupplied || _audioNoticeReady ? ExternalNotice : MaxHostLead + DetectionLatency;
@@ -194,31 +210,33 @@ internal sealed class ChannelAccess
 
     // A validated header identifies the speaker. Carrier or a candidate alone holds the
     // channel busy as usual but cannot give somebody else's reserved turn away.
-    public void HeardHeader(int sender, long start, long end, int reserveFor)
+    public void HeardHeader(int sender, long start, long end, int reserveFor, int window = AnswerWindow)
     {
-        if (_replyTurns.TryGetValue(sender, out long previousEnd) && start >= previousEnd)
+        if (_replyTurns.TryGetValue(sender, out (long End, long Until) previous) && start >= previous.End)
         {
             _replyTurns.Remove(sender);
         }
 
-        ReserveReply(reserveFor, end);
+        ReserveReply(reserveFor, end, window);
         HoldUntil(end);
     }
 
-    public void ReserveReply(int peer, long end)
+    /// <summary>Gives station <paramref name="peer"/> the turn after a burst or report for it that ended at <paramref name="end"/>: nothing else goes until it is heard, or <paramref name="window"/> and the time to notice it have passed.</summary>
+    public void ReserveReply(int peer, long end, int window = AnswerWindow)
     {
         if (peer != 0)
         {
-            _replyTurns[peer] = Math.Max(end, _replyTurns.GetValueOrDefault(peer));
+            (long previousEnd, long previousUntil) = _replyTurns.GetValueOrDefault(peer);
+            _replyTurns[peer] = (Math.Max(end, previousEnd), Math.Max(end + window, previousUntil));
         }
     }
 
     private void ExpireReplyTurns()
     {
-        long cutoff = _clock.Now - AnswerWindow - ReplyNotice;
-        foreach ((int peer, long end) in _replyTurns)
+        long cutoff = _clock.Now - ReplyNotice;
+        foreach ((int peer, (_, long until)) in _replyTurns)
         {
-            if (end <= cutoff)
+            if (until <= cutoff)
             {
                 _replyTurns.Remove(peer);
             }
@@ -233,12 +251,12 @@ internal sealed class ChannelAccess
         }
 
         long last = 0;
-        foreach (long end in _replyTurns.Values)
+        foreach ((_, long until) in _replyTurns.Values)
         {
-            last = Math.Max(last, end);
+            last = Math.Max(last, until);
         }
 
-        return last + AnswerWindow + ReplyNotice;
+        return last + ReplyNotice;
     }
 
     /// <summary>The station does not transmit before this sample, 5 s: the threshold's start-up floor applies until then (design C).</summary>

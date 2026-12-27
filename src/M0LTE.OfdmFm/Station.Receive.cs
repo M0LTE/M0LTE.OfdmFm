@@ -1169,7 +1169,7 @@ public sealed partial class Station
         Receiving?.Invoke(new ReceivingEvent(record.From, ClockSeconds(record.End)));
         // A burst to one station, or a report for one, gives that station the turn to answer in; a burst to everyone reserves none.
         int reserveFor = (header.Kind is BurstKind.Data or BurstKind.Report) && header.Destination != _number ? header.Destination : 0;
-        _access.HeardHeader(header.Sender, record.Start, record.End, reserveFor);
+        _access.HeardHeader(header.Sender, record.Start, record.End, reserveFor, AnswerWindowAfter(record));
         if (record.State == BurstState.Known)
         {
             TryStartStreaming(record);
@@ -2537,8 +2537,8 @@ public sealed partial class Station
             {
                 if (mine)
                 {
-                    // This station was just spoken to: an answer it has ready within a second goes in the first slot (packet-net/pdn-soundmodem#899).
-                    if (StampSpokenTo(sender, r.End, report: false) && SampleCount - r.End <= ChannelAccess.AnswerWindow && HasQueuedAt(sender, expeditedOnly: false))
+                    // This station was just spoken to: an answer it has ready within the answer window goes in the first slot (packet-net/pdn-soundmodem#899).
+                    if (StampSpokenTo(sender, r, report: false) && SampleCount - r.End <= _spokenToWindow[sender] && HasQueuedAt(sender, expeditedOnly: false))
                     {
                         if (WantsDetail())
                         {
@@ -2675,7 +2675,7 @@ public sealed partial class Station
         double now = ClockSeconds(r.End);
 
         // This station was just spoken to by a report: an answer it queues within the answer window goes in the first slot, as after a data burst addressed to it (#899).
-        bool stamped = StampSpokenTo(h.Sender, r.End, report: true);
+        bool stamped = StampSpokenTo(h.Sender, r, report: true);
 
         if (WantsFlow())
         {

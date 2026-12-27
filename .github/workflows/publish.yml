@@ -20,6 +20,7 @@ jobs:
     permissions:
       id-token: write   # mint the OIDC token for Trusted Publishing
       contents: write   # create the GitHub release
+      actions: read     # see whether CI has passed on this commit
     steps:
       - uses: actions/checkout@v7
 
@@ -45,7 +46,19 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build -c Release --no-restore
 
+      # CI runs the whole suite, the public-API lock included. A pass on this very commit is not repeated here; without one the suite runs now.
+      - name: Has CI passed on this commit?
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
+          echo "CI passes on $GITHUB_SHA: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
       - name: Test (incl. public-API lock)
+        if: steps.ci.outputs.passed == '0'
         run: dotnet test -c Release --no-build --verbosity normal
 
       - name: Pack

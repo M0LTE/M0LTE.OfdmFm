@@ -6,8 +6,36 @@ on:
   pull_request:
 
 jobs:
-  build-test:
+  # The whole suite, shared between machines, including PublicApiTests, the public-API lock: any unintended change to the
+  # public surface fails there (see docs/versioning.md). .github/scripts/shard-tests.py gives every class to one shard.
+  test:
     # A public repo gets free GitHub-hosted minutes; the build needs only the .NET SDK.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET (from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build (warnings are errors)
+        run: dotnet build -c Release
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          exe=tests/M0LTE.OfdmFm.Tests/bin/Release/net10.0/M0LTE.OfdmFm.Tests
+          classes="$(python3 .github/scripts/shard-tests.py "$exe" ${{ matrix.shard }} ${{ strategy.job-total }})"
+          # shellcheck disable=SC2086 # a list of arguments
+          "$exe" $classes -longRunning 300
+
+  build-test:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -17,40 +45,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Restore
-        run: dotnet restore
-
-      - name: Build (warnings are errors)
-        run: dotnet build -c Release --no-restore
-
-      # Runs the whole suite, including PublicApiTests, the public-API lock. Any
-      # unintended change to the public surface fails here (see docs/versioning.md).
-      - name: Test
-        id: test
-        run: dotnet test -c Release --no-build --verbosity normal
-
-      # The runner prints only "Failed: N" and writes the names and messages to a log under
-      # TestResults. That log is UTF-16 (plain grep finds nothing in it) and carries ANSI colour
-      # codes, so decode and strip before reading it. Runs only after a failed step and cannot
-      # change the job's result.
-      - name: Name the failures
-        if: failure() && steps.test.outcome == 'failure'
-        run: |
-          found=0
-          while IFS= read -r f; do
-            found=1
-            echo "::group::$(basename "$f")"
-            log="$(iconv -f UTF-16LE -t UTF-8 "$f" 2>/dev/null || cat "$f")"
-            log="$(sed 's/\x1b\[[0-9;]*m//g' <<<"$log")"
-            grep -A 8 -E "^\s*failed " <<<"$log" | head -150 || true
-            echo "--- tail ---"
-            grep -vE "^\s*$" <<<"$log" | tail -12
-            echo "::endgroup::"
-          done < <(find tests -path '*/TestResults/*.log' -newermt '-30 minutes' 2>/dev/null)
-          [ "$found" = 1 ] || echo "::warning::no TestResults log found to report"
-
       - name: Pack
-        run: dotnet pack -c Release --no-build -o artifacts
+        run: dotnet pack -c Release -o artifacts
 
       - name: Upload package
         uses: actions/upload-artifact@v7

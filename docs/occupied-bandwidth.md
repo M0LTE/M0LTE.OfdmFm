@@ -123,7 +123,7 @@ Every seed of every case is in [`occupied-bandwidth-cap-by-seed.md`](occupied-ba
 
 ## Sixteen tops, the low edges and the probe (#158)
 
-Measured for the wider format number (`docs/dev/on-air-change-158.md`). This is the measurement record of 23 December 2026, at 5.85 kHz of deviation; the table in use is the later one by deviation (above), which agrees with it to 0.1 kHz there and has rows for the four low edges and the sixteen tops. All of it is the FM model in the simulator; none of the new shapes has been on a radio.
+Measured for the wider format number of header version 1 (M0LTE.OfdmFm#158). This is the measurement record of 23 December 2026, at 5.85 kHz of deviation; the table in use is the later one by deviation (above), which agrees with it to 0.1 kHz there and has rows for the four low edges and the sixteen tops. All of it is the FM model in the simulator; none of the new shapes has been on a radio.
 
 ### Method
 

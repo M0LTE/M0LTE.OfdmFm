@@ -9,7 +9,7 @@ This says how two stations with the adaptive OFDM-FM modem find and keep the bes
 Measured on the bench (two Tait TM8110s with internal sound card boards, through attenuators):
 
 - **Every burst says what it is.** It opens with silence, training and a short header that names its sender, its format and its length, behind a 16-bit check (the header's fields are set out below). A receiver that has been told nothing finds the burst, reads the header and decodes the payload.
-- **There is a ladder of standard formats.** Measured, it runs from about 65 kbit/s at a strong signal to 0.25 kbit/s at about -125 dBm; the list itself (packet-net/pdn-soundmodem#831, provisional) goes a little past both ends. The header reads further down than any payload.
+- **There is a ladder of standard formats.** Measured, it runs from about 65 kbit/s at a strong signal to 0.25 kbit/s at about -125 dBm; the list itself (packet-net/pdn-soundmodem#831, provisional) goes a little past both ends. The header reads further down than most payloads; for first contact and the slowest formats it is the header that gives out first.
 - **A receiver measures the channel from every data burst it hears**, carrier by carrier, and from that can say which standard format the link would carry with a given margin.
 - **Two stations have found their rate by these rules** with nothing between them but the radios, from cold, in three or four bursts ("What the bench has shown", near the end).
 
@@ -129,7 +129,7 @@ On the bench (19 December 2026) the weaker direction's 9.8 kbit/s was offered ag
 Two ways, the same content: the recommended format (11 bits), and one bit saying "your last burst reached me and I could not decode it".
 
 - **Riding on traffic.** Every burst addressed to one station begins its payload with a two-byte prelude that carries the sender's recommendation for the destination (laid out under "The payload, the scrambler and the check", below). A station with nothing to recommend yet, as at first contact, marks the prelude as giving none. So wherever traffic flows both ways, as it does under AX.25 with its acknowledgements, reports cost nothing extra. The prototype never sets "failed" in a prelude: a failure is always reported alone and at once.
-- **By itself, as a header with no payload.** The burst type says "report", and the header's format and burst-number fields carry the recommended format and the failed bit. It is the shortest burst the modem can make (silence, training, header: under 0.2 s on the full band) and the most robust, since a header reads below any payload. A burst opens in one of three ways: on the full band, or, for the formats that keep to the low carriers, on the carriers up to 3 kHz or up to 1.5 kHz only, with a longer opening. A receiver looks for all three. A lone report opens the way the reporting station's own data to that neighbour would, and at the same drive (by the sender's rules below), so it reaches as far as that data does: about 0.3 s on the carriers up to 3 kHz and half a second on those up to 1.5 kHz.
+- **By itself, as a header with no payload.** The burst type says "report", and the header's format and burst-number fields carry the recommended format and the failed bit. It is the shortest burst the modem can make (silence, training, header: under 0.2 s on the full band) and among the most robust, since a header reads below all but the slowest payloads. A burst opens in one of three ways: on the full band, or, for the formats that keep to the low carriers, on the carriers up to 3 kHz or up to 1.5 kHz only, with a longer opening. A receiver looks for all three. A lone report opens the way the reporting station's own data to that neighbour would, and at the same drive (by the sender's rules below), so it reaches as far as that data does: about 0.3 s on the carriers up to 3 kHz and half a second on those up to 1.5 kHz.
 
 **When a station sends a report by itself:**
 
@@ -216,7 +216,7 @@ And the sender:
 - **No report at all** when one was due, which is when the burst had "report wanted" set: the burst may never have been heard (captured from the start, or the station gone), or the report was lost. Another burst from the neighbour that is not for this station extends the wait by its airtime, up to twice the original wait, because the neighbour is busy and cannot answer yet; after that the query is owed. The sender sends a query to that station and asks again, doubling the wait each time, up to a minute, and stops after the sixth. The format it sends data at is not changed by the loss: when the query is answered, the answer carries a fresh measurement and the sender carries on at what it supports. A query never moves M, which is the receiver's alone.
 - **A query answered** is a report that gives a recommendation, so it clears the count of queries outstanding. A prelude that gives no recommendation is word from the neighbour but not a report, so it does not clear it, and nor does a data burst whose payload did not decode. (Until packet-net/pdn-soundmodem#998 the station cleared it on any header addressed to it.)
 
-A report is a header, the most robust thing the modem sends, so it gets through over a weaker overlapping signal that would spoil data. How much weaker an interferer must be for each format to survive has not been measured on these radios; packet-net/pdn-soundmodem#835 needs a third station and should measure it.
+A report is a header, among the most robust things the modem sends, so it gets through over a weaker overlapping signal that would spoil data. How much weaker an interferer must be for each format to survive has not been measured on these radios; packet-net/pdn-soundmodem#835 needs a third station and should measure it.
 
 ## What each end remembers, and for how long
 
@@ -232,7 +232,7 @@ A report is a header, the most robust thing the modem sends, so it gets through 
 
 Three separate ways for the protocol to grow, so that the expensive one is rarely needed.
 
-- **Version: 2 bits at the front of every header, in the same place for good.** It changes only when something every station must parse changes: the header's layout, the training, the meaning of the base formats. This document is version 1: version 0 had a 51-bit header with an 8-bit format number, and the two cannot read each other (M0LTE.OfdmFm#158, 23 December 2026). Value 3 is kept as an escape meaning "a longer version field follows", so the field cannot run out. A station that reads a version it does not know decodes nothing more of that burst and treats the channel as busy for as long as it hears signal.
+- **Version: 2 bits at the front of every header, in the same place for good.** It changes only when something every station must parse changes: the header's layout, the training, the meaning of the base formats. This document is version 1: version 0 had a 51-bit header with an 8-bit format number, and the two cannot read each other (M0LTE.OfdmFm#158, 23 December 2026). Value 3 is kept as an escape meaning "a longer version field follows", so the field cannot run out. A station that reads a version it does not know decodes nothing more of that burst and treats the channel as busy for one second, renewed by each such header it reads.
 - **Burst type: 3 bits, widened from 2.** New kinds of burst are the likeliest additions (parity for a repeat, a private table, a sounding burst). A station that meets a type it does not know can still read who sent it and whom it is for, and stays off the channel while it lasts. Types so far: data, report, identification and sounding.
 - **Feature flags: a 16-bit capability word that each station advertises, outside the header.** The top four bits give the revision of the standard format list the station knows; the low twelve are one flag per optional feature. Two are defined: bit 0 is "measures soundings" (this version sets it in every capability word it sends) and bit 1 is "tuning" (this version ships the item and the flag in the code but leaves the drive off; only a station with `Station.AdaptiveDriveOnByDefault` on sets it and may use an advised drive offset). A flag a station does not know is ignored. It travels in the payload prelude of a data burst when a prelude flag says so, which is whenever "report wanted" is set (so at first contact, on the first burst to a neighbour that had been forgotten, and wherever else the sender's rules above set it), and in every identification burst. A data burst's prelude does not carry the tuning bit: the Tune item announces that feature itself when the exchange starts, so a path that cannot use the drive sees the same prelude bits as one talking to a station without it. The rules:
   - an optional feature is used towards a neighbour only after that neighbour has shown the flag for it, except that the Tune item starts the tuning exchange by itself, because an older station skips it and a data prelude does not have to change to announce it;
@@ -243,7 +243,7 @@ Three separate ways for the protocol to grow, so that the expensive one is rarel
 
 ### The header, field by field
 
-In the order sent:
+[burst-header.md](burst-header.md) is the full reference for the header: bit positions, the code, the waveform and a worked example. In the order sent:
 
 | Field | Bits | What it holds |
 |---|---|---|
@@ -254,7 +254,7 @@ In the order sent:
 | Format | 11 | the standard format of the payload: low edge 2 bits, top edge 4, rung 5 (see "The format number"). In a report: the format recommended to the destination. |
 | Probe follows | 1 | a probe comes straight after the burst's last symbol ("The probe", above). Never set on a sounding. |
 | Length | 6 | payload symbols, in fours (so 0 to 252). In a report: 0. |
-| Burst number | 4 | on data, a count that goes up by one with each data burst a station sends, round and round. The receiver needs it: it is part of the seed of the payload's scrambler (below). In a report: the top bit is "failed"; the next bit down (bit 2) is "report wanted", set in a query; the other two are spare, sent as 0 and ignored on receipt. |
+| Burst number | 4 | on data, a count that goes up by one with each data burst a station sends, round and round. The receiver needs it: it is part of the seed of the payload's scrambler (below). In a report: the top bit is "failed"; the next bit down (bit 2) is "report wanted", set in a query; the next (bit 1) is "not held", set when a failure is not held against the path; the last is spare, sent as 0 and ignored on receipt. |
 | Check | 16 | over the 39 bits before it: a CRC with polynomial 0x1021, started at all ones, most significant bit first, nothing reflected and nothing inverted at the end |
 
 That is 55 bits: 51 in version 0, whose format was 8 bits and which had no probe bit, and 42 in the prototype before that. The four bits go through the same header code with four fewer filler bits and the same number of coded bits, so the header's symbols are no longer; what they cost in header reach is measured in the pull request that added them (M0LTE.OfdmFm#158). Of the earlier growth: Measured in simulation, the nine added bits (version, a wider burst type, destination) cost half to three quarters of a decibel of header reach (on the full band, 172 headers read of 200 against 192 with each carrier 4 dB under the noise).
@@ -536,7 +536,7 @@ A connects to B, having never heard it. The format numbers and rates are the one
 
 ## Decided (Tom, 24 November 2026)
 
-1. **The receiver recommends a format.** It does not send back raw quality. The recommendation is 8 bits and puts the decision where the knowledge is.
+1. **The receiver recommends a format.** It does not send back raw quality. The recommendation is one format number (8 bits when this was agreed, 11 since header version 1) and puts the decision where the knowledge is.
 2. **A report is a header with no payload.** Shorter and more robust than a small ordinary burst, at the price of giving two header fields a second meaning and of resting on the header's check alone.
 3. **The destination is in the header.** It is most of the half to three quarters of a decibel the longer header costs, and it means one station knows a failed burst was its to report.
 4. **Reports go only on failure, on request and on a drop**, never after every burst. The modem sets "report wanted" by the sender's rules above; a host with no acknowledgements of its own can also ask for it on a datagram, through the host interface (packet-net/pdn-soundmodem#822).

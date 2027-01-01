@@ -150,7 +150,7 @@ internal sealed class ChannelAccess
     /// <summary>A candidate that stood clear of the noise and whose header will not read holds the channel for its opening and this much more, in samples (1 s). The design's (Choice 4), for such candidates only since 28 November 2026.</summary>
     internal const int UnconfirmedHold = 48000;
 
-    /// <summary>A header of a version the station does not know holds the channel for this long, again and again while candidates keep arriving, in samples (1 s). The protocol says busy for as long as signal is heard; the design's step.</summary>
+    /// <summary>A header of a version the station does not know holds the channel for this long from the read, renewed by each further such header, in samples (1 s), as the protocol says.</summary>
     internal const int UnknownVersionHold = 48000;
 
     /// <summary>The channel occupancy is reported at this interval, in samples: 10 s, a fixed interval and not a setting.</summary>

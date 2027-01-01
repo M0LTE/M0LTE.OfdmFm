@@ -17,6 +17,8 @@ The header has the same fields and the same code on every burst, but it is not o
 
 In time order: silence (the lead-in), training symbols, header symbols, payload symbols, then a probe if the header says one follows. The training and header symbols together are the opening.
 
+A sounding has a stepped tone at its own fixed level in place of payload symbols. Its format is always 416 and its destination is one station ([The sounding burst](adaptation-protocol.md#the-sounding-burst)).
+
 | Parameter | Value |
 |---|---|
 | Sample rate | 48000 Hz, real audio |
@@ -26,7 +28,7 @@ In time order: silence (the lead-in), training symbols, header symbols, payload 
 | Tone spacing | 23.4375 Hz |
 | Carriers | 333: carrier 0 is bin 9 (211 Hz), carrier 332 is bin 341 (7992 Hz) |
 | Lead-in | 4224 samples (88 ms) by default; a station learns 72 to 300 ms for each neighbour |
-| Level | everything after the lead-in, up to any probe, is scaled together to an RMS of 12.8 dB under full scale plus the format's drive (0, 3 or 6 dB), then clipped at 0.95 of full scale |
+| Level | everything after the lead-in, up to any probe, is scaled together to an RMS of 12.8 dB under full scale plus the format's drive (extra level for the slower formats: 0, 3 or 6 dB), then clipped at 0.95 of full scale. Full scale is a sample value of 1.0, so 12.8 dB under it is an RMS of 0.229 |
 
 The sender's occupied-bandwidth cap may hold the drive lower than the format's own.
 
@@ -42,7 +44,7 @@ A burst with a payload opens the way its format's top edge says ("Format number"
 
 An opening always starts at bin 9, even when the payload starts higher.
 
-A report has no payload, and its format field is advice to the other station, so the field does not say how the report itself opens. It opens as the sender's data to that station would. A sounding uses the first-contact opening.
+A report has no payload, and its format field is advice to the other station, so the field does not say how the report itself opens. It opens as the sender's data to that station would, and at that data's drive. The one exception is the last query before a station gives up asking, which may open one step narrower. A sounding opens as first contact does (format 416, below).
 
 ### Training symbols
 
@@ -64,7 +66,7 @@ In a burst with a payload, the training and header points are multiplied by the 
 
 ### The probe
 
-When "probe follows" is set, six more known symbols (264 ms) come straight after the burst's last symbol, for the receiver to measure the audio band with. They run from bin 9 up to the highest bin the sender's cap permits a probe, bin 341 with no cap. Each tone has the power of a tone in a full-band symbol at full drive, whatever the burst's own level. The phases are in [`link-probe.txt`](../src/M0LTE.OfdmFm/Tables/link-probe.txt). A receiver that does not use the probe must still count it in the burst's length.
+When "probe follows" is set, six more known symbols (264 ms) come straight after the burst's last symbol, for the receiver to measure the audio band with. They run from bin 9 up to the highest bin the sender's cap permits a probe, bin 341 with no cap. Each tone has the power of a tone in a full-band symbol at 0 dB of drive, whatever the burst's own level. The phases are in [`link-probe.txt`](../src/M0LTE.OfdmFm/Tables/link-probe.txt). A receiver that does not use the probe must still count it in the burst's length.
 
 ## Header fields
 
@@ -76,7 +78,7 @@ Fields are sent in this order, each most significant bit first. Bit 0 is sent fi
 | 2 to 4 | Burst type | 3 | 0 data, 1 report, 2 identification, 3 sounding; 4 to 7 are spare |
 | 5 to 10 | Sender | 6 | the sending station's number, 1 to 63; 0 is not valid |
 | 11 to 16 | Destination | 6 | the station it is for, 1 to 63, or 0 for everyone |
-| 17 to 27 | Format | 11 | the payload's format, 0 to 2047. In a report, the format recommended to the destination |
+| 17 to 27 | Format | 11 | the payload's format, 0 to 2047. In a report, the format recommended to the destination; a query, or the answer to one, from a station with nothing to recommend carries 416 |
 | 28 | Probe follows | 1 | 1 when a probe comes after the last symbol. Never set on a sounding |
 | 29 to 34 | Length | 6 | payload symbols divided by 4, so 0 to 252 symbols. In a report, 0 |
 | 35 to 38 | Burst number | 4 | see below |
@@ -86,7 +88,7 @@ Fields are sent in this order, each most significant bit first. Bit 0 is sent fi
 
 **The burst number** depends on the burst type:
 
-- **Data and identification:** a 4-bit number, which also goes into the seed of the payload's scrambler with the sender and destination. On data it is a count that goes up by one with each burst and wraps.
+- **Data and identification:** a 4-bit number, which also goes into the seed of the payload's scrambler with the sender and destination. It is one count over both types, up by one with each burst, and it wraps.
 - **Report:** four flags.
 
   | Value | Flag |
@@ -116,7 +118,7 @@ A data burst from station 1 to everyone in format 416, no probe, 20 payload symb
 | Burst number | 3 | 0011 |
 | Check | 0x3352 | 0011001101010010 |
 
-Packed into bytes, first bit at the top of the first byte and one zero bit at the end, that is `40201a00a666a4`. It is one of the frozen vectors in [`headers_v1.json`](../tests/M0LTE.OfdmFm.Tests/Vectors/headers_v1.json), which has over 400 headers, and coded bits for a set of headers in each opening.
+Packed into bytes, first bit at the top of the first byte and one zero bit at the end, that is `40201a00a666a4`. It is one of the frozen vectors in [`headers_v1.json`](../tests/M0LTE.OfdmFm.Tests/Vectors/headers_v1.json), which has over 400 headers, and coded bits for 60 cases in each opening.
 
 ## Coding and modulation
 
@@ -194,7 +196,7 @@ There is no field for channel width. A station with an occupied-bandwidth cap ke
 Only the transmitted signal is fixed. This is what the library's receiver does, and another may do it differently.
 
 1. **Find the burst.** For each of the three openings, filter the audio to the opening's band and correlate it with the opening's training waveform, normalised by the energy under it. A peak counts when it is over the larger of 0.18 and 7 times the running median of the correlation, and stands highest within a symbol either side.
-2. **Place the window.** Read from 20 samples before the start found. That is inside the prefix, and a late start costs far more than an early one.
+2. **Place the window.** Read from 20 samples before the start found. That is inside the prefix, and a late start costs far more than an early one. This is for the header. For a format at 3 dB of drive or less, the station then reads the payload from 0, 10, 20 or 30 samples early, whichever measures the opening best.
 3. **Estimate the channel.** Average the training symbols, each multiplied by the conjugate of its known point, and smooth across 11 carriers. What is left over gives the noise on each carrier, as a median across 25.
 4. **Correct the timing of each header symbol.** Try delays from -12 to +12 microseconds in quarter-microsecond steps, take the one that leaves the carriers nearest to QPSK points, refine it twice from the phase slope across the carriers, and carry it on to the next symbol.
 5. **Decode.** Add the soft values of repeated bits, hold the fillers at a known zero, and run up to 30 iterations of normalised min-sum.
@@ -204,9 +206,10 @@ Only the transmitted signal is fixed. This is what the library's receiver does, 
 | What arrives | What the station does |
 |---|---|
 | The check fails | Drops the candidate. If its peak was at least twice the threshold, and the radio gives no carrier indication, it treats the channel as busy for the length of the opening and one second more |
-| A version it does not know | Uses no other field. Holds the channel for one second, renewed by each such header |
+| A version it does not know | Uses no other field. Holds the channel for one second, renewed by each such header. It does this only once its noise estimate has about 5 s of audio |
 | A burst type it does not know, in version 1 | Holds the channel for the opening, the length the header names and any probe |
-| A sender of 0, or a data or identification burst whose opening is not its format's | Treats it as it treats a failed check |
+| A sender of 0, a data or identification burst whose opening is not its format's, or an identification burst to one station | Treats it as it treats a failed check |
+| A sounding with a field it does not accept, such as a format other than 416 | Holds the channel for the opening and the length the header names |
 | A good header and a payload that fails | If the burst was for this station, and it has a format to recommend, it sends a report with "failed" set |
 
 There is no case for an unknown format number, since every number means something.
@@ -224,4 +227,4 @@ There is no case for an unknown format number, since every number means somethin
 - [What an opening must carry for its header to be read](dev/header-reach.md) and [Modelled sensitivity](sensitivity.md): the measurements.
 - Source: [`BurstHeader.cs`](../src/M0LTE.OfdmFm/BurstHeader.cs) and [`BurstHeaderCodec.cs`](../src/M0LTE.OfdmFm/BurstHeaderCodec.cs) (fields), [`BitCrc.cs`](../src/M0LTE.OfdmFm/BitCrc.cs) (check), [`HeaderCode.cs`](../src/M0LTE.OfdmFm/HeaderCode.cs) (code), [`BurstGrid.cs`](../src/M0LTE.OfdmFm/BurstGrid.cs) and [`BurstRenderer.cs`](../src/M0LTE.OfdmFm/BurstRenderer.cs) (waveform), [`StandardFormats.cs`](../src/M0LTE.OfdmFm/StandardFormats.cs) (formats), [`BurstFinder.cs`](../src/M0LTE.OfdmFm/BurstFinder.cs) and [`HeaderReader.cs`](../src/M0LTE.OfdmFm/HeaderReader.cs) (receiver).
 - Tables: [`link-training.txt`](../src/M0LTE.OfdmFm/Tables/link-training.txt), [`link-probe.txt`](../src/M0LTE.OfdmFm/Tables/link-probe.txt), [`header-ldpc-bg2-set4.txt`](../src/M0LTE.OfdmFm/Tables/header-ldpc-bg2-set4.txt).
-- Test vectors: [`headers_v1.json`](../tests/M0LTE.OfdmFm.Tests/Vectors/headers_v1.json). Each header's fields are version, type, sender, destination, format, payload symbols and burst number. The other header files in that folder (`headers.json`, `header_code_vectors.json`, `header_read_vectors.json`) are for the retired 51-bit header.
+- Test vectors: [`headers_v1.json`](../tests/M0LTE.OfdmFm.Tests/Vectors/headers_v1.json). Each header's fields are version, type, sender, destination, format, payload symbols and burst number. The last 20 coded cases for each opening are random bits, not valid headers. Coded bits are padded with zeros to a whole byte. No vector's field list covers "probe follows". The other header files in that folder (`headers.json`, `header_code_vectors.json`, `header_read_vectors.json`) are for the retired 51-bit header.

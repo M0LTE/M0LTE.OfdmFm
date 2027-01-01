@@ -51,7 +51,7 @@ A late verdict: the protocol says a failed burst is reported at once. The statio
 The prototype's method (the receiver's noise going quiet) fails at about -120 dBm. Busy is the union of:
 
 - **A confirmed candidate.** If its header reads, busy to the burst's end from `SamplesNeeded`. If not, busy for the opening plus one second, then re-judged: a real burst may go on; a false candidate costs one second. **Correction (bench, 28 November 2026):** only a candidate that stood clear of the noise holds the channel when its header does not read; any other holds nothing once judged. See "Noise on an open receiver, as fixed".
-- **An unknown version.** The protocol says busy while signal is heard. Without an external indication: one second at a time while candidates keep arriving. An unknown type under a known version still carries its length.
+- **An unknown version.** Busy for one second from the read, renewed by each further such header, as the protocol says. A header found before the noise estimate is warm holds nothing. An unknown type under a known version still carries its length.
 - **The station's own transmission**, from granting a request to `TransmitEnded` plus a short tail.
 - **An external indication** from the audio layer if it has one (squelch, signal strength): busy while set, and 100 ms after.
 
